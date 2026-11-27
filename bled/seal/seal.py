@@ -76,6 +76,9 @@ def gen_keypair(key_dir=KEYS, trust_dir=TRUST):
 
 def sign(payload, priv_path=None, seed=None):
     seed = seed if seed is not None else Path(priv_path or KEYS / "seal.priv").read_bytes()
+    if not isinstance(seed, (bytes, bytearray)) or len(seed) != 32:      # checked here, for both signing paths: the reference implementation takes any length
+        raise ValueError(t("the signing key must be exactly 32 bytes (this one is %d): make a new one with `bled seal keygen`",
+                           "署名の鍵は丁度 32 byte (この鍵は %d byte): `bled seal keygen` で作り直す") % (len(seed) if isinstance(seed, (bytes, bytearray)) else -1))
     try:                                                      # 任意の依存 (cryptography) が在れば、それで押す。無ければ、参照の実装 (遅い)
         from cryptography.hazmat.primitives.asymmetric import ed25519
         return ed25519.Ed25519PrivateKey.from_private_bytes(seed).sign(payload)

@@ -26,7 +26,7 @@ Where a row further down covers the same area, this section replaces it. The row
 - **Database-side guard:** see `docs/guard.md`.
 - **Inheriting:** a unit file can declare more than 256 locals and still pass verification (the builder's finding†; the WebAssembly entry refuses it); exception instructions are not converted; threads are not accepted.
 - **Platforms:** the machine-code runtime and the single executable run on Windows x64 only. macOS has not been tried. The Linux executable is the builder's count†.
-- **CI has never been run.** The workflow file is written but has not been executed once.
+- **CI: the first run was red, and it found a real defect.** The workflow was started by hand right after publication (2026-11-28). On Windows and Linux the package self-test and the measurement-tool self-test passed, and 1 of 98 unit tests failed: on a machine without the optional `cryptography` package, the sealing tool accepted an empty signing key and sealed (the reference signer took a key of any length; the package had been rejecting it for us, and our own machine has the package installed, so that path had never been run). Fixed: the signing function now checks that the key is exactly 32 bytes before either path. Re-run with the package hidden: 98 tests, 0 failures (17 skipped, no database); self-test PASS 17. On macOS the measurement-tool self-test fails on 2 items (stopping a process by its marker, and the memory cap, which exists only on Windows): they should say NOTRUN there, not FAIL; open. The install-with-pip job passed. The workflow is still started by hand; the next run will be recorded here.
 - Part of the comments in the source are in Japanese. What the tools print to a user is English or Japanese, chosen with `BLED_LANG`.
 
 

@@ -64,7 +64,7 @@ Numbers re-run by the coordinator on 2026-11-27 (night), each on an export of on
 - 10 of the 21 registered gates still match forms or lists instead of comparing with a re-emission.
 - A ticket whose role field is null, a number or a boolean ends in status 500 instead of 403 (the expression is not called).
 - The machine-code runtime and the single executable are **Windows x64 only**. **macOS has not been tried.** The Linux executable is the builder's count†.
-- **CI has never been run.** `.github/workflows/ci.yml` is written and is started by hand; its first results will be recorded in `docs/status.md`.
+- **CI: the first run (2026-11-28, started by hand) was red** and found a real defect, now fixed: without the optional `cryptography` package the sealing tool accepted an empty signing key. On macOS two items of the measurement-tool self-test still fail. Details: [`docs/status.md`](docs/status.md).
 - Part of the comments in the source are in Japanese. What the tools print to a user is English or Japanese, chosen with `BLED_LANG`.
 - Exception instructions are not converted yet; threads are not accepted by the common entry.
 
