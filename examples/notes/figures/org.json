@@ -1,0 +1,174 @@
+{
+ "form": "bled-whole/2",
+ "figure": "org",
+ "elements": [
+  {
+   "type": "block",
+   "id": "app",
+   "keys": {
+    "name": "app"
+   },
+   "fields": {
+    "owner": {
+     "src": "declared",
+     "v": "platform team",
+     "rule": "sample"
+    },
+    "parent": {
+     "src": "empty",
+     "v": null,
+     "why": "nodata"
+    },
+    "purpose": {
+     "src": "declared",
+     "v": {
+      "note": "the whole sample service"
+     },
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "block",
+   "id": "notes",
+   "keys": {
+    "name": "notes"
+   },
+   "fields": {
+    "owner": {
+     "src": "declared",
+     "v": "notes team",
+     "rule": "sample"
+    },
+    "parent": {
+     "src": "declared",
+     "v": "app",
+     "rule": "sample"
+    },
+    "purpose": {
+     "src": "declared",
+     "v": {
+      "note": "notes of a tenant"
+     },
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "block",
+   "id": "platform",
+   "keys": {
+    "name": "platform"
+   },
+   "fields": {
+    "owner": {
+     "src": "declared",
+     "v": "platform team",
+     "rule": "sample"
+    },
+    "parent": {
+     "src": "declared",
+     "v": "app",
+     "rule": "sample"
+    },
+    "purpose": {
+     "src": "declared",
+     "v": {
+      "note": "audit log and shared tables"
+     },
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /notes",
+   "keys": {
+    "method": "GET",
+    "path": "/notes"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /notes",
+   "keys": {
+    "method": "POST",
+    "path": "/notes"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "DELETE /notes/{id}",
+   "keys": {
+    "method": "DELETE",
+    "path": "/notes/{id}"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "PATCH /notes/{id}",
+   "keys": {
+    "method": "PATCH",
+    "path": "/notes/{id}"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /outbox/{id}",
+   "keys": {
+    "method": "POST",
+    "path": "/outbox/{id}"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /notes/purge",
+   "keys": {
+    "method": "POST",
+    "path": "/notes/purge"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  }
+ ]
+}

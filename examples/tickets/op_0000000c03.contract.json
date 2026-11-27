@@ -1,0 +1,408 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000c03",
+ "rev": 1,
+ "kind": "write",
+ "title": "POST /tickets",
+ "block": "tickets",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "POST",
+  "path": "/tickets"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:POST /tickets",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "json",
+   "required": true,
+   "extra": "ignore",
+   "max_bytes": 4096
+  },
+  "fields": [
+   {
+    "in": "query",
+    "name": "priority",
+    "type": "int",
+    "required": true,
+    "nullable": false,
+    "min": 1,
+    "max": 3
+   },
+   {
+    "in": "query",
+    "name": "title",
+    "type": "str",
+    "required": true,
+    "nullable": false,
+    "min_len": 1,
+    "max_len": 100
+   },
+   {
+    "in": "body",
+    "name": "text",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   }
+  ]
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {},
+ "audits": {
+  "ticket_created": {
+   "category": "tickets",
+   "action": "create",
+   "origin": "added"
+  }
+ },
+ "exprs": [
+  {
+   "key": "insert_ticket",
+   "slot": 1,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.tickets"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "priority",
+     "use": "value",
+     "src": {
+      "input": "query.priority"
+     }
+    },
+    {
+     "name": "title",
+     "use": "value",
+     "src": {
+      "input": "query.title"
+     }
+    },
+    {
+     "name": "author",
+     "use": "value",
+     "src": {
+      "ticket": "user"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [
+    "ticket_created"
+   ],
+   "audit_emit": [],
+   "sql": [
+    "insert into app.tickets (tenant_id, requester_id, title, priority, status, updated_at) values (bled.tenant(), bled.ticket_user(), $1->>2, ($1->>1)::int, 'open', now())"
+   ],
+   "roles": [
+    "requester",
+    "agent",
+    "admin"
+   ]
+  },
+  {
+   "key": "insert_first_message",
+   "slot": 2,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [
+    "app.tickets"
+   ],
+   "writes": [
+    "app.ticket_messages"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "text",
+     "use": "value",
+     "src": {
+      "input": "body.text"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "insert_ticket",
+     "rows": false
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [
+    "ticket_created"
+   ],
+   "audit_emit": [],
+   "sql": [
+    "insert into app.ticket_messages (tenant_id, ticket_id, author_id, body) select bled.tenant(), max(t.id), bled.ticket_user(), $1->>1 from app.tickets t where t.tenant_id = bled.tenant() and t.requester_id = bled.ticket_user()"
+   ],
+   "roles": [
+    "requester",
+    "agent",
+    "admin"
+   ]
+  },
+  {
+   "key": "audit_ticket_create",
+   "slot": 3,
+   "tx": 1,
+   "rw": "a",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.audit_log"
+   ],
+   "args": [
+    {
+     "name": "category",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "action",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "status",
+     "use": "value",
+     "src": {
+      "const": "success"
+     }
+    },
+    {
+     "name": "target_type",
+     "use": "value",
+     "src": {
+      "const": "ticket"
+     }
+    },
+    {
+     "name": "target_id",
+     "use": "value",
+     "src": {
+      "input": "query.title"
+     }
+    },
+    {
+     "name": "metadata",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "request_id",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "ip",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "insert_first_message",
+     "rows": false
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [
+    "ticket_created"
+   ],
+   "sql": [
+    "insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) values (bled.tenant(), bled.ticket_user(), 'tickets', 'create', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now())"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "input_query",
+   "by": "input",
+   "in": [
+    "query"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "must": [
+    "c.ctx"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  },
+  {
+   "key": "input_body",
+   "by": "input",
+   "in": [
+    "body"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "must": [
+    "c.ctx"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "out": "ok",
+   "audit": "ticket_created",
+   "must": [
+    "c.ctx",
+    "insert_ticket",
+    "insert_first_message",
+    "audit_ticket_create"
+   ],
+   "may": [],
+   "built": true
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "rowcount",
+     "type": "int",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [],
+ "enqueues": [],
+ "idempotency": {
+  "mode": "none"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

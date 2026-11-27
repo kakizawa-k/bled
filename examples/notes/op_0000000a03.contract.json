@@ -1,0 +1,378 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000a03",
+ "rev": 1,
+ "kind": "write",
+ "title": "DELETE /notes/{id}",
+ "block": "notes",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "DELETE",
+  "path": "/notes/{id}"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:DELETE /notes/{id}",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "none",
+   "required": false,
+   "extra": "ignore",
+   "max_bytes": 0
+  },
+  "fields": [
+   {
+    "in": "path",
+    "name": "id",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   }
+  ]
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  },
+  {
+   "key": "g2",
+   "kind": "role",
+   "roles": [
+    "admin"
+   ],
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {
+  "t_not_found": {
+   "s": "note not found",
+   "n": 0
+  }
+ },
+ "audits": {
+  "note_deleted": {
+   "category": "notes",
+   "action": "delete",
+   "origin": "added"
+  }
+ },
+ "exprs": [
+  {
+   "key": "authz_facts",
+   "slot": 1,
+   "tx": 1,
+   "rw": "r",
+   "scope": "none",
+   "guards": [],
+   "enforces": [],
+   "reads": [],
+   "writes": [],
+   "args": [],
+   "cols": [
+    "g2"
+   ],
+   "col_types": [
+    "text"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "select bled.has_role(array['admin'])::text as g2"
+   ]
+  },
+  {
+   "key": "delete_note",
+   "slot": 2,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [
+    "g2"
+   ],
+   "reads": [],
+   "writes": [
+    "app.notes"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "id",
+     "use": "key",
+     "src": {
+      "input": "path.id"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "authz_facts",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [
+    "note_deleted"
+   ],
+   "audit_emit": [],
+   "sql": [
+    "delete from app.notes where tenant_id = bled.tenant() and id::text = $1->>1 and bled.gate_ok('g2')"
+   ],
+   "roles": [
+    "admin"
+   ]
+  },
+  {
+   "key": "audit_note_delete",
+   "slot": 3,
+   "tx": 1,
+   "rw": "a",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.audit_log"
+   ],
+   "args": [
+    {
+     "name": "category",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "action",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "status",
+     "use": "value",
+     "src": {
+      "const": "success"
+     }
+    },
+    {
+     "name": "target_type",
+     "use": "value",
+     "src": {
+      "const": "note"
+     }
+    },
+    {
+     "name": "target_id",
+     "use": "value",
+     "src": {
+      "input": "path.id"
+     }
+    },
+    {
+     "name": "metadata",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "request_id",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "ip",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "delete_note",
+     "rows": false
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [
+    "note_deleted"
+   ],
+   "sql": [
+    "insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) values (bled.tenant(), bled.ticket_user(), 'notes', 'delete', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now())"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "gate_g2",
+   "by": "gate",
+   "gate": "g2",
+   "audit": "c.permission_denied",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "c.audit_perm"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "not_found",
+   "by": "state",
+   "status": 404,
+   "code": "E_NOT_FOUND",
+   "text": "t_not_found",
+   "audit": null,
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "delete_note"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "input_path",
+   "by": "input",
+   "in": [
+    "path"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "audit": null,
+   "must": [
+    "c.ctx",
+    "authz_facts"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "audit": "note_deleted",
+   "out": "ok",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "delete_note",
+    "audit_note_delete"
+   ],
+   "may": [],
+   "built": true
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "rowcount",
+     "type": "int",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [],
+ "enqueues": [],
+ "idempotency": {
+  "mode": "natural",
+  "repeat_branch": "ok"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

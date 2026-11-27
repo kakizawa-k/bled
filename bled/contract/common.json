@@ -1,0 +1,84 @@
+{
+ "form": "bled-common/1",
+ "rev": 2,
+ "title": "全部の契約が共通で扱う物 (共通の式・文言・監査の種類・門の種類の表・範囲の印・表の名前)。契約からは c. を付けて指す。",
+ "source": "中立の既定の表。使う人は、自分の土台に合わせて書き換える。",
+ "unknown": [],
+ "tables": {
+  "audit": "app.audit_log",
+  "outbox": "app.outbox",
+  "jobs": "app.jobs",
+  "unaudited": ["app.outbox", "app.jobs", "app.idempotency_keys"]
+ },
+ "scope_markers": {
+  "none": [],
+  "tenant": ["bled.tenant()"],
+  "tenant_user": ["bled.tenant()", "bled.ticket_user()"],
+  "shared": []
+ },
+ "texts": {
+  "t_unauth": {"s": "authentication required", "n": 0},
+  "t_role": {"s": "role required: one of {0}", "n": 1},
+  "t_validation": {"s": "request validation failed", "n": 0},
+  "t_internal": {"s": "internal error", "n": 0},
+  "t_not_implemented": {"s": "not implemented", "n": 0}
+ },
+ "audits": {
+  "unauth": {"category": "auth", "action": "permission_denied", "origin": "orig"},
+  "permission_denied": {"category": "auth", "action": "permission_denied", "origin": "orig"}
+ },
+ "gate_kinds": {
+  "login": {
+   "identity": true,
+   "authz": false,
+   "denies": true,
+   "may_write_shared": false,
+   "scopes": ["none", "tenant", "tenant_user", "shared"],
+   "deny": [
+    {"status": 401, "code": "E_AUTH_REQUIRED", "text": "c.t_unauth", "audit": "c.unauth"}
+   ]
+  },
+  "role": {
+   "identity": false,
+   "authz": true,
+   "denies": true,
+   "deny": [
+    {"status": 403, "code": "E_PERMISSION_DENIED", "text": "c.t_role", "audit": "c.permission_denied"}
+   ]
+  }
+ },
+ "exprs": [
+  {
+   "key": "ctx", "no": 10, "rw": "r", "scope": "tenant_user", "args": [],
+   "cols": ["user_id", "tenant_id", "role"], "col_types": ["text", "text", "text"],
+   "after": [], "after_any": [], "audit_need": [], "audit_emit": [],
+   "sql": ["select a.user_id, a.tenant_id, a.role", "from bled.actor() a"]
+  },
+  {
+   "key": "audit_auth", "no": 11, "rw": "a", "scope": "none",
+   "args": [{"name": "method"}, {"name": "path"}, {"name": "ip"}, {"name": "request_id"}],
+   "cols": ["n"], "col_types": ["int"],
+   "after": [{"expr": "c.ctx", "rows": false}], "after_any": [], "audit_need": [], "audit_emit": ["unauth"],
+   "sql": [
+    "with i as (insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at)",
+    "  select '__auth__', null, 'auth', 'permission_denied', 'failed', 'endpoint', $1->>1,",
+    "         jsonb_build_object('method', $1->>0, 'error_code', 'E_AUTH_REQUIRED', 'request_id', $1->>3), now()",
+    "  returning 1)",
+    "select count(*)::text as n from i"
+   ]
+  },
+  {
+   "key": "audit_perm", "no": 12, "rw": "a", "scope": "tenant_user",
+   "args": [{"name": "method"}, {"name": "path"}, {"name": "ip"}, {"name": "error_code"}, {"name": "request_id"}, {"name": "origin"}],
+   "cols": ["n"], "col_types": ["int"],
+   "after": [{"expr": "c.ctx", "rows": false}], "after_any": [], "audit_need": [], "audit_emit": ["permission_denied"],
+   "sql": [
+    "with i as (insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at)",
+    "  select bled.tenant(), bled.ticket_user(), 'auth', 'permission_denied', 'failed', 'endpoint', $1->>1,",
+    "         jsonb_build_object('method', $1->>0, 'error_code', $1->>3, 'request_id', $1->>4), now()",
+    "  returning 1)",
+    "select count(*)::text as n from i"
+   ]
+  }
+ ]
+}

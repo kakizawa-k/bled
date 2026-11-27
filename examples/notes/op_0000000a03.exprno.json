@@ -1,0 +1,5 @@
+{
+ "authz_facts": 10000,
+ "delete_note": 10001,
+ "audit_note_delete": 10002
+}

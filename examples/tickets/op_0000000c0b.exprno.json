@@ -1,0 +1,7 @@
+{
+ "authz_facts": 10000,
+ "get_status": 10001,
+ "delete_messages": 10002,
+ "delete_ticket": 10003,
+ "audit_ticket_delete": 10004
+}

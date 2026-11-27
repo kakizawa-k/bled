@@ -1,0 +1,294 @@
+{
+ "form": "bled-whole/2",
+ "figure": "org",
+ "elements": [
+  {
+   "type": "block",
+   "id": "app",
+   "keys": {
+    "name": "app"
+   },
+   "fields": {
+    "owner": {
+     "src": "declared",
+     "v": "platformteam",
+     "rule": "sample"
+    },
+    "parent": {
+     "src": "empty",
+     "v": null,
+     "why": "nodata"
+    },
+    "purpose": {
+     "src": "declared",
+     "v": {
+      "note": "the whole sample service"
+     },
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "block",
+   "id": "tickets",
+   "keys": {
+    "name": "tickets"
+   },
+   "fields": {
+    "owner": {
+     "src": "declared",
+     "v": "supportteam",
+     "rule": "sample"
+    },
+    "parent": {
+     "src": "declared",
+     "v": "app",
+     "rule": "sample"
+    },
+    "purpose": {
+     "src": "declared",
+     "v": {
+      "note": "tickets of a tenant"
+     },
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "block",
+   "id": "platform",
+   "keys": {
+    "name": "platform"
+   },
+   "fields": {
+    "owner": {
+     "src": "declared",
+     "v": "platformteam",
+     "rule": "sample"
+    },
+    "parent": {
+     "src": "declared",
+     "v": "app",
+     "rule": "sample"
+    },
+    "purpose": {
+     "src": "declared",
+     "v": {
+      "note": "audit log and shared tables"
+     },
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /my/tickets",
+   "keys": {
+    "method": "GET",
+    "path": "/my/tickets"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /tickets",
+   "keys": {
+    "method": "GET",
+    "path": "/tickets"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /tickets",
+   "keys": {
+    "method": "POST",
+    "path": "/tickets"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /my/tickets/{id}",
+   "keys": {
+    "method": "GET",
+    "path": "/my/tickets/{id}"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /tickets/{id}/assign",
+   "keys": {
+    "method": "POST",
+    "path": "/tickets/{id}/assign"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /tickets/{id}/start",
+   "keys": {
+    "method": "POST",
+    "path": "/tickets/{id}/start"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /tickets/{id}/close",
+   "keys": {
+    "method": "POST",
+    "path": "/tickets/{id}/close"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /tickets/{id}/reopen",
+   "keys": {
+    "method": "POST",
+    "path": "/tickets/{id}/reopen"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "POST /tickets/{id}/replies",
+   "keys": {
+    "method": "POST",
+    "path": "/tickets/{id}/replies"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /my/tickets/{id}/replies",
+   "keys": {
+    "method": "GET",
+    "path": "/my/tickets/{id}/replies"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "DELETE /tickets/{id}",
+   "keys": {
+    "method": "DELETE",
+    "path": "/tickets/{id}"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /stats/tickets",
+   "keys": {
+    "method": "GET",
+    "path": "/stats/tickets"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /tickets/{id}",
+   "keys": {
+    "method": "GET",
+    "path": "/tickets/{id}"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "op",
+   "id": "GET /tickets/{id}/replies",
+   "keys": {
+    "method": "GET",
+    "path": "/tickets/{id}/replies"
+   },
+   "fields": {
+    "block": {
+     "src": "declared",
+     "v": "tickets",
+     "rule": "sample"
+    }
+   }
+  }
+ ]
+}

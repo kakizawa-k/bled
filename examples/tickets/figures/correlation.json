@@ -1,0 +1,34 @@
+{
+ "form": "bled-whole/2",
+ "figure": "correlation",
+ "elements": [
+  {
+   "type": "table",
+   "id": "tickets",
+   "keys": {
+    "name": "tickets"
+   },
+   "fields": {
+    "pii": {
+     "src": "declared",
+     "v": false,
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "table",
+   "id": "ticket_messages",
+   "keys": {
+    "name": "ticket_messages"
+   },
+   "fields": {
+    "pii": {
+     "src": "declared",
+     "v": true,
+     "rule": "sample"
+    }
+   }
+  }
+ ]
+}

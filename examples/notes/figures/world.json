@@ -1,0 +1,78 @@
+{
+ "blocks": [
+  {
+   "name": "app",
+   "owner": "platform team",
+   "parent": null,
+   "purpose": {
+    "note": "the whole sample service"
+   }
+  },
+  {
+   "name": "notes",
+   "owner": "notes team",
+   "parent": "app",
+   "purpose": {
+    "note": "notes of a tenant"
+   }
+  },
+  {
+   "name": "platform",
+   "owner": "platform team",
+   "parent": "app",
+   "purpose": {
+    "note": "audit log and shared tables"
+   }
+  }
+ ],
+ "form": "bled-world/1",
+ "jobs": [],
+ "limits": [
+  {
+   "max_chain_len": 3,
+   "name": "limits",
+   "no_cycle": true
+  }
+ ],
+ "op_deps": [],
+ "parties": [
+  {
+   "allowed_data": [
+    "title"
+   ],
+   "name": "d.mail_gateway"
+  }
+ ],
+ "same_groups": [],
+ "screens": [],
+ "tables": [
+  {
+   "name": "audit_log",
+   "owner_block": "platform"
+  },
+  {
+   "name": "idempotency_keys",
+   "owner_block": "notes"
+  },
+  {
+   "name": "jobs",
+   "owner_block": "notes"
+  },
+  {
+   "name": "notes",
+   "owner_block": "notes",
+   "pii": false
+  },
+  {
+   "name": "outbox",
+   "owner_block": "notes"
+  }
+ ],
+ "tasks": [
+  {
+   "calls": [],
+   "name": "job_00000000b1"
+  }
+ ],
+ "timers": []
+}

@@ -1,0 +1,415 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000c05",
+ "rev": 1,
+ "kind": "write",
+ "title": "POST /tickets/{id}/assign",
+ "block": "tickets",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "POST",
+  "path": "/tickets/{id}/assign"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:POST /tickets/{id}/assign",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "none",
+   "required": false,
+   "extra": "ignore",
+   "max_bytes": 0
+  },
+  "fields": [
+   {
+    "in": "path",
+    "name": "id",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   },
+   {
+    "in": "query",
+    "name": "assignee",
+    "type": "str",
+    "required": true,
+    "nullable": false,
+    "min_len": 1,
+    "max_len": 40
+   }
+  ]
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  },
+  {
+   "key": "g2",
+   "kind": "role",
+   "roles": [
+    "agent",
+    "admin"
+   ],
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {
+  "t_not_found": {
+   "s": "ticket not found",
+   "n": 0
+  }
+ },
+ "audits": {
+  "ticket_assigned": {
+   "category": "tickets",
+   "action": "assign",
+   "origin": "added"
+  }
+ },
+ "exprs": [
+  {
+   "key": "authz_facts",
+   "slot": 1,
+   "tx": 1,
+   "rw": "r",
+   "scope": "none",
+   "guards": [],
+   "enforces": [],
+   "reads": [],
+   "writes": [],
+   "args": [],
+   "cols": [
+    "g2"
+   ],
+   "col_types": [
+    "text"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "select bled.has_role(array['agent', 'admin'])::text as g2"
+   ]
+  },
+  {
+   "key": "set_assignee",
+   "slot": 2,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [
+    "g2"
+   ],
+   "reads": [
+    "app.tickets"
+   ],
+   "writes": [
+    "app.tickets"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "id",
+     "use": "key",
+     "src": {
+      "input": "path.id"
+     }
+    },
+    {
+     "name": "assignee",
+     "use": "value",
+     "src": {
+      "input": "query.assignee"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "authz_facts",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [
+    "ticket_assigned"
+   ],
+   "audit_emit": [],
+   "sql": [
+    "update app.tickets set assignee_id = $1->>2, updated_at = now() where tenant_id = bled.tenant() and id::text = $1->>1 and bled.gate_ok('g2')"
+   ],
+   "roles": [
+    "agent",
+    "admin"
+   ]
+  },
+  {
+   "key": "audit_ticket_assign",
+   "slot": 3,
+   "tx": 1,
+   "rw": "a",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.audit_log"
+   ],
+   "args": [
+    {
+     "name": "category",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "action",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "status",
+     "use": "value",
+     "src": {
+      "const": "success"
+     }
+    },
+    {
+     "name": "target_type",
+     "use": "value",
+     "src": {
+      "const": "ticket"
+     }
+    },
+    {
+     "name": "target_id",
+     "use": "value",
+     "src": {
+      "input": "path.id"
+     }
+    },
+    {
+     "name": "metadata",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "request_id",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "ip",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "set_assignee",
+     "rows": false
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [
+    "ticket_assigned"
+   ],
+   "sql": [
+    "insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) values (bled.tenant(), bled.ticket_user(), 'tickets', 'assign', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now())"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "gate_g2",
+   "by": "gate",
+   "gate": "g2",
+   "audit": "c.permission_denied",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "c.audit_perm"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "input_path",
+   "by": "input",
+   "in": [
+    "path"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "must": [
+    "c.ctx",
+    "authz_facts"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  },
+  {
+   "key": "input_query",
+   "by": "input",
+   "in": [
+    "query"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "must": [
+    "c.ctx",
+    "authz_facts"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  },
+  {
+   "key": "not_found",
+   "by": "state",
+   "status": 404,
+   "code": "E_NOT_FOUND",
+   "text": "t_not_found",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "set_assignee"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "out": "ok",
+   "audit": "ticket_assigned",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "set_assignee",
+    "audit_ticket_assign"
+   ],
+   "may": [],
+   "built": true
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "rowcount",
+     "type": "int",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [],
+ "enqueues": [],
+ "idempotency": {
+  "mode": "natural",
+  "repeat_branch": "ok"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

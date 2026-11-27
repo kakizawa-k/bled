@@ -1,0 +1,195 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000a06",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g2"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g2"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "body",
+    "to": "body",
+    "fields": [
+     "ids"
+    ]
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_body"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "tally",
+    "v": [
+     "dict",
+     []
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "not",
+     [
+      "gi",
+      [
+       "l",
+       "body"
+      ],
+      [
+       "c",
+       "ids"
+      ]
+     ]
+    ],
+    "then": [
+     {
+      "op": "end",
+      "branch": "ok_none",
+      "v": [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "purged"
+         ],
+         [
+          "c",
+          false
+         ]
+        ]
+       ]
+      ]
+     }
+    ],
+    "else": [
+     {
+      "op": "for",
+      "to": "one",
+      "in": [
+       "gi",
+       [
+        "l",
+        "body"
+       ],
+       [
+        "c",
+        "ids"
+       ]
+      ],
+      "do": [
+       {
+        "op": "set",
+        "to": "r",
+        "v": [
+         "write",
+         "delete_one",
+         [
+          [
+           "ga",
+           [
+            "l",
+            "user"
+           ],
+           "tenant_id"
+          ],
+          [
+           "l",
+           "one"
+          ]
+         ]
+        ]
+       },
+       {
+        "op": "setitem",
+        "on": [
+         "l",
+         "tally"
+        ],
+        "key": [
+         "c",
+         "last"
+        ],
+        "v": [
+         "ga",
+         [
+          "l",
+          "r"
+         ],
+         "rowcount"
+        ]
+       }
+      ]
+     },
+     {
+      "op": "do",
+      "v": [
+       "audit",
+       "audit_notes_purge",
+       [
+        [
+         "c",
+         "success"
+        ],
+        [
+         "c",
+         "note"
+        ],
+        [
+         "c",
+         null
+        ],
+        [
+         "l",
+         "tally"
+        ]
+       ]
+      ]
+     },
+     {
+      "op": "end",
+      "branch": "ok",
+      "v": [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "purged"
+         ],
+         [
+          "c",
+          true
+         ]
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

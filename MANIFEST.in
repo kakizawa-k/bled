@@ -1,0 +1,4 @@
+recursive-include examples *
+recursive-include bled *.json *.sql *.md
+prune examples/__pycache__
+global-exclude __pycache__ *.pyc

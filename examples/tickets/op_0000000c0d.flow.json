@@ -1,0 +1,114 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c0d",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g2"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g2"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "tid"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "rows",
+    "v": [
+     "rows",
+     "get_ticket_desk",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ]
+     ],
+     [
+      "text",
+      "text",
+      "text",
+      "text"
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "not",
+     [
+      "l",
+      "rows"
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "not_found",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "dict",
+     [
+      [
+       [
+        "c",
+        "items"
+       ],
+       [
+        "l",
+        "rows"
+       ]
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

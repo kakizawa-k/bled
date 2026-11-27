@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]   # 77: license and license-files in [project] (PEP 639)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bled"
+version = "0.0.1"
+description = "Bled: an AI-era way of building a backend, and its binary language (dev tools)"
+requires-python = ">=3.12"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{name = "Blendix Inc. M&K"}]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/kakizawa-k/bled"
+Documentation = "https://github.com/kakizawa-k/bled/tree/main/docs"
+Issues = "https://github.com/kakizawa-k/bled/issues"
+
+[project.optional-dependencies]
+sign = ["cryptography"]
+
+[project.scripts]
+bled = "bled.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bled*"]
+
+[tool.setuptools.package-data]
+"bled.contract" = ["*.json"]
+"bled.flow" = ["*.json"]
+"bled.chain" = ["*.json"]
+"bled.figures" = ["*.json"]
+"bled.guard" = ["sql/*.sql"]
+"bled.wasm_entry" = ["*.md"]
+"bled.data" = ["measure_templates/*"]

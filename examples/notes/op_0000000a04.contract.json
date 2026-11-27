@@ -1,0 +1,463 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000a04",
+ "rev": 1,
+ "kind": "write",
+ "title": "PATCH /notes/{id}",
+ "block": "notes",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "PATCH",
+  "path": "/notes/{id}"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:PATCH /notes/{id}",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "json",
+   "required": true,
+   "extra": "ignore",
+   "max_bytes": 4096
+  },
+  "fields": [
+   {
+    "in": "path",
+    "name": "id",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   },
+   {
+    "in": "header",
+    "name": "idempotency-key",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   },
+   {
+    "in": "body",
+    "name": "title",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   },
+   {
+    "in": "body",
+    "name": "pinned",
+    "type": "bool",
+    "required": true,
+    "nullable": false
+   }
+  ]
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {
+  "t_not_found": {
+   "s": "note not found",
+   "n": 0
+  },
+  "t_conflict": {
+   "s": "idempotency key reused with a different request",
+   "n": 0
+  }
+ },
+ "audits": {
+  "note_updated": {
+   "category": "notes",
+   "action": "update",
+   "origin": "added"
+  }
+ },
+ "exprs": [
+  {
+   "key": "claim_key",
+   "slot": 3,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.idempotency_keys"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "key",
+     "use": "key",
+     "src": {
+      "input": "header.idempotency-key"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "insert into app.idempotency_keys (tenant_id, key) select bled.tenant(), $1->>1 where not exists (select 1 from app.idempotency_keys k where k.tenant_id = bled.tenant() and k.key = $1->>1)"
+   ],
+   "roles": [
+    "admin",
+    "member"
+   ]
+  },
+  {
+   "key": "update_note",
+   "slot": 1,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.notes"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "id",
+     "use": "key",
+     "src": {
+      "input": "path.id"
+     }
+    },
+    {
+     "name": "title",
+     "use": "value",
+     "src": {
+      "input": "body.title"
+     }
+    },
+    {
+     "name": "pinned",
+     "use": "value",
+     "src": {
+      "input": "body.pinned"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [
+    "note_updated"
+   ],
+   "audit_emit": [],
+   "sql": [
+    "update app.notes set title = $1->>2, pinned = ($1->>3)::boolean where tenant_id = bled.tenant() and id::text = $1->>1"
+   ],
+   "roles": [
+    "admin",
+    "member"
+   ]
+  },
+  {
+   "key": "audit_note_update",
+   "slot": 2,
+   "tx": 1,
+   "rw": "a",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.audit_log"
+   ],
+   "args": [
+    {
+     "name": "category",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "action",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "status",
+     "use": "value",
+     "src": {
+      "const": "success"
+     }
+    },
+    {
+     "name": "target_type",
+     "use": "value",
+     "src": {
+      "const": "note"
+     }
+    },
+    {
+     "name": "target_id",
+     "use": "value",
+     "src": {
+      "input": "path.id"
+     }
+    },
+    {
+     "name": "metadata",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "request_id",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    },
+    {
+     "name": "ip",
+     "use": "value",
+     "src": {
+      "mouth": true
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "update_note",
+     "rows": false
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [
+    "note_updated"
+   ],
+   "sql": [
+    "insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) values (bled.tenant(), bled.ticket_user(), 'notes', 'update', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now())"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "not_found",
+   "by": "state",
+   "status": 404,
+   "code": "E_NOT_FOUND",
+   "text": "t_not_found",
+   "audit": null,
+   "must": [
+    "c.ctx",
+    "claim_key",
+    "update_note"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "conflict",
+   "by": "state",
+   "status": 409,
+   "code": "E_CONFLICT",
+   "text": "t_conflict",
+   "audit": null,
+   "must": [
+    "c.ctx",
+    "claim_key"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "input_path",
+   "by": "input",
+   "in": [
+    "path"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "input_header",
+   "by": "input",
+   "in": [
+    "header"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "input_body",
+   "by": "input",
+   "in": [
+    "body"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "audit": "note_updated",
+   "out": "ok",
+   "must": [
+    "c.ctx",
+    "claim_key",
+    "update_note",
+    "audit_note_update"
+   ],
+   "may": [],
+   "built": true
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "rowcount",
+     "type": "int",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [],
+ "enqueues": [],
+ "idempotency": {
+  "mode": "key",
+  "key": "header.idempotency-key",
+  "ttl_s": 86400,
+  "repeat_branch": "ok",
+  "conflict_branch": "conflict"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

@@ -1,0 +1,36 @@
+{
+ "form": "bled-whole/2",
+ "figure": "correlation",
+ "elements": [
+  {
+   "type": "party",
+   "id": "d.mail_gateway",
+   "keys": {
+    "name": "d.mail_gateway"
+   },
+   "fields": {
+    "allowed_data": {
+     "src": "declared",
+     "v": [
+      "title"
+     ],
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "table",
+   "id": "notes",
+   "keys": {
+    "name": "notes"
+   },
+   "fields": {
+    "pii": {
+     "src": "declared",
+     "v": false,
+     "rule": "sample"
+    }
+   }
+  }
+ ]
+}

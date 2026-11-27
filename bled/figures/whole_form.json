@@ -1,0 +1,312 @@
+{
+ "classes": {
+  "a": "checked against the contracts (read_by names the rules)",
+  "b": "read by a rule inside the figures",
+  "c": "a name tag for readers (outside the comparison and the fingerprint)",
+  "d": "a declaration for readers that no check enforces yet (declared_not_enforced)"
+ },
+ "figures": {
+  "correlation": {
+   "elements": {
+    "party": {
+     "fields": {
+      "allowed_data": {
+       "class": "d",
+       "pair": "world: parties.allowed_data (= the data the operations send: egress[].data)",
+       "t": "list"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "egress[].dest"
+    },
+    "screen": {
+     "fields": {
+      "calls": {
+       "class": "d",
+       "pair": "world: screens.calls",
+       "t": "refs",
+       "to": "org.op"
+      }
+     },
+     "keys": [
+      "route",
+      "root"
+     ],
+     "pair": "none"
+    },
+    "table": {
+     "exists_in": "relation.table",
+     "fields": {
+      "pii": {
+       "class": "d",
+       "pair": "world: tables.pii",
+       "t": "bool"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "none"
+    }
+   },
+   "title": "相関図"
+  },
+  "dependency": {
+   "elements": {
+    "limits": {
+     "fields": {
+      "max_chain_len": {
+       "class": "a",
+       "pair": "world: limits.max_chain_len",
+       "read_by": "R4_limit",
+       "t": "int"
+      },
+      "no_cycle": {
+       "class": "a",
+       "pair": "world: limits.no_cycle",
+       "read_by": "R4_no_cycle_off, R4_cycle",
+       "t": "any"
+      }
+     },
+     "fixed_id": "limits",
+     "keys": [
+      "name"
+     ],
+     "pair": "none",
+     "singleton": true
+    },
+    "op_dep": {
+     "exists_in": "org.op",
+     "fields": {
+      "recheck": {
+       "class": "d",
+       "pair": "world: op_deps.recheck",
+       "t": "refs",
+       "to": "org.op"
+      }
+     },
+     "keys": [
+      "method",
+      "path"
+     ],
+     "pair": "none"
+    },
+    "same_group": {
+     "fields": {
+      "members": {
+       "class": "d",
+       "min": 2,
+       "pair": "world: same_groups.members",
+       "t": "refs",
+       "to": "org.op"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "none"
+    },
+    "task": {
+     "fields": {
+      "calls": {
+       "class": "a",
+       "pair": "world: tasks.calls",
+       "read_by": "R4_limit, R4_cycle, R4_task_used",
+       "t": "refs",
+       "to": "dependency.task"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "enqueues[].job"
+    },
+    "timer": {
+     "exists_in": "org.job",
+     "fields": {
+      "calls": {
+       "class": "a",
+       "pair": "world: timers.calls",
+       "read_by": "R4_task_used",
+       "t": "refs",
+       "to": "dependency.task"
+      },
+      "order": {
+       "class": "d",
+       "pair": "world: timers.order",
+       "t": "int"
+      },
+      "spec": {
+       "class": "d",
+       "pair": "world: timers.spec",
+       "t": "obj"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "none"
+    }
+   },
+   "title": "依存関係図"
+  },
+  "org": {
+   "elements": {
+    "block": {
+     "exists_in": null,
+     "fields": {
+      "owner": {
+       "class": "d",
+       "pair": "world: blocks.owner",
+       "t": "text"
+      },
+      "parent": {
+       "class": "b",
+       "nullable": true,
+       "pair": "world: blocks.parent",
+       "read_by": "E13, E24 (the tree), R1_block_used",
+       "t": "ref",
+       "to": "org.block"
+      },
+      "purpose": {
+       "class": "d",
+       "pair": "world: blocks.purpose",
+       "t": "obj"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "none (only the leaf blocks named by block)"
+    },
+    "job": {
+     "fields": {
+      "block": {
+       "class": "d",
+       "leaf": true,
+       "pair": "world: jobs.block",
+       "t": "ref",
+       "to": "org.block"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "id of the job contract"
+    },
+    "op": {
+     "fields": {
+      "block": {
+       "class": "a",
+       "leaf": true,
+       "pair": "operation: block",
+       "read_by": "R1_block",
+       "t": "ref",
+       "to": "org.block"
+      }
+     },
+     "keys": [
+      "method",
+      "path"
+     ],
+     "pair": "trigger.method + trigger.path"
+    }
+   },
+   "title": "組織図"
+  },
+  "relation": {
+   "elements": {
+    "link": {
+     "fields": {
+      "link_name": {
+       "class": "c",
+       "pair": "note",
+       "t": "text"
+      },
+      "read_allowed": {
+       "class": "a",
+       "pair": "operation: exprs[].reads x world: tables.owner_block",
+       "read_by": "R2_read, R2_link_used",
+       "t": "bool"
+      },
+      "write_allowed": {
+       "class": "a",
+       "pair": "operation: exprs[].writes x world: tables.owner_block",
+       "read_by": "R2_write, R2_link_used",
+       "t": "bool"
+      }
+     },
+     "key_refs": {
+      "from": "org.block",
+      "to": "org.block"
+     },
+     "keys": [
+      "from",
+      "to"
+     ],
+     "pair": "exprs[].reads / writes x the owner block of the table"
+    },
+    "table": {
+     "fields": {
+      "owner_block": {
+       "class": "a",
+       "leaf": true,
+       "pair": "world: tables.owner_block",
+       "read_by": "R2_read, R2_write, R2_table_used",
+       "t": "ref",
+       "to": "org.block"
+      }
+     },
+     "keys": [
+      "name"
+     ],
+     "pair": "exprs[].reads / writes"
+    }
+   },
+   "title": "関係図"
+  }
+ },
+ "forbidden_keys": [
+  "sql",
+  "expr",
+  "exprs",
+  "gates",
+  "branches",
+  "outputs",
+  "steps",
+  "fn",
+  "func",
+  "function",
+  "handler",
+  "qualname",
+  "callee",
+  "body",
+  "statements",
+  "reads",
+  "writes",
+  "egress",
+  "enqueues",
+  "tables",
+  "tasks_enqueued",
+  "calls_table"
+ ],
+ "form": "bled-whole/2",
+ "note": "4 つの図の file の形 (版 2)。図は「図にしか無い物」だけを持つ。口ごとの「読む表・書く表・外の相手・積む仕事」は契約の持ち物なので、図に持たない (相関図の op 要素と reads・writes・egress・enqueues の欄は無い)。契約が持つ物 (式・検査・分かれ・順・応答) と、関数の名前を持たない。",
+ "reader_keys": [
+  "note",
+  "rule"
+ ],
+ "src_values": [
+  "declared",
+  "inferred",
+  "stamped",
+  "empty"
+ ],
+ "why_values": [
+  "script",
+  "stamp",
+  "nodata"
+ ]
+}

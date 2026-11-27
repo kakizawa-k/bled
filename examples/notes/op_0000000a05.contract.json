@@ -1,0 +1,273 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000a05",
+ "rev": 1,
+ "kind": "write",
+ "title": "POST /outbox/{id}",
+ "block": "notes",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "POST",
+  "path": "/outbox/{id}"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:POST /outbox/{id}",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "none",
+   "required": false,
+   "extra": "ignore",
+   "max_bytes": 0
+  },
+  "fields": [
+   {
+    "in": "path",
+    "name": "id",
+    "type": "str",
+    "required": true,
+    "nullable": false
+   }
+  ]
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {},
+ "audits": {},
+ "exprs": [
+  {
+   "key": "queue_mail",
+   "slot": 1,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.outbox"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "id",
+     "use": "key",
+     "src": {
+      "input": "path.id"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "insert into app.outbox (tenant_id, dest, payload) values (bled.tenant(), 'd.mail_gateway', jsonb_build_object('note_id', $1->>1))"
+   ],
+   "roles": [
+    "admin",
+    "member"
+   ]
+  },
+  {
+   "key": "enqueue_send",
+   "slot": 2,
+   "tx": 1,
+   "rw": "w",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [],
+   "writes": [
+    "app.jobs"
+   ],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    },
+    {
+     "name": "id",
+     "use": "key",
+     "src": {
+      "input": "path.id"
+     }
+    }
+   ],
+   "cols": [
+    "n"
+   ],
+   "col_types": [
+    "int"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "insert into app.jobs (tenant_id, job, arg) values (bled.tenant(), 'job_00000000b1', $1->>1)"
+   ],
+   "roles": [
+    "admin",
+    "member"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "input_path",
+   "by": "input",
+   "in": [
+    "path"
+   ],
+   "status": 422,
+   "code": "E_VALIDATION",
+   "text": "c.t_validation",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "audit": null,
+   "out": "ok",
+   "must": [
+    "c.ctx",
+    "queue_mail",
+    "enqueue_send"
+   ],
+   "may": [],
+   "built": true
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "queued",
+     "type": "bool",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [
+  {
+   "key": "mail",
+   "dest": "d.mail_gateway",
+   "class": "mail",
+   "via": "outbox",
+   "expr": "queue_mail",
+   "after_tx": null,
+   "send": "json",
+   "recv": "none",
+   "timeout_ms": 5000,
+   "max_req_bytes": 4096,
+   "max_resp_bytes": 0,
+   "data": [
+    "title"
+   ]
+  }
+ ],
+ "enqueues": [
+  {
+   "job": "job_00000000b1",
+   "expr": "enqueue_send",
+   "max": 1
+  }
+ ],
+ "idempotency": {
+  "mode": "none"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

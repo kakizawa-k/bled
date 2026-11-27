@@ -1,0 +1,88 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c0e",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g2"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g2"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "tid"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "rows",
+    "v": [
+     "rows",
+     "list_replies_desk",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ]
+     ],
+     [
+      "text",
+      "text"
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "dict",
+     [
+      [
+       [
+        "c",
+        "items"
+       ],
+       [
+        "l",
+        "rows"
+       ]
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

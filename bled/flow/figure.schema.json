@@ -1,0 +1,955 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "bled-figure/1",
+ "title": "Bled の図 (操作 1 つ = 1 file)。契約 (bled-contract/1) と id で対になる、操作の中の流れ。式 (配列) の中の形は check_figure.py が見る",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "form",
+  "contract",
+  "contract_rev",
+  "frame",
+  "main",
+  "procs",
+  "filled",
+  "unknown",
+  "differs"
+ ],
+ "properties": {
+  "form": {
+   "const": "bled-figure/1"
+  },
+  "contract": {
+   "type": "string",
+   "pattern": "^(op|job)_[0-9a-f]{10}$"
+  },
+  "contract_rev": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "frame": {
+   "enum": [
+    "http_tx1"
+   ]
+  },
+  "main": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "steps"
+   ],
+   "properties": {
+    "steps": {
+     "$ref": "#/$defs/steps"
+    }
+   }
+  },
+  "procs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "params",
+     "steps"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+     },
+     "params": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+     },
+     "steps": {
+      "$ref": "#/$defs/steps"
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "filled": {
+   "enum": [
+    "machine",
+    "transpiler",
+    "run_record",
+    "ai"
+   ]
+  },
+  "unknown": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^/"
+   }
+  },
+  "note": {
+   "type": "string"
+  },
+  "differs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "type",
+     "at",
+     "removed",
+     "what",
+     "why",
+     "shows",
+     "when"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^d[0-9]+$"
+     },
+     "type": {
+      "type": "string",
+      "pattern": "^N[0-9]{2}[a-z]?$"
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "removed": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "what": {
+      "type": "string",
+      "minLength": 1
+     },
+     "why": {
+      "type": "string",
+      "minLength": 1
+     },
+     "when": {
+      "type": "string",
+      "minLength": 1
+     },
+     "detail": {
+      "type": "string"
+     },
+     "shows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "response",
+       "db",
+       "audit",
+       "egress"
+      ],
+      "properties": {
+       "response": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "db": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "audit": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "egress": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "contract_at": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^/"
+      }
+     }
+    }
+   }
+  }
+ },
+ "$defs": {
+  "steps": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/step"
+   }
+  },
+  "step": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "expr",
+      "gates"
+     ],
+     "properties": {
+      "op": {
+       "const": "authz"
+      },
+      "note": {
+       "type": "string"
+      },
+      "expr": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "gates": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       }
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "gate"
+     ],
+     "properties": {
+      "op": {
+       "const": "gate"
+      },
+      "note": {
+       "type": "string"
+      },
+      "gate": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "via": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "col": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "deny": {
+       "type": "string"
+      },
+      "would": {
+       "type": "string"
+      },
+      "deny_audit": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "would_audit": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "field",
+      "to"
+     ],
+     "properties": {
+      "op": {
+       "const": "in"
+      },
+      "note": {
+       "type": "string"
+      },
+      "field": {
+       "type": "string",
+       "pattern": "^(path|query|header)\\.[A-Za-z0-9_.\\[\\]-]+$"
+      },
+      "to": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "to",
+      "fields"
+     ],
+     "properties": {
+      "op": {
+       "const": "body"
+      },
+      "note": {
+       "type": "string"
+      },
+      "to": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "fields": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       }
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "branches"
+     ],
+     "properties": {
+      "op": {
+       "const": "check"
+      },
+      "note": {
+       "type": "string"
+      },
+      "branches": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       }
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "local",
+      "proc"
+     ],
+     "properties": {
+      "op": {
+       "const": "norm"
+      },
+      "note": {
+       "type": "string"
+      },
+      "local": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "proc": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "to",
+      "v"
+     ],
+     "properties": {
+      "op": {
+       "const": "set"
+      },
+      "note": {
+       "type": "string"
+      },
+      "to": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "v": {
+       "type": "array",
+       "minItems": 1
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "on",
+      "key",
+      "v"
+     ],
+     "properties": {
+      "op": {
+       "const": "setitem"
+      },
+      "note": {
+       "type": "string"
+      },
+      "on": {
+       "type": "array",
+       "minItems": 1
+      },
+      "key": {
+       "type": "array",
+       "minItems": 1
+      },
+      "v": {
+       "type": "array",
+       "minItems": 1
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "v"
+     ],
+     "properties": {
+      "op": {
+       "const": "do"
+      },
+      "note": {
+       "type": "string"
+      },
+      "v": {
+       "type": "array",
+       "minItems": 1
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op"
+     ],
+     "properties": {
+      "op": {
+       "const": "commit"
+      },
+      "note": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "cond",
+      "then",
+      "else"
+     ],
+     "properties": {
+      "op": {
+       "const": "if"
+      },
+      "note": {
+       "type": "string"
+      },
+      "cond": {
+       "type": "array",
+       "minItems": 1
+      },
+      "then": {
+       "$ref": "#/$defs/steps"
+      },
+      "else": {
+       "$ref": "#/$defs/steps"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "to",
+      "in",
+      "do"
+     ],
+     "properties": {
+      "op": {
+       "const": "for"
+      },
+      "note": {
+       "type": "string"
+      },
+      "to": {},
+      "in": {
+       "type": "array",
+       "minItems": 1
+      },
+      "do": {
+       "$ref": "#/$defs/steps"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "cond",
+      "do"
+     ],
+     "properties": {
+      "op": {
+       "const": "while"
+      },
+      "note": {
+       "type": "string"
+      },
+      "cond": {
+       "type": "array",
+       "minItems": 1
+      },
+      "do": {
+       "$ref": "#/$defs/steps"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op"
+     ],
+     "properties": {
+      "op": {
+       "const": "break"
+      },
+      "note": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op"
+     ],
+     "properties": {
+      "op": {
+       "const": "continue"
+      },
+      "note": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "v"
+     ],
+     "properties": {
+      "op": {
+       "const": "return"
+      },
+      "note": {
+       "type": "string"
+      },
+      "v": {
+       "type": "array",
+       "minItems": 1
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "branch"
+     ],
+     "properties": {
+      "op": {
+       "const": "end"
+      },
+      "note": {
+       "type": "string"
+      },
+      "branch": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "v": {
+       "type": "array",
+       "minItems": 1
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "msg",
+      "det"
+     ],
+     "properties": {
+      "op": {
+       "const": "fail"
+      },
+      "note": {
+       "type": "string"
+      },
+      "branch": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "msg": {
+       "type": "array",
+       "minItems": 1
+      },
+      "det": {
+       "type": "array",
+       "minItems": 1
+      },
+      "status": {
+       "type": "integer",
+       "minimum": 400,
+       "maximum": 599
+      },
+      "code": {
+       "type": "string",
+       "pattern": "^E_[A-Z0-9_]+$"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "type",
+      "branch"
+     ],
+     "properties": {
+      "op": {
+       "const": "raise"
+      },
+      "note": {
+       "type": "string"
+      },
+      "type": {
+       "type": "string"
+      },
+      "branch": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op"
+     ],
+     "properties": {
+      "op": {
+       "const": "reraise"
+      },
+      "note": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "branch",
+      "why"
+     ],
+     "properties": {
+      "op": {
+       "const": "todo"
+      },
+      "note": {
+       "type": "string"
+      },
+      "branch": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "why": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "do",
+      "catch",
+      "else"
+     ],
+     "properties": {
+      "op": {
+       "const": "try"
+      },
+      "note": {
+       "type": "string"
+      },
+      "do": {
+       "$ref": "#/$defs/steps"
+      },
+      "else": {
+       "$ref": "#/$defs/steps"
+      },
+      "catch": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "types",
+         "as",
+         "do"
+        ],
+        "properties": {
+         "types": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         },
+         "as": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "do": {
+          "$ref": "#/$defs/steps"
+         }
+        }
+       }
+      },
+      "fix": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^d[0-9]+$"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

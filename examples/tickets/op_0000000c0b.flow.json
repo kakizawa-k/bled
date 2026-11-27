@@ -1,0 +1,249 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c0b",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g3"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g3"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "tid"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "rows",
+    "v": [
+     "rows",
+     "get_status",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ]
+     ],
+     [
+      "text"
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "not",
+     [
+      "l",
+      "rows"
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "not_found",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "set",
+    "to": "st",
+    "v": [
+     "gi",
+     [
+      "gi",
+      [
+       "l",
+       "rows"
+      ],
+      [
+       "c",
+       0
+      ]
+     ],
+     [
+      "c",
+      "status"
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "!=",
+     [
+      "l",
+      "st"
+     ],
+     [
+      "c",
+      "closed"
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "conflict",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "set",
+    "to": "m",
+    "v": [
+     "write",
+     "delete_messages",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "set",
+    "to": "r",
+    "v": [
+     "write",
+     "delete_ticket",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "do",
+    "v": [
+     "audit",
+     "audit_ticket_delete",
+     [
+      [
+       "c",
+       "success"
+      ],
+      [
+       "c",
+       "ticket"
+      ],
+      [
+       "l",
+       "tid"
+      ],
+      [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "rowcount"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "r"
+          ],
+          "rowcount"
+         ]
+        ],
+        [
+         [
+          "c",
+          "messages"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "m"
+          ],
+          "rowcount"
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "l",
+     "r"
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

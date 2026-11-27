@@ -1,0 +1,59 @@
+{
+ "blocks": [
+  {
+   "name": "app",
+   "owner": "platformteam",
+   "parent": null,
+   "purpose": {
+    "note": "the whole sample service"
+   }
+  },
+  {
+   "name": "platform",
+   "owner": "platformteam",
+   "parent": "app",
+   "purpose": {
+    "note": "audit log and shared tables"
+   }
+  },
+  {
+   "name": "tickets",
+   "owner": "supportteam",
+   "parent": "app",
+   "purpose": {
+    "note": "tickets of a tenant"
+   }
+  }
+ ],
+ "form": "bled-world/1",
+ "jobs": [],
+ "limits": [
+  {
+   "max_chain_len": 3,
+   "name": "limits",
+   "no_cycle": true
+  }
+ ],
+ "op_deps": [],
+ "parties": [],
+ "same_groups": [],
+ "screens": [],
+ "tables": [
+  {
+   "name": "audit_log",
+   "owner_block": "platform"
+  },
+  {
+   "name": "ticket_messages",
+   "owner_block": "tickets",
+   "pii": true
+  },
+  {
+   "name": "tickets",
+   "owner_block": "tickets",
+   "pii": false
+  }
+ ],
+ "tasks": [],
+ "timers": []
+}

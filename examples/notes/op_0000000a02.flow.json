@@ -1,0 +1,110 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000a02",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "query.title",
+    "to": "title"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_query"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "r",
+    "v": [
+     "write",
+     "insert_note",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "title"
+      ],
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "user_id"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "do",
+    "v": [
+     "audit",
+     "audit_note_create",
+     [
+      [
+       "c",
+       "success"
+      ],
+      [
+       "c",
+       "note"
+      ],
+      [
+       "l",
+       "title"
+      ],
+      [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "rowcount"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "r"
+          ],
+          "rowcount"
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "l",
+     "r"
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

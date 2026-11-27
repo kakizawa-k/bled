@@ -1,0 +1,227 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000a04",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "note_id"
+   },
+   {
+    "op": "in",
+    "field": "header.idempotency-key",
+    "to": "idem"
+   },
+   {
+    "op": "body",
+    "to": "body",
+    "fields": [
+     "title",
+     "pinned"
+    ]
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path",
+     "input_header",
+     "input_body"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "k",
+    "v": [
+     "write",
+     "claim_key",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "idem"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "==",
+     [
+      "ga",
+      [
+       "l",
+       "k"
+      ],
+      "rowcount"
+     ],
+     [
+      "c",
+      0
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "conflict",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "set",
+    "to": "r",
+    "v": [
+     "write",
+     "update_note",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "note_id"
+      ],
+      [
+       "gi",
+       [
+        "l",
+        "body"
+       ],
+       [
+        "c",
+        "title"
+       ]
+      ],
+      [
+       "gi",
+       [
+        "l",
+        "body"
+       ],
+       [
+        "c",
+        "pinned"
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "==",
+     [
+      "ga",
+      [
+       "l",
+       "r"
+      ],
+      "rowcount"
+     ],
+     [
+      "c",
+      0
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "not_found",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "do",
+    "v": [
+     "audit",
+     "audit_note_update",
+     [
+      [
+       "c",
+       "success"
+      ],
+      [
+       "c",
+       "note"
+      ],
+      [
+       "l",
+       "note_id"
+      ],
+      [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "rowcount"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "r"
+          ],
+          "rowcount"
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "l",
+     "r"
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

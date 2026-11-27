@@ -1,0 +1,132 @@
+# Bled
+
+**Bled is a way to build a web backend whose code is written by an AI model.**
+The model's code cannot do more than a written specification allows.
+You write that specification as a *contract*: one JSON file per operation, saying what it takes, checks, calls and returns.
+A tool turns each contract into a small program, called a *mouth*.
+The tool checks that every mouth is exactly what its contract produces, and then signs the whole set.
+The server starts only a signed set.
+Rules inside the database refuse what a contract does not allow, even when a mouth is wrong.
+
+Version 0.0.1 · research stage (2026-11-27) · not for production use · Apache License 2.0 · Python 3.12, no dependencies.
+
+Overview page (English / 日本語 / 中文): https://kakizawa-k.github.io/bled/ (its source is [`docs/index.html`](docs/index.html)). 日本語の README: [`README.ja.md`](README.ja.md).
+
+## Try it (about 2 seconds, no database needed)
+
+From the root of this repository:
+
+```
+python -m bled demo --no-db
+```
+
+Measured: 1.7 s on one Windows 11 x64 machine. It checks the 6 sample operations, builds and signs them, shows that a bundle with one byte changed is refused (exit code 33), and runs 18 requests against a fake database: 0 differ from the contract. It prints the path of its work directory and keeps it (`--clean` removes it).
+
+With PostgreSQL 16 on the machine (`initdb`, `pg_ctl`, `psql` on `PATH`, or `--pg-bin <dir>`), the full version also runs the database-side guard on a temporary database:
+
+```
+python -m bled demo
+```
+
+Without those tools it falls back to the no-database version. `python -m bled doctor` checks the machine; `python -m bled new <dir>` writes a starting project.
+
+![From a contract to a running binary, and what the database enforces](docs/figures/chain.svg)
+
+## Words used on this page
+
+- **contract**: a JSON file that describes one operation: inputs and their checks, branches, which database expressions are called and in what order, and the response.
+- **flow**: the steps of one operation, as a diagram (JSON).
+- **mouth**: the small binary that runs one operation. It cannot send SQL; it can only call, by number, the expressions its contract lists.
+- **seal**: an Ed25519 signature over the whole set of checked binaries. The runtime checks it before it loads anything.
+- **guard** / **net**: the rules inside PostgreSQL (roles without table rights, signed tickets, row policies, a check at commit). "Net removed" means a copy with those rules taken out, used to show that the attacks are real.
+- **coordinator**: the agent that assigns work and re-runs every number separately from the agents that built the component (with random seeds the builders never saw).
+- **†**: a number only the builder reported; the coordinator has not re-run it. Numbers without † were re-run by the coordinator.
+
+## What is checked, and what is not yet
+
+Numbers re-run by the coordinator on 2026-11-27 (night), each on an export of one commit of this tree, unless marked †.
+
+| What | Result |
+|---|---|
+| A binary is exactly what its contract and flow produce | 23 operations, 35,350 rewrites of every value of their contracts and flows, each entered next to the original binary: **0 passed**. Without this check: 2,357 pass |
+| Contracts and diagrams say the same thing | The operation contracts and one world contract must re-emit the four whole-system diagrams exactly, or nothing is built or sealed. Of 971 and 1,206 rewrites of diagram values in the two samples, the only ones that reach the seal are annotations (56 and 66) and pure reorderings (15 and 20): **0 others** (before this check, 153 and 172 reached it). Of 361 rewrites of the two world contracts with the diagrams left alone, 351 are refused and 10 are reorderings that re-emit the same diagrams: 0 pass while the diagrams differ |
+| Breaking the chain around the core | 300 duplicate-contract attacks and 255 overlapping-route attacks: 0 reached a wrong mouth or the seal. A role check written by the contract is emitted in front of each expression call: 944 runs over 236 binaries, 0 calls by a role the contract does not list |
+| Package self-test (`python -m bled selftest`) | PASS 17, FAIL 0. Each of the 21 registered gates has a fault that only it stops; hiding any one turns the self-test red. 78 unit tests pass in the 5 suites that need no database |
+| Database-side guard (fresh PostgreSQL 16) | 267 attack kinds, twice in a row: **0 got through**, 0 broken. With the guard's privilege net removed, 84 get through. 32 of 32 seeded faulty versions found. 18 guard tests pass. Demo with the database: 19 requests (6 of 6 successes, 13 of 13 refusals), 0 reached another tenant's rows |
+| Reading a flow as Python and back (`python -m bled.decompile`) | 20 sample flows: flow to Python to the same flow. `run` goes through the emitter and the reference runtime (no second interpreter). The emitter writes 52 of the 64 readable forms |
+| Reusing existing code (C and the CPython 3.12.10 interpreter, through WebAssembly) | All 188 instruction kinds on 294,908 edge-value inputs: 0 mismatches (`repro/wasm_entry_ops.py` runs this from the repository alone). The interpreter runs as one executable with no Python at run time; 45 expressions give the same 3,342 bytes of output as a WebAssembly runtime. A library test of 163 rows: 125 give the original's result. The slowest row is about **5 times slower** than the original CPython (1.3 s against 0.26 s) |
+
+### Known open issues (not hidden)
+
+- **Attack rounds.** Four rounds of attack by separately prompted agents found 38 problems. They are being closed by root cause rather than one at a time; a technical report with the full list and counts is in preparation.
+- **Contracts and diagrams.** A diagram says which block reads or writes which table, not which expression does: of 158 rewrites of the diagram-facing fields of operation contracts, 115 are refused and 43 pass because the re-emitted diagrams are identical (each takes a table out of one expression while another expression of the same block still touches it). The world contract lives in a provisional place (`figures/world.json`), has no schema file or error codes of its own yet, and there is no `bled figures emit` command yet.
+- **Database-side guard.** It detects changes made by an administrator (settings, grants, replaced built-in functions) and closes the entry; it does not prevent them. The keys of an audit row's free-form field are not bound yet. Details and the remaining hand-written lists: [`docs/guard.md`](docs/guard.md).
+- 10 of the 21 registered gates still match forms or lists instead of comparing with a re-emission.
+- A ticket whose role field is null, a number or a boolean ends in status 500 instead of 403 (the expression is not called).
+- The machine-code runtime and the single executable are **Windows x64 only**. **macOS has not been tried.** The Linux executable is the builder's count†.
+- **CI has never been run.** `.github/workflows/ci.yml` is written and is started by hand; its first results will be recorded in `docs/status.md`.
+- Part of the comments in the source are in Japanese. What the tools print to a user is English or Japanese, chosen with `BLED_LANG`.
+- Exception instructions are not converted yet; threads are not accepted by the common entry.
+
+Full dated list: [`docs/status.md`](docs/status.md). Questions: [`docs/faq.md`](docs/faq.md). Reproducing the numbers: [`docs/reproduce.md`](docs/reproduce.md) and `repro/`.
+
+## Where it stands, and where help is wanted
+
+The foundation works: contracts and diagrams as the source of truth, binaries admitted only if the source re-emits them byte for byte, a sealed store, a database-side guard, and existing C code (CPython included) reused by rule-based translation. What is not done is mostly optimisation and breadth. We would like help with it.
+
+- **Speed.** The translated CPython is about 5 times slower than the original on our slowest test row (1.3 s against 0.26 s). A faster machine-code generator exists as a candidate (about 0.7 s), but it does not pass every acceptance check yet, so it is not in this tree.
+- **Whole existing backends.** Translated code has no threads, processes or sockets yet, and native extensions written in Rust pass only in part.
+- **The emitter** writes 52 of the 64 forms that the readable Python view can express.
+- **Other machines.** Every number was measured on one Windows x64 machine. Runs on Linux and macOS, and a first CI run, are open.
+- **Breaking it.** A technical report that lists every break found so far, with its count, is in preparation; until it is out, [`docs/status.md`](docs/status.md) says what is open. A new break is the most useful contribution; [`SECURITY.md`](SECURITY.md) says how to report one.
+- **A baseline, and people.** Nobody has measured yet whether contracts and diagrams are easier to review than code, or compared the same operations written in a conventional language behind the same guard.
+
+Start with [`docs/status.md`](docs/status.md) (what is open, with causes) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Which commands run where
+
+| Command | Windows x64 | Linux x86-64 | macOS |
+|---|---|---|---|
+| `contract`, `flow`, `emit`, `conform`, `chain`, `seal`, `run`, `decompile`, `demo --no-db` (reference runtime, Python) | yes | self-test ran under WSL (1 item cannot run there)† | not tried |
+| machine-code runtime, `runtime build`, the single executable | yes | no (builder's Linux executable†) | no |
+| `guard`, `demo` with a database | yes (PostgreSQL 16) | not re-run | not tried |
+
+## What Bled is
+
+1. **The source of truth is a contract plus diagrams, not code.** Identifiers are assigned by machine. `docs/concept.md`.
+2. **The body of an operation is a mouth** that a model writes; it can only call the expressions its contract declares. `docs/architecture.md`.
+3. **The database stops a wrong or hostile mouth**: no table privileges for the mouth's role, a signed ticket verified inside the database, row-level tenant policies, a commit-time check against audit records. `docs/guard.md`.
+4. **Only binaries that match their contract and diagrams run**: a chain of checks ends in a seal that the runtime verifies in machine code. `docs/guarantee.md`.
+5. **Translating and decompiling** let existing code cross over; a copy is accepted only when it behaves the same on the same inputs. `docs/translate.md`, `docs/inherit.md`, `docs/decompile.md`.
+6. **Measurement rules**: lines are fixed before results, the builder's own checks are not trusted, checks are tested with planted faults. `docs/measurement_rules.md`.
+
+## Layout
+
+| File | Content |
+|---|---|
+| `docs/install.md`, `docs/quickstart.md`, `docs/tutorial.md` | what can be run today, step by step |
+| `docs/concept.md`, `docs/architecture.md`, `docs/guarantee.md`, `docs/guard.md` | the design |
+| `docs/translate.md`, `docs/inherit.md`, `docs/decompile.md`, `docs/whole_figures.md`, `docs/gpu.md` | the other tools and measurements |
+| `docs/reference_*.md` | every field, step, rule number, exit code and command |
+| `docs/measurement_rules.md`, `docs/playbook.md`, `docs/for_agents.md` | how numbers are produced and checked |
+| `docs/status.md`, `docs/faq.md`, `docs/reproduce.md` | status, questions, reproduction |
+| `examples/notes/`, `examples/tickets/` | a 6-operation and a 14-operation sample |
+| `repro/` | one script per reproducible number |
+
+The main documents have a Japanese counterpart (`*.ja.md`); the English files are primary. `CONTRIBUTING.md`, `SECURITY.md` and the READMEs under `examples/` and `bled/wasm_entry/PROFILE.md` are English only.
+
+## How to cite and credit
+
+- **Using or redistributing the software** (as it is, or changed; commercial use included): allowed, under the Apache License 2.0, on one condition that matters to us: **say that it comes from us**. Ship `LICENSE` and `NOTICE` with every copy and every work derived from it. `NOTICE` carries the line "Based on Bled by Blendix Inc. M&K", and section 4 (d) of the license requires that its attribution notices be carried along (in a NOTICE file, in the documentation, or wherever the derived work shows third-party notices). Keep the copyright and attribution notices in the files, and state in each file you changed that you changed it.
+- **Mentioning it in a paper or an article**: cite this repository, as given in [`CITATION.cff`](CITATION.cff). A technical report (Shunichi Matsuda and Keigo Kakizawa, "Admitting Only Re-Emittable Binaries: Contracts and Whole-System Diagrams as the Source of Truth for Model-Written Backends, and What Three Adversarial Rounds Found") is in preparation; when it is published, `CITATION.cff` will point to it.
+- **The technical report**, when it is published, will be under a different license from the software, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): reuse with credit.
+
+## How it was made
+
+Bled was built with language models. The authors set the vision, the goals and the acceptance criteria, and approved or rejected every design proposal. The implementation, the experiments and measurements, the adversarial readings and the first drafts of these documents were produced by language-model agents, each role in a separate context: the coordinator that re-ran the numbers was Claude Fable 5.2, and the builders, attackers and readers were Claude Opus 5.5 and Claude Sonnet 5.5 agents (models by Anthropic). All of these roles were played by models of one family, which is a limit of the evidence; a technical report, in preparation, says so and describes the method. The authors take responsibility for the content.
+
+## License and contact
+
+Apache License 2.0: see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Security reports: [`SECURITY.md`](SECURITY.md). Contact: info@blendix.net. Repository: https://github.com/kakizawa-k/bled. People who contributed: [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+
+Made by: Blendix Inc. M&K. Company: https://blendix.net. GitHub: https://github.com/kakizawa-k and https://github.com/msblendix.

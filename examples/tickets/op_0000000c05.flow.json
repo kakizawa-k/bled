@@ -1,0 +1,156 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c05",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g2"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g2"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "tid"
+   },
+   {
+    "op": "in",
+    "field": "query.assignee",
+    "to": "assignee"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path",
+     "input_query"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "r",
+    "v": [
+     "write",
+     "set_assignee",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ],
+      [
+       "l",
+       "assignee"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "==",
+     [
+      "ga",
+      [
+       "l",
+       "r"
+      ],
+      "rowcount"
+     ],
+     [
+      "c",
+      0
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "not_found",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "do",
+    "v": [
+     "audit",
+     "audit_ticket_assign",
+     [
+      [
+       "c",
+       "success"
+      ],
+      [
+       "c",
+       "ticket"
+      ],
+      [
+       "l",
+       "tid"
+      ],
+      [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "rowcount"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "r"
+          ],
+          "rowcount"
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "l",
+     "r"
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

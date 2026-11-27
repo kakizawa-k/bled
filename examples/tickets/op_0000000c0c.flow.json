@@ -1,0 +1,73 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c0c",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g2"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g2"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "rows",
+    "v": [
+     "rows",
+     "count_by_status",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ]
+     ],
+     [
+      "text",
+      "text"
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "dict",
+     [
+      [
+       [
+        "c",
+        "items"
+       ],
+       [
+        "l",
+        "rows"
+       ]
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

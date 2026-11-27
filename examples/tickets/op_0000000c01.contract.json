@@ -1,0 +1,163 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000c01",
+ "rev": 1,
+ "kind": "read",
+ "title": "GET /my/tickets",
+ "block": "tickets",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "GET",
+  "path": "/my/tickets"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:GET /my/tickets",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "none",
+   "required": false,
+   "extra": "ignore",
+   "max_bytes": 0
+  },
+  "fields": []
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {},
+ "audits": {},
+ "exprs": [
+  {
+   "key": "list_mine",
+   "slot": 1,
+   "tx": 1,
+   "rw": "r",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [],
+   "reads": [
+    "app.tickets"
+   ],
+   "writes": [],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    }
+   ],
+   "cols": [
+    "id",
+    "title",
+    "status"
+   ],
+   "col_types": [
+    "text",
+    "text",
+    "text"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "select t.id::text as id, t.title, t.status from app.tickets t where t.tenant_id = bled.tenant() and t.requester_id = bled.ticket_user() order by t.id"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "out": "ok",
+   "must": [
+    "c.ctx",
+    "list_mine"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "items",
+     "type": "list",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [],
+ "enqueues": [],
+ "idempotency": {
+  "mode": "na"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

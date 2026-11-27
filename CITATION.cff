@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. A technical report is in preparation; this file will point to it when it is published. When you redistribute the software, keep LICENSE and NOTICE with it (Apache License 2.0, section 4)."
+title: "Bled"
+abstract: "A way to build web backends whose code is written by AI models: contracts and whole-system diagrams are the source of truth, only binaries that equal what the source re-emits are admitted and sealed, and the database refuses what a contract does not allow."
+type: software
+authors:
+  - family-names: "Matsuda"
+    given-names: "Shunichi"
+  - family-names: "Kakizawa"
+    given-names: "Keigo"
+version: 0.0.1
+date-released: "2026-11-28"
+license: Apache-2.0
+repository-code: "https://github.com/kakizawa-k/bled"

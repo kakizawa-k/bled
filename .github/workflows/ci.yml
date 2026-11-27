@@ -1,0 +1,69 @@
+# NOT YET RUN. This workflow has never been run, on any runner: nothing in it is confirmed. The first run may fail
+# for reasons that are not visible from here. A red first run is a result to report, not a reason to edit the lines.
+#
+# What it is meant to show: the package's self-test, the measurement-tool self-test and the unit tests, on Linux,
+# Windows and macOS, with Python 3.12 and no dependency beyond the standard library.
+#
+# What to expect (unconfirmed, from the documents):
+# - The machine-code runtime is x86-64. Item (h) of the self-test needs it; on a runner that cannot run it the
+#   self-test is meant to report NOTRUN with a reason, not FAIL. macOS runners on Apple silicon cannot run x86-64
+#   machine code natively, so the macOS job is allowed to fail (continue-on-error) until that is confirmed.
+# - The tests that need a real PostgreSQL are skipped here (no server is named).
+# - The self-test uses 127.0.0.1 ports 8720 and 8723 for a moment.
+
+name: ci
+
+on:
+  workflow_dispatch:      # started by hand until the first runs are confirmed (see docs/status.md); then push is added
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package self-test (run from outside the source tree)
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -X utf8 -B -m bled selftest
+      - name: Measurement-tool self-test
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -X utf8 -B -m bled.measure selftest
+      - name: Unit tests
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: python -X utf8 -B -m unittest discover -s tests -t .
+
+  package:
+    name: pip install (unconfirmed)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install into a fresh virtual environment and run the command
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install .
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/venv/bin/bled" --help
+          "$RUNNER_TEMP/venv/bin/bled" selftest

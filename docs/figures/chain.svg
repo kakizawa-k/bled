@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="t d">
+  <title id="t">From a contract to a running binary, and what the database enforces</title>
+  <desc id="d">Top row: contract and four diagrams, emitter and check bundle, a byte-for-byte match to a re-emit from the source (with a path-by-path check kept as a second look), seal, and the machine-code runtime that loads only sealed bundles. Bottom band: the database enforces the guard, with five parts.</desc>
+  <rect x="0" y="0" width="960" height="600" fill="#FFFFFF"/>
+  <text x="30" y="38" font-family="sans-serif" font-size="22" font-weight="700" fill="#2B2B2B">From a contract to a running binary</text>
+  <text x="30" y="60" font-family="sans-serif" font-size="13" fill="#4A4A4A">Each step can reject. A binary that fails one does not go on.</text>
+
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2B2B2B"/>
+    </marker>
+  </defs>
+
+  <!-- row 1 -->
+  <rect x="30" y="85" width="160" height="120" rx="10" fill="#FFC93C" stroke="#2B2B2B" stroke-width="2"/>
+  <text font-family="sans-serif" font-size="15" font-weight="700" fill="#2B2B2B"><tspan x="42" y="110">1  Source of truth</tspan></text>
+  <text font-family="sans-serif" font-size="13" fill="#2B2B2B"><tspan x="42" y="134">Contract per operation</tspan><tspan x="42" y="152">+ 4 whole-system</tspan><tspan x="42" y="170">diagrams.</tspan><tspan x="42" y="188">No function names.</tspan></text>
+
+  <rect x="226" y="85" width="160" height="120" rx="10" fill="#FFC93C" stroke="#2B2B2B" stroke-width="2"/>
+  <text font-family="sans-serif" font-size="15" font-weight="700" fill="#2B2B2B"><tspan x="238" y="110">2  Emit + check</tspan></text>
+  <text font-family="sans-serif" font-size="13" fill="#2B2B2B"><tspan x="238" y="134">Mouth binary, then a</tspan><tspan x="238" y="152">bundle of checks.</tspan><tspan x="238" y="170">Any stage fails: not</tspan><tspan x="238" y="188">admitted.</tspan></text>
+
+  <rect x="422" y="85" width="160" height="120" rx="10" fill="#FFC93C" stroke="#2B2B2B" stroke-width="2"/>
+  <text font-family="sans-serif" font-size="15" font-weight="700" fill="#2B2B2B"><tspan x="434" y="110">3  Match to source</tspan></text>
+  <text font-family="sans-serif" font-size="13" fill="#2B2B2B"><tspan x="434" y="134">Re-emit from source:</tspan><tspan x="434" y="150">byte-identical, or</tspan><tspan x="434" y="166">not admitted. The</tspan><tspan x="434" y="182">path-by-path check</tspan><tspan x="434" y="198">stays as 2nd look.</tspan></text>
+
+  <rect x="618" y="85" width="160" height="120" rx="10" fill="#FFC93C" stroke="#2B2B2B" stroke-width="2"/>
+  <text font-family="sans-serif" font-size="15" font-weight="700" fill="#2B2B2B"><tspan x="630" y="110">4  Seal</tspan></text>
+  <text font-family="sans-serif" font-size="13" fill="#2B2B2B"><tspan x="630" y="134">Re-runs every check</tspan><tspan x="630" y="152">from the store, then</tspan><tspan x="630" y="170">signs (Ed25519) bundle,</tspan><tspan x="630" y="188">library, version, floor.</tspan></text>
+
+  <rect x="814" y="85" width="120" height="120" rx="10" fill="#FFC93C" stroke="#2B2B2B" stroke-width="2"/>
+  <text font-family="sans-serif" font-size="15" font-weight="700" fill="#2B2B2B"><tspan x="826" y="110">5  Runtime</tspan></text>
+  <text font-family="sans-serif" font-size="13" fill="#2B2B2B"><tspan x="826" y="134">Machine code.</tspan><tspan x="826" y="152">Verifies the seal</tspan><tspan x="826" y="170">before loading.</tspan><tspan x="826" y="188">No seal: no load.</tspan></text>
+
+  <line x1="190" y1="145" x2="224" y2="145" stroke="#2B2B2B" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="386" y1="145" x2="420" y2="145" stroke="#2B2B2B" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="582" y1="145" x2="616" y2="145" stroke="#2B2B2B" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="778" y1="145" x2="812" y2="145" stroke="#2B2B2B" stroke-width="2" marker-end="url(#ar)"/>
+
+  <!-- link down -->
+  <line x1="874" y1="205" x2="874" y2="283" stroke="#2B2B2B" stroke-width="2" marker-end="url(#ar)"/>
+  <text x="884" y="250" font-family="sans-serif" font-size="12" fill="#2B2B2B">calls</text>
+  <text x="884" y="265" font-family="sans-serif" font-size="12" fill="#2B2B2B">by number</text>
+
+  <!-- DB band -->
+  <rect x="30" y="285" width="904" height="270" rx="14" fill="#FFFFFF" stroke="#2B2B2B" stroke-width="3"/>
+  <rect x="30" y="285" width="904" height="40" rx="14" fill="#FFC93C" stroke="#2B2B2B" stroke-width="3"/>
+  <text x="48" y="312" font-family="sans-serif" font-size="17" font-weight="700" fill="#2B2B2B">The database enforces: a wrong or hostile mouth is stopped here, not in the application</text>
+
+  <rect x="48" y="345" width="168" height="130" rx="8" fill="#FFF3CC" stroke="#2B2B2B" stroke-width="1.5"/>
+  <text font-family="sans-serif" font-size="13" font-weight="700" fill="#2B2B2B"><tspan x="58" y="368">Role with no table</tspan><tspan x="58" y="384">privileges</tspan></text>
+  <text font-family="sans-serif" font-size="12" fill="#2B2B2B"><tspan x="58" y="406">The mouth's role may</tspan><tspan x="58" y="421">only call one entry</tspan><tspan x="58" y="436">function. No SQL of</tspan><tspan x="58" y="451">its own.</tspan></text>
+
+  <rect x="228" y="345" width="168" height="130" rx="8" fill="#FFF3CC" stroke="#2B2B2B" stroke-width="1.5"/>
+  <text font-family="sans-serif" font-size="13" font-weight="700" fill="#2B2B2B"><tspan x="238" y="368">Ticket checked</tspan><tspan x="238" y="384">inside the database</tspan></text>
+  <text font-family="sans-serif" font-size="12" fill="#2B2B2B"><tspan x="238" y="406">Tenant, user, expiry,</tspan><tspan x="238" y="421">signature, on every</tspan><tspan x="238" y="436">call. The gate looks</tspan><tspan x="238" y="451">up current status.</tspan></text>
+
+  <rect x="408" y="345" width="168" height="130" rx="8" fill="#FFF3CC" stroke="#2B2B2B" stroke-width="1.5"/>
+  <text font-family="sans-serif" font-size="13" font-weight="700" fill="#2B2B2B"><tspan x="418" y="368">Tenant boundary</tspan><tspan x="418" y="384">as row policies</tspan></text>
+  <text font-family="sans-serif" font-size="12" fill="#2B2B2B"><tspan x="418" y="406">Every table is limited</tspan><tspan x="418" y="421">to the ticket's tenant.</tspan><tspan x="418" y="436">Permission conditions</tspan><tspan x="418" y="451">sit in the expressions.</tspan></text>
+
+  <rect x="588" y="345" width="168" height="130" rx="8" fill="#FFF3CC" stroke="#2B2B2B" stroke-width="1.5"/>
+  <text font-family="sans-serif" font-size="13" font-weight="700" fill="#2B2B2B"><tspan x="598" y="368">Request route held</tspan><tspan x="598" y="384">by the database</tspan></text>
+  <text font-family="sans-serif" font-size="12" fill="#2B2B2B"><tspan x="598" y="406">One row: which</tspan><tspan x="598" y="421">expressions, in what</tspan><tspan x="598" y="436">order. Only definer</tspan><tspan x="598" y="451">functions touch it.</tspan></text>
+
+  <rect x="768" y="345" width="154" height="130" rx="8" fill="#FFF3CC" stroke="#2B2B2B" stroke-width="1.5"/>
+  <text font-family="sans-serif" font-size="13" font-weight="700" fill="#2B2B2B"><tspan x="778" y="368">Commit-time check</tspan></text>
+  <text font-family="sans-serif" font-size="12" fill="#2B2B2B"><tspan x="778" y="392">Writes and audit</tspan><tspan x="778" y="407">records must match,</tspan><tspan x="778" y="422">in both directions,</tspan><tspan x="778" y="437">in one transaction.</tspan></text>
+
+  <text x="48" y="505" font-family="sans-serif" font-size="13" fill="#2B2B2B">Measured on the public guard: 192 attack kinds, 0 got through; with the guard's net removed, 52 do; 14 of 14 seeded faulty versions found.</text>
+  <text x="48" y="527" font-family="sans-serif" font-size="13" fill="#2B2B2B">Not the default yet: the separated-roles arrangement (without it, 1 password self-change remains).</text>
+  <text x="30" y="582" font-family="sans-serif" font-size="12" fill="#4A4A4A">Research stage. A chain of checks and a signature, not a proof. Open items: docs/status.md.</text>
+</svg>

@@ -1,0 +1,336 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c03",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "query.priority",
+    "to": "priority"
+   },
+   {
+    "op": "body",
+    "to": "body",
+    "fields": [
+     "title",
+     "text"
+    ]
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_query",
+     "input_body"
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "<",
+     [
+      "builtin",
+      "len",
+      [
+       [
+        "ga",
+        [
+         "l",
+         "body"
+        ],
+        "title"
+       ]
+      ]
+     ],
+     [
+      "c",
+      1
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "input_body",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     ">",
+     [
+      "builtin",
+      "len",
+      [
+       [
+        "ga",
+        [
+         "l",
+         "body"
+        ],
+        "title"
+       ]
+      ]
+     ],
+     [
+      "c",
+      100
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "input_body",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "<",
+     [
+      "builtin",
+      "len",
+      [
+       [
+        "ga",
+        [
+         "l",
+         "body"
+        ],
+        "text"
+       ]
+      ]
+     ],
+     [
+      "c",
+      1
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "input_body",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     ">",
+     [
+      "builtin",
+      "len",
+      [
+       [
+        "ga",
+        [
+         "l",
+         "body"
+        ],
+        "text"
+       ]
+      ]
+     ],
+     [
+      "c",
+      2000
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "input_body",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "set",
+    "to": "r",
+    "v": [
+     "write",
+     "insert_ticket",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "priority"
+      ],
+      [
+       "gi",
+       [
+        "l",
+        "body"
+       ],
+       [
+        "c",
+        "title"
+       ]
+      ],
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "user_id"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "set",
+    "to": "m",
+    "v": [
+     "write",
+     "insert_first_message",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "gi",
+       [
+        "l",
+        "body"
+       ],
+       [
+        "c",
+        "text"
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "do",
+    "v": [
+     "audit",
+     "audit_ticket_create",
+     [
+      [
+       "c",
+       "success"
+      ],
+      [
+       "c",
+       "ticket"
+      ],
+      [
+       "gi",
+       [
+        "l",
+        "body"
+       ],
+       [
+        "c",
+        "title"
+       ]
+      ],
+      [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "rowcount"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "r"
+          ],
+          "rowcount"
+         ]
+        ],
+        [
+         [
+          "c",
+          "messages"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "m"
+          ],
+          "rowcount"
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "l",
+     "r"
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

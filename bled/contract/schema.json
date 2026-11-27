@@ -1,0 +1,1940 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "bled-contract/2",
+ "title": "Bled の契約 (操作 1 つ = 1 file)。形の版 2",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "form",
+  "id",
+  "rev",
+  "kind",
+  "title",
+  "block",
+  "expr_base",
+  "trigger",
+  "origin",
+  "input",
+  "gates",
+  "texts",
+  "audits",
+  "exprs",
+  "branches",
+  "outputs",
+  "egress",
+  "enqueues",
+  "idempotency",
+  "limits",
+  "parts",
+  "filled",
+  "unknown",
+  "accept"
+ ],
+ "properties": {
+  "form": {
+   "const": "bled-contract/2"
+  },
+  "id": {
+   "$ref": "#/$defs/contract_id"
+  },
+  "rev": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "kind": {
+   "enum": [
+    "read",
+    "write",
+    "stream",
+    "job"
+   ]
+  },
+  "title": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 200
+  },
+  "block": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*$"
+  },
+  "expr_base": {
+   "type": [
+    "integer",
+    "null"
+   ],
+   "minimum": 10000,
+   "maximum": 65505
+  },
+  "trigger": {
+   "$ref": "#/$defs/trigger"
+  },
+  "origin": {
+   "$ref": "#/$defs/origin"
+  },
+  "input": {
+   "$ref": "#/$defs/input"
+  },
+  "gates": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/$defs/gate"
+   }
+  },
+  "texts": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^t_[a-z0-9_]+$"
+   },
+   "additionalProperties": {
+    "$ref": "#/$defs/text"
+   }
+  },
+  "audits": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]*$"
+   },
+   "additionalProperties": {
+    "$ref": "#/$defs/audit"
+   }
+  },
+  "exprs": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/expr"
+   }
+  },
+  "branches": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/$defs/branch"
+   }
+  },
+  "outputs": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]*$"
+   },
+   "additionalProperties": {
+    "$ref": "#/$defs/output"
+   }
+  },
+  "egress": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/egress"
+   }
+  },
+  "enqueues": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/enqueue"
+   }
+  },
+  "idempotency": {
+   "$ref": "#/$defs/idempotency"
+  },
+  "limits": {
+   "$ref": "#/$defs/limits"
+  },
+  "parts": {
+   "type": "array",
+   "uniqueItems": true,
+   "items": {
+    "type": "string",
+    "pattern": "^lib\\.[A-Za-z0-9_.]+$"
+   }
+  },
+  "filled": {
+   "$ref": "#/$defs/filled"
+  },
+  "unknown": {
+   "type": "array",
+   "uniqueItems": true,
+   "items": {
+    "type": "string",
+    "pattern": "^/"
+   }
+  },
+  "accept": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/accept"
+   }
+  }
+ },
+ "$defs": {
+  "contract_id": {
+   "type": "string",
+   "pattern": "^(op|job)_[0-9a-f]{10}$"
+  },
+  "local_key": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]{0,39}$"
+  },
+  "expr_ref": {
+   "type": "string",
+   "pattern": "^(c\\.)?[a-z][a-z0-9_]{0,39}$"
+  },
+  "text_ref": {
+   "type": "string",
+   "pattern": "^(c\\.)?t_[a-z0-9_]+$"
+  },
+  "audit_ref": {
+   "type": "string",
+   "pattern": "^(c\\.)?[a-z][a-z0-9_]*$"
+  },
+  "input_ref": {
+   "type": "string",
+   "pattern": "^(path|query|header|body|job)\\.[A-Za-z0-9_.\\[\\]-]+$"
+  },
+  "table": {
+   "type": "string",
+   "pattern": "^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$"
+  },
+  "trigger": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "type",
+      "method",
+      "path"
+     ],
+     "properties": {
+      "type": {
+       "const": "http"
+      },
+      "method": {
+       "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+       ]
+      },
+      "path": {
+       "type": "string",
+       "pattern": "^(/|(/([A-Za-z0-9._~-]+|\\{[A-Za-z0-9_]+\\}))+)$"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "type",
+      "schedule",
+      "fanout"
+     ],
+     "properties": {
+      "type": {
+       "const": "clock"
+      },
+      "schedule": {
+       "oneOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "every_s"
+         ],
+         "properties": {
+          "every_s": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        },
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "daily_at",
+          "tz"
+         ],
+         "properties": {
+          "daily_at": {
+           "type": "string",
+           "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "tz": {
+           "enum": [
+            "UTC",
+            "Asia/Tokyo"
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "fanout": {
+       "oneOf": [
+        {
+         "type": "null"
+        },
+        {
+         "$ref": "#/$defs/contract_id"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "type",
+      "max_attempts",
+      "backoff_base_s",
+      "backoff_max_s",
+      "resumable"
+     ],
+     "properties": {
+      "type": {
+       "const": "queue"
+      },
+      "max_attempts": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "backoff_base_s": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "backoff_max_s": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "resumable": {
+       "type": "boolean"
+      }
+     }
+    }
+   ]
+  },
+  "origin": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "relation",
+    "ledger_id",
+    "ledger_digest",
+    "handler",
+    "file",
+    "line",
+    "lines",
+    "run_records"
+   ],
+   "properties": {
+    "relation": {
+     "enum": [
+      "copy",
+      "split"
+     ]
+    },
+    "ledger_id": {
+     "type": "string",
+     "pattern": "^(op|job):"
+    },
+    "ledger_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{16}$"
+    },
+    "handler": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "file": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "line": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1
+    },
+    "lines": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1
+    },
+    "run_records": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  },
+  "field": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "in",
+    "name",
+    "type",
+    "required",
+    "nullable"
+   ],
+   "properties": {
+    "in": {
+     "enum": [
+      "path",
+      "query",
+      "header",
+      "body",
+      "job"
+     ]
+    },
+    "name": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_.\\[\\]-]+$"
+    },
+    "type": {
+     "enum": [
+      "str",
+      "int",
+      "float",
+      "bool",
+      "date",
+      "datetime",
+      "list",
+      "object",
+      "file",
+      "any"
+     ]
+    },
+    "items": {
+     "enum": [
+      "str",
+      "int",
+      "float",
+      "bool",
+      "date",
+      "datetime",
+      "object",
+      "file",
+      "any"
+     ]
+    },
+    "required": {
+     "type": "boolean"
+    },
+    "nullable": {
+     "type": "boolean"
+    },
+    "default": {},
+    "min": {
+     "type": "number"
+    },
+    "max": {
+     "type": "number"
+    },
+    "min_len": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "max_len": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "enum": {
+     "type": "array",
+     "minItems": 1
+    },
+    "pattern": {
+     "type": "string"
+    }
+   }
+  },
+  "out_field": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "type",
+    "nullable"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_.\\[\\]-]+$"
+    },
+    "type": {
+     "enum": [
+      "str",
+      "int",
+      "float",
+      "bool",
+      "date",
+      "datetime",
+      "list",
+      "object",
+      "any"
+     ]
+    },
+    "nullable": {
+     "type": "boolean"
+    }
+   }
+  },
+  "input": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "dialect",
+    "body",
+    "fields"
+   ],
+   "properties": {
+    "dialect": {
+     "enum": [
+      "pydantic_v2_lax",
+      "strict"
+     ]
+    },
+    "body": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "media",
+      "required",
+      "extra",
+      "max_bytes"
+     ],
+     "properties": {
+      "media": {
+       "enum": [
+        "none",
+        "json",
+        "multipart",
+        "bytes"
+       ]
+      },
+      "required": {
+       "type": "boolean"
+      },
+      "extra": {
+       "enum": [
+        "ignore",
+        "forbid"
+       ]
+      },
+      "max_bytes": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "fields": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/field"
+     }
+    }
+   }
+  },
+  "gate": {
+   "type": "object",
+   "required": [
+    "key",
+    "kind",
+    "from",
+    "change"
+   ],
+   "properties": {
+    "key": {
+     "$ref": "#/$defs/local_key"
+    }
+   },
+   "oneOf": [
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "login"
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "roles",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "enum": [
+        "panel",
+        "role"
+       ]
+      },
+      "roles": {
+       "type": "array",
+       "minItems": 1,
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+       }
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "min",
+      "exec_read",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "admin_tier"
+      },
+      "min": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "exec_read": {
+       "type": "boolean"
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "min",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "lv"
+      },
+      "min": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "subject",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "enum": [
+        "entitlement",
+        "entitlement_view"
+       ]
+      },
+      "subject": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_-]*$"
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "claim",
+      "or_admin_tier",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "claim"
+      },
+      "claim": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "or_admin_tier": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "steps",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "operator"
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "oneOf": [
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "panel"
+          ],
+          "properties": {
+           "panel": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9_]*$"
+            }
+           }
+          }
+         },
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "scope"
+          ],
+          "properties": {
+           "scope": {
+            "$ref": "#/$defs/input_ref"
+           }
+          }
+         },
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "roles",
+           "mode"
+          ],
+          "properties": {
+           "roles": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9_]*$"
+            }
+           },
+           "mode": {
+            "enum": [
+             "expand",
+             "raw"
+            ]
+           }
+          }
+         }
+        ]
+       }
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "rate_per_min",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "public"
+      },
+      "rate_per_min": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "scheme",
+      "scopes",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "credential"
+      },
+      "scheme": {
+       "enum": [
+        "api_key",
+        "scim",
+        "device",
+        "bridge",
+        "audit_export",
+        "oauth_client",
+        "signed_link",
+        "webhook_signature"
+       ]
+      },
+      "scopes": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string"
+       }
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "scope",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "job_ticket"
+      },
+      "scope": {
+       "enum": [
+        "tenant_user",
+        "tenant",
+        "fleet"
+       ]
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    },
+    {
+     "additionalProperties": false,
+     "required": [
+      "key",
+      "kind",
+      "name",
+      "from",
+      "change"
+     ],
+     "properties": {
+      "key": {},
+      "kind": {
+       "const": "other"
+      },
+      "name": {
+       "type": "string",
+       "minLength": 1
+      },
+      "from": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "change": {
+       "enum": [
+        "same",
+        "stricter",
+        "looser",
+        "unknown"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "text": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "s",
+    "n"
+   ],
+   "properties": {
+    "s": {
+     "type": "string"
+    },
+    "n": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9
+    }
+   }
+  },
+  "audit": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "category",
+    "action",
+    "origin"
+   ],
+   "properties": {
+    "category": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "action": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "origin": {
+     "enum": [
+      "orig",
+      "added"
+     ]
+    }
+   }
+  },
+  "arg_src": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "input"
+     ],
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/input_ref"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "expr",
+      "arg"
+     ],
+     "properties": {
+      "expr": {
+       "$ref": "#/$defs/expr_ref"
+      },
+      "arg": {
+       "$ref": "#/$defs/local_key"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "expr",
+      "col"
+     ],
+     "properties": {
+      "expr": {
+       "$ref": "#/$defs/expr_ref"
+      },
+      "col": {
+       "$ref": "#/$defs/local_key"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "ticket"
+     ],
+     "properties": {
+      "ticket": {
+       "enum": [
+        "user",
+        "tenant"
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "const"
+     ],
+     "properties": {
+      "const": {
+       "type": "string"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "mouth"
+     ],
+     "properties": {
+      "mouth": {
+       "const": true
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "null"
+     ],
+     "properties": {
+      "null": {
+       "const": true
+      }
+     }
+    }
+   ]
+  },
+  "arg": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "use",
+    "src"
+   ],
+   "properties": {
+    "name": {
+     "$ref": "#/$defs/local_key"
+    },
+    "use": {
+     "enum": [
+      "key",
+      "value"
+     ]
+    },
+    "src": {
+     "$ref": "#/$defs/arg_src"
+    }
+   }
+  },
+  "after_item": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "expr",
+      "rows"
+     ],
+     "properties": {
+      "expr": {
+       "$ref": "#/$defs/expr_ref"
+      },
+      "rows": {
+       "type": "boolean"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "expr",
+      "col",
+      "eq"
+     ],
+     "properties": {
+      "expr": {
+       "$ref": "#/$defs/expr_ref"
+      },
+      "col": {
+       "$ref": "#/$defs/local_key"
+      },
+      "eq": {
+       "type": "string"
+      }
+     }
+    }
+   ]
+  },
+  "expr": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "key",
+    "slot",
+    "tx",
+    "rw",
+    "scope",
+    "guards",
+    "enforces",
+    "reads",
+    "writes",
+    "args",
+    "cols",
+    "col_types",
+    "after",
+    "after_any",
+    "max_calls",
+    "max_rows",
+    "audit_need",
+    "audit_emit",
+    "sql"
+   ],
+   "properties": {
+    "key": {
+     "$ref": "#/$defs/local_key"
+    },
+    "slot": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 29
+    },
+    "tx": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 99
+    },
+    "rw": {
+     "enum": [
+      "r",
+      "w",
+      "a"
+     ]
+    },
+    "scope": {
+     "enum": [
+      "none",
+      "tenant",
+      "tenant_user",
+      "shared",
+      "target_tenant",
+      "credential",
+      "fleet_ids"
+     ]
+    },
+    "guards": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "pattern": "^(row|any_member|system|bled\\.[a-z_][a-z0-9_]*)$"
+     }
+    },
+    "reads": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/table"
+     }
+    },
+    "writes": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/table"
+     }
+    },
+    "args": {
+     "type": "array",
+     "maxItems": 16,
+     "items": {
+      "$ref": "#/$defs/arg"
+     }
+    },
+    "cols": {
+     "type": "array",
+     "minItems": 1,
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/local_key"
+     }
+    },
+    "after": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/after_item"
+     }
+    },
+    "after_any": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/after_item"
+     }
+    },
+    "max_calls": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_rows": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "audit_need": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/audit_ref"
+     }
+    },
+    "audit_emit": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/audit_ref"
+     }
+    },
+    "audit_col": {
+     "$ref": "#/$defs/local_key"
+    },
+    "sql": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "roles": {
+     "type": "array",
+     "minItems": 1,
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "note": {
+     "type": "string"
+    },
+    "col_types": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "enum": [
+       "text",
+       "int",
+       "float",
+       "num",
+       "bool",
+       "ts",
+       "date",
+       "json"
+      ]
+     }
+    },
+    "enforces": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/local_key"
+     }
+    }
+   }
+  },
+  "branch": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "key",
+    "by",
+    "audit",
+    "must",
+    "may",
+    "built"
+   ],
+   "properties": {
+    "key": {
+     "$ref": "#/$defs/local_key"
+    },
+    "by": {
+     "enum": [
+      "ok",
+      "gate",
+      "input",
+      "state",
+      "unbuilt"
+     ]
+    },
+    "gate": {
+     "$ref": "#/$defs/local_key"
+    },
+    "in": {
+     "type": "array",
+     "minItems": 1,
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "path",
+       "query",
+       "header",
+       "body",
+       "job"
+      ]
+     }
+    },
+    "phase": {
+     "enum": [
+      "head",
+      "stream"
+     ]
+    },
+    "status": {
+     "type": "integer",
+     "minimum": 200,
+     "maximum": 599
+    },
+    "code": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^E_[A-Z0-9_]+$"
+    },
+    "text": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/text_ref"
+      }
+     ]
+    },
+    "result": {
+     "enum": [
+      "done",
+      "retry",
+      "dead",
+      "more"
+     ]
+    },
+    "audit": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/audit_ref"
+      }
+     ]
+    },
+    "out": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/local_key"
+      }
+     ]
+    },
+    "must": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/expr_ref"
+     }
+    },
+    "may": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/expr_ref"
+     }
+    },
+    "built": {
+     "type": "boolean"
+    },
+    "note": {
+     "type": "string"
+    },
+    "effect": {
+     "const": "none"
+    }
+   }
+  },
+  "output": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "media",
+    "open",
+    "fields"
+   ],
+   "properties": {
+    "media": {
+     "enum": [
+      "json",
+      "sse",
+      "bytes",
+      "empty",
+      "details"
+     ]
+    },
+    "open": {
+     "type": "boolean"
+    },
+    "fields": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/out_field"
+     }
+    },
+    "headers": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "events": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "repeat",
+       "fields"
+      ],
+      "properties": {
+       "name": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+       },
+       "repeat": {
+        "enum": [
+         "one",
+         "opt",
+         "many"
+        ]
+       },
+       "fields": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/out_field"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "egress": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "key",
+    "dest",
+    "class",
+    "via",
+    "expr",
+    "after_tx",
+    "send",
+    "recv",
+    "timeout_ms",
+    "max_req_bytes",
+    "max_resp_bytes"
+   ],
+   "properties": {
+    "key": {
+     "$ref": "#/$defs/local_key"
+    },
+    "dest": {
+     "type": "string",
+     "pattern": "^d\\.[a-z0-9_.]+$"
+    },
+    "class": {
+     "enum": [
+      "llm",
+      "mail",
+      "file_store",
+      "ws_push",
+      "http_out",
+      "ext_saas",
+      "aws_other",
+      "speech",
+      "push"
+     ]
+    },
+    "via": {
+     "enum": [
+      "outbox",
+      "net"
+     ]
+    },
+    "expr": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/expr_ref"
+      }
+     ]
+    },
+    "after_tx": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 99
+    },
+    "timeout_ms": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_req_bytes": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "max_resp_bytes": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "note": {
+     "type": "string"
+    },
+    "send": {
+     "enum": [
+      "none",
+      "json",
+      "form",
+      "bytes"
+     ]
+    },
+    "recv": {
+     "enum": [
+      "none",
+      "whole",
+      "stream"
+     ]
+    },
+    "data": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  },
+  "enqueue": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "job",
+    "expr",
+    "max"
+   ],
+   "properties": {
+    "job": {
+     "type": "string",
+     "pattern": "^job_[0-9a-f]{10}$"
+    },
+    "expr": {
+     "$ref": "#/$defs/expr_ref"
+    },
+    "max": {
+     "type": "integer",
+     "minimum": 1
+    }
+   }
+  },
+  "idempotency": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "mode"
+     ],
+     "properties": {
+      "mode": {
+       "enum": [
+        "na",
+        "none"
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "mode",
+      "repeat_branch"
+     ],
+     "properties": {
+      "mode": {
+       "const": "natural"
+      },
+      "repeat_branch": {
+       "$ref": "#/$defs/local_key"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "mode",
+      "key",
+      "ttl_s",
+      "repeat_branch"
+     ],
+     "properties": {
+      "mode": {
+       "const": "key"
+      },
+      "key": {
+       "$ref": "#/$defs/input_ref"
+      },
+      "ttl_s": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "repeat_branch": {
+       "$ref": "#/$defs/local_key"
+      },
+      "conflict_branch": {
+       "$ref": "#/$defs/local_key"
+      }
+     }
+    }
+   ]
+  },
+  "limits": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "time_ms",
+    "mem_kb",
+    "req_bytes",
+    "resp_bytes",
+    "db_calls"
+   ],
+   "properties": {
+    "time_ms": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "mem_kb": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "req_bytes": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "resp_bytes": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "db_calls": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "stream_ms": {
+     "type": "integer",
+     "minimum": 1
+    }
+   }
+  },
+  "filled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "input",
+    "gates",
+    "exprs",
+    "branches",
+    "outputs",
+    "effects",
+    "limits"
+   ],
+   "properties": {
+    "input": {
+     "$ref": "#/$defs/filler"
+    },
+    "gates": {
+     "$ref": "#/$defs/filler"
+    },
+    "exprs": {
+     "$ref": "#/$defs/filler"
+    },
+    "branches": {
+     "$ref": "#/$defs/filler"
+    },
+    "outputs": {
+     "$ref": "#/$defs/filler"
+    },
+    "effects": {
+     "$ref": "#/$defs/filler"
+    },
+    "limits": {
+     "$ref": "#/$defs/filler"
+    }
+   }
+  },
+  "filler": {
+   "enum": [
+    "machine",
+    "transpiler",
+    "run_record",
+    "ai",
+    "default"
+   ]
+  },
+  "accept": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "run",
+    "rev",
+    "body_sha256",
+    "mouth_sha256",
+    "verdict",
+    "built",
+    "known"
+   ],
+   "properties": {
+    "run": {
+     "type": "string",
+     "minLength": 1
+    },
+    "rev": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "body_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "mouth_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "verdict": {
+     "enum": [
+      "pass",
+      "fail"
+     ]
+    },
+    "built": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "known": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  }
+ }
+}

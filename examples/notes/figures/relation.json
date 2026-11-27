@@ -1,0 +1,101 @@
+{
+ "form": "bled-whole/2",
+ "figure": "relation",
+ "elements": [
+  {
+   "type": "table",
+   "id": "notes",
+   "keys": {
+    "name": "notes"
+   },
+   "fields": {
+    "owner_block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "table",
+   "id": "audit_log",
+   "keys": {
+    "name": "audit_log"
+   },
+   "fields": {
+    "owner_block": {
+     "src": "declared",
+     "v": "platform",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "table",
+   "id": "idempotency_keys",
+   "keys": {
+    "name": "idempotency_keys"
+   },
+   "fields": {
+    "owner_block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "table",
+   "id": "outbox",
+   "keys": {
+    "name": "outbox"
+   },
+   "fields": {
+    "owner_block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "table",
+   "id": "jobs",
+   "keys": {
+    "name": "jobs"
+   },
+   "fields": {
+    "owner_block": {
+     "src": "declared",
+     "v": "notes",
+     "rule": "sample"
+    }
+   }
+  },
+  {
+   "type": "link",
+   "id": "notes->platform",
+   "keys": {
+    "from": "notes",
+    "to": "platform"
+   },
+   "fields": {
+    "link_name": {
+     "src": "declared",
+     "v": "notes write the audit log",
+     "rule": "sample"
+    },
+    "read_allowed": {
+     "src": "declared",
+     "v": false,
+     "rule": "sample"
+    },
+    "write_allowed": {
+     "src": "declared",
+     "v": true,
+     "rule": "sample"
+    }
+   }
+  }
+ ]
+}

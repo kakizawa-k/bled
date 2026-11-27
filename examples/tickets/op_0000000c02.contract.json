@@ -1,0 +1,225 @@
+{
+ "form": "bled-contract/2",
+ "id": "op_0000000c02",
+ "rev": 1,
+ "kind": "read",
+ "title": "GET /tickets",
+ "block": "tickets",
+ "expr_base": 10000,
+ "trigger": {
+  "type": "http",
+  "method": "GET",
+  "path": "/tickets"
+ },
+ "origin": {
+  "relation": "copy",
+  "ledger_id": "op:GET /tickets",
+  "ledger_digest": "0000000000000000",
+  "handler": null,
+  "file": null,
+  "line": null,
+  "lines": null,
+  "run_records": []
+ },
+ "input": {
+  "dialect": "strict",
+  "body": {
+   "media": "none",
+   "required": false,
+   "extra": "ignore",
+   "max_bytes": 0
+  },
+  "fields": []
+ },
+ "gates": [
+  {
+   "key": "g1",
+   "kind": "login",
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  },
+  {
+   "key": "g2",
+   "kind": "role",
+   "roles": [
+    "agent",
+    "admin"
+   ],
+   "from": [
+    "session"
+   ],
+   "change": "same"
+  }
+ ],
+ "texts": {},
+ "audits": {},
+ "exprs": [
+  {
+   "key": "authz_facts",
+   "slot": 1,
+   "tx": 1,
+   "rw": "r",
+   "scope": "none",
+   "guards": [],
+   "enforces": [],
+   "reads": [],
+   "writes": [],
+   "args": [],
+   "cols": [
+    "g2"
+   ],
+   "col_types": [
+    "text"
+   ],
+   "after": [
+    {
+     "expr": "c.ctx",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "select bled.has_role(array['agent', 'admin'])::text as g2"
+   ]
+  },
+  {
+   "key": "list_all",
+   "slot": 2,
+   "tx": 1,
+   "rw": "r",
+   "scope": "tenant",
+   "guards": [
+    "row"
+   ],
+   "enforces": [
+    "g2"
+   ],
+   "reads": [
+    "app.tickets"
+   ],
+   "writes": [],
+   "args": [
+    {
+     "name": "tenant",
+     "use": "key",
+     "src": {
+      "ticket": "tenant"
+     }
+    }
+   ],
+   "cols": [
+    "id",
+    "title",
+    "status",
+    "assignee"
+   ],
+   "col_types": [
+    "text",
+    "text",
+    "text",
+    "text"
+   ],
+   "after": [
+    {
+     "expr": "authz_facts",
+     "rows": true
+    }
+   ],
+   "after_any": [],
+   "max_calls": 1,
+   "max_rows": 100,
+   "audit_need": [],
+   "audit_emit": [],
+   "sql": [
+    "select t.id::text as id, t.title, t.status, coalesce(t.assignee_id, '') as assignee from app.tickets t where t.tenant_id = bled.tenant() and bled.gate_ok('g2') order by t.id"
+   ]
+  }
+ ],
+ "branches": [
+  {
+   "key": "gate_g1",
+   "by": "gate",
+   "gate": "g1",
+   "audit": null,
+   "must": [
+    "c.ctx"
+   ],
+   "may": [
+    "c.audit_auth"
+   ],
+   "built": true
+  },
+  {
+   "key": "gate_g2",
+   "by": "gate",
+   "gate": "g2",
+   "audit": "c.permission_denied",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "c.audit_perm"
+   ],
+   "may": [],
+   "built": true
+  },
+  {
+   "key": "ok",
+   "by": "ok",
+   "status": 200,
+   "code": null,
+   "text": null,
+   "out": "ok",
+   "must": [
+    "c.ctx",
+    "authz_facts",
+    "list_all"
+   ],
+   "may": [],
+   "built": true,
+   "audit": null
+  }
+ ],
+ "outputs": {
+  "ok": {
+   "media": "json",
+   "open": false,
+   "fields": [
+    {
+     "name": "items",
+     "type": "list",
+     "nullable": false
+    }
+   ]
+  }
+ },
+ "egress": [],
+ "enqueues": [],
+ "idempotency": {
+  "mode": "na"
+ },
+ "limits": {
+  "time_ms": 4000,
+  "mem_kb": 256,
+  "req_bytes": 8192,
+  "resp_bytes": 262144,
+  "db_calls": 16
+ },
+ "parts": [],
+ "filled": {
+  "input": "machine",
+  "gates": "machine",
+  "exprs": "machine",
+  "branches": "machine",
+  "outputs": "machine",
+  "effects": "machine",
+  "limits": "default"
+ },
+ "unknown": [],
+ "accept": []
+}

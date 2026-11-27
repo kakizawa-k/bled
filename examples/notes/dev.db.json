@@ -1,0 +1,15 @@
+{
+  "list_notes": {"status": 0, "cols": ["", "[{\"id\":\"1\",\"title\":\"hello\"},{\"id\":\"2\",\"title\":\"second\"}]"]},
+  "insert_note": {"status": 0, "cols": ["", "1"]},
+  "audit_note_create": {"status": 0, "cols": ["", "1"]},
+  "authz_facts": {"status": 0, "cols": ["", "true"]},
+  "delete_note": {"status": 0, "cols": ["", "1"]},
+  "audit_note_delete": {"status": 0, "cols": ["", "1"]},
+  "claim_key": {"status": 0, "cols": ["", "1"]},
+  "update_note": {"status": 0, "cols": ["", "1"]},
+  "audit_note_update": {"status": 0, "cols": ["", "1"]},
+  "queue_mail": {"status": 0, "cols": ["", "1"]},
+  "enqueue_send": {"status": 0, "cols": ["", "1"]},
+  "delete_one": {"status": 0, "cols": ["", "1"]},
+  "audit_notes_purge": {"status": 0, "cols": ["", "1"]}
+}

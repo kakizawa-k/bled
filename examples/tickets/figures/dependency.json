@@ -1,0 +1,25 @@
+{
+ "form": "bled-whole/2",
+ "figure": "dependency",
+ "elements": [
+  {
+   "type": "limits",
+   "id": "limits",
+   "keys": {
+    "name": "limits"
+   },
+   "fields": {
+    "max_chain_len": {
+     "src": "declared",
+     "v": 3,
+     "rule": "sample"
+    },
+    "no_cycle": {
+     "src": "declared",
+     "v": true,
+     "rule": "sample"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,77 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000c0a",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "tid"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "rows",
+    "v": [
+     "rows",
+     "list_replies",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "tid"
+      ]
+     ],
+     [
+      "text",
+      "text"
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "dict",
+     [
+      [
+       [
+        "c",
+        "items"
+       ],
+       [
+        "l",
+        "rows"
+       ]
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}

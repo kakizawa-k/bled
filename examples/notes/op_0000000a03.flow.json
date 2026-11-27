@@ -1,0 +1,146 @@
+{
+ "form": "bled-figure/1",
+ "contract": "op_0000000a03",
+ "contract_rev": 1,
+ "frame": "http_tx1",
+ "main": {
+  "steps": [
+   {
+    "op": "authz",
+    "expr": "authz_facts",
+    "gates": [
+     "g2"
+    ]
+   },
+   {
+    "op": "gate",
+    "gate": "g2"
+   },
+   {
+    "op": "set",
+    "to": "user",
+    "v": [
+     "ctx"
+    ]
+   },
+   {
+    "op": "in",
+    "field": "path.id",
+    "to": "note_id"
+   },
+   {
+    "op": "check",
+    "branches": [
+     "input_path"
+    ]
+   },
+   {
+    "op": "set",
+    "to": "r",
+    "v": [
+     "write",
+     "delete_note",
+     [
+      [
+       "ga",
+       [
+        "l",
+        "user"
+       ],
+       "tenant_id"
+      ],
+      [
+       "l",
+       "note_id"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "if",
+    "cond": [
+     "cmp",
+     "==",
+     [
+      "ga",
+      [
+       "l",
+       "r"
+      ],
+      "rowcount"
+     ],
+     [
+      "c",
+      0
+     ]
+    ],
+    "then": [
+     {
+      "op": "fail",
+      "branch": "not_found",
+      "msg": [
+       "text"
+      ],
+      "det": [
+       "c",
+       null
+      ]
+     }
+    ],
+    "else": []
+   },
+   {
+    "op": "do",
+    "v": [
+     "audit",
+     "audit_note_delete",
+     [
+      [
+       "c",
+       "success"
+      ],
+      [
+       "c",
+       "note"
+      ],
+      [
+       "l",
+       "note_id"
+      ],
+      [
+       "dict",
+       [
+        [
+         [
+          "c",
+          "rowcount"
+         ],
+         [
+          "ga",
+          [
+           "l",
+           "r"
+          ],
+          "rowcount"
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "end",
+    "branch": "ok",
+    "v": [
+     "l",
+     "r"
+    ]
+   }
+  ]
+ },
+ "procs": [],
+ "filled": "machine",
+ "unknown": [],
+ "differs": []
+}
