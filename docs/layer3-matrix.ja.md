@@ -2,15 +2,17 @@
 
 [English](layer3-matrix.md)
 
-6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。5,823方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
+6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。5,929方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
 
-各方向を最初に一致した例で数えると、4,938方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計885方向です。
+各方向を最初に一致した例で数えると、5,044方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計885方向です。
 
-異なる形式間の6,642方向のうち5,746方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は77/82です。全6,724方向のうち、実行一致を確認できていないのは901方向です。
+すべての例を見ると、1,304方向で共通の整数しきい値判定以外の処理が少なくとも1つ一致しました。共通判定でも一致した方向を含みます。
+
+異なる形式間の6,642方向のうち5,852方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は77/82です。全6,724方向のうち、実行一致を確認できていないのは795方向です。
 
 元の処理系で観測できた77形式のうち、77形式でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。
 
-元の処理系で実測できた77形式の間では、5,823/5,929方向で少なくとも1つの限定した例が一致しました。残りの795方向は、元コードの実測を待つ形式が片側または両側にある組み合わせです。これは形式の組み合わせ数であり、個々の判定は各セルに示します。
+元の処理系で実測できた77形式の間では、5,929/5,929方向で少なくとも1つの限定した例が一致しました。残りの795方向は、元コードの実測を待つ形式が片側または両側にある組み合わせです。これは形式の組み合わせ数であり、個々の判定は各セルに示します。
 
 RPG・PL/I・Apex・VBA・SASは、元コードを独立した処理系で実行できる環境を引き続き待っています。
 
@@ -122,15 +124,18 @@ x86・AArch64・RV32Iの符号付き比較をアセンブルして実行しま�
 | LaTeX | TeXの整数マクロで入力を渡し、比較結果を読み取ります。 | pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | G-code | LinuxCNCの単体rs274処理系で、名前付き変数の0または1を読み取ります。 | LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Ladder diagram | PLCopenのラダー図で配線したDINT型の比較をコンパイルし、真偽値の出力を読み取ります。 | Beremiz 1.5.1 + MatIEC dd35fae5004b | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| PL/SQL | データベースに整数を渡し、真偽値または0・1で表した同等の結果を取得します。 | Oracle AI Database 26ai Free Release 23.26.4.0.0 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | PL/pgSQL | データベースに整数を渡し、真偽値または0・1で表した同等の結果を取得します。 | PostgreSQL 16.13 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| T-SQL | データベースに整数を渡し、真偽値または0・1で表した同等の結果を取得します。 | Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Cypher | データベースに整数を渡し、真偽値または0・1で表した同等の結果を取得します。 | Neo4j/5.26.0 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Power Query M | Mの関数に整数を渡し、logical型の結果を取得します。 | Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | XSLT | XSLTの外部パラメーターに整数を渡し、文字列化したXPathの真偽値を取得します。 | libxslt 1.1.39 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Metal Shading Language | 計算デバイスで整数の比較カーネルを実行し、結果とバッファ前後の保護領域を検査します。 | Metal / Apple Paravirtual device / 26.7.2 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, GLSL, HLSL, WGSL, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | OpenCL C | 計算デバイスで整数の比較カーネルを実行し、結果とバッファ前後の保護領域を検査します。 | Portable Computing Language 5.0+debian (CPU) | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | CUDA C++ | 計算デバイスで整数の比較カーネルを実行し、結果とバッファ前後の保護領域を検査します。 | NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | DAX | Excelデータモデルから入力行ごとに真偽値を取得します。 | Excel Data Model DAX 16.0.20625 | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 
-新しい元コードの比較で実測を待っているのはOracle PL/SQL（36方向）・SQL Server T-SQL（36方向）・Metal Shading Language（34方向）です。括弧内は元の処理系で実測できた77形式のうち、各入力から一致をまだ確認できていない出力先の数です。下記のコマンドを各処理系がそろったホストで実行すると、元コードの実測記録を作成できます。
+Oracle PL/SQL・SQL Server T-SQL・Metalの新しい比較例も、それぞれのホストで元コードを独立した処理系で実行しました。
 
 ```sh
 python repro/layer3_modelica_inputs.py --out modelica-source.json
@@ -151,10 +156,41 @@ python repro/layer3_cnc_inputs.py --out rust-cnc.json
 python repro/layer3_bitfield_inputs.py --out c-five-bit.json
 python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
 python repro/layer3_quantum_inputs.py --out js-quantum.json
-python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json html-orders.json xml-amounts.json script-orders.json shader-conditions.json shell-conditions.json config-conditions.json css-source.json analog-source.json isa-conditions.json query-conditions.json gcode-source.json openqasm-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json
 ```
 
 [元の処理系による測定記録](../repro/layer3-domain-source-evidence.json)
+
+### 新しい比較例をCIの処理系で再現
+
+各CIジョブで用意する処理系と検証用データベースを使います。MetalはmacOS、T-SQLとPower QueryはWindows、それ以外は対応するLinuxジョブで実行します。ホストごとに対象を選び、別々のファイルに実測値を保存します。
+
+```sh
+python repro/layer3_circuit_numeric_inputs.py --targets verilog systemverilog vhdl cobol latex --out circuit-numeric.json
+python repro/layer3_circuit_numeric_inputs.py --targets modelica --out modelica-comparison.json
+python repro/layer3_native_comparison_inputs.py --targets plsql cypher --out oracle-neo4j-source.json
+python repro/layer3_native_comparison_inputs.py --targets plpgsql --out postgres-source.json
+python repro/layer3_native_comparison_inputs.py --targets tsql powerquery --out windows-source.json
+python repro/layer3_native_comparison_inputs.py --targets xslt --out xslt-comparison.json
+python repro/layer3_kernel_flag_inputs.py --targets opencl --out opencl-comparison.json
+python repro/layer3_kernel_flag_inputs.py --targets metal --out metal-comparison.json
+python repro/layer3_alloy_scalar_input.py --out alloy-source.json
+python repro/layer3_gcode_flag.py --out rs274-source.json
+python repro/layer3_ladder_comparison.py --out ladder-comparison-source.json
+```
+
+上の既存例も含めたホスト実測ファイル一式を、layer3.py --domain-source-evidenceに渡します。オプションを指定せずにlayer3.pyを実行すると、公開済みの実測記録を再照合します。
+
+### CUDAとDAXの元コードを実機で再現
+
+CUDAはCUDA実行環境のあるNVIDIA搭載機、DAXはExcelデータモデルを使えるWindows実機で実行します。CIの集約ジョブで、保存した元コードのハッシュと実測値を現在の例に照合します。
+
+```sh
+python repro/layer3_kernel_flag_inputs.py --targets cuda --out cuda-comparison.json
+python repro/layer3_native_comparison_inputs.py --targets dax --out dax-comparison.json
+python repro/layer3.py --workstation-source-evidence cuda-comparison.json dax-comparison.json
+```
+
+[実機での元コードの測定記録](../repro/layer3-workstation-source-evidence.json)・[各CIジョブの設定](../.github/workflows/ci.yml)
 
 ## XSLTの表をHTMLに書き出す
 
@@ -255,6 +291,8 @@ OpenCLとWGSLは8要素単位のワークグループで整数バッファを比
 
 回路の試験では符号なし31ビットの入力を与え、信号が安定した時点の1ビットの結果を読みます。不定値やハイインピーダンスは不合格です。描画用シェーダーには補間しない整数属性を渡し、符号なし整数の画素から判定結果を読みます。XMLのスクリプトでは文書順、空文字、子孫を含むテキストを保持し、Nodeでの実行にはjsdomのXML DOMを使います。
 
+Gコードの比較はLinuxCNCの単体rs274処理系で実行し、名前付き変数に0または1を書き込みます。PLCopenの比較はBeremizとMatIECでコンパイルしたDINTブロックから真偽値を取得します。両方の生成先で、非負32ビット整数と符号付き5ビット整数について、等号の有無を変えて確認します。
+
 ```sh
 python repro/layer3_patterns.py --portable --out portable.json
 python repro/layer3_patterns.py --families predicate-postgres --out postgres.json
@@ -274,7 +312,9 @@ python repro/layer3_patterns.py --families scalar-st --out scalar-st.json
 python repro/layer3_patterns.py --families predicate-alloy predicate-openqasm --out formal-patterns.json
 python repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json
 python repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html gcode-travel --out scripts.json
-python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json formal-patterns.json
+python repro/layer3_patterns.py --families predicate-gcode --out rs274-patterns.json
+python repro/layer3_patterns.py --families ladder-comparison --out ladder-comparison-patterns.json
+python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json formal-patterns.json rs274-patterns.json ladder-comparison-patterns.json
 ```
 
 CUDAとExcel DAXはRTX 4090とExcelデータモデルのある実機で測定しました。ホストCIではその実測値と生成コードのハッシュを各入力・Bledと再照合します。Metal、SQL Server、Power Query、GNU Octaveなどホストに処理系がある生成先では、CIで生成コードも再実行します。
@@ -420,13 +460,13 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
-| ✓ | 5823 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
+| ✓ | 5929 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
 | S | 167 | 生成済み。元の処理系で観測できず |
-| T | 148 | 生成済み。出力先の処理系で観測できず |
+| T | 154 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 577 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 465 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
-一致した方向のうち、同一分野内は489方向、分野をまたぐものは5334方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
+一致した方向のうち、同一分野内は501方向、分野をまたぐものは5428方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
 ## 比較の範囲
 
@@ -478,8 +518,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | 4 銀行・基幹業務・企業システム | 16/48 | 14/42 | 10/30 | 4/36 | 14/42 | 10/36 | 16/48 | 16/48 | 8/24 | 8/24 | 16/48 | 12/36 | 10/30 |
 | 5 通信・分散処理・関数型 | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 28/28 | 28/28 | 56/56 | 42/42 | 35/35 |
 | 6 科学計算・統計 | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 20/24 | 20/24 | 40/48 | 30/36 | 25/30 |
-| 7 データベース・データ分析 | 64/64 | 54/56 | 36/40 | 12/48 | 46/56 | 38/48 | 58/64 | 48/64 | 30/32 | 30/32 | 58/64 | 40/48 | 30/40 |
-| 8 GPU・映像・ゲーム | 64/64 | 55/56 | 38/40 | 14/48 | 51/56 | 39/48 | 61/64 | 58/64 | 31/32 | 31/32 | 61/64 | 44/48 | 35/40 |
+| 7 データベース・データ分析 | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
+| 8 GPU・映像・ゲーム | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
 | 9 半導体・電子回路 | 32/32 | 28/28 | 20/20 | 8/24 | 28/28 | 20/24 | 32/32 | 32/32 | 16/16 | 16/16 | 32/32 | 24/24 | 20/20 |
 | 10 工場・工作機械・物理シミュレーション | 32/32 | 28/28 | 20/20 | 8/24 | 28/28 | 20/24 | 32/32 | 32/32 | 16/16 | 16/16 | 32/32 | 24/24 | 20/20 |
 | 11 運用・自動化・ビルド | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
@@ -722,8 +762,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| T-SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| PL/SQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| T-SQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
@@ -734,7 +774,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -809,8 +849,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓³ | ✓³ | – | – | ✓+ |
-| T-SQL | ✓³ | ✓³ | – | – | ✓+ |
+| PL/SQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
+| T-SQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
 | PL/pgSQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
 | DAX | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -821,7 +861,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -896,8 +936,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | – | – | ✓ | T | T |
 | SQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| PL/SQL | – | – | – | – | – | – |
-| T-SQL | – | – | – | – | – | – |
+| PL/SQL | ✓⁵ | – | – | ✓⁵ | T | T |
+| T-SQL | ✓⁵ | – | – | ✓⁵ | T | T |
 | PL/pgSQL | ✓⁵ | – | – | ✓⁵ | T | T |
 | DAX | ✓⁵ | – | – | ✓⁵ | T | T |
 | Power Query M | ✓⁵ | – | – | ✓⁵ | T | T |
@@ -908,7 +948,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | HLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | WGSL | ✓⁵ | – | – | ✓⁵ | T | T |
-| Metal Shading Language | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | – | – | ✓⁵ | T | T |
 | Lua | ✓³ | – | – | ✓ | T | T |
 | GDScript | ✓³ | – | – | ✓ | T | T |
 | Verilog | ✓⁵ | – | – | ✓⁵ | T | T |
@@ -983,8 +1023,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | – | ✓³ | – | – | – | ✓+ |
-| T-SQL | – | – | ✓³ | – | – | – | ✓+ |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
 | DAX | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -995,7 +1035,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1070,8 +1110,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | B | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
+| PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
@@ -1082,7 +1122,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
@@ -1157,8 +1197,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | S | – | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
-| T-SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
+| PL/SQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
+| T-SQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | PL/pgSQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | DAX | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓ | ✓⁵ | ✓⁵ |
@@ -1169,7 +1209,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1244,8 +1284,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – | – | S | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
-| PL/SQL | – | – | – | – | – | – | – | – |
-| T-SQL | – | – | – | – | – | – | – | – |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1256,7 +1296,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | – | ✓+ | – | – | – | ✓ | – | – |
+| Metal Shading Language | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1331,8 +1371,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓³ | ✓³ | ✓³ | – |
-| T-SQL | ✓³ | ✓³ | ✓³ | – |
+| PL/SQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
+| T-SQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓⁵ |
@@ -1343,7 +1383,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓ | ✓ | ✓ | ✓⁵ |
@@ -1418,8 +1458,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – |
 | Wolfram Language | ✓³ | ✓ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | ✓³ | ✓³ | ✓³ |
-| T-SQL | – | ✓³ | ✓³ | ✓³ |
+| PL/SQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| T-SQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | DAX | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | Power Query M | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
@@ -1430,7 +1470,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
-| Metal Shading Language | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1505,8 +1545,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | S | – | – | – | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
-| PL/SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
-| T-SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| PL/SQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| T-SQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | PL/pgSQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | DAX | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ |
 | Power Query M | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ |
@@ -1517,7 +1557,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
-| Metal Shading Language | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1592,8 +1632,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | – | – | ✓³ | ✓³ | – |
-| T-SQL | – | – | – | ✓³ | ✓³ | – |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
@@ -1604,7 +1644,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
-| Metal Shading Language | – | – | – | ✓⁵ | ✓⁵ | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1679,8 +1719,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | – | – | – | – |
-| T-SQL | – | – | – | – | – |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1691,7 +1731,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | GDScript | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |

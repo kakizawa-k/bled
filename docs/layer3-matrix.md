@@ -2,15 +2,17 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 5,823 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 5,929 directions matched, including 77 same-format directions.
 
-Counting each direction at its first matching example, the shared integer threshold accounts for 4,938 matched directions. The remaining 885 matched directions cover all other tested observations combined.
+Counting each direction at its first matching example, the shared integer threshold accounts for 5,044 matched directions. The remaining 885 matched directions cover all other tested observations combined.
 
-Of the 6,642 cross-format directions, 5,746 matched. 77/82 inputs have a measured route to a different format, and 77/82 outputs have one from a different format. 901 of all 6,724 directions still lack an execution match.
+Across all examples, 1,304 directions matched on at least one behavior beyond the shared integer threshold, including directions that also matched on that threshold.
+
+Of the 6,642 cross-format directions, 5,852 matched. 77/82 inputs have a measured route to a different format, and 77/82 outputs have one from a different format. 795 of all 6,724 directions still lack an execution match.
 
 Of the 77 formats with native source observations, 77 have matched examples in both Python and JavaScript. The two targets may use different bounded operations.
 
-Among the 77 formats with native source observations, 5,823/5,929 directions matched on at least one bounded example. The other 795 ordered pairs involve a format still awaiting a native source observation. That figure counts the pairs by their formats. Each cell retains its measured status.
+Among the 77 formats with native source observations, 5,929/5,929 directions matched on at least one bounded example. The other 795 ordered pairs involve a format still awaiting a native source observation. That figure counts the pairs by their formats. Each cell retains its measured status.
 
 Independent source execution still awaits a suitable environment for RPG, PL/I, Apex, VBA, SAS.
 
@@ -122,15 +124,18 @@ The new comparison fixtures use the same six inputs and thresholds 7 and 8. The 
 | LaTeX | Bind an integer macro and read the TeX comparison result. | pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | G-code | Read the named 0/1 flag in standalone LinuxCNC rs274. | LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Ladder diagram | Compile the wired PLCopen DINT comparison and observe the Boolean output. | Beremiz 1.5.1 + MatIEC dd35fae5004b | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| PL/SQL | Bind an integer and read the database Boolean or its exact 0/1 projection. | Oracle AI Database 26ai Free Release 23.26.4.0.0 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | PL/pgSQL | Bind an integer and read the database Boolean or its exact 0/1 projection. | PostgreSQL 16.13 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| T-SQL | Bind an integer and read the database Boolean or its exact 0/1 projection. | Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Cypher | Bind an integer and read the database Boolean or its exact 0/1 projection. | Neo4j/5.26.0 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Power Query M | Apply the M function to the supplied integers and require logical results. | Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | XSLT | Bind an external XSLT parameter and require the serialized XPath Boolean. | libxslt 1.1.39 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Metal Shading Language | Run the integer kernel on a compute device and verify its output and buffer guards. | Metal / Apple Paravirtual device / 26.7.2 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, GLSL, HLSL, WGSL, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | OpenCL C | Run the integer kernel on a compute device and verify its output and buffer guards. | Portable Computing Language 5.0+debian (CPU) | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | CUDA C++ | Run the integer kernel on a compute device and verify its output and buffer guards. | NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | DAX | Read one typed Boolean per input row through the Excel Data Model. | Excel Data Model DAX 16.0.20625 | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 
-New original comparisons still await native runs on Oracle PL/SQL (36 directions), SQL Server T-SQL (36 directions), Metal Shading Language (34 directions). The counts are the currently unmatched destinations within the 77 formats for those source rows. The commands below produce source receipts on the provisioned hosts.
+The new Oracle PL/SQL, SQL Server T-SQL and Metal comparisons have independent original-source observations from their provisioned hosts.
 
 ```sh
 python repro/layer3_modelica_inputs.py --out modelica-source.json
@@ -151,10 +156,41 @@ python repro/layer3_cnc_inputs.py --out rust-cnc.json
 python repro/layer3_bitfield_inputs.py --out c-five-bit.json
 python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
 python repro/layer3_quantum_inputs.py --out js-quantum.json
-python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json html-orders.json xml-amounts.json script-orders.json shader-conditions.json shell-conditions.json config-conditions.json css-source.json analog-source.json isa-conditions.json query-conditions.json gcode-source.json openqasm-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json
 ```
 
 [Native source measurements](../repro/layer3-domain-source-evidence.json)
+
+### Hosted source runs for the new comparisons
+
+Use the toolchains and disposable databases from the corresponding CI jobs. Run the Metal case on the macOS worker, the T-SQL and Power Query cases on Windows, and the other cases on their Linux workers. The commands save separate receipts so each host runs only the sources it supports.
+
+```sh
+python repro/layer3_circuit_numeric_inputs.py --targets verilog systemverilog vhdl cobol latex --out circuit-numeric.json
+python repro/layer3_circuit_numeric_inputs.py --targets modelica --out modelica-comparison.json
+python repro/layer3_native_comparison_inputs.py --targets plsql cypher --out oracle-neo4j-source.json
+python repro/layer3_native_comparison_inputs.py --targets plpgsql --out postgres-source.json
+python repro/layer3_native_comparison_inputs.py --targets tsql powerquery --out windows-source.json
+python repro/layer3_native_comparison_inputs.py --targets xslt --out xslt-comparison.json
+python repro/layer3_kernel_flag_inputs.py --targets opencl --out opencl-comparison.json
+python repro/layer3_kernel_flag_inputs.py --targets metal --out metal-comparison.json
+python repro/layer3_alloy_scalar_input.py --out alloy-source.json
+python repro/layer3_gcode_flag.py --out rs274-source.json
+python repro/layer3_ladder_comparison.py --out ladder-comparison-source.json
+```
+
+Pass the complete set of hosted domain source receipts, including the earlier examples above, as files to layer3.py --domain-source-evidence. Running layer3.py without options replays the published receipts.
+
+### Workstation source runs for CUDA and DAX
+
+Run CUDA on an NVIDIA workstation with the CUDA runtime and run DAX on a Windows workstation with Excel Data Model. The hosted aggregate checks the saved source hashes and observed values against the current fixtures.
+
+```sh
+python repro/layer3_kernel_flag_inputs.py --targets cuda --out cuda-comparison.json
+python repro/layer3_native_comparison_inputs.py --targets dax --out dax-comparison.json
+python repro/layer3.py --workstation-source-evidence cuda-comparison.json dax-comparison.json
+```
+
+[Workstation source measurements](../repro/layer3-workstation-source-evidence.json) · [Hosted job setup](../.github/workflows/ci.yml)
 
 ## Literal table from an XSLT stylesheet
 
@@ -255,6 +291,8 @@ The OpenCL and WGSL kernels compare integer buffers in groups of eight. The host
 
 The HDL simulations sample a one-bit result after settling a 31-bit unsigned input. Unknown and high-impedance results fail the check. Graphics targets pass the integer through a flat attribute and read the result from an unsigned integer pixel. The XML scripts traverse a parsed tree and preserve document order, empty strings and descendant text. Node uses jsdom to supply the XML DOM.
 
+The G-code comparison runs in standalone LinuxCNC rs274 and writes a named 0/1 parameter. The PLCopen comparison runs as a Beremiz and MatIEC compiled DINT block with a Boolean output. Both generated targets exercise inclusive and strict comparisons on nonnegative int32 and signed five-bit inputs.
+
 ```sh
 python repro/layer3_patterns.py --portable --out portable.json
 python repro/layer3_patterns.py --families predicate-postgres --out postgres.json
@@ -274,7 +312,9 @@ python repro/layer3_patterns.py --families scalar-st --out scalar-st.json
 python repro/layer3_patterns.py --families predicate-alloy predicate-openqasm --out formal-patterns.json
 python repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json
 python repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html gcode-travel --out scripts.json
-python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json formal-patterns.json
+python repro/layer3_patterns.py --families predicate-gcode --out rs274-patterns.json
+python repro/layer3_patterns.py --families ladder-comparison --out ladder-comparison-patterns.json
+python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json formal-patterns.json rs274-patterns.json ladder-comparison-patterns.json
 ```
 
 CUDA and Excel DAX were measured on a workstation with an NVIDIA RTX 4090 and Excel Data Model. Hosted CI verifies those saved target results and program hashes against each applicable source and Bled. Metal, SQL Server, Power Query, GNU Octave and the other hosted target families run again on their provisioned CI jobs.
@@ -420,13 +460,13 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 5823 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 5929 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 167 | Emitted; source reference unavailable |
-| T | 148 | Emitted; target reference unavailable |
+| T | 154 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 577 | Outside the target observation or fixed operand profile |
+| – | 465 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 489 are within one discipline and 5334 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 501 are within one discipline and 5428 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
@@ -478,8 +518,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | 4 Enterprise | 16/48 | 14/42 | 10/30 | 4/36 | 14/42 | 10/36 | 16/48 | 16/48 | 8/24 | 8/24 | 16/48 | 12/36 | 10/30 |
 | 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 28/28 | 28/28 | 56/56 | 42/42 | 35/35 |
 | 6 Science and statistics | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 20/24 | 20/24 | 40/48 | 30/36 | 25/30 |
-| 7 Databases and analytics | 64/64 | 54/56 | 36/40 | 12/48 | 46/56 | 38/48 | 58/64 | 48/64 | 30/32 | 30/32 | 58/64 | 40/48 | 30/40 |
-| 8 GPU and games | 64/64 | 55/56 | 38/40 | 14/48 | 51/56 | 39/48 | 61/64 | 58/64 | 31/32 | 31/32 | 61/64 | 44/48 | 35/40 |
+| 7 Databases and analytics | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
+| 8 GPU and games | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
 | 9 Electronics | 32/32 | 28/28 | 20/20 | 8/24 | 28/28 | 20/24 | 32/32 | 32/32 | 16/16 | 16/16 | 32/32 | 24/24 | 20/20 |
 | 10 Industrial | 32/32 | 28/28 | 20/20 | 8/24 | 28/28 | 20/24 | 32/32 | 32/32 | 16/16 | 16/16 | 32/32 | 24/24 | 20/20 |
 | 11 Operations and build | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
@@ -722,8 +762,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| T-SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| PL/SQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| T-SQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
@@ -734,7 +774,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -809,8 +849,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓³ | ✓³ | – | – | ✓+ |
-| T-SQL | ✓³ | ✓³ | – | – | ✓+ |
+| PL/SQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
+| T-SQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
 | PL/pgSQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
 | DAX | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -821,7 +861,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -896,8 +936,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | – | – | ✓ | T | T |
 | SQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| PL/SQL | – | – | – | – | – | – |
-| T-SQL | – | – | – | – | – | – |
+| PL/SQL | ✓⁵ | – | – | ✓⁵ | T | T |
+| T-SQL | ✓⁵ | – | – | ✓⁵ | T | T |
 | PL/pgSQL | ✓⁵ | – | – | ✓⁵ | T | T |
 | DAX | ✓⁵ | – | – | ✓⁵ | T | T |
 | Power Query M | ✓⁵ | – | – | ✓⁵ | T | T |
@@ -908,7 +948,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | HLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | WGSL | ✓⁵ | – | – | ✓⁵ | T | T |
-| Metal Shading Language | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | – | – | ✓⁵ | T | T |
 | Lua | ✓³ | – | – | ✓ | T | T |
 | GDScript | ✓³ | – | – | ✓ | T | T |
 | Verilog | ✓⁵ | – | – | ✓⁵ | T | T |
@@ -983,8 +1023,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | – | ✓³ | – | – | – | ✓+ |
-| T-SQL | – | – | ✓³ | – | – | – | ✓+ |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
 | DAX | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -995,7 +1035,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1070,8 +1110,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | B | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
+| PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
@@ -1082,7 +1122,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
@@ -1157,8 +1197,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | S | – | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
-| T-SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
+| PL/SQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
+| T-SQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | PL/pgSQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | DAX | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓ | ✓⁵ | ✓⁵ |
@@ -1169,7 +1209,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1244,8 +1284,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – | – | S | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
-| PL/SQL | – | – | – | – | – | – | – | – |
-| T-SQL | – | – | – | – | – | – | – | – |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1256,7 +1296,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | – | ✓+ | – | – | – | ✓ | – | – |
+| Metal Shading Language | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1331,8 +1371,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | ✓³ | ✓³ | ✓³ | – |
-| T-SQL | ✓³ | ✓³ | ✓³ | – |
+| PL/SQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
+| T-SQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓⁵ |
@@ -1343,7 +1383,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓ | ✓ | ✓ | ✓⁵ |
@@ -1418,8 +1458,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – |
 | Wolfram Language | ✓³ | ✓ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | ✓³ | ✓³ | ✓³ |
-| T-SQL | – | ✓³ | ✓³ | ✓³ |
+| PL/SQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| T-SQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | DAX | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | Power Query M | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
@@ -1430,7 +1470,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
-| Metal Shading Language | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1505,8 +1545,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | S | – | – | – | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
-| PL/SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
-| T-SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| PL/SQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| T-SQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | PL/pgSQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | DAX | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ |
 | Power Query M | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ |
@@ -1517,7 +1557,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
-| Metal Shading Language | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1592,8 +1632,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | – | – | ✓³ | ✓³ | – |
-| T-SQL | – | – | – | ✓³ | ✓³ | – |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
@@ -1604,7 +1644,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
-| Metal Shading Language | – | – | – | ✓⁵ | ✓⁵ | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1679,8 +1719,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| PL/SQL | – | – | – | – | – |
-| T-SQL | – | – | – | – | – |
+| PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| T-SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1691,7 +1731,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Metal Shading Language | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | GDScript | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |

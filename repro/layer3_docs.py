@@ -29,7 +29,7 @@ def check_matrix_tables(document, rows, cells, ja):
         raise ValueError(f"published {'Japanese' if ja else 'English'} table differs from measured directions")
 
 
-def render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, ja):
+def render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, other_count, ja):
     def tr(en, jp):
         return jp if ja else en
 
@@ -58,6 +58,8 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
                  f"6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。{counts['✓']:,}方向で結果が一致し、そのうち{diagonal}方向は同一形式への書き戻しです。"), ""]
     lines += [tr(f"Counting each direction at its first matching example, the shared integer threshold accounts for {simple:,} matched directions. The remaining {counts['✓'] - simple:,} matched directions cover all other tested observations combined.",
                  f"各方向を最初に一致した例で数えると、{simple:,}方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計{counts['✓'] - simple:,}方向です。"), ""]
+    lines += [tr(f"Across all examples, {other_count:,} directions matched on at least one behavior beyond the shared integer threshold, including directions that also matched on that threshold.",
+                 f"すべての例を見ると、{other_count:,}方向で共通の整数しきい値判定以外の処理が少なくとも1つ一致しました。共通判定でも一致した方向を含みます。"), ""]
     across = [(a, b) for a in cells for b, status in cells[a].items() if a != b and status == "✓"]
     source_count, target_count = len({a for a, _ in across}), len({b for _, b in across})
     unresolved = sum(counts.values()) - counts["✓"]

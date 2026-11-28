@@ -1582,5 +1582,101 @@
         true
       ]
     ]
+  },
+  {
+    "language": "plsql",
+    "kind": "predicate",
+    "source_runtime": "Oracle AI Database 26ai Free Release 23.26.4.0.0",
+    "source_sha256": [
+      "b6023bd80340fb59a82ad17520f51180fe4660620734bc8ea6d274cdf8b9502c",
+      "c3484dca7e9a1aae9fef16c3f79a393b98ec5c11a5d8ed27c8ee3601322dce30"
+    ],
+    "unit_sha256": [
+      "fb2b91afab231c40ade7b9a29683ba0d37272fd30c09a337e05057b6f1f95c4b",
+      "aa87331361ab9d56d3fe4bcfe172347a7932d2ac311761be0e78eb025df19ec0"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "tsql",
+    "kind": "predicate",
+    "source_runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "source_sha256": [
+      "dc3d5e22fc26f11c2065737e9b63de03db3ca3a120bd1a35b4ceebaf6111555e",
+      "27b2e1c080e6daabaf63c0dc3331725a376dfabe7a849b3dac2cc1cc76189cd0"
+    ],
+    "unit_sha256": [
+      "d1df1d49e7847f08cf2a052a63215e6172f99e9177a678f24a138c038d35d29e",
+      "9602cc6b54a5230e9a3e9c0066a2751d3e9272123160881f28a04e79d73bad09"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "metal",
+    "kind": "predicate",
+    "source_runtime": "Metal / Apple Paravirtual device / 26.7.2",
+    "source_sha256": [
+      "3560ce4607a1e99828c29dd9ceaa17a8fefa2038aa7ff0da68c909e505b4ddb8",
+      "3a53a9b040d9cdfb86996d77b29e0d8c354e11b0754d4688d59f83877c8885dd"
+    ],
+    "unit_sha256": [
+      "801fbf80f6081dace34ca4a923b19abfcd14df628b7c37e842b6bdb24f68dd4f",
+      "e46b6e9cc0418c1f7a9a1ff6d4f4efacae0ab95f2cd1ddf1d98df39ff6c4cdea"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
   }
 ]

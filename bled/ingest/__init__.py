@@ -96,7 +96,11 @@ def _xml(language, source):
     except ET.ParseError as exc:
         raise ValueError(str(exc)) from exc
     expected = {"ladder": f"{{{PLC}}}LD", "xslt": f"{{{XSL}}}stylesheet"}[language]
-    if root.tag != expected and not (language == "ladder" and root.tag == f"{{{PLC}}}project"):
+    if language == "ladder" and root.tag == f"{{{PLC}}}project":
+        bodies = root.findall("plc:types/plc:pous/plc:pou/plc:body", {"plc": PLC})
+        if not bodies or any(len(body) != 1 or body[0].tag != expected for body in bodies):
+            raise ValueError("expected PLCopen project function bodies in Ladder Diagram")
+    elif root.tag != expected:
         raise ValueError(f"expected XML root {expected}")
 
     def convert(element):

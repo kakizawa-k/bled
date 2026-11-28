@@ -405,19 +405,14 @@ jobs:
             database.json
             layer3-database.json
       - name: Probe the original Oracle PL/SQL comparison
-        id: oracle_source_probe
-        shell: bash
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
-        run: python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets plsql --out plsql-source.json 2>&1 | tee plsql-source.log
+        run: python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets plsql --out plsql-source.json
       - uses: actions/upload-artifact@v4
-        if: always() && steps.oracle_source_probe.outcome != 'skipped'
         with:
-          name: layer3-plsql-source-discovery
-          path: |
-            plsql-source.json
-            plsql-source.log
+          name: layer3-oracle-comparison
+          path: plsql-source.json
           if-no-files-found: error
 
   layer2-windows:
@@ -472,19 +467,11 @@ jobs:
             windows.json
             layer3-windows.json
       - name: Probe the original SQL Server T-SQL comparison
-        id: tsql_source_probe
-        run: |
-          python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets tsql --out tsql-source.json *> tsql-source.log
-          $status = $LASTEXITCODE
-          Get-Content -LiteralPath tsql-source.log
-          exit $status
+        run: python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets tsql --out tsql-source.json
       - uses: actions/upload-artifact@v4
-        if: always() && steps.tsql_source_probe.outcome != 'skipped'
         with:
-          name: layer3-tsql-source-discovery
-          path: |
-            tsql-source.json
-            tsql-source.log
+          name: layer3-tsql-comparison
+          path: tsql-source.json
           if-no-files-found: error
 
   layer2-metal:
@@ -522,16 +509,11 @@ jobs:
             metal.json
             layer3-metal.json
       - name: Probe the original Metal comparison kernel
-        id: metal_source_probe
-        shell: bash
-        run: python -X utf8 -B repro/layer3_kernel_flag_inputs.py --targets metal --out metal-flag-input.json 2>&1 | tee metal-flag-input.log
+        run: python -X utf8 -B repro/layer3_kernel_flag_inputs.py --targets metal --out metal-flag-input.json
       - uses: actions/upload-artifact@v4
-        if: always() && steps.metal_source_probe.outcome != 'skipped'
         with:
-          name: layer3-metal-flag-discovery
-          path: |
-            metal-flag-input.json
-            metal-flag-input.log
+          name: layer3-metal-comparison
+          path: metal-flag-input.json
           if-no-files-found: error
 
   layer2-industrial:
@@ -794,6 +776,18 @@ jobs:
           path: evidence/script-patterns
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-oracle-comparison
+          path: evidence/oracle-comparison
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-tsql-comparison
+          path: evidence/tsql-comparison
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-metal-comparison
+          path: evidence/metal-comparison
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-formal-integers
           path: evidence/formal
       - uses: actions/download-artifact@v4
@@ -881,6 +875,7 @@ jobs:
           evidence/predicate-windows/powerquery-comparison-input.json evidence/layer3-modelica-input/modelica-comparison-input.json
           evidence/formal/alloy-scalar-input.json evidence/industrial-comparisons/ladder-comparison-input.json
           evidence/industrial-comparisons/rs274-comparison-input.json
+          evidence/oracle-comparison/plsql-source.json evidence/tsql-comparison/tsql-source.json evidence/metal-comparison/metal-flag-input.json
           --isa-input-evidence evidence/layer3-subtraction-inputs/isa-sources.json
           --cobol-input-evidence evidence/layer3-subtraction-inputs/cobol-source.json
           --compute-input-evidence evidence/layer3-subtraction-inputs/opencl-source.json evidence/layer3-wgsl-input/wgsl-source.json

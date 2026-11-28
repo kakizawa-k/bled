@@ -67,6 +67,13 @@ def controls():
         raise ValueError("rewired Ladder comparator did not compare the input to itself")
     if lower(read("ladder", strict)) != Plan("predicate", {"op": ">", "n": 9}):
         raise ValueError("lost the strict Ladder source operator")
+    for non_ladder in (src.replace("<LD>", "<FBD>").replace("</LD>", "</FBD>"),
+                       f'<project xmlns="{ladder.PLC}"/>'):
+        try:
+            read("ladder", non_ladder)
+        except ValueError:
+            continue
+        raise ValueError("accepted a PLCopen project without a Ladder body")
     for fault in (swapped, src.replace("<DINT/>", "<INT/>"), src.replace("typeName=\"LE\"", "typeName=\"LT_BAD\""),
                   src.replace('<variable>FreeFee</variable>', '<variable>Other</variable>')):
         try:

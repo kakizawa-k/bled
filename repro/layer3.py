@@ -72,8 +72,8 @@ def domain_source_examples():
             + css_comparison_examples() + config_comparison_examples() + shader_comparison_examples() + shell_comparison_examples()
             + script_record_examples() + html_query_examples() + xml_amount_examples() + [r for r in gpu_examples() if r["language"] == "metal"]
             + alloy_scalar_examples() + circuit_numeric_examples() + gcode_flag_examples() + ladder_comparison_examples()
-            + [r for r in native_comparison_examples() if r["language"] in ("plpgsql", "cypher", "powerquery", "xslt")]
-            + [r for r in kernel_flag_examples() if r["language"] == "opencl"])
+            + [r for r in native_comparison_examples() if r["language"] != "dax"]
+            + [r for r in kernel_flag_examples() if r["language"] != "cuda"])
 
 
 def collect(directory, supplements):
@@ -186,6 +186,26 @@ def matrix(rows, receipts, domain_records=None):
     return cells
 
 
+def other_behavior_directions(records, base_cells, suite_evidence, alternate_stats):
+    """Collect distinct directions with a validated witness beyond the common predicate."""
+    by_kind = {}
+    for kind, target in layer3_patterns.scheduled_pairs():
+        by_kind.setdefault(kind, set()).add(target)
+    directions = set()
+    for record in records:
+        source, kind = record["id"], record["kind"]
+        if kind == "predicate" or record["source_status"] != "PASS":
+            continue
+        directions.update((source, dest) for dest, status in base_cells[source].items() if status == "✓")
+        # The pattern validator has already checked every scheduled route for this source.
+        directions.update((source, dest) for dest in by_kind.get(kind, ()))
+    directions.update((r["language"], dest) for suite in suite_evidence for r in suite
+                      if r["kind"] != "predicate" for dest in r["targets"])
+    directions.update((r["language"], dest) for r in alternate_stats
+                      if r["kind"] != "predicate" for dest in r["matched_targets"])
+    return directions
+
+
 def main():
     from layer3_docs import render
     p = argparse.ArgumentParser(description=__doc__)
@@ -226,9 +246,12 @@ def main():
                ("science", args.science_evidence, SCIENCE_EVIDENCE),
                ("embedded", args.embedded_evidence, EMBEDDED_EVIDENCE),
                ("banking", args.banking_evidence, BANKING_EVIDENCE)]
+    suite_evidence = []
     cells = base_cells
     for suite, fresh, _ in batches:
-        cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
+        evidence = json.loads(fresh.read_text(encoding="utf8"))
+        cells = apply_examples(cells, evidence, suite=suite)
+        suite_evidence.append(evidence)
     historical = cells
     pattern_records = [r for path in args.pattern_evidence for r in json.loads(path.read_text(encoding="utf8"))]
     workstation = layer3_patterns.workstation_receipts(args.workstation_evidence)
@@ -237,7 +260,9 @@ def main():
                 ("contacts", args.contact_evidence, CONTACT_EVIDENCE)]
     cells = pattern_cells
     for suite, fresh, _ in overlays:
-        cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
+        evidence = json.loads(fresh.read_text(encoding="utf8"))
+        cells = apply_examples(cells, evidence, suite=suite)
+        suite_evidence.append(evidence)
     alternate_inputs = [(hdl_examples(), [args.hdl_input_evidence], HDL_INPUTS),
                         (query_examples(), args.query_input_evidence, QUERY_INPUTS),
                         (domain_source_examples(), args.domain_source_evidence, DOMAIN_SOURCES),
@@ -252,6 +277,9 @@ def main():
     observations = [rec for batch in native_batches for rec in batch]
     cells, alternate_stats = layer3_alternate_sources.apply(
         cells, fixtures, observations, records, domain_records, pattern_records + workstation)
+    other_directions = other_behavior_directions(records, base_cells, suite_evidence, alternate_stats)
+    if any(cells[src][dest] != "✓" for src, dest in other_directions):
+        raise ValueError("an additional observation lacks a measured direction")
     if args.write:
         for (_, paths, frozen), native in zip(alternate_inputs, native_batches, strict=True):
             if paths != [frozen]:
@@ -276,25 +304,32 @@ def main():
         RECEIPTS.write_text("[\n" + ",\n".join("  " + json.dumps(r, ensure_ascii=False)
                             for r in records) + "\n]\n", encoding="utf8")
     if args.collect and not args.write:
-        previous = matrix(rows, published)
+        previous_base = previous = matrix(rows, published)
+        previous_suites = []
         for suite, _, frozen in batches:
-            previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
+            evidence = json.loads(frozen.read_text(encoding="utf8"))
+            previous = apply_examples(previous, evidence, suite=suite)
+            previous_suites.append(evidence)
         frozen_patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
         previous = layer3_patterns.apply(rows, published, previous, frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
         for suite, _, frozen in overlays:
-            previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
+            evidence = json.loads(frozen.read_text(encoding="utf8"))
+            previous = apply_examples(previous, evidence, suite=suite)
+            previous_suites.append(evidence)
         previous, previous_stats = layer3_alternate_sources.apply(
             previous, fixtures, [r for _, _, file in alternate_inputs for r in json.loads(file.read_text(encoding="utf8"))], published,
             json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
             frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
+        if other_behavior_directions(published, previous_base, previous_suites, previous_stats) != other_directions:
+            raise ValueError("fresh witnesses beyond the common predicate differ from the published results")
         # Tool patch versions can change. Render the checked-in edition with its
         # measured versions, after comparing every freshly observed direction.
         records, alternate_stats = published, previous_stats
     for ja in (False, True):
         path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
-        body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, ja)
+        body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, len(other_directions), ja)
         if args.write:
             path.write_text(body, encoding="utf8")
         elif path.read_text(encoding="utf8") != body:
