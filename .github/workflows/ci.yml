@@ -55,12 +55,60 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Compare both executions with boundary oracles and published evidence
-        run: python -X utf8 -B repro/layer2.py --check repro/layer2-results.json --out layer2-ci.json
+        run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-evidence
           path: layer2-ci.json
+          if-no-files-found: error
+
+  layer2-extended:
+    name: Layer 2 remaining 39 references
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      DOTNET_GCHeapHardLimit: "0x10000000"
+      DOTNET_NOLOGO: "true"
+      ERL_FLAGS: "+S 2"
+      JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
+      OPENBLAS_NUM_THREADS: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      XDG_RUNTIME_DIR: /tmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install reference compilers, interpreters and Mesa
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gnat gobjc fp-compiler elixir scala octave basex nix-bin glslang-tools spirv-cross mesa-vulkan-drivers libegl-mesa0
+          python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 kuzu==0.11.3 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "numpy<2" "scipy<1.16"
+          mkdir -p "$RUNNER_TEMP/bled-tools" "$RUNNER_TEMP/hcl-observer"
+          echo "$RUNNER_TEMP/bled-tools" >> "$GITHUB_PATH"
+          BLED_TLA_JAR="$RUNNER_TEMP/tla2tools-1.7.4.jar"
+          BLED_ALLOY_JAR="$RUNNER_TEMP/alloy-6.2.0.jar"
+          echo "BLED_TLA_JAR=$BLED_TLA_JAR" >> "$GITHUB_ENV"
+          echo "BLED_ALLOY_JAR=$BLED_ALLOY_JAR" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar -o "$BLED_TLA_JAR"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar -o "$BLED_ALLOY_JAR"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -p "$RUNNER_TEMP/godot.zip" Godot_v4.4.1-stable_linux.x86_64 > "$RUNNER_TEMP/bled-tools/godot4"
+          chmod +x "$RUNNER_TEMP/bled-tools/godot4"
+          cp repro/hcl-observe/main.go "$RUNNER_TEMP/hcl-observer/"
+          cd "$RUNNER_TEMP/hcl-observer"
+          go mod init bled-hcl-observe
+          go get github.com/hashicorp/hcl/v2@v2.23.0
+          go mod tidy
+          go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
+      - name: Run original and changed fixtures
+        run: python -X utf8 -B repro/layer2.py --suite extended --out extended.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-extended-evidence
+          path: extended.json
           if-no-files-found: error
 
   shipping:

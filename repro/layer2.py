@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from layer1 import ROOT, cases
+import layer2_extended
 from bled.measure.memcap import run_capped
 from bled.measure.memwatch import under_pressure
 from bled import ingest
@@ -64,14 +65,22 @@ def dump_record(record):
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--suite", choices=("original","extended"), help="run one CI toolchain group")
     p.add_argument("--case", choices=[r["id"] for r in cases()])
     p.add_argument("--out", type=Path)
     p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
     args = p.parse_args(argv)
+    if args.case and args.suite:
+        p.error("use either --case or --suite")
     if args.case and args.check:
         p.error("--check measures the full inventory")
     reports, observations = [], {}
+    def selected(key):
+        return not args.suite or (key in layer2_extended.IDS) == (args.suite == "extended")
+
     for row in cases():
+        if not selected(row["id"]):
+            continue
         if args.case and args.case != row["id"]:
             continue
         try:
@@ -93,6 +102,10 @@ def main(argv):
     ok = not any(status in counts for status in ("ERROR", "MISMATCH"))
     if args.check:
         published = json.loads(args.check.read_text(encoding="utf-8"))
+        if args.suite:
+            published["cases"] = [r for r in published["cases"] if selected(r["id"])]
+            kinds = {r["kind"] for r in published["cases"] if "kind" in r}
+            published["observations"] = {k:v for k,v in published["observations"].items() if k in kinds}
         # Patch versions can change. Keep the actual versions in each CI artifact.
         for evidence in (record, published):
             for row in evidence["cases"]:

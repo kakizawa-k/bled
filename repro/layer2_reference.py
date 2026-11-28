@@ -64,6 +64,9 @@ def call(command, work, stdin=None, allowed=(0,), with_status=False):
 
 
 def version(lang, work):
+    import layer2_extended as extra
+    if lang in extra.IDS:
+        return extra.version(lang, work, call, MissingReference)
     if lang == "plpgsql":
         if not os.environ.get("BLED_LAYER2_PG"):
             raise MissingReference("isolated PostgreSQL connection (BLED_LAYER2_PG)")
@@ -245,6 +248,9 @@ def _clock(lang, source, waves, work):
 
 
 def reference(lang, source, kind, data):
+    import layer2_extended as extra
+    if lang in extra.IDS:
+        return extra.execute(lang, source, kind, data, call)
     with TemporaryDirectory() as temp:
         work = Path(temp)
         if kind == "subtract":

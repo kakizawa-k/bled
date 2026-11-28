@@ -10,6 +10,34 @@ WAVE = [dict(clk=clk, d=d, alt=alt) for clk, d, alt in
 
 
 def vectors(kind):
+    if kind == "lookup":
+        return ["WORKERS", "workers", "missing"], [["7", None, None], ["8", None, None]]
+    if kind == "lookup-lower":
+        return ["WORKERS", "workers", "missing"], [[None, "7", None], [None, "8", None]]
+    if kind == "bounded-predicate":
+        return [-16, 6, 7, 8, 15], [[False,False,True,True,True], [False,False,False,True,True]]
+    if kind == "fee":
+        return [0,6,7,8,9], [[6,6,0,0,0], [6,6,6,0,0]]
+    if kind in ("graph-nodes", "filter-rows"):
+        rows = [{"id":"D","amount":6}, {"id":"A","amount":7}, {"id":"C","amount":8}, {"id":"B","amount":None}]
+        expected = [[[], ["A","C"]], [[], ["C"]]] if kind == "graph-nodes" else [[[], [rows[1], rows[2]]], [[], [rows[2]]]]
+        return [[], rows], expected
+    if kind in ("current", "derivative"):
+        return [-2,0,3], [[-14,0,21],[-16,0,24]]
+    if kind in ("block-store","grid-store"):
+        data = [dict(buffer=[1,2,3,4],lanes=1,groups=1), dict(buffer=[9,3,-1,4,2],lanes=2,groups=2)]
+        if kind == "block-store":
+            return data, [[[7,2,3,4],[7,7,-1,4,2]], [[8,2,3,4],[8,8,-1,4,2]]]
+        return data, [[[7,2,3,4],[7,7,7,7,2]], [[8,2,3,4],[8,8,8,8,2]]]
+    if kind == "position":
+        return [1,2], [[[[7.0]*4], [[7.0]*4,[7.0]*4]], [[[8.0]*4], [[8.0]*4,[8.0]*4]]]
+    if kind == "pixel":
+        p, q = [7.0,0.0,0.0,1.0], [8.0,0.0,0.0,1.0]
+        return [1,2], [[[p],[p,p]], [[q],[q,q]]]
+    if kind == "invocations":
+        return [0,1,3], [[0,7,21],[0,8,24]]
+    if kind == "quantum":
+        return [6,7,8], [[[0,0], [0,"out-of-range"], [0,"out-of-range"]], [[0,0], [0,0], [0,"out-of-range"]]]
     if kind == "subtract":
         return [-1,0,6,7,8], [[-8,-7,-1,0,1], [-9,-8,-2,-1,0]]
     if kind == "counter":

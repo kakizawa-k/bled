@@ -14,6 +14,23 @@ class Unsupported(ValueError):
 # Complete forms, including the surrounding statement, prevent an expression
 # inside e.g. a negation or a second statement from being silently accepted.
 PREDICATES = {
+    "ada": "function Free ( Amount : Integer ) return Boolean is begin return Amount ?op ?n ; end Free ;",
+    "kotlin": "fun free ( amount : Int ) : Boolean = amount ?op ?n",
+    "objc": "@implementation Fee - ( int ) freeFee : ( int ) amount { return amount ?op ?n ; } @end",
+    "pascal": "unit Fees ; interface implementation function FreeFee ( Amount : Integer ) : Boolean ; begin Result := Amount ?op ?n ; end ; end .",
+    "apex": "public class Fee { public static Boolean free ( Integer amount ) { return amount ?op ?n ; } }",
+    "abap": "CHECK amount ?op ?n .",
+    "vba": "freeFee = amount ?op ?n",
+    "elixir": "defmodule Fee do def free ( amount ) , do: amount ?op ?n end",
+    "scala": "object Fee { def free ( amount : Int ) : Boolean = amount ?op ?n }",
+    "haskell": "free amount = amount ?op ?n",
+    "fsharp": "let free amount = amount ?op ?n",
+    "matlab": "function ok = freeFee ( amount ) ok = amount ?op ?n ; end",
+    "wolfram": "free [ amount _ ] := amount ?op ?n",
+    "gdscript": "func free_fee ( amount : int ) -> bool : return amount ?op ?n",
+    "st": "freeFee := amount ?op ?n ;",
+    "tla": "Free ( amount ) == amount ?op ?n",
+    "lean": "def free ( amount : Nat ) : Prop := amount ?op ?n",
     "csharp": "class Fee { bool Free ( int amount ) { return amount ?op ?n ; } }",
     "swift": "func free ( _ amount : Int ) -> Bool { return amount ?op ?n }",
     "erlang": "- module ( fee ) . - export ( [ free / 1 ] ) . free ( Amount ) -> Amount ?op ?n .",
@@ -38,6 +55,25 @@ PREDICATES = {
     "prolog": "free ( Amount ) :- Amount ?op ?n .",
 }
 FORMS = {
+    "alloy": ("bounded-predicate", "pred free [ amount : Int ] { amount ?op ?n }"),
+    "cmake": ("lookup", "set ( ?key ?n )"),
+    "hcl": ("lookup-lower", "?key = ?n"),
+    "nix": ("lookup-lower", "{ ?key = ?n ; }"),
+    "xquery": ("nodes", "for $ o in / ?root / ?child where $ o / @ ?field ?op ?n return $ o"),
+    "plsql": ("subtract", "BEGIN net := amount - ?n ; END ;"),
+    "tsql": ("subtract", "SET @ net = @ amount - ?n ;"),
+    "powerquery": ("fee", "if amount ?op ?n then ?yes else ?no"),
+    "dax": ("fee", "Fee = IF ( [ Amount ] ?op ?n , ?yes , ?no )"),
+    "cypher": ("graph-nodes", "MATCH ( o : Order ) WHERE o . amount ?op ?n RETURN o"),
+    "sas": ("filter-rows", "data big ; set orders ; where amount ?op ?n ; run ;"),
+    "verilogams": ("current", "analog I ( p , n ) <+ ?n * V ( p , n ) ;"),
+    "modelica": ("derivative", "equation der ( x ) = ?n * x ;"),
+    "cuda": ("block-store", "__global__ void scale ( int * out ) { out [ threadIdx . x ] = ?n ; }"),
+    "metal": ("grid-store", "kernel void scale ( device int * out , uint i [[ thread_position_in_grid ]] ) { out [ i ] = ?n ; }"),
+    "glsl": ("position", "void main ( ) { gl_Position = vec4 ( ?real ) ; }"),
+    "hlsl": ("pixel", "float4 main ( ) : SV_Target { return float4 ( ?real , 0.0 , 0.0 , 1.0 ) ; }"),
+    "wgsl": ("invocations", "@ compute @ workgroup_size ( ?n ) fn main ( ) { }"),
+    "openqasm": ("quantum", "OPENQASM 3.0 ; qubit [ ?n ] q ; measure q [ 0 ] ;"),
     "latex": ("counter", r"\setcounter { section } { ?n }"),
     "plpgsql": ("subtract", "BEGIN RETURN amount - ?n ; END ;"),
     "gcode": ("move", "G1 X ?n F ?feed"),
@@ -76,14 +112,18 @@ def _match(node, pattern):
     args = {}
     for token, part in zip(tokens, form):
         if not part.startswith("?") or part in ("?a", "?o"):
-            if token != part:
+            if token != part and not (part == "do:" and token.rstrip() == part):
                 raise Unsupported(f"expected {part!r}, found {token!r}")
             continue
         key = part[1:]
-        if key in {"n", "digits", "scale", "fieldno", "printno", "feed", "span"}:
+        if key in {"n", "digits", "scale", "fieldno", "printno", "feed", "span", "yes", "no"}:
             if not re.fullmatch(r"0|[1-9][0-9]{0,8}", token):
                 raise Unsupported(f"out-of-profile integer {token!r}")
             args[key] = int(token)
+        elif key == "real":
+            if not re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}", token):
+                raise Unsupported("expected finite decimal shader constant")
+            args[key] = float(token)
         elif key in {"op", "shellop"}:
             operators = {">=": ">=", ">": ">"} if key == "op" else {"-ge": ">=", "-gt": ">"}
             if token not in operators:
@@ -170,6 +210,35 @@ class Plan:
         def above(value):
             return value >= a["n"] if a["op"] == ">=" else value > a["n"]
 
+        if self.kind in ("lookup", "lookup-lower"):
+            return str(a["n"]) if data == a["key"] else None
+        if self.kind == "fee":
+            return a["yes"] if above(data) else a["no"]
+        if self.kind == "bounded-predicate":
+            if type(data) is not int or not -16 <= data < 16:
+                raise ValueError("expected a signed 5-bit Alloy integer")
+            return above(data)
+        if self.kind in ("graph-nodes", "filter-rows"):
+            selected = [row for row in data if row["amount"] is not None and above(row["amount"])]
+            return sorted(row["id"] for row in selected) if self.kind == "graph-nodes" else selected
+        if self.kind in ("current", "derivative"):
+            return a["n"] * data
+        if self.kind in ("block-store", "grid-store"):
+            buf = list(data["buffer"])
+            count = data["lanes"] if self.kind == "block-store" else data["lanes"] * data["groups"]
+            if not (0 < count <= len(buf) and data["groups"] > 0):
+                raise ValueError("invalid launch range")
+            buf[:count] = [a["n"]] * count
+            return buf
+        if self.kind in ("pixel", "position", "invocations", "quantum"):
+            if type(data) is not int or not 0 <= data <= 256:
+                raise ValueError("expected a bounded observation count")
+            if self.kind == "quantum":
+                return [0, 0 if data < a["n"] else "out-of-range"]
+            if self.kind == "invocations":
+                return a["n"] * data
+            vector = [a["real"]] * 4 if self.kind == "position" else [a["real"], 0.0, 0.0, 1.0]
+            return [vector.copy() for _ in range(data)]
         if self.kind in ("predicate", "echo-if"):
             if type(data) is not int or not 0 <= data < 2**31:
                 raise ValueError("expected a nonnegative int32")
