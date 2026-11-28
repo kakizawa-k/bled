@@ -582,6 +582,11 @@ def build_parser():
     from bled.ingest import command as ingest_command
     ingest = sub.add_parser("ingest", help=t("read source structure and run supported observations", "ソースの構造を読み取り、対応する処理を実行"))
     actions = ingest.add_subparsers(dest="action", required=True)
+    export = actions.add_parser("export", help=t("emit a bounded target-language fragment", "対応する観測範囲で他形式のコードを書き出す"))
+    export.add_argument("unit")
+    export.add_argument("--to", required=True, dest="target")
+    export.add_argument("-o", "--output", required=True)
+    export.set_defaults(fn=ingest_command)
     for action in ("read", "verify", "observe"):
         cmd = actions.add_parser(action)
         cmd.add_argument("language")

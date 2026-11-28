@@ -147,6 +147,12 @@ def _bounded_bytes(path, limit):
 
 def command(args):
     from pathlib import Path
+    if args.action == "export":
+        from .export import export_unit
+        unit = json.loads(_bounded_bytes(Path(args.unit), 32 * 1024 * 1024))
+        generated = export_unit(unit, args.target)
+        Path(args.output).write_bytes(generated.encode("utf-8"))
+        return 0
     source = _bounded_bytes(Path(args.source), MAX_BYTES).decode("utf-8")
     if args.action == "verify":
         unit = json.loads(_bounded_bytes(Path(args.unit), 32 * 1024 * 1024))

@@ -56,11 +56,15 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Compare both executions with boundary oracles and published evidence
         run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
+      - name: Match emitted target code to independent runtime observations
+        run: python -X utf8 -B repro/layer3_evidence.py layer2-ci.json --out layer3-layer2-ci.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-evidence
-          path: layer2-ci.json
+          path: |
+            layer2-ci.json
+            layer3-layer2-ci.json
           if-no-files-found: error
 
   layer2-extended:
@@ -120,11 +124,15 @@ jobs:
           go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
       - name: Run original and changed fixtures
         run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
+      - name: Match emitted target code to independent runtime observations
+        run: python -X utf8 -B repro/layer3_evidence.py extended.json --out layer3-extended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-extended-evidence
-          path: extended.json
+          path: |
+            extended.json
+            layer3-extended.json
           if-no-files-found: error
 
   layer2-database:
@@ -155,11 +163,15 @@ jobs:
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+      - name: Match emitted target code to independent runtime observations
+        run: python -X utf8 -B repro/layer3_evidence.py database.json --out layer3-database.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-database-evidence
-          path: database.json
+          path: |
+            database.json
+            layer3-database.json
 
   layer2-windows:
     name: Microsoft Windows reference executions
@@ -182,11 +194,15 @@ jobs:
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
+      - name: Match emitted target code to independent runtime observations
+        run: python -X utf8 -B repro/layer3_evidence.py windows.json --out layer3-windows.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-windows-evidence
-          path: windows.json
+          path: |
+            windows.json
+            layer3-windows.json
 
   layer2-metal:
     name: Metal reference on macOS
@@ -199,11 +215,15 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
       - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
+      - name: Match emitted target code to independent runtime observations
+        run: python -X utf8 -B repro/layer3_evidence.py metal.json --out layer3-metal.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-metal-evidence
-          path: metal.json
+          path: |
+            metal.json
+            layer3-metal.json
 
   layer2-industrial:
     name: Industrial and analog reference executions
@@ -252,11 +272,15 @@ jobs:
           chmod +x bin/omc
           echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
+      - name: Match emitted target code to independent runtime observations
+        run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-industrial-evidence
-          path: industrial.json
+          path: |
+            industrial.json
+            layer3-industrial.json
 
   shipping:
     name: Rust and C shipping fees to Python and JavaScript
