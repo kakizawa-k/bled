@@ -2,11 +2,11 @@
 
 [English](layer3-matrix.md)
 
-6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,461方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
+6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。4,530方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
 
-一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計898方向です。
+各方向を最初に一致した例で数えると、3,403方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計1,127方向です。
 
-異なる形式間の6,642方向のうち3,384方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は77/82です。全6,724方向のうち、実行一致を確認できていないのは3,263方向です。
+異なる形式間の6,642方向のうち4,453方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は77/82です。全6,724方向のうち、実行一致を確認できていないのは2,194方向です。
 
 元の処理系で観測できた77入力のうち、77入力でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。RPG・PL/I・Apex・VBA・SASは、今回の入力例を元の処理系で照合できていません。
 
@@ -16,9 +16,9 @@
 
 | 入力の回路 | 一致した出力先 | 新規方向（✓⁵） | 新たに一致した出力形式 |
 | --- | --- | --- | --- |
-| Verilog | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
-| SystemVerilog | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
-| VHDL | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
+| Verilog | 40 | 35 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Modelica, Bash, Perl, AWK, CMake, Nix, XSLT, XPath |
+| SystemVerilog | 40 | 35 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Modelica, Bash, Perl, AWK, CMake, Nix, XSLT, XPath |
+| VHDL | 40 | 35 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Modelica, Bash, Perl, AWK, CMake, Nix, XSLT, XPath |
 
 ```sh
 python repro/layer3_hdl_inputs.py --out hdl-inputs.json
@@ -33,19 +33,27 @@ SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額
 
 COBOLでは符号付きのバイナリ項目に差引額を格納しました。x86-32、AArch64、RV32Iの元命令をLLVM MCでアセンブルし、Unicornで実行して結果レジスタを読みました。OpenCL CとWGSLはPoCLとWebGPUで実行し、空入力・複数ワークグループ・バッファ前後の保護領域も検証しました。各行で同じ符号付き入力と2通りのソースを使っています。
 
+XPath・XQuery・XSLTでは、外部XMLに記録した請求額から控除額を引きます。控除額を7と8に変えて比較しました。
+
+CSSではキーフレームで要素の重なり順を下げ、アニメーション適用後のz-indexをChromiumから読み取りました。
+
 | 入力 | 一致した出力先 | 新規方向（✓⁵） |
 | --- | --- | --- |
-| SQL | 35 | 28 |
-| Cypher | 35 | 28 |
-| SPARQL | 35 | 28 |
-| Metal Shading Language | 35 | 33 |
-| OpenCL C | 35 | 33 |
-| WGSL | 35 | 4 |
-| x86 assembly | 35 | 32 |
-| Arm assembly | 35 | 32 |
-| RISC-V assembly | 35 | 32 |
-| COBOL | 35 | 32 |
-| CUDA C++ | 35 | 33 |
+| SQL | 40 | 33 |
+| Cypher | 40 | 33 |
+| SPARQL | 40 | 33 |
+| CSS | 40 | 0 |
+| XPath | 40 | 34 |
+| XQuery | 40 | 34 |
+| XSLT | 40 | 34 |
+| Metal Shading Language | 40 | 38 |
+| OpenCL C | 40 | 38 |
+| WGSL | 40 | 0 |
+| x86 assembly | 40 | 37 |
+| Arm assembly | 40 | 37 |
+| RISC-V assembly | 40 | 37 |
+| COBOL | 40 | 37 |
+| CUDA C++ | 40 | 38 |
 
 ```sh
 python repro/layer3_query_inputs.py --targets sql sparql --out queries.json
@@ -62,22 +70,46 @@ python repro/layer3.py --query-input-evidence queries.json cypher.json --cuda-in
 
 ## 分野ごとの追加の入力例
 
-| 入力 | 比較した振る舞い | 一致 | 新たに一致した生成先 |
-| --- | --- | --- | --- |
-| Modelica | Modelicaの2端子素子。両端の電流の大きさが等しく、符号が逆になることを測定。 | 26 | Verilog-AMS |
-| HTML | スタイルを含むHTML文書。クラスに合う要素の余白と、インライン指定による上書きを観測。 | 3 | CSS |
-| Rust | Rustの水平移動。Xが−7のとき相対指定7なら0、絶対指定7なら7。Y座標と送り速度も保持。 | 3 | G-code |
-| C | Cの符号付き5ビット項目。Alloy述語とコンパイルしたCで共通入力の結果が一致。Cの追加検査では表現可能な32個の値をすべて確認。 | 32 | Alloy |
-| JavaScript | JavaScriptの回路が7個または8個の量子ビットをゼロ状態で準備します。添字7の測定は7個のときは範囲外、8個のときは0です。生成先は別のOpenQASMシミュレーターで照合しました。 | 3 | OpenQASM |
+同じ整数比較でも、GLSL・HLSLでは描画したピクセル、WGSLではバッファに書いた値、HTMLでは数値入力欄の妥当性を観測します。Bash・AWK・CMakeには10進の金額を、Terraform・Nix・Makeには設定値を渡しました。共通の比較範囲は0から2,147,483,647です。
+
+| 入力 | 比較した振る舞い | 元の処理系 | 一致 | 新たに一致した生成先 |
+| --- | --- | --- | --- | --- |
+| Modelica | Modelicaの2端子素子。両端の電流の大きさが等しく、符号が逆になることを測定。 | OpenModelica 1.27.2 | 28 | Verilog-AMS |
+| HTML | スタイルを含むHTML文書。クラスに合う要素の余白と、インライン指定による上書きを観測。 | jsdom 26.1.0 | 3 | CSS |
+| Rust | Rustの水平移動。Xが−7のとき相対指定7なら0、絶対指定7なら7。Y座標と送り速度も保持。 | rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball) | 3 | G-code |
+| C | Cの符号付き5ビット項目。Alloy述語とコンパイルしたCで共通入力の結果が一致。Cの追加検査では表現可能な32個の値をすべて確認。 | x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0 | 39 | Alloy |
+| JavaScript | JavaScriptの回路が7個または8個の量子ビットをゼロ状態で準備します。添字7の測定は7個のときは範囲外、8個のときは0です。生成先は別のOpenQASMシミュレーターで照合しました。 | Node v24.18.0 / quantum-circuit 0.9.252 | 3 | OpenQASM |
+| CSS | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | Chromium 158.0.8127.36 (headless) | 72 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| HCL | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | Terraform 1.15.8 | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, AWK, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| Nix | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | nix-instantiate (Nix) 2.18.1 | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, AWK, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| Make | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | GNU Make 4.3 | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, AWK, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| GLSL | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 | 72 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| HLSL | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 / Glslang Version: 11:15.1.0 | 72 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| WGSL | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits) | 72 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, Metal Shading Language, Lua, GDScript, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Prolog, Lean |
+| Bash | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu) | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, PowerShell, AWK, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| AWK | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | GNU Awk 5.2.1, API 3.2, PMA Avon 8-g1, (GNU MPFR 4.2.1, GNU MP 6.3.0) | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| CMake | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | cmake version 3.28.3 | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, AWK, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Prolog, Lean |
+| Lua | 金額条件に合う注文IDを並べ替え、同じIDが複数あればその個数を保持します。 | Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio | 10 |  |
+| Ruby | 金額条件に合う注文IDを並べ替え、同じIDが複数あればその個数を保持します。 | ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu] | 10 |  |
+| PHP | 金額条件に合う注文IDを並べ替え、同じIDが複数あればその個数を保持します。 | PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS) | 10 |  |
+| HTML | 外部XMLから条件を満たす注文を文書順にHTMLのリストに表示し、jsdomで各項目を読み取りました。 | jsdom 26.1.0 | 7 | PHP, Ruby, XSLT, XPath, XQuery |
+| HTML | 整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。 | jsdom 26.1.0 | 72 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, LaTeX, TLA+, Prolog, Lean |
 
 ```sh
 python repro/layer3_modelica_inputs.py --out modelica-source.json
+python repro/layer3_css_comparison_inputs.py --out css-source.json
+python repro/layer3_config_predicate_inputs.py --out config-conditions.json
+python repro/layer3_shell_predicate_inputs.py --out shell-conditions.json
+python repro/layer3_shader_comparison_inputs.py --out shader-conditions.json
+python repro/layer3_script_record_inputs.py --out script-orders.json
+python repro/layer3_xml_amount_inputs.py --out xml-amounts.json
+python repro/layer3_html_query_inputs.py --out html-orders.json
 python repro/layer3_style_inputs.py --out html-source.json
 python repro/layer3_cnc_inputs.py --out rust-cnc.json
 python repro/layer3_bitfield_inputs.py --out c-five-bit.json
 python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
 python repro/layer3_quantum_inputs.py --out js-quantum.json
-python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json
+python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json html-orders.json xml-amounts.json script-orders.json shader-conditions.json shell-conditions.json config-conditions.json css-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json
 ```
 
 [元の処理系による測定記録](../repro/layer3-domain-source-evidence.json)
@@ -106,10 +138,18 @@ python repro/layer3.py --contact-evidence contacts.json
 
 ## 同じ処理を共有する変換方向
 
-銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、1457方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。
+銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、1670方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。
 
 | 処理と生成先 | 生成 | 実行一致 | 新規一致 | 元の実行環境不足 |
 | --- | --- | --- | --- | --- |
+| CSSに整数のカスタムプロパティを渡し、ブラウザーで要素の不透明度を取得 | 41 | 39 | 39 | 2 |
+| 数値入力欄に金額を設定し、HTMLの入力制約を満たすかをDOMから取得 | 41 | 39 | 39 | 2 |
+| SwiftとTypeScriptでの整数・真偽値・浮動小数点の結果 | 20 | 20 | 20 | 0 |
+| BashとCMakeでの符号付き整数の計算と比較 | 16 | 16 | 16 | 0 |
+| OpenModelicaで実行した整数と真偽値を返す関数 | 48 | 46 | 46 | 2 |
+| GNU Makeでの金額比較・料金・条件付き変数の値 | 43 | 41 | 41 | 2 |
+| Luaのテーブルで順序付き抽出・RDFの束縛・絞り込み・ビルド依存関係を処理 | 7 | 6 | 6 | 1 |
+| RubyのREXMLとPHPのDOMでXMLの要素とテキストを抽出 | 6 | 6 | 6 | 0 |
 | LINT型とBOOL型の結果を返す産業用Structured Textの関数 | 8 | 8 | 8 | 0 |
 | 3種の回路記述言語による符号付き64ビットの組み合わせ回路と1ビットの真偽出力 | 24 | 24 | 24 | 0 |
 | Ruby・PHP・Perlで設定値を文字列・整数の型を保って取得 | 9 | 9 | 9 | 0 |
@@ -174,16 +214,18 @@ python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j
 python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json
 python repro/layer3_patterns.py --families predicate-graphics --out graphics.json
 python repro/layer3_patterns.py --families scalar-jvm --out jvm.json
-python repro/layer3_patterns.py --families conductance-modelica --out conductance.json
+python repro/layer3_patterns.py --families conductance-modelica scalar-modelica --out conductance.json
 python repro/layer3_patterns.py --families predicate-hcl predicate-nix record-hcl record-nix scalar-nix --out hcl-predicates.json
-python repro/layer3_patterns.py --families predicate-windows --out windows-predicates.json
+python repro/layer3_patterns.py --families predicate-windows predicate-css --out windows-predicates.json
 python repro/layer3_patterns.py --families scalar-r-julia --out scalar-r-julia.json
 python repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.json
 python repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json
 python repro/layer3_patterns.py --families scalar-tsql scalar-powerquery --out scalar-windows.json
 python repro/layer3_patterns.py --families scalar-fortran-csharp scalar-hdl --out fortran-csharp.json
 python repro/layer3_patterns.py --families scalar-st --out scalar-st.json
-python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json
+python repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json
+python repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html --out scripts.json
+python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json
 ```
 
 CUDAとExcel DAXはRTX 4090とExcelデータモデルのある実機で測定しました。ホストCIではその実測値と生成コードのハッシュを各入力・Bledと再照合します。Metal、SQL Server、Power Query、GNU Octaveなどホストに処理系がある生成先では、CIで生成コードも再実行します。
@@ -329,13 +371,13 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
-| ✓ | 3461 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
-| S | 148 | 生成済み。元の処理系で観測できず |
-| T | 76 | 生成済み。出力先の処理系で観測できず |
+| ✓ | 4530 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
+| S | 157 | 生成済み。元の処理系で観測できず |
+| T | 98 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 3030 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 1930 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
-一致した方向のうち、同一分野内は353方向、分野をまたぐものは3108方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
+一致した方向のうち、同一分野内は413方向、分野をまたぐものは4117方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
 ## 比較の範囲
 
@@ -381,19 +423,19 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 
 | 入力／出力 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Web・サーバー | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 25/40 |
-| 2 OS・組み込み・低レベル | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 9/28 | 37/56 | 22/42 | 13/35 |
-| 3 スマホ・デスクトップ | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 15/20 | 5/20 | 35/40 | 20/30 | 15/25 |
-| 4 銀行・基幹業務・企業システム | 15/48 | 13/42 | 7/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 6/24 | 2/24 | 10/48 | 6/36 | 3/30 |
-| 5 通信・分散処理・関数型 | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
-| 6 科学計算・統計 | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
-| 7 データベース・データ分析 | 56/64 | 48/56 | 14/40 | 0/48 | 14/56 | 32/48 | 40/64 | 0/64 | 24/32 | 8/32 | 27/64 | 16/48 | 0/40 |
-| 8 GPU・映像・ゲーム | 48/64 | 38/56 | 18/40 | 4/48 | 22/56 | 26/48 | 36/64 | 24/64 | 18/32 | 6/32 | 26/64 | 16/48 | 6/40 |
-| 9 半導体・電子回路 | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
-| 10 工場・工作機械・物理シミュレーション | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 4/16 | 5/16 | 9/32 | 5/24 | 3/20 |
-| 11 運用・自動化・ビルド | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
-| 12 文書・画面・データ変換 | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 15/36 | 0/30 |
-| 13 設計検証・論理・量子計算 | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 4/20 | 24/40 | 14/30 | 11/25 |
+| 1 Web・サーバー | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 16/32 | 64/64 | 48/48 | 25/40 |
+| 2 OS・組み込み・低レベル | 56/56 | 46/49 | 29/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 16/28 | 47/56 | 30/42 | 13/35 |
+| 3 スマホ・デスクトップ | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 15/20 | 10/20 | 40/40 | 30/30 | 15/25 |
+| 4 銀行・基幹業務・企業システム | 16/48 | 13/42 | 8/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 6/24 | 4/24 | 13/48 | 8/36 | 3/30 |
+| 5 通信・分散処理・関数型 | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 14/28 | 56/56 | 42/42 | 21/35 |
+| 6 科学計算・統計 | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 10/24 | 40/48 | 30/36 | 15/30 |
+| 7 データベース・データ分析 | 64/64 | 48/56 | 22/40 | 0/48 | 14/56 | 32/48 | 40/64 | 3/64 | 24/32 | 16/32 | 45/64 | 16/48 | 0/40 |
+| 8 GPU・映像・ゲーム | 64/64 | 53/56 | 34/40 | 10/48 | 41/56 | 37/48 | 55/64 | 45/64 | 24/32 | 16/32 | 55/64 | 36/48 | 15/40 |
+| 9 半導体・電子回路 | 32/32 | 21/28 | 12/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 7/16 | 17/32 | 7/24 | 0/20 |
+| 10 工場・工作機械・物理シミュレーション | 20/32 | 10/28 | 8/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 4/16 | 6/16 | 10/32 | 7/24 | 3/20 |
+| 11 運用・自動化・ビルド | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 16/32 | 64/64 | 48/48 | 24/40 |
+| 12 文書・画面・データ変換 | 48/48 | 38/42 | 22/30 | 4/36 | 22/42 | 26/36 | 34/48 | 16/48 | 18/24 | 12/24 | 36/48 | 24/36 | 6/30 |
+| 13 設計検証・論理・量子計算 | 34/40 | 27/35 | 17/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 8/20 | 29/40 | 22/30 | 11/25 |
 
 ## 分野ごとに置いた前提
 
@@ -516,15 +558,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Arm assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RISC-V assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| x86 assembly | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Arm assembly | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| RISC-V assembly | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | ✓³ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| COBOL | ✓³ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | S | – | S | – | – | – | – | – |
 | PL/I | S | – | S | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -543,46 +585,46 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | S | – | S | – | – | S | S | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
-| PL/SQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| T-SQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| PL/pgSQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| DAX | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Power Query M | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Cypher | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
-| SPARQL | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
-| CUDA C++ | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| OpenCL C | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| GLSL | ✓³ | – | ✓³ | – | – | – | – | – |
-| HLSL | ✓³ | – | ✓³ | – | – | – | – | – |
-| WGSL | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SQL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| PL/SQL | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| T-SQL | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| PL/pgSQL | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| DAX | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Cypher | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| SPARQL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| CUDA C++ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| GLSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Metal Shading Language | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Verilog | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| SystemVerilog | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| VHDL | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Verilog-AMS | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Verilog | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Verilog-AMS | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Ladder diagram | ✓+ | – | ✓+ | – | – | – | – | – |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | G-code | ✓+ | – | ✓+ | – | – | – | – | – |
-| Modelica | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Bash | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
+| Modelica | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Bash | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| AWK | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
-| Make | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
-| CMake | ✓+ | – | ✓+ | – | – | ✓³ | ✓³ | – |
-| HCL | ✓+ | – | ✓+ | – | – | ✓³ | ✓³ | – |
-| Nix | ✓+ | – | ✓+ | – | – | ✓³ | ✓³ | – |
-| HTML | ✓³ | – | ✓³ | – | – | – | – | – |
-| CSS | ✓³ | – | ✓³ | – | – | – | – | – |
-| LaTeX | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| XSLT | ✓³ | – | ✓³ | – | – | – | – | – |
-| XPath | ✓³ | – | ✓³ | – | – | – | – | – |
-| XQuery | ✓³ | – | ✓³ | – | – | – | – | – |
+| AWK | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| Make | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| CMake | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| HCL | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| Nix | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| HTML | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| LaTeX | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| XSLT | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| XPath | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| XQuery | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Alloy | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Alloy | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lean | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | OpenQASM | ✓³ | – | ✓+ | – | – | – | – | – |
@@ -640,9 +682,9 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| GLSL | – | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – | – |
-| WGSL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
@@ -654,20 +696,20 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | G-code | – | – | – | – | – | – | – |
 | Modelica | ✓³ | ✓³ | ✓³ | – | – | – | – |
-| Bash | – | – | – | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| AWK | – | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – | – |
-| HTML | – | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | LaTeX | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| XSLT | – | – | – | – | – | – | – |
-| XPath | – | – | – | – | – | – | – |
-| XQuery | – | – | – | – | – | – | – |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| XPath | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Alloy | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
@@ -690,15 +732,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | – | ✓⁵ | – | – | ✓⁵ |
-| Arm assembly | – | ✓⁵ | – | – | ✓⁵ |
-| RISC-V assembly | – | ✓⁵ | – | – | ✓⁵ |
+| x86 assembly | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| Arm assembly | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| RISC-V assembly | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | ✓⁵ | – | – | ✓⁵ |
+| COBOL | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
 | RPG | – | – | – | – | – |
 | PL/I | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -717,46 +759,46 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | – | ✓⁵ | – | – | ✓⁵ |
-| PL/SQL | – | ✓³ | – | – | ✓+ |
-| T-SQL | – | ✓³ | – | – | ✓+ |
-| PL/pgSQL | – | ✓³ | – | – | ✓+ |
-| DAX | – | ✓³ | – | – | – |
-| Power Query M | – | ✓³ | – | – | – |
-| Cypher | – | ✓⁵ | – | – | ✓⁵ |
-| SPARQL | – | ✓⁵ | – | – | ✓⁵ |
-| CUDA C++ | – | ✓⁵ | – | – | ✓⁵ |
-| OpenCL C | – | ✓⁵ | – | – | ✓⁵ |
-| GLSL | – | – | – | – | – |
-| HLSL | – | – | – | – | – |
-| WGSL | – | ✓³ | – | – | ✓⁵ |
-| Metal Shading Language | – | ✓⁵ | – | – | ✓⁵ |
+| SQL | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| PL/SQL | ✓³ | ✓³ | – | – | ✓+ |
+| T-SQL | ✓³ | ✓³ | – | – | ✓+ |
+| PL/pgSQL | ✓³ | ✓³ | – | – | ✓+ |
+| DAX | ✓³ | ✓³ | – | – | – |
+| Power Query M | ✓³ | ✓³ | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| SPARQL | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Verilog | – | ✓⁵ | – | – | ✓⁵ |
-| SystemVerilog | – | ✓⁵ | – | – | ✓⁵ |
-| VHDL | – | ✓⁵ | – | – | ✓⁵ |
-| Verilog-AMS | – | ✓³ | – | – | ✓+ |
+| Verilog | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| Verilog-AMS | ✓³ | ✓³ | – | – | ✓+ |
 | Ladder diagram | – | – | – | – | – |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓ |
 | G-code | – | – | – | – | – |
-| Modelica | – | ✓³ | – | – | ✓+ |
-| Bash | – | – | – | – | – |
+| Modelica | ✓³ | ✓³ | – | – | ✓+ |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓ |
-| AWK | – | – | – | – | – |
-| Make | – | – | – | – | – |
-| CMake | – | – | – | – | – |
-| HCL | – | – | – | – | – |
-| Nix | – | – | – | – | – |
-| HTML | – | – | – | – | – |
-| CSS | – | – | – | – | – |
-| LaTeX | – | ✓³ | – | – | ✓+ |
-| XSLT | – | – | – | – | – |
-| XPath | – | – | – | – | – |
-| XQuery | – | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| LaTeX | ✓³ | ✓³ | – | – | ✓+ |
+| XSLT | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| XPath | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| XQuery | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Alloy | – | ✓³ | – | – | – |
+| Alloy | ✓³ | ✓³ | – | – | – |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lean | ✓ | ✓ | ✓ | ✓ | ✓ |
 | OpenQASM | – | – | – | – | – |
@@ -814,9 +856,9 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | – | – | – | – | – | – |
 | CUDA C++ | – | – | – | – | – | – |
 | OpenCL C | – | – | – | – | – | – |
-| GLSL | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – |
-| WGSL | – | – | – | – | – | – |
+| GLSL | ✓⁵ | – | – | ✓⁵ | T | T |
+| HLSL | ✓⁵ | – | – | ✓⁵ | T | T |
+| WGSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | Metal Shading Language | – | – | – | – | – | – |
 | Lua | ✓³ | – | – | ✓ | T | T |
 | GDScript | ✓³ | – | – | ✓ | T | T |
@@ -828,16 +870,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓³ | – | – | ✓ | T | T |
 | G-code | – | – | – | – | – | – |
 | Modelica | – | – | – | – | – | – |
-| Bash | – | – | – | – | – | – |
+| Bash | ✓⁵ | – | – | ✓⁵ | T | T |
 | PowerShell | ✓³ | – | – | ✓ | T | T |
 | Perl | ✓³ | – | – | ✓ | T | T |
-| AWK | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – |
-| HTML | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – |
+| AWK | ✓⁵ | – | – | ✓⁵ | T | T |
+| Make | ✓⁵ | – | – | ✓⁵ | T | T |
+| CMake | ✓⁵ | – | – | ✓⁵ | T | T |
+| HCL | ✓⁵ | – | – | ✓⁵ | T | T |
+| Nix | ✓⁵ | – | – | ✓⁵ | T | T |
+| HTML | ✓⁵ | – | – | ✓⁵ | T | T |
+| CSS | ✓⁵ | – | – | ✓⁵ | T | T |
 | LaTeX | – | – | – | – | – | – |
 | XSLT | – | – | – | – | – | – |
 | XPath | – | – | – | – | – | – |
@@ -901,9 +943,9 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | CUDA C++ | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | OpenCL C | – | – | ✓⁵ | – | – | – | ✓⁵ |
-| GLSL | – | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – | – |
-| WGSL | – | – | ✓³ | – | – | – | ✓⁵ |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -915,20 +957,20 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | G-code | – | – | – | – | – | – | – |
 | Modelica | – | – | ✓³ | – | – | – | ✓+ |
-| Bash | – | – | – | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| AWK | – | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – | – |
-| HTML | – | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | LaTeX | – | – | ✓³ | – | – | – | ✓+ |
-| XSLT | – | – | – | – | – | – | – |
-| XPath | – | – | – | – | – | – | – |
-| XQuery | – | – | – | – | – | – | – |
+| XSLT | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| XPath | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| XQuery | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Alloy | – | – | ✓³ | – | – | – | – |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -988,9 +1030,9 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
-| GLSL | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – |
-| WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -1002,20 +1044,20 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | G-code | – | – | – | – | – | – |
 | Modelica | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| Bash | – | – | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| AWK | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – |
-| HTML | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | LaTeX | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| XSLT | – | – | – | – | – | – |
-| XPath | – | – | – | – | – | – |
-| XQuery | – | – | – | – | – | – |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Alloy | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
 | Prolog | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -1075,9 +1117,9 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓ |
 | CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
-| GLSL | – | – | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – | – | – |
-| WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | – | ✓³ | – | – |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1089,20 +1131,20 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | G-code | – | – | – | – | – | – | – | – |
 | Modelica | ✓+ | – | ✓³ | – | – | ✓³ | – | – |
-| Bash | – | – | – | – | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| AWK | – | – | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – | – | – |
-| HTML | – | – | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | LaTeX | ✓+ | – | ✓³ | – | – | ✓³ | – | – |
-| XSLT | – | – | – | – | – | – | – | – |
-| XPath | – | – | – | – | – | – | – | – |
-| XQuery | – | – | – | – | – | – | – | – |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | TLA+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Alloy | ✓³ | – | ✓³ | – | – | ✓³ | – | – |
 | Prolog | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1150,21 +1192,21 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Julia | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | MATLAB | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| SAS | – | – | – | – | – | – | – | – |
+| SAS | – | – | – | – | – | – | S | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| SQL | – | – | – | – | – | – | – | – |
+| SQL | – | – | – | – | – | – | ✓³ | – |
 | PL/SQL | – | – | – | – | – | – | – | – |
 | T-SQL | – | – | – | – | – | – | – | – |
 | PL/pgSQL | – | – | – | – | – | – | – | – |
 | DAX | – | – | – | – | – | – | – | – |
 | Power Query M | – | – | – | – | – | – | – | – |
-| Cypher | – | – | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – | – | – |
+| Cypher | – | – | – | – | – | – | ✓³ | – |
+| SPARQL | – | – | – | – | – | – | ✓³ | – |
 | CUDA C++ | ✓ | ✓+ | – | – | – | – | – | – |
 | OpenCL C | – | ✓ | – | – | – | – | – | – |
-| GLSL | – | – | ✓ | – | – | – | – | – |
-| HLSL | – | – | – | ✓ | – | – | – | – |
-| WGSL | – | – | – | – | ✓ | – | – | – |
+| GLSL | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | – | ✓+ | – | – | – | ✓ | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
@@ -1176,16 +1218,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | G-code | – | – | – | – | – | – | – | – |
 | Modelica | – | – | – | – | – | – | – | – |
-| Bash | – | – | – | – | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
 | PowerShell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Perl | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| AWK | – | – | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – | – | – |
-| HTML | – | – | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | LaTeX | – | – | – | – | – | – | – | – |
 | XSLT | – | – | – | – | – | – | – | – |
 | XPath | – | – | – | – | – | – | – | – |
@@ -1249,8 +1291,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – |
-| GLSL | – | – | – | – |
-| HLSL | – | – | – | – |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | Lua | ✓³ | ✓³ | ✓³ | – |
@@ -1263,20 +1305,20 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓³ | ✓³ | ✓³ | – |
 | G-code | – | – | – | – |
 | Modelica | – | – | – | ✓⁵ |
-| Bash | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | PowerShell | ✓³ | ✓³ | ✓³ | – |
 | Perl | ✓³ | ✓³ | ✓³ | – |
-| AWK | – | – | – | – |
-| Make | – | – | – | – |
-| CMake | – | – | – | – |
-| HCL | – | – | – | – |
-| Nix | – | – | – | – |
-| HTML | – | – | – | – |
-| CSS | – | – | – | – |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | LaTeX | ✓³ | ✓³ | ✓³ | – |
-| XSLT | – | – | – | – |
-| XPath | – | – | – | – |
-| XQuery | – | – | – | – |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| XPath | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | TLA+ | ✓³ | ✓³ | ✓³ | – |
 | Alloy | ✓³ | ✓³ | ✓³ | – |
 | Prolog | ✓³ | ✓³ | ✓³ | – |
@@ -1287,219 +1329,219 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 
 | 入力 ↓ ／ 出力 → | Ladder diagram | Structured Text | G-code | Modelica |
 | --- | --- | --- | --- | --- |
-| JavaScript | – | ✓ | – | – |
-| TypeScript | – | ✓ | – | – |
-| Python | – | ✓ | – | – |
-| Java | – | ✓ | – | – |
-| C# | – | ✓ | – | – |
-| PHP | – | ✓ | – | – |
-| Ruby | – | ✓ | – | – |
-| Go | – | ✓ | – | – |
-| C | ✓⁴ | ✓ | – | – |
-| C++ | – | ✓ | – | – |
-| Rust | – | ✓ | ✓⁵ | – |
-| Ada | – | ✓ | – | – |
-| x86 assembly | – | ✓⁵ | – | – |
-| Arm assembly | – | ✓⁵ | – | – |
-| RISC-V assembly | – | ✓⁵ | – | – |
-| Swift | – | ✓ | – | – |
-| Kotlin | – | ✓ | – | – |
-| Objective-C | – | ✓ | – | – |
-| Dart | – | ✓ | – | – |
-| Object Pascal (Delphi) | – | ✓ | – | – |
-| COBOL | – | ✓⁵ | – | – |
+| JavaScript | – | ✓ | – | ✓³ |
+| TypeScript | – | ✓ | – | ✓³ |
+| Python | – | ✓ | – | ✓³ |
+| Java | – | ✓ | – | ✓³ |
+| C# | – | ✓ | – | ✓³ |
+| PHP | – | ✓ | – | ✓³ |
+| Ruby | – | ✓ | – | ✓³ |
+| Go | – | ✓ | – | ✓³ |
+| C | ✓⁴ | ✓ | – | ✓³ |
+| C++ | – | ✓ | – | ✓³ |
+| Rust | – | ✓ | ✓⁵ | ✓³ |
+| Ada | – | ✓ | – | ✓³ |
+| x86 assembly | – | ✓⁵ | – | ✓⁵ |
+| Arm assembly | – | ✓⁵ | – | ✓⁵ |
+| RISC-V assembly | – | ✓⁵ | – | ✓⁵ |
+| Swift | – | ✓ | – | ✓³ |
+| Kotlin | – | ✓ | – | ✓³ |
+| Objective-C | – | ✓ | – | ✓³ |
+| Dart | – | ✓ | – | ✓³ |
+| Object Pascal (Delphi) | – | ✓ | – | ✓³ |
+| COBOL | – | ✓⁵ | – | ✓⁵ |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
-| ABAP | – | ✓ | – | – |
-| Apex | – | S | – | – |
-| VBA | – | S | – | – |
-| Erlang | – | ✓ | – | – |
-| Elixir | – | ✓ | – | – |
-| Scala | – | ✓ | – | – |
-| Clojure | – | ✓ | – | – |
-| Haskell | – | ✓ | – | – |
-| F# | – | ✓ | – | – |
-| OCaml | – | ✓ | – | – |
-| Fortran | – | ✓ | – | – |
-| R | – | ✓ | – | – |
-| Julia | – | ✓ | – | – |
-| MATLAB | – | ✓ | – | – |
+| ABAP | – | ✓ | – | ✓³ |
+| Apex | – | S | – | S |
+| VBA | – | S | – | S |
+| Erlang | – | ✓ | – | ✓³ |
+| Elixir | – | ✓ | – | ✓³ |
+| Scala | – | ✓ | – | ✓³ |
+| Clojure | – | ✓ | – | ✓³ |
+| Haskell | – | ✓ | – | ✓³ |
+| F# | – | ✓ | – | ✓³ |
+| OCaml | – | ✓ | – | ✓³ |
+| Fortran | – | ✓ | – | ✓³ |
+| R | – | ✓ | – | ✓³ |
+| Julia | – | ✓ | – | ✓³ |
+| MATLAB | – | ✓ | – | ✓³ |
 | SAS | – | – | – | – |
-| Wolfram Language | – | ✓ | – | – |
-| SQL | – | ✓⁵ | – | – |
-| PL/SQL | – | ✓³ | – | – |
-| T-SQL | – | ✓³ | – | – |
-| PL/pgSQL | – | ✓³ | – | – |
-| DAX | – | ✓³ | – | – |
-| Power Query M | – | ✓³ | – | – |
-| Cypher | – | ✓⁵ | – | – |
-| SPARQL | – | ✓⁵ | – | – |
-| CUDA C++ | – | ✓⁵ | – | – |
-| OpenCL C | – | ✓⁵ | – | – |
-| GLSL | – | – | – | – |
-| HLSL | – | – | – | – |
-| WGSL | – | ✓³ | – | – |
-| Metal Shading Language | – | ✓⁵ | – | – |
-| Lua | – | ✓ | – | – |
-| GDScript | – | ✓ | – | – |
-| Verilog | – | ✓⁵ | – | – |
-| SystemVerilog | – | ✓⁵ | – | – |
-| VHDL | – | ✓⁵ | – | – |
+| Wolfram Language | – | ✓ | – | ✓³ |
+| SQL | – | ✓⁵ | – | ✓⁵ |
+| PL/SQL | – | ✓³ | – | ✓³ |
+| T-SQL | – | ✓³ | – | ✓³ |
+| PL/pgSQL | – | ✓³ | – | ✓³ |
+| DAX | – | ✓³ | – | ✓³ |
+| Power Query M | – | ✓³ | – | ✓³ |
+| Cypher | – | ✓⁵ | – | ✓⁵ |
+| SPARQL | – | ✓⁵ | – | ✓⁵ |
+| CUDA C++ | – | ✓⁵ | – | ✓⁵ |
+| OpenCL C | – | ✓⁵ | – | ✓⁵ |
+| GLSL | – | ✓⁵ | – | ✓⁵ |
+| HLSL | – | ✓⁵ | – | ✓⁵ |
+| WGSL | – | ✓³ | – | ✓³ |
+| Metal Shading Language | – | ✓⁵ | – | ✓⁵ |
+| Lua | – | ✓ | – | ✓³ |
+| GDScript | – | ✓ | – | ✓³ |
+| Verilog | – | ✓⁵ | – | ✓⁵ |
+| SystemVerilog | – | ✓⁵ | – | ✓⁵ |
+| VHDL | – | ✓⁵ | – | ✓⁵ |
 | Verilog-AMS | – | – | – | ✓³ |
 | Ladder diagram | ✓ | ✓+ | – | – |
-| Structured Text | – | ✓ | – | – |
+| Structured Text | – | ✓ | – | ✓³ |
 | G-code | – | – | ✓ | – |
 | Modelica | – | – | – | ✓ |
-| Bash | – | – | – | – |
-| PowerShell | – | ✓ | – | – |
-| Perl | – | ✓ | – | – |
-| AWK | – | – | – | – |
-| Make | – | – | – | – |
-| CMake | – | – | – | – |
-| HCL | – | – | – | – |
-| Nix | – | – | – | – |
-| HTML | – | – | – | – |
-| CSS | – | – | – | – |
-| LaTeX | – | ✓³ | – | – |
-| XSLT | – | – | – | – |
-| XPath | – | – | – | – |
-| XQuery | – | – | – | – |
-| TLA+ | – | ✓ | – | – |
-| Alloy | – | ✓³ | – | – |
-| Prolog | – | ✓ | – | – |
-| Lean | – | ✓ | – | – |
+| Bash | – | ✓⁵ | – | ✓⁵ |
+| PowerShell | – | ✓ | – | ✓³ |
+| Perl | – | ✓ | – | ✓³ |
+| AWK | – | ✓⁵ | – | ✓⁵ |
+| Make | – | ✓⁵ | – | ✓⁵ |
+| CMake | – | ✓⁵ | – | ✓⁵ |
+| HCL | – | ✓⁵ | – | ✓⁵ |
+| Nix | – | ✓⁵ | – | ✓⁵ |
+| HTML | – | ✓⁵ | – | ✓⁵ |
+| CSS | – | ✓⁵ | – | ✓⁵ |
+| LaTeX | – | ✓³ | – | ✓³ |
+| XSLT | – | ✓⁵ | – | ✓⁵ |
+| XPath | – | ✓⁵ | – | ✓⁵ |
+| XQuery | – | ✓⁵ | – | ✓⁵ |
+| TLA+ | – | ✓ | – | ✓³ |
+| Alloy | – | ✓³ | – | ✓³ |
+| Prolog | – | ✓ | – | ✓³ |
+| Lean | – | ✓ | – | ✓³ |
 | OpenQASM | – | – | – | – |
 
 ## 11. 運用・自動化・ビルドへの出力
 
 | 入力 ↓ ／ 出力 → | Bash | PowerShell | Perl | AWK | Make | CMake | HCL | Nix |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| JavaScript | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| TypeScript | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Python | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Java | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| C# | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| PHP | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Ruby | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Go | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| C | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| C++ | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Rust | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Ada | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| Arm assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| RISC-V assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| Swift | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Kotlin | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Objective-C | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Dart | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Object Pascal (Delphi) | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| JavaScript | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| TypeScript | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Python | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Java | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| C# | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| PHP | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Ruby | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Go | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| C | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| C++ | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Rust | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Ada | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| x86 assembly | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| Arm assembly | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| RISC-V assembly | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| Swift | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Kotlin | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Objective-C | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Dart | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Object Pascal (Delphi) | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| COBOL | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
-| ABAP | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Apex | S | S | S | S | – | S | S | S |
-| VBA | S | S | S | S | – | S | S | S |
-| Erlang | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Elixir | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Scala | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Clojure | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Haskell | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| F# | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| OCaml | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Fortran | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| R | ✓³ | ✓ | ✓ | ✓² | – | ✓³ | ✓³ | ✓³ |
-| Julia | ✓³ | ✓ | ✓ | ✓² | – | ✓³ | ✓³ | ✓³ |
-| MATLAB | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| ABAP | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Apex | S | S | S | S | S | S | S | S |
+| VBA | S | S | S | S | S | S | S | S |
+| Erlang | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Elixir | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Scala | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Clojure | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Haskell | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| F# | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| OCaml | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Fortran | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| R | ✓³ | ✓ | ✓ | ✓² | ✓³ | ✓³ | ✓³ | ✓³ |
+| Julia | ✓³ | ✓ | ✓ | ✓² | ✓³ | ✓³ | ✓³ | ✓³ |
+| MATLAB | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | S | – | – | – | S | S |
-| Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
-| PL/SQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| T-SQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| PL/pgSQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| DAX | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Power Query M | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Cypher | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
-| SPARQL | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
-| CUDA C++ | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| OpenCL C | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| GLSL | – | – | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – | – | – |
-| WGSL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Metal Shading Language | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| Lua | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| GDScript | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Verilog | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| SystemVerilog | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
-| VHDL | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| SQL | ✓⁵ | – | ✓³ | ✓⁵ | – | ✓⁵ | ✓³ | ✓³ |
+| PL/SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| T-SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| PL/pgSQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| DAX | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓³ |
+| Power Query M | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓³ |
+| Cypher | ✓⁵ | – | ✓³ | ✓⁵ | – | ✓⁵ | ✓³ | ✓³ |
+| SPARQL | ✓⁵ | – | ✓³ | ✓⁵ | – | ✓⁵ | ✓³ | ✓³ |
+| CUDA C++ | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| OpenCL C | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| Metal Shading Language | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| Lua | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| GDScript | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Verilog | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| SystemVerilog | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| VHDL | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
 | Verilog-AMS | – | – | ✓³ | ✓³ | – | – | – | – |
 | Ladder diagram | – | – | – | – | – | – | – | – |
-| Structured Text | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| Structured Text | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | G-code | – | – | – | – | – | – | – | – |
 | Modelica | – | – | ✓³ | ✓³ | – | – | – | – |
-| Bash | ✓ | – | ✓³ | – | – | – | ✓³ | ✓³ |
-| PowerShell | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Perl | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| AWK | – | – | ✓³ | ✓ | – | – | ✓³ | ✓³ |
-| Make | – | – | ✓³ | – | ✓ | – | ✓³ | ✓³ |
-| CMake | – | – | ✓³ | – | ✓³ | ✓ | – | – |
-| HCL | – | – | ✓³ | – | – | – | ✓ | ✓ |
-| Nix | – | – | ✓³ | – | – | – | ✓ | ✓ |
-| HTML | – | – | – | – | – | – | – | – |
-| CSS | – | – | – | – | – | – | – | – |
-| LaTeX | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| XSLT | – | – | – | – | – | – | – | – |
-| XPath | – | – | – | – | – | – | – | – |
-| XQuery | – | – | – | – | – | – | – | – |
-| TLA+ | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Alloy | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Prolog | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Lean | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| Bash | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ | ✓³ |
+| PowerShell | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Perl | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| AWK | ✓⁵ | ✓⁵ | ✓³ | ✓ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
+| Make | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓⁵ | ✓³ | ✓³ |
+| CMake | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓³ | ✓ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓ |
+| Nix | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| LaTeX | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| XSLT | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| XPath | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| XQuery | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| TLA+ | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Alloy | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| Prolog | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Lean | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | OpenQASM | – | – | – | – | – | – | – | – |
 
 ## 12. 文書・画面・データ変換への出力
 
 | 入力 ↓ ／ 出力 → | HTML | CSS | LaTeX | XSLT | XPath | XQuery |
 | --- | --- | --- | --- | --- | --- | --- |
-| JavaScript | – | – | ✓³ | ✓² | ✓³ | ✓³ |
-| TypeScript | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Python | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Java | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| C# | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| PHP | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Ruby | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Go | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| C | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| C++ | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Rust | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Ada | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| JavaScript | ✓³ | ✓³ | ✓³ | ✓² | ✓³ | ✓³ |
+| TypeScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Python | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Java | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| C# | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| PHP | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Ruby | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Go | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| C++ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Rust | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Ada | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | x86 assembly | – | – | – | ✓⁵ | ✓⁵ | – |
 | Arm assembly | – | – | – | ✓⁵ | ✓⁵ | – |
 | RISC-V assembly | – | – | – | ✓⁵ | ✓⁵ | – |
-| Swift | – | – | ✓³ | ✓³ | ✓² | ✓³ |
-| Kotlin | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Objective-C | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Dart | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Object Pascal (Delphi) | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| Swift | ✓³ | ✓³ | ✓³ | ✓³ | ✓² | ✓³ |
+| Kotlin | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Objective-C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | COBOL | – | – | – | ✓⁵ | ✓⁵ | – |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
-| ABAP | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Apex | – | – | S | S | S | S |
-| VBA | – | – | S | S | S | S |
-| Erlang | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Elixir | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Scala | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Clojure | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Haskell | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| F# | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| OCaml | – | – | ✓³ | ✓² | ✓³ | ✓³ |
-| Fortran | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| R | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Julia | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| MATLAB | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| ABAP | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Apex | S | S | S | S | S | S |
+| VBA | S | S | S | S | S | S |
+| Erlang | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Elixir | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Scala | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Clojure | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Haskell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| F# | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| OCaml | ✓³ | ✓³ | ✓³ | ✓² | ✓³ | ✓³ |
+| Fortran | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| R | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Julia | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| MATLAB | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | – | – | – | – |
-| Wolfram Language | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | – | – | – | ✓⁵ | ✓⁵ | – |
 | PL/SQL | – | – | – | ✓³ | ✓³ | – |
 | T-SQL | – | – | – | ✓³ | ✓³ | – |
@@ -1510,38 +1552,38 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | – | – | – | ✓⁵ | ✓⁵ | – |
 | CUDA C++ | – | – | – | ✓⁵ | ✓⁵ | – |
 | OpenCL C | – | – | – | ✓⁵ | ✓⁵ | – |
-| GLSL | – | – | – | – | – | – |
-| HLSL | – | – | – | – | – | – |
-| WGSL | – | – | – | ✓³ | ✓³ | – |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | Metal Shading Language | – | – | – | ✓⁵ | ✓⁵ | – |
-| Lua | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| GDScript | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | – | – | – | ✓⁵ | ✓⁵ | – |
 | SystemVerilog | – | – | – | ✓⁵ | ✓⁵ | – |
 | VHDL | – | – | – | ✓⁵ | ✓⁵ | – |
 | Verilog-AMS | – | – | – | – | ✓³ | – |
 | Ladder diagram | – | – | – | – | – | – |
-| Structured Text | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| Structured Text | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | G-code | – | – | – | – | – | – |
 | Modelica | – | – | – | – | ✓³ | – |
-| Bash | – | – | – | – | – | – |
-| PowerShell | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Perl | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| AWK | – | – | – | – | – | – |
-| Make | – | – | – | – | – | – |
-| CMake | – | – | – | – | – | – |
-| HCL | – | – | – | – | – | – |
-| Nix | – | – | – | – | – | – |
-| HTML | ✓ | ✓⁵ | – | – | – | – |
-| CSS | – | ✓ | – | – | – | – |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| PowerShell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Perl | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | LaTeX | – | – | ✓ | ✓³ | ✓³ | – |
 | XSLT | ✓⁴ | – | – | ✓ | ✓+ | – |
 | XPath | – | – | – | ✓+ | ✓ | ✓ |
 | XQuery | – | – | – | ✓+ | ✓ | ✓ |
-| TLA+ | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Alloy | – | – | – | ✓³ | ✓³ | – |
-| Prolog | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| Lean | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
+| TLA+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Alloy | ✓³ | ✓³ | – | ✓³ | ✓³ | – |
+| Prolog | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
+| Lean | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | OpenQASM | – | – | – | – | – | – |
 
 ## 13. 設計検証・論理・量子計算への出力
@@ -1597,9 +1639,9 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SPARQL | – | – | – | – | – |
 | CUDA C++ | – | – | – | – | – |
 | OpenCL C | – | – | – | – | – |
-| GLSL | – | – | – | – | – |
-| HLSL | – | – | – | – | – |
-| WGSL | – | – | – | – | – |
+| GLSL | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| HLSL | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| WGSL | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
 | Metal Shading Language | – | – | – | – | – |
 | Lua | ✓ | – | ✓ | ✓ | – |
 | GDScript | ✓ | – | ✓ | ✓ | – |
@@ -1611,16 +1653,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Structured Text | ✓ | – | ✓ | ✓ | – |
 | G-code | – | – | – | – | – |
 | Modelica | – | – | – | – | – |
-| Bash | – | – | – | – | – |
+| Bash | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
 | PowerShell | ✓ | – | ✓ | ✓ | – |
 | Perl | ✓ | – | ✓ | ✓ | – |
-| AWK | – | – | – | – | – |
-| Make | – | – | – | – | – |
-| CMake | – | – | – | – | – |
-| HCL | – | – | – | – | – |
-| Nix | – | – | – | – | – |
-| HTML | – | – | – | – | – |
-| CSS | – | – | – | – | – |
+| AWK | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| Make | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| CMake | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| HCL | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| Nix | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| HTML | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
+| CSS | ✓⁵ | – | ✓⁵ | ✓⁵ | – |
 | LaTeX | – | – | – | – | – |
 | XSLT | – | – | – | – | – |
 | XPath | – | – | – | – | – |

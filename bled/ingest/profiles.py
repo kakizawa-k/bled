@@ -3,6 +3,8 @@ from .gpu_inputs import METAL_SUBTRACTION_GRAMMAR
 from .modelica_inputs import CONDUCTANCE_GRAMMAR
 from .isa_inputs import SUBTRACTION_GRAMMAR
 from .compute_inputs import OPENCL_SUBTRACTION_GRAMMAR
+from .xml_amount_inputs import SUBTRACTION_GRAMMAR as XML_SUBTRACTION_GRAMMAR
+from .shell_predicate_inputs import AWK_PREDICATE_GRAMMAR
 
 TREE = {
     name: name for name in """
@@ -113,17 +115,17 @@ feed_rate: "F" INT''',
 equation_section: "equation" derivative "=" product ";"
 derivative: "der" "(" NAME ")"
 product: INT "*" NAME''' + CONDUCTANCE_GRAMMAR,
-    "awk": r'''start: rule
+    "awk": r'''start: rule | signed_predicate
 rule: comparison "{" "print" field "}"
 comparison: field ">=" INT
-field: "$" INT''',
-    "xpath": r'''start: path
+field: "$" INT''' + AWK_PREDICATE_GRAMMAR,
+    "xpath": r'''start: path | gross_subtract
 path: "/" NAME "/" NAME "[" predicate "]"
-predicate: "@" NAME ">=" INT''',
-    "xquery": r'''start: flwor
+predicate: "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xpath"],
+    "xquery": r'''start: flwor | gross_subtract
 flwor: "for" variable "in" "/" NAME "/" NAME "where" comparison "return" variable
 variable: "$" NAME
-comparison: variable "/" "@" NAME ">=" INT''',
+comparison: variable "/" "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xquery"],
     "tla": r'''start: definition
 definition: NAME "(" NAME ")" "==" comparison
 comparison: NAME ">=" INT''',

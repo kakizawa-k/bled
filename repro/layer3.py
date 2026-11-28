@@ -19,6 +19,13 @@ from layer3_compute_inputs import examples as compute_examples
 from layer3_isa_inputs import examples as isa_examples
 from layer3_cobol_inputs import examples as cobol_examples
 from layer3_modelica_inputs import examples as modelica_examples
+from layer3_css_comparison_inputs import examples as css_comparison_examples
+from layer3_config_predicate_inputs import examples as config_comparison_examples
+from layer3_shader_comparison_inputs import examples as shader_comparison_examples
+from layer3_shell_predicate_inputs import examples as shell_comparison_examples
+from layer3_script_record_inputs import examples as script_record_examples
+from layer3_xml_amount_inputs import examples as xml_amount_examples
+from layer3_html_query_inputs import examples as html_query_examples
 from layer3_style_inputs import examples as style_examples
 from layer3_cnc_inputs import examples as cnc_examples
 from layer3_bitfield_inputs import examples as bitfield_examples
@@ -44,7 +51,8 @@ DOMAIN_SOURCES = HERE / "layer3-domain-source-evidence.json"
 
 def domain_source_examples():
     return (modelica_examples() + style_examples() + cnc_examples() + bitfield_examples() + quantum_examples()
-            + [r for r in gpu_examples() if r["language"] == "metal"])
+            + css_comparison_examples() + config_comparison_examples() + shader_comparison_examples() + shell_comparison_examples()
+            + script_record_examples() + html_query_examples() + xml_amount_examples() + [r for r in gpu_examples() if r["language"] == "metal"])
 
 
 def collect(directory, supplements):

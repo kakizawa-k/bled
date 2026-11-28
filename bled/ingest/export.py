@@ -4,6 +4,7 @@ from . import predicate_build, predicate_gpu, predicate_graphics, predicate_hdl,
 from . import conductance_modelica, make_variable, record_dynamic, record_sql, scalar_dynamic, scalar_jvm, scalar_queries, scalar_xslt
 from . import predicate_cobol_nix, predicate_hcl, predicate_windows, record_hcl, record_perl, scalar_science
 from . import nix_observations, predicate_dax, predicate_vendor_gpu, scalar_fortran_csharp, scalar_windows
+from . import predicate_css, html_number, scalar_swift_ts, scalar_build, scalar_modelica, make_comparison, record_lua, xml_dynamic
 from . import config_scripts, scalar_hdl, scalar_st
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
@@ -34,7 +35,9 @@ def export_unit(unit, target):
                    predicate_hcl.emit, predicate_windows.emit, scalar_science.emit,
                    record_hcl.emit, predicate_cobol_nix.emit, predicate_dax.emit,
                    predicate_vendor_gpu.emit, scalar_fortran_csharp.emit, nix_observations.emit,
-                   scalar_hdl.emit, scalar_st.emit, config_scripts.emit):
+                   scalar_hdl.emit, scalar_st.emit, config_scripts.emit,
+                   scalar_swift_ts.emit, scalar_build.emit, scalar_modelica.emit, make_comparison.emit,
+                   record_lua.emit, xml_dynamic.emit, html_number.emit, predicate_css.emit):
         output = writer(plan, target)
         if output is not None:
             return output
@@ -42,7 +45,7 @@ def export_unit(unit, target):
     profile = target if native_kind == plan.kind else unit["language"]
     # Alternate input examples can lower to an existing host or scan contract.
     if native_kind != plan.kind:
-        profile = {"cell": "html", "rung": "ladder", "subtract": "plsql", "move": "gcode",
+        profile = {"predicate": "c", "graph-nodes": "cypher", "nodes": "xpath", "cell": "html", "rung": "ladder", "subtract": "plsql", "move": "gcode",
                    "margin": "css", "current": "verilogams", "bounded-predicate": "alloy", "quantum": "openqasm"}.get(plan.kind, profile)
     _, operand, fixed, syntax = TARGETS[profile]
     args = dict(plan.args)

@@ -7983,5 +7983,1303 @@
         true
       ]
     ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "subtract",
+    "target": "swift",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "94ead6a55727ff71e71c8bfa6d30f2941554a21ed363fabfe964369759caeb4b",
+      "e639906d3ca6d32002a0ac17527da50d7c372176762a5c4f32d38f488d9d83a6"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "subtract",
+    "target": "typescript",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "1c99ee6d7044325e0d2e603b867b760e75fe2379b5704fc80230c3eeb8dae1bd",
+      "1e241f2f75058458a7de44c1ae2300929cb7ea18d2c53b153087b8013dee0f3b"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "fee",
+    "target": "swift",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "dda9016acbbc60d01c62b44a0874291c3d8df179a67bf271e35fab1263549dc5",
+      "67a9ee3c24a8854d240a4a367d977d3f5b4fa4837b2cf80c696eb6b3183f4719"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "fee",
+    "target": "typescript",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "2fda3a0f28dc52d976c13892c8e1bfb4f179cab89c8dd166b79f4ed228022d66",
+      "2bd2d640f18513c5b86d595b3406cdc4bf3c56b187fceff683c2b87cf24d0b57"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "invocations",
+    "target": "swift",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "d285a83f85f29ad53006fa284965c4bfc0aa26a9c095f77f9f97a328759fbf61",
+      "e1dc4be193da9f4c78ba3a4505aa300be7eea8d9a7f29ea912b9ef07beb12cf5"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "invocations",
+    "target": "typescript",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "d4ed18f564360d3f8d2c9429da48c97ee4d30917f7b6f82efebf6c2cfbce40cc",
+      "2846c2e74c285e1b7d2a6db44b96c66d9cfb983f576f996d7271d23a2fc744ba"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "current",
+    "target": "swift",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "c2666a0ad4093f31fc7afe497d84e4c1059063876de74eeae5fe2cf91b6b7625",
+      "11636d5326d1c53efcf6e059ddd33b764ea340300ff4f8c718ddaf8565340a70"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "current",
+    "target": "typescript",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "bcfffdf4bee31af15f66ff81727d0296f441952fca91cb08c0790b241d57352c",
+      "0d2e4b393923c3c33a9c504e24d2ecd530660827a5848400a60498caf219ec82"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "derivative",
+    "target": "swift",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "c2666a0ad4093f31fc7afe497d84e4c1059063876de74eeae5fe2cf91b6b7625",
+      "11636d5326d1c53efcf6e059ddd33b764ea340300ff4f8c718ddaf8565340a70"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "derivative",
+    "target": "typescript",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "bcfffdf4bee31af15f66ff81727d0296f441952fca91cb08c0790b241d57352c",
+      "0d2e4b393923c3c33a9c504e24d2ecd530660827a5848400a60498caf219ec82"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "counter",
+    "target": "swift",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "321ed1eb81f7c0a6ee530a0a39edb143752789e146080b22b95422812350ddac",
+      "7718011546b9e5e3903cd8b14294ee730e6048dfe0abda2b78b688aa097bdeba"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "counter",
+    "target": "typescript",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "a8feb8d482800d0f8aa35cca44abda33bca835721dedcc83f20974e260bc3b1c",
+      "875865891b3935980271f6273c00a66fedb603299d714c6897d87cdf4e4d93ae"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "bounded-predicate",
+    "target": "swift",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "1a8605255d29af167400ec0eebf3c6cd5538b7092e8cd2ed2eee2c1f8fb1e0dc",
+      "c9b0475cef2f746731eccd4cd022c11ff2810adf1f96dc25655f08100a462515"
+    ],
+    "runtime": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-swift-ts",
+    "kind": "bounded-predicate",
+    "target": "typescript",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "84bf7e9c5bfe449ebb8e11cbd9bf366078475e8f3dc563a58fc3d94af939c5bb",
+      "a15a28ead7b684496136bc2d64672e491cb9499b0c45ba3805b6aa015fcb0938"
+    ],
+    "runtime": "tsc Version 5.9.3 / Node v24.18.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "subtract",
+    "target": "bash",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "cecf313cba0d852d6f40a14dfb9ebc7376209a950d2240a96578c34809cdebe1",
+      "a99a62d2d62dfa4cfd1fac77a3215b3fc92c82455f98754fc218575c9092109c"
+    ],
+    "runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "subtract",
+    "target": "cmake",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "40e6f9c6c710cfd5d4c7929b33980df898b2ccd92fc2e708c40af9bfd57edc70",
+      "d5eeca90313c9af7d110b769f770d5bddedd8e6f9fa928c3eefc6d885e351e3e"
+    ],
+    "runtime": "cmake version 3.28.3",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "fee",
+    "target": "bash",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "813f50b0ea339a2b6b0774f0716ea47caee83e98ac3ac5f1a7f603d50d98d485",
+      "f4dd8538dd52129968246587187ee89e328f0731c7d96c86c798bcf9cfcb97c4"
+    ],
+    "runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "fee",
+    "target": "cmake",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "eac51533d0931fe490f3000aceaff204a38169e32b7fab1f0d60fda0e3087d48",
+      "057872d2bd4d2ae1e176c7ca9bbdf996c8121ae5f75b8cf45e777405b95c12e3"
+    ],
+    "runtime": "cmake version 3.28.3",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "invocations",
+    "target": "bash",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "eff3d9eaab1601e633663767e1e8899c56458ff2a98413e2c66619932d9f8619",
+      "ead72d71bbb5a46e89fa476c5d0a8561588b5b5353ed63a661513983fc22b750"
+    ],
+    "runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "invocations",
+    "target": "cmake",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "2a1b71885f48bc7178ede73fa4cbe331066347ef7a6b15f4ce9162c522d142fc",
+      "58b3980cd8d43979960572fd42da5d330a1f3f7118b4d20f5dd80e98c7ca2df6"
+    ],
+    "runtime": "cmake version 3.28.3",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "counter",
+    "target": "bash",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "587b8715123650037ffd0c3cdc03df768baeff396191d71ce55ed8878fa37174",
+      "6d5a8d6a09cb631353b89cf9867048e1537ea7cef7bf0bd60f0202da15109c44"
+    ],
+    "runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "counter",
+    "target": "cmake",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "06464bbf55b2afa2c172f276a2f6c610b7a7c45bbdfe92b1d3247e48942705f0",
+      "9628dae021271cd1a0c42759478e29d48781dafbd105e05859805b6c8d1546c5"
+    ],
+    "runtime": "cmake version 3.28.3",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "bounded-predicate",
+    "target": "bash",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "c4b1be86c62d696d135ec3e013d72d623a7d9968720d342e05ad0a361dd9ac38",
+      "aeca122b209e9c1231673faa03e10cf522feb2a384eee966e2d75a3c308be62c"
+    ],
+    "runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-build",
+    "kind": "bounded-predicate",
+    "target": "cmake",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "0228f6ddfcf1b43f101b03b63330fb9e40ca534aa6bcb2b2a569042c15fe248e",
+      "779d76f54c2e5f64c062b3bfba7839f9153110d62573fa6dd0440a18c730ca38"
+    ],
+    "runtime": "cmake version 3.28.3",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-modelica",
+    "kind": "predicate",
+    "target": "modelica",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "e37f354d79783967505686c40c6b454c39595dea963bc87ec76c9762a6e39180",
+      "eb7858cff7d6088d62add5de800020096e84c2d4a411bd4f1bfe51218125a922"
+    ],
+    "runtime": "OpenModelica 1.27.2",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-modelica",
+    "kind": "subtract",
+    "target": "modelica",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "5db0c616759004e7df96c918a04d4c556c0febecf2f3f035145f8c412ccdb763",
+      "a627d9128a57764c2bebf58872910c6c225f98f8c7c6f21b8758e2985201a108"
+    ],
+    "runtime": "OpenModelica 1.27.2",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-modelica",
+    "kind": "fee",
+    "target": "modelica",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "9751e8ba2c97df977bfcf3f0bbac6538a0a7ec913b527e349b3f45535bfaeacd",
+      "016675fa4c1dea4006f11c2989c59992d18e94566e43841d1737dd552aa861a1"
+    ],
+    "runtime": "OpenModelica 1.27.2",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-modelica",
+    "kind": "invocations",
+    "target": "modelica",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "64447e6418a2648dbaeb6628420b39cbe4fa11f6a170116230c0480a87bcf78d",
+      "52e7317cdcb1abb5ec45fd814654b8bce83d65f593c4456cd3a0a8c0ed355c8a"
+    ],
+    "runtime": "OpenModelica 1.27.2",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-modelica",
+    "kind": "counter",
+    "target": "modelica",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "3170d3498cbe85c4c8e7f8b75e5d04f9db946277b7d1b97f21ae1d5a948a1f08",
+      "1d742726d2b502bf721ef93debcc574e8bda54d56989ca20463f56ec46358703"
+    ],
+    "runtime": "OpenModelica 1.27.2",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-modelica",
+    "kind": "bounded-predicate",
+    "target": "modelica",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "e37f354d79783967505686c40c6b454c39595dea963bc87ec76c9762a6e39180",
+      "eb7858cff7d6088d62add5de800020096e84c2d4a411bd4f1bfe51218125a922"
+    ],
+    "runtime": "OpenModelica 1.27.2",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "make-comparison",
+    "kind": "predicate",
+    "target": "make",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "5fdf51f3b257aa920090e818412df4d2dc7fbd91baa7a51cf1a77ff7743ae24b",
+      "7fb12cf85b66105fa3ecb7426ba46e37294990a3232380eae413199526eb57bb"
+    ],
+    "runtime": "GNU Make 4.3",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "make-comparison",
+    "kind": "fee",
+    "target": "make",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "c31f8c9fb3beede0d6e38fd7213d330592d89b07dbc41eaf184b2d82f1358390",
+      "33d8be5c902684b64f5e4c6fc98988c7cf0152be13035e27394ac9c0820d4d84"
+    ],
+    "runtime": "GNU Make 4.3",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "make-comparison",
+    "kind": "echo-if",
+    "target": "make",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "62d0ab0079b38d1587832970fbf4ba4d6c24132c099f96243e387fca22914a8e",
+      "f217887a215c7b5c31440939d8fef90b1f8ee1f089945df8aae78d4d31da1a34"
+    ],
+    "runtime": "GNU Make 4.3",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "filter-rows",
+    "target": "lua",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "8d4acd5a375d16c71d5382e7c5839be473bdeffa775e0f2d10890aa2f945e211",
+      "77e895a8496d0d5f52eeea6fec753461f99a4299bb03e9b2740ca4886bd46db4"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "select",
+    "target": "lua",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "c66151113a77b0874358397b3bba3d07002f2a900020bcf7b8210d034d102101",
+      "6d89f4eefc0d39daef953bda17c11de0ebbeee23934bb3e5e799c18ab61317a6"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "graph-nodes",
+    "target": "lua",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "cc56fc9bc86462137df8d012f76327fa735d9caf86edea0a0892873992758cfd",
+      "64847b5649798c1ba8a11a4b542fd3af85073a867c2a365c9c5612b01346fb96"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "bindings",
+    "target": "lua",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "98fbe5577ea193cb560d489a3562ba4e5198d7e2393ea1028e60b67ad9e4f602",
+      "ebd047fa6115365f1b43db14ab9400f344d0a8742e507aca3f1a3d4ab36930f8"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "echo-if",
+    "target": "lua",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "d99e2abeec9805233e9fc8c2a12566124ea3a57cd54a9ae40c3008b132994d56",
+      "bb433a31139223be818fd17bd8b52081706685eafd92c40907de162bde905f9d"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "awk",
+    "target": "lua",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "32e42a0b1ed4d1aac8dc95e5197a31486e06325b7bb5884249ab5da9c9a68c8c",
+      "7d10e18fcdbc86f4cbdf6d80a7f8d1cd63a805dd3cc4ea3069af6230735c0ab6"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-lua",
+    "kind": "outdated",
+    "target": "lua",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "187fac63f8ef9a307b8b844612ee4690f23a13a7e7a9bb6e69a13500c1c724a1",
+      "1eaf34eacd9d89f9c61dea932c126b957ed05a392d9a1bc29c0bf457054f9e41"
+    ],
+    "runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "xml-dynamic",
+    "kind": "first-text",
+    "target": "ruby",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "512c298cb03792ec0a31e7814490b5893a3fd418dcdd02b8992fd4c2ed64974a",
+      "2b2e8ec945a70efc48ead44052eb73e225d8f3a4b100b8bfc9a883c6c09d3058"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu] / REXML 3.2.5",
+    "values": [
+      [
+        "",
+        "A",
+        " A & B "
+      ],
+      [
+        "",
+        "C",
+        " A & B "
+      ]
+    ]
+  },
+  {
+    "family": "xml-dynamic",
+    "kind": "first-text",
+    "target": "php",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "8d02859591bb167b68c044295a8f63e2fc680c21ce561953253213b9ee61140b",
+      "716b205d9d23b79a06a7aa691360ef14b79b469436f3652aab7307e9ec317764"
+    ],
+    "runtime": "PHP 8.3.6 / libxml 2.9.14",
+    "values": [
+      [
+        "",
+        "A",
+        " A & B "
+      ],
+      [
+        "",
+        "C",
+        " A & B "
+      ]
+    ]
+  },
+  {
+    "family": "xml-dynamic",
+    "kind": "nodes",
+    "target": "ruby",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "9e3cd87998bb0ce1bff46244abf0266869651cc7cef491095d8083cd18feb956",
+      "bd3d98f74b4414564e31329a28292593fd8cb54722517a7542b67720c74655d7"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu] / REXML 3.2.5",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "xml-dynamic",
+    "kind": "nodes",
+    "target": "php",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "bc59be40dee906ec5fb23c883c1933c01c45060970549fa23be739988bbdfce6",
+      "1aea3ac9b85191c154b0ee4d7310c5509fa93ba44c3732c0d048ef1ef6efa9f7"
+    ],
+    "runtime": "PHP 8.3.6 / libxml 2.9.14",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "predicate-html",
+    "kind": "predicate",
+    "target": "html",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "f09f35cb827ef547083b9c5c65f3ab8fa10a3b05f80919efc5efe9b675d3e65d",
+      "481ab54bc901b534fc3dcc1807b581acb16333768f445cda9c265e4d61ac6358"
+    ],
+    "runtime": "jsdom 26.1.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-html",
+    "kind": "bounded-predicate",
+    "target": "html",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "f09f35cb827ef547083b9c5c65f3ab8fa10a3b05f80919efc5efe9b675d3e65d",
+      "481ab54bc901b534fc3dcc1807b581acb16333768f445cda9c265e4d61ac6358"
+    ],
+    "runtime": "jsdom 26.1.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-css",
+    "kind": "predicate",
+    "target": "css",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "b025ac2627c1e3bca158797fe0c37ea481087ee648324f0840616fa291bf3698",
+      "db417c39135368759fc4b3ee84dc5adbc5cf8c17b005ec85516118cc363cfbe2"
+    ],
+    "runtime": "Chromium 158.0.8127.36 (headless)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-css",
+    "kind": "bounded-predicate",
+    "target": "css",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "b025ac2627c1e3bca158797fe0c37ea481087ee648324f0840616fa291bf3698",
+      "db417c39135368759fc4b3ee84dc5adbc5cf8c17b005ec85516118cc363cfbe2"
+    ],
+    "runtime": "Chromium 158.0.8127.36 (headless)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
   }
 ]

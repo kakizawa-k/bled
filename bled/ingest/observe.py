@@ -4,6 +4,8 @@ from decimal import Decimal, ROUND_HALF_UP
 import re
 from xml.etree import ElementTree as ET
 
+from . import css_comparison_inputs, config_predicate_inputs, shader_comparison_inputs, shell_predicate_inputs
+from . import html_number, html_query_inputs, xml_amount_inputs, script_record_inputs
 from . import XSL, PLC, collection_profiles, gpu_inputs, hdl_inputs, query_inputs
 from . import isa_inputs, cobol_inputs, compute_inputs, cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs
 
@@ -226,10 +228,10 @@ def _ladder(tree):
     return Plan("rung", variables)
 
 
-ALTERNATE_READERS = {language: module.operands
-                     for module in (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs,
-                                    cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs)
-                     for language in module.TARGETS}
+ALTERNATE_READERS = (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs,
+                     cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs,
+                     html_number, html_query_inputs, xml_amount_inputs, script_record_inputs,
+                     shader_comparison_inputs, shell_predicate_inputs, config_predicate_inputs, css_comparison_inputs)
 
 
 def lower(unit):
@@ -240,13 +242,13 @@ def lower(unit):
         return _python(tree)
     if lang == "ladder":
         return _ladder(tree)
+    for module in ALTERNATE_READERS:
+        if lang in module.TARGETS:
+            captured = module.operands(lang, tree)
+            if captured is not None:
+                return Plan(*captured)
     if lang == "xslt":
         return _xslt(tree)
-    reader = ALTERNATE_READERS.get(lang)
-    if reader is not None:
-        captured = reader(lang, tree)
-        if captured is not None:
-            return Plan(*captured)
     if lang in PREDICATES:
         try:
             args = _match(tree, PREDICATES[lang])
@@ -325,7 +327,7 @@ class Plan:
                 raise ValueError("expected a signed 5-bit Alloy integer")
             return above(data)
         if self.kind in ("graph-nodes", "filter-rows"):
-            selected = [row for row in data if row["amount"] is not None and above(row["amount"])]
+            selected = [row for row in data if row.get("amount") is not None and above(row["amount"])]
             return sorted(row["id"] for row in selected) if self.kind == "graph-nodes" else selected
         if self.kind in ("current", "derivative"):
             return a["n"] * data

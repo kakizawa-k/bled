@@ -133,6 +133,11 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
     native = _native_evidence(fixtures_by_key, receipts)
     targets = _target_evidence(primary_records, domain_records, pattern_receipts)
 
+    # An unavailable primary runtime still pins both generated programs. Keep
+    # that exact pair visible as T and fail closed on every other missing run.
+    unavailable = {(r["id"], r["kind"], r["inputs_sha256"], _digest_pair(r["output"], r["id"]))
+                   for r in primary_records
+                   if r["source_status"] in ("ENV", "NO_REFERENCE", "REFUSED") and r.get("reason")}
     updated = {language: dict(row) for language, row in cells.items()}
     summary = []
     for key, fixture in fixtures_by_key.items():
@@ -140,12 +145,18 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
         label = f"{language}/{kind}"
         units, inputs, expected = _observations(fixture, native[key])
         matched, novel, overlaps, unsupported = [], [], [], []
+        unmeasured = []
         for dest in inventory:
             hashes = _outputs(units, dest, label)
             if hashes is None:
                 unsupported.append(dest)
                 continue
             target_key = (dest, kind, inputs, hashes)
+            if target_key not in targets and target_key in unavailable:
+                unmeasured.append(dest)
+                if updated[language][dest] != "✓":
+                    updated[language][dest] = "T"
+                continue
             if target_key not in targets:
                 raise ValueError(f"{label} -> {dest}: generated variants lack exact target execution evidence")
             if not same(targets[target_key], expected):
@@ -157,7 +168,8 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
                 novel.append(dest)
                 updated[language][dest] = "✓"
         summary.append(dict(language=language, kind=kind, source_runtime=native[key]["source_runtime"],
-                            attempted=len(inventory), emitted=len(matched), matched=len(matched),
+                            attempted=len(inventory), emitted=len(matched) + len(unmeasured), unmeasured_targets=unmeasured,
+                            matched=len(matched),
                             new=len(novel), overlaps=len(overlaps), matched_targets=matched,
                             new_targets=novel, overlap_targets=overlaps, unsupported_targets=unsupported))
     return updated, summary

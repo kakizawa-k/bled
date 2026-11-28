@@ -177,18 +177,33 @@ def evidence_faults():
             continue
         raise ValueError(f"swapped {path.name} results escaped detection")
     fresh = json.loads(DOMAIN_SOURCES.read_text(encoding="utf8"))
-    required = {"modelica": "verilogams", "html": "css", "rust": "gcode", "c": "alloy", "javascript": "openqasm"}
+    required = {"current": "verilogams", "margin": "css", "move": "gcode", "bounded-predicate": "alloy",
+                "quantum": "openqasm", "nodes": "xpath", "graph-nodes": "cypher", "predicate": "c",
+                "subtract": "plsql"}
     for example in domain_source_examples():
         lang = example["language"]
-        if lang not in required:
+        if example["kind"] not in required:
             continue
-        receipt = next(r for r in fresh if r["language"] == lang)
-        fewer_originals = [r for r in original if r["id"] != required[lang]]
+        receipt = next(r for r in fresh if (r["language"], r["kind"]) == (lang, example["kind"]))
+        fewer_originals = [r for r in original if r["id"] != required[example["kind"]]]
         try:
             layer3_alternate_sources.apply(current, [example], [receipt], fewer_originals, domain, patterns)
         except ValueError:
             continue
         raise ValueError(f"{lang}: credited a domain target without its native result")
+    predicate = next(r for r in domain_source_examples() if (r["language"], r["kind"]) == ("html", "predicate"))
+    receipt = next(r for r in fresh if (r["language"], r["kind"]) == ("html", "predicate"))
+    checked, [summary] = layer3_alternate_sources.apply(current, [predicate], [receipt], original, domain, patterns)
+    if checked["html"]["apex"] != "T" or "apex" not in summary["unmeasured_targets"]:
+        raise ValueError("emitted Apex was credited without a native runtime")
+    changed = deepcopy(original)
+    next(r for r in changed if r["id"] == "apex")["output"].reverse()
+    try:
+        layer3_alternate_sources.apply(current, [predicate], [receipt], changed, domain, patterns)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("unavailable Apex receipt with different program hashes was accepted")
     fewer = [r for r in patterns if (r["kind"], r["target"]) != ("subtract", "java")]
     try:
         layer3_alternate_sources.apply(current, fixtures, circuits, original, domain, fewer)
@@ -203,7 +218,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and forty-eight receipt faults checked")
+        print("Strict comparisons, profile refusals and native receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

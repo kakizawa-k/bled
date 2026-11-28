@@ -7,6 +7,28 @@ from layer3_domains import ADDITIONS
 from layer3_patterns import FAMILIES
 
 
+def check_matrix_tables(document, rows, cells, ja):
+    """Read the published cells back independently, including every status and direction."""
+    by_name = {r["language"]: r["id"] for r in rows}
+    header = "入力 ↓ ／ 出力 →" if ja else "Input ↓ / Output →"
+    marks = {"✓", "✓+", "✓²", "✓³", "✓⁴", "✓⁵"}
+    observed = {}
+    lines = document.splitlines()
+    for i, line in enumerate(lines):
+        if not line.startswith(f"| {header} |"):
+            continue
+        columns = [by_name[name.strip()] for name in line.strip("|").split("|")[1:]]
+        for data in lines[i + 2:i + 2 + len(rows)]:
+            label, *values = [value.strip() for value in data.strip("|").split("|")]
+            for dest, value in zip(columns, values, strict=True):
+                key = by_name[label], dest
+                if key in observed:
+                    raise ValueError(f"duplicate published cell {key}")
+                observed[key] = "✓" if value in marks else value
+    if observed != {(src, dest): value for src in cells for dest, value in cells[src].items()}:
+        raise ValueError(f"published {'Japanese' if ja else 'English'} table differs from measured directions")
+
+
 def render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, ja):
     def tr(en, jp):
         return jp if ja else en
@@ -27,14 +49,15 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     simple = sum(code == "✓" for row in records if row["kind"] == "predicate"
                  for code in base_cells[row["id"]].values())
     gained = {(a, b) for a in cells for b in cells[a] if pattern_cells[a][b] == "✓" and historical[a][b] != "✓"}
-    additional = {(a, b) for a in cells for b in cells[a] if cells[a][b] != pattern_cells[a][b]}
+    additional = {(a, b) for a in cells for b in cells[a] if cells[a][b] == "✓" and pattern_cells[a][b] != "✓"}
     simple += sum((r["id"], t) in gained for r in records if r["kind"] == "predicate"
                   for kinds, targets in FAMILIES.values() if "predicate" in kinds for t in targets)
+    simple += sum(row["new"] for row in alternate_stats if row["kind"] == "predicate")
     diagonal = sum(cells[r["id"]][r["id"]] == "✓" for r in rows)
     lines += [tr(f"All 6,724 ordered pairs were attempted with two source variants each. {counts['✓']:,} directions matched, including {diagonal} same-format directions.",
                  f"6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。{counts['✓']:,}方向で結果が一致し、そのうち{diagonal}方向は同一形式への書き戻しです。"), ""]
-    lines += [tr(f"The shared integer threshold accounts for {simple:,} matched directions. The remaining {counts['✓'] - simple} matched directions cover all other tested observations combined.",
-                 f"一致のうち{simple:,}方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計{counts['✓'] - simple}方向です。"), ""]
+    lines += [tr(f"Counting each direction at its first matching example, the shared integer threshold accounts for {simple:,} matched directions. The remaining {counts['✓'] - simple:,} matched directions cover all other tested observations combined.",
+                 f"各方向を最初に一致した例で数えると、{simple:,}方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計{counts['✓'] - simple:,}方向です。"), ""]
     across = [(a, b) for a in cells for b, status in cells[a].items() if a != b and status == "✓"]
     source_count, target_count = len({a for a, _ in across}), len({b for _, b in across})
     unresolved = sum(counts.values()) - counts["✓"]
@@ -65,6 +88,10 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
                  "SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額を求めました。CUDAとMetalでは同じ減算をバッファの各要素に適用し、RTX 4090とmacOSのMetalデバイスで実行しました。入力が−1なら、7を引く版が−8、8を引く版が−9になります。GPUでは複数ブロックでの実行とバッファ前後の保護領域を、データベースでは各入力に対して整数が1件返ることを確認しました。"), ""]
     lines += [tr("A COBOL receiving field uses signed binary storage. The three assembly fixtures use the result register of the selected x86-32, AArch64 or RV32I instruction. LLVM MC and Unicorn assembled and executed the original instructions. OpenCL C and WGSL kernels ran on PoCL and WebGPU, including empty and multi-workgroup inputs and guard-word checks. The same signed result batch and source variants determine matches for all rows.",
                  "COBOLでは符号付きのバイナリ項目に差引額を格納しました。x86-32、AArch64、RV32Iの元命令をLLVM MCでアセンブルし、Unicornで実行して結果レジスタを読みました。OpenCL CとWGSLはPoCLとWebGPUで実行し、空入力・複数ワークグループ・バッファ前後の保護領域も検証しました。各行で同じ符号付き入力と2通りのソースを使っています。"), ""]
+    lines += [tr("XPath, XQuery and XSLT read an invoice total from an external XML document and subtract the configured deduction. The two variants deduct 7 and 8.",
+                 "XPath・XQuery・XSLTでは、外部XMLに記録した請求額から控除額を引きます。控除額を7と8に変えて比較しました。"), ""]
+    lines += [tr("A CSS fixture subtracts a keyframe offset from an element’s stacking order. Chromium reports the final animated z-index.",
+                 "CSSではキーフレームで要素の重なり順を下げ、アニメーション適用後のz-indexをChromiumから読み取りました。"), ""]
     table([tr("Input","入力"), tr("Matched outputs","一致した出力先"), tr("New directions (✓⁵)","新規方向（✓⁵）")],
           [[by_id[r["language"]]["language"], r["matched"], r["new"]] for r in alternate_stats if r["kind"] == "subtract" and r not in circuit_rows])
     lines += ['```sh', 'python repro/layer3_query_inputs.py --targets sql sparql --out queries.json',
@@ -78,22 +105,34 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               tr("[Database source measurements](../repro/layer3-query-input-evidence.json) · [CUDA source measurement](../repro/layer3-cuda-input-evidence.json)",
                  "[データベースの元処理系の実測値](../repro/layer3-query-input-evidence.json)・[CUDA入力の実測値](../repro/layer3-cuda-input-evidence.json)"), ""]
     lines += [tr("## Additional domain-specific source fixtures", "## 分野ごとの追加の入力例"), ""]
+    lines += [tr("For integer comparisons, GLSL and HLSL return a flag in a rendered pixel; WGSL writes flags to a buffer. HTML reports the validity of a number input. Bash, AWK and CMake evaluate decimal amounts, and Terraform, Nix and Make evaluate configuration values. The common comparison uses nonnegative integers through 2,147,483,647.",
+                 "同じ整数比較でも、GLSL・HLSLでは描画したピクセル、WGSLではバッファに書いた値、HTMLでは数値入力欄の妥当性を観測します。Bash・AWK・CMakeには10進の金額を、Terraform・Nix・Makeには設定値を渡しました。共通の比較範囲は0から2,147,483,647です。"), ""]
     contracts = {
         "current": tr("Two-terminal Modelica component. The measured terminal currents have equal magnitudes and opposite signs.", "Modelicaの2端子素子。両端の電流の大きさが等しく、符号が逆になることを測定。"),
+        "predicate": tr("Native integer amount constraints. At the minimum, the inclusive variant accepts the input.", "整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。"),
+        "graph-nodes": tr("Select order identifiers by amount and sort the identifiers, preserving repeated matches.", "金額条件に合う注文IDを並べ替え、同じIDが複数あればその個数を保持します。"),
+        "nodes": tr("An HTML list renders matching orders from external XML in document order. jsdom reads the resulting list items.", "外部XMLから条件を満たす注文を文書順にHTMLのリストに表示し、jsdomで各項目を読み取りました。"),
         "margin": tr("HTML page with an embedded style. A matching class applies the declared margin, while an inline declaration overrides it.", "スタイルを含むHTML文書。クラスに合う要素の余白と、インライン指定による上書きを観測。"),
         "move": tr("Rust CNC move. At X = −7 a relative move of 7 reaches 0. An absolute move of 7 reaches 7, with Y and feed preserved.", "Rustの水平移動。Xが−7のとき相対指定7なら0、絶対指定7なら7。Y座標と送り速度も保持。"),
         "quantum": tr("A JavaScript circuit initializes 7 or 8 qubits in the zero state. Measuring index 7 is out of range for 7 qubits and returns 0 for 8. The target uses a separate OpenQASM simulator.", "JavaScriptの回路が7個または8個の量子ビットをゼロ状態で準備します。添字7の測定は7個のときは範囲外、8個のときは0です。生成先は別のOpenQASMシミュレーターで照合しました。"),
         "bounded-predicate": tr("A signed five-bit C field. An Alloy predicate and the compiled C field agree across the published input batch; C controls cover all 32 representable values.", "Cの符号付き5ビット項目。Alloy述語とコンパイルしたCで共通入力の結果が一致。Cの追加検査では表現可能な32個の値をすべて確認。"),
     }
-    table([tr("Input", "入力"), tr("Observation", "比較した振る舞い"), tr("Matched", "一致"), tr("New targets", "新たに一致した生成先")],
-          [[by_id[r["language"]]["language"], contracts[r["kind"]], r["matched"],
+    table([tr("Input", "入力"), tr("Observation", "比較した振る舞い"), tr("Source runtime", "元の処理系"), tr("Matched", "一致"), tr("New targets", "新たに一致した生成先")],
+          [[by_id[r["language"]]["language"], contracts[r["kind"]], r["source_runtime"], r["matched"],
             ", ".join(by_id[dest]["language"] for dest in r["new_targets"])] for r in domain_rows])
     lines += ['```sh', 'python repro/layer3_modelica_inputs.py --out modelica-source.json',
+              'python repro/layer3_css_comparison_inputs.py --out css-source.json',
+              'python repro/layer3_config_predicate_inputs.py --out config-conditions.json',
+              'python repro/layer3_shell_predicate_inputs.py --out shell-conditions.json',
+              'python repro/layer3_shader_comparison_inputs.py --out shader-conditions.json',
+              'python repro/layer3_script_record_inputs.py --out script-orders.json',
+              'python repro/layer3_xml_amount_inputs.py --out xml-amounts.json',
+              'python repro/layer3_html_query_inputs.py --out html-orders.json',
               'python repro/layer3_style_inputs.py --out html-source.json', 'python repro/layer3_cnc_inputs.py --out rust-cnc.json',
               'python repro/layer3_bitfield_inputs.py --out c-five-bit.json',
               'python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json',
               'python repro/layer3_quantum_inputs.py --out js-quantum.json',
-              'python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json', '```', "",
+              'python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json html-orders.json xml-amounts.json script-orders.json shader-conditions.json shell-conditions.json config-conditions.json css-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json', '```', "",
               tr("[Native source measurements](../repro/layer3-domain-source-evidence.json)", "[元の処理系による測定記録](../repro/layer3-domain-source-evidence.json)"), ""]
     lines += [tr("## Literal table from an XSLT stylesheet", "## XSLTの表をHTMLに書き出す"), "",
               tr("A root template produces a one-cell table. For colspan 7 and 8, libxslt, Bled and the standalone HTML document observed through jsdom all returned the corresponding span and the text Total at row 0, column 0. An absent row or cell returned no value. Python and JavaScript outputs matched on the same coordinates. XSLT to HTML is a new direction (✓⁴). The other two directions already had a measured example.",
@@ -115,6 +154,14 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     details = {
         "conductance-modelica": tr("Verilog-AMS two-terminal current simulated in OpenModelica", "Verilog-AMSの2端子の電流をOpenModelicaでシミュレーション"),
         "scalar-jvm": tr("Primitive integer, Boolean and binary64 methods in Java, Kotlin and Scala", "Java・Kotlin・Scalaの整数、真偽値、倍精度実数のメソッド"),
+        "scalar-swift-ts": tr("Swift and TypeScript integer, Boolean and floating-point results", "SwiftとTypeScriptでの整数・真偽値・浮動小数点の結果"),
+        "predicate-css": tr("CSS computed opacity from a registered integer custom property", "CSSに整数のカスタムプロパティを渡し、ブラウザーで要素の不透明度を取得"),
+        "predicate-html": tr("HTML number input validity observed through the DOM", "数値入力欄に金額を設定し、HTMLの入力制約を満たすかをDOMから取得"),
+        "scalar-build": tr("Signed integer arithmetic and comparisons in Bash and CMake", "BashとCMakeでの符号付き整数の計算と比較"),
+        "scalar-modelica": tr("Pure Modelica integer and Boolean functions evaluated by OpenModelica", "OpenModelicaで実行した整数と真偽値を返す関数"),
+        "make-comparison": tr("GNU Make decimal comparison, fee and conditional variable value", "GNU Makeでの金額比較・料金・条件付き変数の値"),
+        "record-lua": tr("Lua tables for ordered selections, RDF bindings, filters and build dependencies", "Luaのテーブルで順序付き抽出・RDFの束縛・絞り込み・ビルド依存関係を処理"),
+        "xml-dynamic": tr("Ruby REXML and PHP DOM queries over XML elements and text", "RubyのREXMLとPHPのDOMでXMLの要素とテキストを抽出"),
         "scalar-st": tr("Industrial Structured Text functions with LINT and BOOL results", "LINT型とBOOL型の結果を返す産業用Structured Textの関数"),
         "scalar-hdl": tr("Signed 64-bit combinational logic and one-bit Boolean ports in three HDLs", "3種の回路記述言語による符号付き64ビットの組み合わせ回路と1ビットの真偽出力"),
         "config-scripts": tr("String and integer binding lookups in Ruby, PHP and Perl", "Ruby・PHP・Perlで設定値を文字列・整数の型を保って取得"),
@@ -187,16 +234,18 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               'python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json',
               'python repro/layer3_patterns.py --families predicate-graphics --out graphics.json',
               'python repro/layer3_patterns.py --families scalar-jvm --out jvm.json',
-              'python repro/layer3_patterns.py --families conductance-modelica --out conductance.json',
+              'python repro/layer3_patterns.py --families conductance-modelica scalar-modelica --out conductance.json',
               'python repro/layer3_patterns.py --families predicate-hcl predicate-nix record-hcl record-nix scalar-nix --out hcl-predicates.json',
-              'python repro/layer3_patterns.py --families predicate-windows --out windows-predicates.json',
+              'python repro/layer3_patterns.py --families predicate-windows predicate-css --out windows-predicates.json',
               'python repro/layer3_patterns.py --families scalar-r-julia --out scalar-r-julia.json',
               'python repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.json',
               'python repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json',
               'python repro/layer3_patterns.py --families scalar-tsql scalar-powerquery --out scalar-windows.json',
               'python repro/layer3_patterns.py --families scalar-fortran-csharp scalar-hdl --out fortran-csharp.json',
               'python repro/layer3_patterns.py --families scalar-st --out scalar-st.json',
-              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json', '```', "",
+              'python repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json',
+              'python repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html --out scripts.json',
+              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json', '```', "",
               tr("CUDA and Excel DAX were measured on a workstation with an NVIDIA RTX 4090 and Excel Data Model. Hosted CI verifies those saved target results and program hashes against each applicable source and Bled. Metal, SQL Server, Power Query, GNU Octave and the other hosted target families run again on their provisioned CI jobs.",
                  "CUDAとExcel DAXはRTX 4090とExcelデータモデルのある実機で測定しました。ホストCIではその実測値と生成コードのハッシュを各入力・Bledと再照合します。Metal、SQL Server、Power Query、GNU Octaveなどホストに処理系がある生成先では、CIで生成コードも再実行します。"), "",
               '```sh', 'python repro/layer3_patterns.py --families predicate-cuda predicate-dax --out workstation.json',
@@ -410,8 +459,20 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
           [[r["language"], r["dialect"], r["old"] + " → " + r["changed"],
             PURPOSE[e["kind"]][ja], e.get("output_runtime") or limits.get(r["id"], e.get("reason"))]
            for r,e in zip(rows, records, strict=True)])
+    def cell_label(source, target):
+        status = cells[source][target]
+        if status == "✓":
+            for matches, mark in ((circuits, "✓⁵"), (additional, "✓⁴"), (gained, "✓³"),
+                                  (extra, "✓²"), (new_routes, "✓+")):
+                if (source, target) in matches:
+                    return mark
+        return status
+
+
     for i, dests in enumerate(groups,1):
         lines += [f"## {i}. " + group(i) + tr(" outputs","への出力"), ""]
         table([tr("Input ↓ / Output →","入力 ↓ ／ 出力 →"), *[d["language"] for d in dests]],
-              [[r["language"], *["✓⁵" if (r["id"], d["id"]) in circuits else "✓⁴" if (r["id"], d["id"]) in additional else "✓³" if (r["id"], d["id"]) in gained else "✓²" if (r["id"], d["id"]) in extra else "✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
-    return "\n".join(lines)
+              [[r["language"], *[cell_label(r["id"], d["id"]) for d in dests]] for r in rows])
+    document = "\n".join(lines)
+    check_matrix_tables(document, rows, cells, ja)
+    return document

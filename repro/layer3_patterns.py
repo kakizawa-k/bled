@@ -17,6 +17,14 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "predicate-css": (("predicate", "bounded-predicate"), ("css",)),
+    "predicate-html": (("predicate", "bounded-predicate"), ("html",)),
+    "scalar-swift-ts": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("swift", "typescript")),
+    "scalar-build": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("bash", "cmake")),
+    "scalar-modelica": (("predicate", "bounded-predicate", "fee", "subtract", "counter", "invocations"), ("modelica",)),
+    "make-comparison": (("predicate", "fee", "echo-if"), ("make",)),
+    "record-lua": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("lua",)),
+    "xml-dynamic": (("first-text", "nodes"), ("ruby", "php")),
     "scalar-st": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("st",)),
     "scalar-hdl": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("verilog", "systemverilog", "vhdl")),
     "config-scripts": (("variable", "attribute"), ("ruby", "php", "perl")),
@@ -89,6 +97,30 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family == "predicate-css":
+        import layer3_predicate_css as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "predicate-html":
+        import layer3_html_number as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "scalar-swift-ts":
+        import layer3_scalar_swift_ts as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "scalar-build":
+        import layer3_scalar_build as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "scalar-modelica":
+        import layer3_scalar_modelica as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "make-comparison":
+        import layer3_make_comparison as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "record-lua":
+        import layer3_record_lua as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "xml-dynamic":
+        import layer3_xml_dynamic as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
     if family == "scalar-st":
         import layer3_scalar_st as plc
         return plc.execute, plc.runtime, plc.controls
@@ -290,7 +322,8 @@ def main():
     args = parser.parse_args()
     families = args.families or list(FAMILIES)
     if args.portable:
-        separately_provisioned = {"predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics",
+        separately_provisioned = {"predicate-css", "predicate-html", "scalar-modelica", "scalar-swift-ts", "scalar-build", "make-comparison", "record-lua", "xml-dynamic",
+                                  "predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics",
                                   "scalar-jvm", "conductance-modelica", "predicate-windows", "predicate-hcl",
                                   "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl",
                                   "scalar-fortran-csharp", "scalar-tsql", "scalar-powerquery",

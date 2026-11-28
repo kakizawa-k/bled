@@ -50,7 +50,7 @@ jobs:
       - name: Install reference interpreters, compilers and simulators
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends basex gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd erlang-base mono-mcs clojure texlive-latex-base
+          sudo apt-get install -y --no-install-recommends basex gnucobol iverilog ghdl lua5.4 php-cli php-xml ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd erlang-base mono-mcs clojure texlive-latex-base
           python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0 quantum-circuit@0.9.252
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
@@ -68,6 +68,13 @@ jobs:
         with:
           name: layer3-patterns
           path: pattern-receipts.json
+      - name: Execute build scripts, Lua tables and XML queries in Ruby and PHP
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html --out scripts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-script-patterns
+          path: scripts.json
+          if-no-files-found: error
       - name: Run signed net amounts in SQLite and RDFLib
         run: python -X utf8 -B repro/layer3_query_inputs.py --targets sql sparql --out query-inputs.json
       - uses: actions/upload-artifact@v4
@@ -77,6 +84,10 @@ jobs:
           if-no-files-found: error
       - name: Run the HTML style, Rust CNC, C field and JavaScript circuit sources
         run: |
+          python -X utf8 -B repro/layer3_shell_predicate_inputs.py --out shell-conditions.json
+          python -X utf8 -B repro/layer3_script_record_inputs.py --out script-orders.json
+          python -X utf8 -B repro/layer3_xml_amount_inputs.py --out xml-amounts.json
+          python -X utf8 -B repro/layer3_html_query_inputs.py --out html-orders.json
           python -X utf8 -B repro/layer3_style_inputs.py --out html-source.json
           python -X utf8 -B repro/layer3_cnc_inputs.py --out rust-cnc.json
           python -X utf8 -B repro/layer3_bitfield_inputs.py --out c-five-bit.json
@@ -86,6 +97,10 @@ jobs:
           name: layer3-host-inputs
           path: |
             html-source.json
+            html-orders.json
+            xml-amounts.json
+            script-orders.json
+            shell-conditions.json
             rust-cnc.json
             c-five-bit.json
             js-quantum.json
@@ -193,12 +208,16 @@ jobs:
         with:
           terraform_version: "1.15.8"
           terraform_wrapper: false
+      - name: Observe eligibility from the original Terraform, Nix and Make configurations
+        run: python -X utf8 -B repro/layer3_config_predicate_inputs.py --out config-conditions.json
       - name: Evaluate generated expressions in Terraform and Nix
         run: python -X utf8 -B repro/layer3_patterns.py --families predicate-hcl predicate-nix record-hcl record-nix scalar-nix --out hcl-predicates.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-hcl-predicates
-          path: hcl-predicates.json
+          path: |
+            hcl-predicates.json
+            config-conditions.json
           if-no-files-found: error
       - name: Run the original WGSL subtraction kernel on WebGPU
         env:
@@ -228,6 +247,10 @@ jobs:
           PYTHONFAULTHANDLER: "1"
           LP_NUM_THREADS: "1"
         run: python -X utf8 -B repro/layer3_patterns.py --families predicate-wgsl --out wgsl-patterns.json
+      - name: Run original shader classifications on Mesa and WebGPU
+        env:
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_shader_comparison_inputs.py --out shader-conditions.json
       - name: Compare standalone GLSL and HLSL pixel predicates
         env:
           PYTHONFAULTHANDLER: "1"
@@ -239,6 +262,7 @@ jobs:
           path: |
             wgsl-patterns.json
             graphics-patterns.json
+            shader-conditions.json
       - name: Compare native banking sources, Bled and standalone outputs
         run: python -X utf8 -B repro/layer3_examples.py --banking --out banking-receipts.json
       - uses: actions/upload-artifact@v4
@@ -370,12 +394,16 @@ jobs:
           name: layer3-scalar-windows
           path: scalar-windows.json
           if-no-files-found: error
-      - name: Run generated predicates in SQL Server and Power Query
-        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-windows --out windows-predicates.json
+      - name: Measure CSS opacity and stacking order in headless Chrome
+        run: python -X utf8 -B repro/layer3_css_comparison_inputs.py --out css-source.json
+      - name: Run generated predicates in SQL Server, Power Query and CSS
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-windows predicate-css --out windows-predicates.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-windows-predicates
-          path: windows-predicates.json
+          path: |
+            windows-predicates.json
+            css-source.json
           if-no-files-found: error
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
       - name: Execute emitted target fragments in the native reference tools
@@ -473,7 +501,7 @@ jobs:
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
       - name: Measure the two-terminal conductance in OpenModelica and ngspice
-        run: python -X utf8 -B repro/layer3_patterns.py --families conductance-modelica --out conductance-modelica.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families conductance-modelica scalar-modelica --out conductance-modelica.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-conductance-modelica
@@ -523,6 +551,15 @@ jobs:
           node-version: "22"
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fp-compiler ocaml-interp gfortran
       - run: python -m pip install ".[ingest]" lxml==5.4.0
+      - name: Execute generated Swift and TypeScript programs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/layer3-ts" typescript@5.9.3
+          BLED_TYPESCRIPT_TSC="$RUNNER_TEMP/layer3-ts/node_modules/typescript/bin/tsc" python -X utf8 -B repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-swift-ts
+          path: swift-ts.json
+          if-no-files-found: error
       - name: Compare JavaScript, Swift and OCaml inputs with Bled and emitted queries
         run: python -X utf8 -B repro/layer3_examples.py --out input-example-receipts.json
       - uses: actions/upload-artifact@v4
@@ -618,6 +655,14 @@ jobs:
           path: evidence/hdl-inputs
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-swift-ts
+          path: evidence/swift-ts
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-script-patterns
+          path: evidence/script-patterns
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-scalar-st
           path: evidence/scalar-st
       - uses: actions/download-artifact@v4
@@ -684,7 +729,8 @@ jobs:
           --contact-evidence evidence/contacts/contact-receipts.json
           --hdl-input-evidence evidence/hdl-inputs/hdl-inputs.json
           --domain-source-evidence evidence/layer3-modelica-input/modelica-source.json evidence/layer3-host-inputs/html-source.json
-          evidence/layer3-host-inputs/rust-cnc.json evidence/layer3-host-inputs/c-five-bit.json evidence/layer3-host-inputs/js-quantum.json evidence/layer3-metal-input/metal-input.json
+          evidence/layer3-host-inputs/script-orders.json evidence/layer3-host-inputs/xml-amounts.json evidence/layer3-host-inputs/html-orders.json evidence/layer3-host-inputs/rust-cnc.json evidence/layer3-host-inputs/c-five-bit.json evidence/layer3-host-inputs/js-quantum.json evidence/layer3-metal-input/metal-input.json
+          evidence/predicate-windows/css-source.json evidence/predicate-hcl/config-conditions.json evidence/wgsl-patterns/shader-conditions.json evidence/layer3-host-inputs/shell-conditions.json
           --isa-input-evidence evidence/layer3-subtraction-inputs/isa-sources.json
           --cobol-input-evidence evidence/layer3-subtraction-inputs/cobol-source.json
           --compute-input-evidence evidence/layer3-subtraction-inputs/opencl-source.json evidence/layer3-wgsl-input/wgsl-source.json
@@ -700,7 +746,7 @@ jobs:
           evidence/layer3-metal-predicates/predicate-metal.json
           evidence/layer3-scalar-windows/scalar-windows.json
           evidence/layer3-fortran-csharp/fortran-csharp.json
-          evidence/scalar-st/scalar-st.json
+          evidence/scalar-st/scalar-st.json evidence/swift-ts/swift-ts.json evidence/script-patterns/scripts.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:
