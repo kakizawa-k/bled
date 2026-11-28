@@ -3,11 +3,30 @@ from collections import Counter
 import json
 from pathlib import Path
 
+from layer2_extended import IDS as ADDITIONAL_PROFILES
+
 RECORD = Path(__file__).with_name("layer2-results.json")
 STATUS = {"PASS": "一致", "UNSUPPORTED": "Bled未対応", "ENV": "環境不足",
+          "REPAIRED": "修正例で一致", "NO_REFERENCE": "参照経路未整備",
           "MISMATCH": "不一致", "ERROR": "実行エラー"}
 PURPOSE = {
-    "subtract": ("Integer returned by the PL/pgSQL function body", "PL/pgSQL関数が返した整数"),
+    "subtract": ("Integer returned or assigned by the procedural query", "手続き型クエリが返した整数または代入した値"),
+    "variable": ("CMake variable lookup by name (string or absent)", "CMakeの変数名で取得した文字列または未定義"),
+    "attribute": ("Numeric attribute lookup by name, including an absent name", "属性名から取得した数値と未定義名"),
+    "bounded-predicate": ("Satisfiability at signed 5-bit integer inputs", "符号付き5ビット整数を与えたときに述語が成立するか"),
+    "fee": ("Fee after evaluating the two branches at the threshold", "境界額で条件分岐した後の料金"),
+    "graph-nodes": ("IDs of matched Order nodes, sorted", "一致したOrderノードのIDを整列"),
+    "filter-rows": ("Rows retained by the DATA step", "DATAステップの条件に該当する行"),
+    "current": ("Device current for the applied DC terminal voltages", "端子に直流電圧を印加したときの素子電流"),
+    "derivative": ("Initial derivative at each supplied state", "指定した初期状態における時間微分"),
+    "block-store": ("Entire output buffer after one race-free CUDA block", "CUDAの1ブロックを起動した後のバッファ全体"),
+    "grid-store": ("Entire shared buffer after a Metal dispatch", "Metalのカーネル実行後の共有バッファ全体"),
+    "pixel": ("RGBA32F pixels from the compiled HLSL fragment shader", "コンパイルしたHLSLが実際に描画した浮動小数点RGBA画素"),
+    "position": ("Four-component gl_Position captured for each submitted vertex", "投入した頂点ごとのgl_Positionを4成分で取得"),
+    "invocations": ("Original WGSL dispatch and invocation count from an atomic counter probe", "元のWGSLを起動し、観測用のカウンターを加えた版で呼び出し数を測定"),
+    "quantum": ("Unchanged q[0] measurement and outcome of an appended index probe", "元のq[0]測定結果と、指定番号の量子ビットを追加で測定した結果"),
+    "decimal-fit": ("Exact signed-decimal representability at the declared precision and scale", "宣言された総桁数・小数桁数で正負の値を丸めず表現できるか"),
+    "rung": ("Named coil outputs across successive contact-input scans", "接点の入力を順に切り替えたときのコイル出力"),
     "counter": ("Section counter observed after the supplied signed increment", "指定分を加減した後の節カウンターの値"),
     "move": ("Final X, Y and feed in absolute/relative millimetre mode", "絶対座標・相対座標での移動後のX・Y・送り速度"),
     "bindings": ("Matching RDF subjects, sorted with solution multiplicity", "条件に合うRDF主語を解の重複も含めて整列"),
@@ -26,7 +45,7 @@ PURPOSE = {
     "outdated": ("Does GNU make consider the target out of date?", "GNU makeが時刻から再ビルドを要すると判断するか"),
 }
 REFERENCE = {
-    "clojure": "Clojure", "powershell": "PowerShell", "javascript": "Node.js", "typescript": "Node.js", "java": "JDK",
+    "gdscript": "Godot", "clojure": "Clojure", "pascal": "Free Pascal", "fsharp": ".NET SDK", "powershell": "PowerShell", "javascript": "Node.js", "typescript": "Node.js", "java": "JDK",
     "c": "GCC", "cpp": "G++", "fortran": "GNU Fortran", "r": "GNU R",
     "ocaml": "OCaml", "verilog": "Icarus/vvp", "systemverilog": "Icarus/vvp",
 }
@@ -63,11 +82,29 @@ def section(record, ja):
     lines = ["## " + ("レイヤー2の実行比較" if ja else "Level 2 execution comparisons")]
     labels = [f"{STATUS[s] if ja else s} {counts[s]}" for s in STATUS]
     lines.append(" · ".join(labels))
+    extra = Counter(r["status"] for r in record["cases"] if r["id"] in ADDITIONAL_PROFILES)
+    extra_labels = [f"{STATUS[s] if ja else s} {extra[s]}" for s in STATUS if extra[s]]
+    lines.append(("前回未検証だった39件の内訳は " if ja else "Of the 39 previously unverified profiles, ")
+                 + " · ".join(extra_labels) + (" でした。" if ja else "."))
     lines.append(
-        "Ubuntu 24.04のCIで元のソースを各言語の処理系に渡し、Bledでは取り込んだ構造から作った命令を実行しました。"
+        "一致は表に示した処理系と入力についての結果です。Object PascalはFree PascalのDelphiモード、MATLABはGNU Octave、"
+        "Wolfram LanguageはMathics3、ABAPはabaplintの変換器と実行環境を使いました。これらのベンダー純正処理系での再試験は未実施です。"
+        "HLSLはglslangでSPIR-Vにコンパイルし、SPIRV-CrossとMesaを通して実際の画素を読みました。MetalはmacOSのデバイスを使用します。"
+        if ja else
+        "Matches apply to the named implementation and inputs. The compatibility runs use Free Pascal in Delphi mode, "
+        "GNU Octave for MATLAB, Mathics3 for Wolfram Language and abaplint for ABAP. Vendor implementations remain unverified for those rows. "
+        "HLSL is compiled with glslang and rendered via SPIRV-Cross and Mesa. The Metal job uses a macOS device.")
+    lines.append(
+        "「参照経路未整備」はBledの演算と期待値まで実行でき、独立した元の処理系との比較を実施できていない行です。"
+        "ラダーの元の2例はPLCopenスキーマに拒否されました。「修正例で一致」はレール出力に端子名を追加した2例だけの判定です。"
+        if ja else
+        "NO_REFERENCE means the Bled operation ran against the expected values but has no independent reference integration. "
+        "The original ladder variants fail the PLCopen schema. REPAIRED applies only to the pair with a named rail output pin.")
+    lines.append(
+        "Linux・macOS・Windowsの専用ジョブで元のソースを各言語の処理系に渡し、Bledでは取り込んだ構造から作った命令を実行しました。"
         "同じ入力で両方の結果が期待値と一致し、元と変更後を入れ替えると食い違うことを確認します。未対応はBledに実行命令がない例、環境不足は必要なツールを利用できなかった例です。"
         if ja else
-        "On Ubuntu 24.04 CI the reference tool runs the original source and Bled executes an operation derived from its imported unit. "
+        "On the Linux, macOS and Windows CI jobs the reference tool runs the original source and Bled executes an operation derived from its imported unit. "
         "Both versions must match the independent expected outputs. Exchanging the versions must produce a discrepancy. "
         "UNSUPPORTED means no executable Bled lowering. ENV means a required tool was unavailable.")
     lines.append(
@@ -85,9 +122,17 @@ def section(record, ja):
         "and a one-dimensional OpenCL kernel on a CPU. The Python reference returns a local variable through an appended observation line. "
         "Application integration is outside this measurement.")
     lines.append(("再現には[CIの参照ツール設定](../.github/workflows/ci.yml)を使います。" if ja else
-                  "Use the [CI reference tool setup](../.github/workflows/ci.yml) for full reproduction."))
+                  "Use the [CI reference tool setup](../.github/workflows/ci.yml) for the platform-specific suites."))
     lines.append("```sh\npython repro/layer2.py --case sql --out sql-result.json\n"
-                 "python repro/layer2.py --check repro/layer2-results.json --out current.json\n```")
+                 "python repro/layer2.py --suite original --check repro/layer2-results.json --out current.json\n```")
+    lines.append(
+        "CI 1回分の6つの測定ファイルから表を更新する手順です。個別に再測定する場合は表の右端のIDを `--case` に渡します。"
+        if ja else
+        "To rebuild both tables from the six measurement files for one CI run, use the commands below. "
+        "For a single comparison, pass the ID in the last column to `--case`.")
+    lines.append("```sh\ngh run download RUN_ID --repo kakizawa-k/bled --dir measurements\n"
+                 "python repro/layer2.py --combine measurements --out repro/layer2-results.json\n"
+                 "python repro/layer1.py --write-docs\n```")
     lines.append(
         "個別に実行するには、`python repro/layer1.py --case sql --out evidence` で元のSQLを取り出し、"
         '`orders.json` に `{"orders":[{"id":"A","amount":7}]}` を保存して、次のコマンドを実行します。出力は `["A"]` です。'
@@ -120,6 +165,24 @@ def cell(row, ja):
     kind = row.get("kind")
     label = STATUS[status] if ja else status
     version = row.get("version", row.get("reason", "—"))
+    if status == "REPAIRED":
+        return ("修正例で一致 · 元の2例は必須の端子名がなく拒否" if ja else
+                "REPAIRED · both originals rejected for a missing rail output pin name") + f" · [`rung`](#rung) · {version}"
+    if status in ("ENV","NO_REFERENCE") and ja:
+        reasons = {
+            "rpg": "IBM iのILE RPGで金額欄の代入と桁あふれを観測する接続が未整備",
+            "pli": "Enterprise PL/Iで固定小数点代入の結果を読む経路が未整備",
+            "dax": "Amountメジャーを評価できるDAX表形式モデルと接続が未整備",
+            "apex": "実行に使える認証済みSalesforce検証組織と接続が未整備",
+            "sas": "CIにSASバッチ処理系がないためデータセット生成を実行できず",
+            "cuda": "CIにnvccとNVIDIA実行デバイスの組み合わせなし",
+            "vba": "Windows CIにExcelがなく、元のVBA関数を実行できず",
+        }
+        version = reasons.get(key,version)
+    if key == "vba" and not ja and version == "NO_EXCEL":
+        version = "Excel is absent on the Windows reference runner"
+    if key == "verilogams":
+        version = version.replace("OpenVAF-reloaded unknown", "OpenVAF-Reloaded v24.0.2mob (CI release)")
     name = REFERENCE.get(key, "")
     reference = version if name.casefold() in version.casefold() else f"{name} {version}"
     reference = reference.strip().replace("|", "\\|")

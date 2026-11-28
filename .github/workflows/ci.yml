@@ -64,7 +64,7 @@ jobs:
           if-no-files-found: error
 
   layer2-extended:
-    name: Layer 2 remaining 39 references
+    name: Additional language, shader and formal reference executions
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -110,7 +110,7 @@ jobs:
           go mod tidy
           go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
       - name: Run original and changed fixtures
-        run: python -X utf8 -B repro/layer2.py --suite extended --out extended.json
+        run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -142,7 +142,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]" neo4j==5.28.2
-      - run: python -X utf8 -B repro/layer2.py --suite database --out database.json
+      - run: python -X utf8 -B repro/layer2.py --suite database --check repro/layer2-results.json --out database.json
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
@@ -172,7 +172,7 @@ jobs:
           (Join-Path $folder "tools") >> $env:GITHUB_PATH
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
-      - run: python -X utf8 -B repro/layer2.py --suite windows --out windows.json
+      - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -189,7 +189,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
-      - run: python -X utf8 -B repro/layer2.py --suite apple --out metal.json
+      - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -201,6 +201,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     env:
+      BLED_OPENVAF_RELEASE: v24.0.2mob
       BLED_MATIEC_REV: dd35fae5004b5c678a8e31d0afe96fd504f7166b
     steps:
       - uses: actions/checkout@v4
@@ -222,7 +223,7 @@ jobs:
           cp iec2c "$RUNNER_TEMP/industrial/bin/"
           echo "BLED_MATIEC_LIB=$PWD/lib" >> "$GITHUB_ENV"
           cd "$RUNNER_TEMP/industrial"
-          curl -fsSL --retry 3 https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/v24.0.2mob/openvaf-r-v24.0.2mob-linux-x86_64.tar.gz | tar xz
+          curl -fsSL --retry 3 "https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/$BLED_OPENVAF_RELEASE/openvaf-r-$BLED_OPENVAF_RELEASE-linux-x86_64.tar.gz" | tar xz
           install -m 755 "$(find . -type f -name openvaf-r | head -1)" bin/openvaf-r
           curl -fsSL --retry 3 https://github.com/beremiz/beremiz/archive/7a0551ff132fc568e11357b60260fdf56d29c343.tar.gz | tar xz
           echo "BLED_BEREMIZ=$PWD/beremiz-7a0551ff132fc568e11357b60260fdf56d29c343" >> "$GITHUB_ENV"
@@ -241,7 +242,7 @@ jobs:
           SCRIPT
           chmod +x bin/omc
           echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
-      - run: python -X utf8 -B repro/layer2.py --suite industrial --out industrial.json
+      - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

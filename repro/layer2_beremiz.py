@@ -1,4 +1,5 @@
 """Headless wrapper around the pinned Beremiz PLCopen import and ST generator."""
+
 import builtins
 import gettext
 import os

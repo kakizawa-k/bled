@@ -86,33 +86,67 @@ def dump_record(record):
     return '{\n  "cases": [\n' + rows + '\n  ],\n  "observations": {\n' + vectors + '\n  }\n}\n'
 
 
+SUITES = {
+    "original": "layer2-ci.json", "extended": "extended.json", "database": "database.json",
+    "windows": "windows.json", "apple": "metal.json", "industrial": "industrial.json",
+}
+
+
+def suite_for(key):
+    if key in ("vba", "powerquery", "tsql"):
+        return "windows"
+    if key in ("cypher", "plsql"):
+        return "database"
+    if key == "metal":
+        return "apple"
+    if key in ("st", "modelica", "verilogams", "ladder"):
+        return "industrial"
+    return "extended" if key in layer2_extended.IDS else "original"
+
+
+def combine(directory):
+    """Reassemble the six artifacts from one workflow run in inventory order."""
+    rows, observations = {}, {}
+    order = [r["id"] for r in cases()]
+    for suite, filename in SUITES.items():
+        paths = list(directory.rglob(filename))
+        if len(paths) != 1:
+            raise ValueError(f"expected one {filename} in {directory}")
+        part = json.loads(paths[0].read_text(encoding="utf-8"))
+        if [r["id"] for r in part["cases"]] != [key for key in order if suite_for(key) == suite]:
+            raise ValueError(f"incomplete or unexpected IDs in {filename}")
+        for row in part["cases"]:
+            if row["status"] in ("ERROR", "MISMATCH"):
+                raise ValueError(f"{row['id']} has an unresolved {row['status']}")
+            rows[row["id"]] = row
+        for kind, vector in part["observations"].items():
+            if kind in observations and not same(observations[kind], vector):
+                raise ValueError(f"conflicting observations for {kind}")
+            observations[kind] = vector
+    ordered = [rows[key] for key in order]
+    return {"cases": ordered, "observations": {r["kind"]: observations[r["kind"]] for r in ordered if "kind" in r}}
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--suite", choices=("original","extended","apple","industrial","database","windows"), help="run one CI toolchain group")
+    p.add_argument("--suite", choices=SUITES, help="run one CI toolchain group")
     p.add_argument("--case", choices=[r["id"] for r in cases()])
+    p.add_argument("--combine", type=Path, help="combine the six artifacts downloaded from one CI run")
     p.add_argument("--out", type=Path)
     p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
     args = p.parse_args(argv)
+    if args.combine:
+        if not args.out or args.case or args.suite or args.check:
+            p.error("--combine requires --out and no execution options")
+        args.out.write_text(dump_record(combine(args.combine)), encoding="utf-8")
+        return 0
     if args.case and args.suite:
         p.error("use either --case or --suite")
     if args.case and args.check:
         p.error("--check measures the full inventory")
     reports, observations = [], {}
-    def selected(key):
-        if not args.suite:
-            return True
-        if key in ("vba","powerquery","tsql"):
-            return args.suite == "windows"
-        if key in ("cypher","plsql"):
-            return args.suite == "database"
-        if key == "metal":
-            return args.suite == "apple"
-        if key in ("st", "modelica", "verilogams","ladder"):
-            return args.suite == "industrial"
-        return (args.suite == "extended" if key in layer2_extended.IDS else args.suite == "original")
-
     for row in cases():
-        if not selected(row["id"]):
+        if args.suite and suite_for(row["id"]) != args.suite:
             continue
         if args.case and args.case != row["id"]:
             continue
@@ -136,7 +170,7 @@ def main(argv):
     if args.check:
         published = json.loads(args.check.read_text(encoding="utf-8"))
         if args.suite:
-            published["cases"] = [r for r in published["cases"] if selected(r["id"])]
+            published["cases"] = [r for r in published["cases"] if suite_for(r["id"]) == args.suite]
             kinds = {r["kind"] for r in published["cases"] if "kind" in r}
             published["observations"] = {k:v for k,v in published["observations"].items() if k in kinds}
         # Patch versions can change. Keep the actual versions in each CI artifact.

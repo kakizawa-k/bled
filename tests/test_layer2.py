@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from bled import cli, ingest
-from bled.ingest.observe import lower, Unsupported
+from bled.ingest.observe import lower, Plan, Unsupported
 
 
 class LayerTwo(unittest.TestCase):
@@ -28,3 +28,20 @@ class LayerTwo(unittest.TestCase):
                   '    free = amount >= 7\n    free = False\n')
         with self.assertRaises(Unsupported):
             lower(ingest.read("python", source))
+
+    def test_ladder_rejects_a_coil_connected_around_the_contact(self):
+        rows = json.loads((Path(__file__).resolve().parents[1] / "repro" / "layer1_cases.json").read_text(encoding="utf-8"))
+        row = next(r for r in rows if r["id"] == "ladder")
+        source = row["source"].replace("~", "Start")
+        scan = [{"Start": False, "Enable": True}]
+        self.assertEqual(lower(ingest.read("ladder", source)).execute(scan), [{"Motor": False}])
+        bypassed = source.replace('refLocalId="2"', 'refLocalId="1"')
+        with self.assertRaises(Unsupported):
+            lower(ingest.read("ladder", bypassed))
+
+    def test_cuda_thread_index_is_only_defined_for_single_block_probe(self):
+        operation = Plan("block-store", {"n": 7})
+        probe = {"buffer": [0, 0, 0], "lanes": 2, "groups": 1}
+        self.assertEqual(operation.execute(probe), [7, 7, 0])
+        with self.assertRaises(ValueError):
+            operation.execute(dict(probe, groups=2))
