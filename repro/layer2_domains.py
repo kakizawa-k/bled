@@ -17,7 +17,11 @@ const values = inputs.map(input => {
     const element = window.document.querySelector('div');
     element.className = input.classes.join(' ');
     if (input.inline !== undefined) element.style.margin = input.inline+'px';
-    return Number.parseFloat(window.getComputedStyle(element).marginLeft);
+    const margin = window.getComputedStyle(element).marginLeft;
+    if (!margin.endsWith('px') || !Number.isFinite(Number(margin.slice(0, -2)))) {
+        throw new Error('expected a CSS pixel length: '+margin);
+    }
+    return Number(margin.slice(0, -2));
 });
 console.log(JSON.stringify(values));
 """
@@ -32,7 +36,8 @@ def move(source, data):
         machine = Machine()
         for cmd in ("G90 G21 G94", f"G0 X{row['x']} Y{row['y']}", row["mode"], source):
             machine.process_block(Line(cmd).block)
-        result.append([int(machine.pos.X), int(machine.pos.Y), int(machine.mode.feed_rate.word.value)])
+        coords = [machine.pos.X, machine.pos.Y, machine.mode.feed_rate.word.value]
+        result.append([int(v) if v == int(v) else v for v in coords])
     return result
 
 

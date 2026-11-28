@@ -53,6 +53,15 @@ def measure(row):
     return dict(report, status="PASS")
 
 
+def dump_record(record):
+    # One complete observation per line keeps version and operand diffs local.
+    def encode(value):
+        return json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+    rows = ",\n".join("    " + encode(row) for row in record["cases"])
+    vectors = ",\n".join("    " + encode(k) + ": " + encode(v) for k, v in record["observations"].items())
+    return '{\n  "cases": [\n' + rows + '\n  ],\n  "observations": {\n' + vectors + '\n  }\n}\n'
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--case", choices=[r["id"] for r in cases()])
@@ -80,7 +89,7 @@ def main(argv):
     print(counts)
     record = {"cases": reports, "observations": observations}
     if args.out:
-        args.out.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        args.out.write_text(dump_record(record), encoding="utf-8")
     ok = not any(status in counts for status in ("ERROR", "MISMATCH"))
     if args.check:
         published = json.loads(args.check.read_text(encoding="utf-8"))

@@ -107,7 +107,7 @@ python -m bled demo
 | `docs/install.ja.md`・`docs/quickstart.ja.md`・`docs/tutorial.ja.md` | 今日流せる物を、1 段ずつ |
 | `docs/concept.ja.md`・`docs/architecture.ja.md`・`docs/guarantee.ja.md`・`docs/guard.ja.md` | 作り |
 | `docs/translate.ja.md`・`docs/inherit.ja.md`・`docs/decompile.ja.md`・`docs/whole_figures.ja.md`・`docs/gpu.ja.md` | ほかの道具と測り |
-| [元の言語を取り込めた範囲](docs/layer1-inputs.ja.md) | 82件の入力例、変更した値、構造の実測結果と再現手順 |
+| [元の言語の取り込みと実行結果](docs/layer1-inputs.ja.md) | 82件の入力例、元の処理系とBledの比較結果、再現手順 |
 | `docs/reference_*.ja.md` | 欄・段・規則の番号・終了 code・命令の全部 |
 | `docs/measurement_rules.ja.md`・`docs/playbook.ja.md`・`docs/for_agents.ja.md` | 数の出し方と確かめ方 |
 | `docs/status.ja.md`・`docs/faq.ja.md`・`docs/reproduce.ja.md` | 状態・問い・出し直し |

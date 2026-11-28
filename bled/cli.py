@@ -580,7 +580,7 @@ def build_parser():
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("options, see `bled demo --help`", "引数 (`bled demo --help`)"))
     x.set_defaults(fn=cmd_demo)
     from bled.ingest import command as ingest_command
-    ingest = sub.add_parser("ingest", help=t("read and check source structure", "ソースの構造を取り込んで確認"))
+    ingest = sub.add_parser("ingest", help=t("read source structure and run supported observations", "ソースの構造を読み取り、対応する処理を実行"))
     actions = ingest.add_subparsers(dest="action", required=True)
     for action in ("read", "verify", "observe"):
         cmd = actions.add_parser(action)
@@ -589,7 +589,7 @@ def build_parser():
         if action == "read":
             cmd.add_argument("-o", "--output", required=True)
         elif action == "observe":
-            cmd.add_argument("input", help="JSON file containing one observation input")
+            cmd.add_argument("input", help=t("JSON file containing one observation input", "1回分の観測入力を書いたJSONファイル"))
         else:
             cmd.add_argument("unit")
         cmd.set_defaults(fn=ingest_command)
