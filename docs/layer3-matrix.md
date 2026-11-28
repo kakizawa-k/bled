@@ -2,9 +2,29 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 1,575 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 1,579 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 1,444 matched directions. The remaining 131 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 1,444 matched directions. The remaining 135 matched directions cover all other tested observations combined.
+
+## Scientific computing and statistics inputs
+
+The R and Julia examples cover 4 of the 4,988 previously uncovered directions at ced8732. Each of the two source variants was tried against all 82 destinations. A ✓² in the full matrix identifies a direction covered by an additional input example.
+
+| Source and operation | Generated targets | Result on a boundary probe |
+| --- | --- | --- |
+| R · quantile(type = 7) | SQL / GNU awk | Drop missing samples, sort and interpolate. On [8, NA, −4, 0, 4] the 25th percentile is −1 and the 75th is 5. Empty and all-missing samples yield a missing scalar. A single observation yields itself. |
+| Julia · diff(diff(x)) ./ h² | SQL / GNU awk | Take the second difference at each interior point and divide by the squared grid spacing. On [0, 1, 4, 9, 16] all three results are 0.5 for h = 2, and 0.125 for h = 4. Fewer than three points give an empty vector. A linear series gives zeros. |
+
+Both profiles use at most 128 finite samples with absolute value up to one million in multiples of 0.25. R also accepts missing values. The input grammar admits percentile operands 0, 25, 50, 75 and 100 or positive grid spacings 1, 2, 4 and 8. The matrix measures the two variants shown per example. The selected numbers and interpolation weights have exact binary representations, so these comparisons use exact numeric results. Arbitrary floating-point error, NaN propagation and irregular grids are outside this measurement.
+
+Run the sources with Rscript and Julia. SQLite takes a JSON array bound to :samples. For GNU awk, feed one series per process, one sample per line, using NA for a missing sample. The quantile returns one number or missing; the stencil returns the interior values in input order. Both output programs run independently of Bled.
+
+```sh
+python repro/layer3_examples.py --science --out fresh-science.json
+python repro/layer3.py --science-evidence fresh-science.json
+```
+
+[Science inputs and explicit expected values](../repro/layer3-science-examples.json) · [Native versions, hashes and observations](../repro/layer3-science-evidence.json)
 
 ## Additional web, mobile and functional inputs
 
@@ -75,17 +95,17 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 1575 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 1579 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 76 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 4988 | Outside the target observation or fixed operand profile |
+| – | 4984 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 264 are within one discipline and 1311 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 264 are within one discipline and 1315 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
-Each format contributes a primary program, declaration or expression. JavaScript, Swift and OCaml also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
+Each format contributes a primary program, declaration or expression. JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
 
 The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.
 
@@ -132,7 +152,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | 3 Mobile and desktop | 40/40 | 20/35 | 25/25 | 5/30 | 35/35 | 25/30 | 1/40 | 10/40 | 0/20 | 5/20 | 10/40 | 1/30 | 15/25 |
 | 4 Enterprise | 9/48 | 4/42 | 5/30 | 2/36 | 7/42 | 5/36 | 0/48 | 2/48 | 0/24 | 1/24 | 2/48 | 0/36 | 3/30 |
 | 5 Distributed and functional | 56/56 | 28/49 | 35/35 | 7/42 | 49/49 | 35/42 | 1/56 | 14/56 | 0/28 | 7/28 | 14/56 | 1/42 | 21/35 |
-| 6 Science and statistics | 40/48 | 20/42 | 25/30 | 5/36 | 35/42 | 25/36 | 0/48 | 10/48 | 0/24 | 5/24 | 10/48 | 0/36 | 15/30 |
+| 6 Science and statistics | 40/48 | 20/42 | 25/30 | 5/36 | 35/42 | 25/36 | 2/48 | 10/48 | 0/24 | 5/24 | 12/48 | 0/36 | 15/30 |
 | 7 Databases and analytics | 6/64 | 0/56 | 3/40 | 0/48 | 3/56 | 3/48 | 19/64 | 0/64 | 0/32 | 0/32 | 0/64 | 0/48 | 0/40 |
 | 8 GPU and games | 18/64 | 8/56 | 10/40 | 2/48 | 14/56 | 10/48 | 0/64 | 12/64 | 0/32 | 2/32 | 4/64 | 0/48 | 6/40 |
 | 9 Electronics | 8/32 | 0/28 | 1/20 | 0/24 | 1/28 | 1/24 | 1/32 | 0/32 | 10/16 | 0/16 | 0/32 | 0/24 | 0/20 |
@@ -150,7 +170,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Mobile and desktop | Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop. |
 | Enterprise | COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type. |
 | Distributed and functional | The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures. |
-| Science and statistics | Scalar predicates and a SAS table filter have separate outputs. A scalar observation cannot establish vector, missing-value or statistical-model equivalence. |
+| Science and statistics | The R sample quantile and Julia interior stencil add vector inputs alongside the scalar predicates. The SAS table filter has a separate observation. |
 | Databases and analytics | Each query has a fixed schema and observation: projected IDs, scalar fees, graph matches or RDF bindings. Order and duplicates follow the per-query oracle. |
 | GPU and games | Kernel stores distinguish block and grid indexing. Vertex outputs, RGBA pixels and invocation counts are separate observations. Game-script predicates do not run a frame. |
 | Electronics | Digital circuits use binary, settled clock samples; the analog example uses static current at applied voltages. Delay, X/Z propagation and transients are outside these probes. |
@@ -806,8 +826,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | F# | – | – | – | – | – | – | – | – |
 | OCaml | ✓² | – | – | – | – | – | – | – |
 | Fortran | – | – | – | – | – | – | – | – |
-| R | – | – | – | – | – | – | – | – |
-| Julia | – | – | – | – | – | – | – | – |
+| R | ✓² | – | – | – | – | – | – | – |
+| Julia | ✓² | – | – | – | – | – | – | – |
 | MATLAB | – | – | – | – | – | – | – | – |
 | SAS | – | – | – | – | – | – | – | – |
 | Wolfram Language | – | – | – | – | – | – | – | – |
@@ -1154,8 +1174,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | F# | – | ✓ | ✓ | – | – | – | – | – |
 | OCaml | – | ✓ | ✓ | – | – | – | – | – |
 | Fortran | – | ✓ | ✓ | – | – | – | – | – |
-| R | – | ✓ | ✓ | – | – | – | – | – |
-| Julia | – | ✓ | ✓ | – | – | – | – | – |
+| R | – | ✓ | ✓ | ✓² | – | – | – | – |
+| Julia | – | ✓ | ✓ | ✓² | – | – | – | – |
 | MATLAB | – | ✓ | ✓ | – | – | – | – | – |
 | SAS | – | – | – | – | – | – | – | – |
 | Wolfram Language | – | ✓ | ✓ | – | – | – | – | – |

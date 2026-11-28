@@ -129,8 +129,12 @@ def measure(science=False):
                    "ocaml": ["ocaml", "-version"]}[lang]
             out, err = call(cmd, Path(tmp))
             source_version = (out.strip() or err.strip()).splitlines()[0]
+        plans = [lower(unit) for unit in units]
+        bled_values = [[plan.execute(value) for value in data] for plan in plans]
+        if any(plan.kind != kind for plan in plans) or not same(bled_values, case["expected"]):
+            raise ValueError(f"{lang}: Bled disagrees with the boundary oracle")
         src_values = [native(lang, src, data) for src in original]
-        if not same(src_values, case["expected"]):
+        if not same(src_values, bled_values):
             raise ValueError(f"{lang}: unexpected source values {src_values!r}")
         targets = {}
         for target in case["targets"]:
@@ -206,6 +210,29 @@ def controls(science=False):
         for dest in case["targets"]:
             if not same(target_run(dest, case["kind"], export_unit(unit, dest), data), want):
                 raise ValueError(f"{lang} -> {dest}: wrong third operand")
+        if science:
+            extrema = [(-1)**i * 1_000_000 for i in range(128)]
+            edges = ([("0", [[None], extrema], [None, -1_000_000.0]),
+                      ("100", [[None], extrema], [None, 1_000_000.0])] if lang == "r" else
+                     [("8", [list(range(128)), [1, 0, -2]], [[0.0] * 126, [-0.015625]])])
+            for setting, samples, expected in edges:
+                edge_src = case["source"].replace("~", setting)
+                edge_unit = ingest.read(lang, edge_src)
+                plan = lower(edge_unit)
+                if not same(native(lang, edge_src, samples), expected) or not same([plan.execute(s) for s in samples], expected):
+                    raise ValueError(f"{lang}: incorrect endpoint or maximum-length result")
+                for dest in case["targets"]:
+                    if not same(target_run(dest, case["kind"], export_unit(edge_unit, dest), samples), expected):
+                        raise ValueError(f"{lang} -> {dest}: incorrect endpoint or maximum-length result")
+            invalid = [[0] * 129, [1_000_001], [0.1], [float("inf")], [float("nan")]]
+            if lang == "julia":
+                invalid.append([0, None, 1])
+            for bad in invalid:
+                try:
+                    lower(unit).execute(bad)
+                except ValueError:
+                    continue
+                raise ValueError(f"{lang}: accepted an input outside the science profile")
         faults = [src.replace(before, after)]
         if lang == "javascript":
             faults.append(src.replace("return new", "return\nnew"))

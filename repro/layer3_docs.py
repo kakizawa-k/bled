@@ -33,9 +33,28 @@ def render(rows, records, base_cells, cells, ja):
     by_id = {row["id"]: row for row in rows}
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != cells[key][dest]}
+    scientific = {pair for pair in extra if pair[0] in ("r", "julia")}
+    lines += [tr("## Scientific computing and statistics inputs", "## 科学計算・統計からの追加入力"), "",
+              tr(f"The R and Julia examples cover {len(scientific)} of the 4,988 previously uncovered directions at ced8732. Each of the two source variants was tried against all 82 destinations. A ✓² in the full matrix identifies a direction covered by an additional input example.",
+                 f"ced8732で範囲外だった4,988方向のうち、RとJuliaの入力例で{len(scientific)}方向が一致しました。各例でオペランドを変えた2種類を82出力すべてに試しました。全対応表では、追加した例での一致に✓²を付けています。"), ""]
+    table([tr("Source and operation", "元の形式と処理"), tr("Generated targets", "出力先"), tr("Result on a boundary probe", "境界入力での実測結果")],
+          [["R · quantile(type = 7)", "SQL / GNU awk",
+            tr("Drop missing samples, sort and interpolate. On [8, NA, −4, 0, 4] the 25th percentile is −1 and the 75th is 5. Empty and all-missing samples yield a missing scalar. A single observation yields itself.",
+               "欠損を除いて並べ替え、隣り合う値の間を補間。[8, NA, −4, 0, 4]では25パーセンタイルが−1、75パーセンタイルが5。空列・全欠損は欠損値、観測値1個ならその値。")],
+           ["Julia · diff(diff(x)) ./ h²", "SQL / GNU awk",
+            tr("Take the second difference at each interior point and divide by the squared grid spacing. On [0, 1, 4, 9, 16] all three results are 0.5 for h = 2, and 0.125 for h = 4. Fewer than three points give an empty vector. A linear series gives zeros.",
+               "等間隔格子の各内点で二階差分を取り、間隔の二乗で割る。[0, 1, 4, 9, 16]では間隔2で3点とも0.5、間隔4で3点とも0.125。3点未満は空列、直線状の系列はすべて0。")]])
+    lines += [tr("Both profiles use at most 128 finite samples with absolute value up to one million in multiples of 0.25. R also accepts missing values. The input grammar admits percentile operands 0, 25, 50, 75 and 100 or positive grid spacings 1, 2, 4 and 8. The matrix measures the two variants shown per example. The selected numbers and interpolation weights have exact binary representations, so these comparisons use exact numeric results. Arbitrary floating-point error, NaN propagation and irregular grids are outside this measurement.",
+                 "両例の範囲は最大128点、絶対値100万以下の0.25刻みの有限値です。Rでは欠損値も扱います。取り込み可能なパーセンタイルは0・25・50・75・100、格子間隔は1・2・4・8です。表の実測は各例に示した2種類です。選んだ数値と補間の重みは2進数で正確に表現できるため、結果は許容誤差なしで比較しました。一般の浮動小数点誤差、NaNの伝播、不等間隔格子は今回の範囲外です。"), "",
+              tr("Run the sources with Rscript and Julia. SQLite takes a JSON array bound to :samples. For GNU awk, feed one series per process, one sample per line, using NA for a missing sample. The quantile returns one number or missing; the stencil returns the interior values in input order. Both output programs run independently of Bled.",
+                 "元のコードはRscriptとJuliaで実行します。SQLiteにはJSON配列を:samplesに渡します。GNU awkには1回の起動につき1系列を1行1点で与え、欠損はNAと書きます。分位点は数値1個または欠損を、二階差分は内点の値を入力順に返します。生成コードはBledなしで実行できます。"), "",
+              '```sh', 'python repro/layer3_examples.py --science --out fresh-science.json',
+              'python repro/layer3.py --science-evidence fresh-science.json', '```', "",
+              tr("[Science inputs and explicit expected values](../repro/layer3-science-examples.json) · [Native versions, hashes and observations](../repro/layer3-science-evidence.json)",
+                 "[科学計算の入力と期待値](../repro/layer3-science-examples.json)・[処理系のバージョン、ハッシュ、実測結果](../repro/layer3-science-evidence.json)"), ""]
     lines += [tr("## Additional web, mobile and functional inputs", "## Web・モバイル・関数型からの追加入力"), "",
-              tr(f"These three inputs add {len(extra)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
-                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
+              tr(f"These three inputs add {len(extra - scientific)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
+                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra - scientific)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
     table([tr("Discipline and source", "分野・元の形式"), tr("New outputs", "追加した出力先"), tr("Behavior and boundaries", "振る舞いと境界")],
           [[tr("Web · JavaScript", "Web・JavaScript"), "SQL / XSLT",
             tr("Read all values of a decoded query key. Switching tag to lang changes the selection. Empty input, absent keys, case, repeated keys, empty strings, Unicode and literal + or %2B are preserved according to URLSearchParams.getAll.",
@@ -91,8 +110,8 @@ def render(rows, records, base_cells, cells, ja):
     lines += [tr(f"Of the matched directions, {same_group} are within one discipline and {counts['✓'] - same_group} cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.",
                  f"一致した方向のうち、同一分野内は{same_group}方向、分野をまたぐものは{counts['✓'] - same_group}方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。"), ""]
     lines += [tr("## What each comparison covers","## 比較の範囲"), "",
-        tr("Each format contributes a primary program, declaration or expression. JavaScript, Swift and OCaml also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
-           "各形式で表に記載した方言の基本例を使い、JavaScript・Swift・OCamlでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
+        tr("Each format contributes a primary program, declaration or expression. JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
+           "各形式で表に記載した方言の基本例を使い、JavaScript・Swift・OCaml・R・Juliaでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
         tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
            "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
         tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
@@ -140,8 +159,8 @@ def render(rows, records, base_cells, cells, ja):
          "COBOLは代入時の丸めと桁あふれ、RPG・PL/Iは指定桁数で表現できるかを扱う。真偽を返す条件式とも区別。"),
         ("The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures.",
          "スカラー述語と、OCamlでの順序付き左畳み込みを扱う。メッセージ順序、ストリームの遅延評価、分散処理の障害は範囲外。"),
-        ("Scalar predicates and a SAS table filter have separate outputs. A scalar observation cannot establish vector, missing-value or statistical-model equivalence.",
-         "スカラーの真偽とSASの抽出後の行を別の出力として扱う。ベクトル演算、欠損値処理一般、統計モデルは範囲外。"),
+        ("The R sample quantile and Julia interior stencil add vector inputs alongside the scalar predicates. The SAS table filter has a separate observation.",
+         "スカラー述語に加え、Rの分位点とJuliaの内点の二階差分でベクトル入力を観測。SASの行抽出は別の観測項目。"),
         ("Each query has a fixed schema and observation: projected IDs, scalar fees, graph matches or RDF bindings. Order and duplicates follow the per-query oracle.",
          "スキーマを固定。行ID、金額、グラフの一致、RDFの変数束縛を個別に扱い、順序・重複はクエリごとの期待値に従う。"),
         ("Kernel stores distinguish block and grid indexing. Vertex outputs, RGBA pixels and invocation counts are separate observations. Game-script predicates do not run a frame.",

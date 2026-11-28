@@ -9,7 +9,7 @@ from layer1 import cases, ROOT
 from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
 from layer3_domains import ADDITIONS, DOMAIN_RECORD
-from layer3_examples import EVIDENCE as INPUT_EVIDENCE, apply_examples
+from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, apply_examples
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.export import export_unit
@@ -130,6 +130,7 @@ def main():
     p.add_argument("--write", action="store_true", help="publish evidence and both tables")
     p.add_argument("--domain-evidence", type=Path, nargs="+", default=[DOMAIN_RECORD], help="fresh or published additional target runs")
     p.add_argument("--input-evidence", type=Path, default=INPUT_EVIDENCE, help="additional native source and target receipts")
+    p.add_argument("--science-evidence", type=Path, default=SCIENCE_EVIDENCE, help="R and Julia source and target receipts")
     p.add_argument("--json", type=Path, help="also write a machine-readable ordered-pair matrix")
     args = p.parse_args()
     if args.vendor and not args.collect:
@@ -142,9 +143,12 @@ def main():
     domain_records = [r for path in args.domain_evidence for r in json.loads(path.read_text(encoding="utf8"))]
     base_cells = matrix(rows, records, domain_records)
     inputs = json.loads(args.input_evidence.read_text(encoding="utf8"))
-    cells = apply_examples(base_cells, inputs)
+    science = json.loads(args.science_evidence.read_text(encoding="utf8"))
+    cells = apply_examples(apply_examples(base_cells, inputs), science, science=True)
     if args.json:
         args.json.write_text(json.dumps(cells, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    if args.write and args.science_evidence != SCIENCE_EVIDENCE:
+        SCIENCE_EVIDENCE.write_text(json.dumps(science, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     if args.write and args.input_evidence != INPUT_EVIDENCE:
         INPUT_EVIDENCE.write_text(json.dumps(inputs, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     if args.write and args.domain_evidence != [DOMAIN_RECORD]:
@@ -156,7 +160,8 @@ def main():
         RECEIPTS.write_text("[\n" + ",\n".join("  " + json.dumps(r, ensure_ascii=False)
                             for r in records) + "\n]\n", encoding="utf8")
     if args.collect and not args.write:
-        if apply_examples(matrix(rows, published), json.loads(INPUT_EVIDENCE.read_text(encoding="utf8"))) != cells:
+        previous = apply_examples(matrix(rows, published), json.loads(INPUT_EVIDENCE.read_text(encoding="utf8")))
+        if apply_examples(previous, json.loads(SCIENCE_EVIDENCE.read_text(encoding="utf8")), science=True) != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
         # Tool patch versions can change. Render the checked-in edition with its
         # measured versions, after comparing every freshly observed direction.

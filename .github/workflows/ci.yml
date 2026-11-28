@@ -353,11 +353,16 @@ jobs:
         with:
           name: layer3-input-examples
           path: evidence/inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-science-examples
+          path: evidence/science
       - run: >-
           python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
           evidence/new/domain-receipts.json evidence/original/domain-opencl.json
           evidence/layer2-industrial-evidence/domain-st.json
           --input-evidence evidence/inputs/input-example-receipts.json
+          --science-evidence evidence/science/science-receipts.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

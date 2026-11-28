@@ -9,7 +9,7 @@ def execute(kind, operand, data):
     for value in data:
         if value is None and kind == "sample-quantile":
             continue
-        if (type(value) not in (int, float) or not abs(value) <= 1_000_000
+        if (type(value) not in (int, float) or not -1_000_000 <= value <= 1_000_000
                 or int(value * 4) != value * 4):
             raise ValueError("expected finite quarter-unit samples within ±1000000")
         samples.append(float(value))
