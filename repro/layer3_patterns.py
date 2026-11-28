@@ -17,6 +17,10 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "predicate-openqasm": (("predicate",), ("openqasm",)),
+    "predicate-analog": (("predicate", "bounded-predicate"), ("verilogams",)),
+    "predicate-alloy": (("predicate",), ("alloy",)),
+    "gcode-travel": (("subtract", "counter"), ("gcode",)),
     "predicate-css": (("predicate", "bounded-predicate"), ("css",)),
     "predicate-html": (("predicate", "bounded-predicate"), ("html",)),
     "scalar-swift-ts": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("swift", "typescript")),
@@ -97,6 +101,18 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family == "predicate-openqasm":
+        import layer3_openqasm_comparison as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "predicate-analog":
+        import layer3_analog_comparison as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "predicate-alloy":
+        import layer3_predicate_alloy as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "gcode-travel":
+        import layer3_gcode_increment as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
     if family == "predicate-css":
         import layer3_predicate_css as adapter
         return adapter.execute, adapter.runtime, adapter.controls
@@ -322,7 +338,7 @@ def main():
     args = parser.parse_args()
     families = args.families or list(FAMILIES)
     if args.portable:
-        separately_provisioned = {"predicate-css", "predicate-html", "scalar-modelica", "scalar-swift-ts", "scalar-build", "make-comparison", "record-lua", "xml-dynamic",
+        separately_provisioned = {"predicate-openqasm", "predicate-analog", "predicate-alloy", "gcode-travel", "predicate-css", "predicate-html", "scalar-modelica", "scalar-swift-ts", "scalar-build", "make-comparison", "record-lua", "xml-dynamic",
                                   "predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics",
                                   "scalar-jvm", "conductance-modelica", "predicate-windows", "predicate-hcl",
                                   "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl",

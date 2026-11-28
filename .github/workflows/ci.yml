@@ -69,7 +69,7 @@ jobs:
           name: layer3-patterns
           path: pattern-receipts.json
       - name: Execute build scripts, Lua tables and XML queries in Ruby and PHP
-        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html --out scripts.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html gcode-travel --out scripts.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-script-patterns
@@ -86,6 +86,9 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
         run: |
+          python -X utf8 -B repro/layer3_gcode_increment.py --out gcode-source.json
+          python -X utf8 -B repro/layer3_query_comparison_inputs.py --out query-conditions.json
+          python -X utf8 -B repro/layer3_isa_comparison_inputs.py --out isa-conditions.json
           python -X utf8 -B repro/layer3_shell_predicate_inputs.py --out shell-conditions.json
           python -X utf8 -B repro/layer3_script_record_inputs.py --out script-orders.json
           python -X utf8 -B repro/layer3_xml_amount_inputs.py --out xml-amounts.json
@@ -103,6 +106,9 @@ jobs:
             xml-amounts.json
             script-orders.json
             shell-conditions.json
+            gcode-source.json
+            isa-conditions.json
+            query-conditions.json
             rust-cnc.json
             c-five-bit.json
             js-quantum.json
@@ -289,6 +295,17 @@ jobs:
           gh release download 4.4.1-stable --repo godotengine/godot --pattern Godot_v4.4.1-stable_linux.x86_64.zip --output "$RUNNER_TEMP/godot.zip"
           unzip -p "$RUNNER_TEMP/godot.zip" Godot_v4.4.1-stable_linux.x86_64 > "$RUNNER_TEMP/bled-tools/godot4"
           chmod +x "$RUNNER_TEMP/bled-tools/godot4"
+      - name: Evaluate closed Alloy integer expressions and measure OpenQASM circuits
+        run: |
+          python -X utf8 -B repro/layer3_openqasm_comparison.py --out openqasm-source.json
+          python -X utf8 -B repro/layer3_patterns.py --families predicate-alloy predicate-openqasm --out formal-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-formal-integers
+          path: |
+            openqasm-source.json
+            formal-patterns.json
+          if-no-files-found: error
       - name: Build the HCL reference observer
         run: |
           cp repro/hcl-observe/main.go "$RUNNER_TEMP/hcl-observer/"
@@ -503,17 +520,21 @@ jobs:
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
       - name: Measure the two-terminal conductance in OpenModelica and ngspice
-        run: python -X utf8 -B repro/layer3_patterns.py --families conductance-modelica scalar-modelica --out conductance-modelica.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families conductance-modelica scalar-modelica predicate-analog --out conductance-modelica.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-conductance-modelica
           path: conductance-modelica.json
       - name: Simulate the source Modelica terminal conductance
-        run: python -X utf8 -B repro/layer3_modelica_inputs.py --out modelica-source.json
+        run: |
+          python -X utf8 -B repro/layer3_modelica_inputs.py --out modelica-source.json
+          python -X utf8 -B repro/layer3_analog_comparison.py --out analog-source.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-modelica-input
-          path: modelica-source.json
+          path: |
+            modelica-source.json
+            analog-source.json
           if-no-files-found: error
       - name: Compile signed scalar functions in MatIEC
         run: python -X utf8 -B repro/layer3_patterns.py --families scalar-st --out scalar-st.json
@@ -665,6 +686,10 @@ jobs:
           path: evidence/script-patterns
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-formal-integers
+          path: evidence/formal
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-scalar-st
           path: evidence/scalar-st
       - uses: actions/download-artifact@v4
@@ -733,6 +758,8 @@ jobs:
           --domain-source-evidence evidence/layer3-modelica-input/modelica-source.json evidence/layer3-host-inputs/html-source.json
           evidence/layer3-host-inputs/script-orders.json evidence/layer3-host-inputs/xml-amounts.json evidence/layer3-host-inputs/html-orders.json evidence/layer3-host-inputs/rust-cnc.json evidence/layer3-host-inputs/c-five-bit.json evidence/layer3-host-inputs/js-quantum.json evidence/layer3-metal-input/metal-input.json
           evidence/predicate-windows/css-source.json evidence/predicate-hcl/config-conditions.json evidence/wgsl-patterns/shader-conditions.json evidence/layer3-host-inputs/shell-conditions.json
+          evidence/layer3-host-inputs/gcode-source.json evidence/layer3-host-inputs/isa-conditions.json evidence/layer3-host-inputs/query-conditions.json
+          evidence/layer3-modelica-input/analog-source.json evidence/formal/openqasm-source.json
           --isa-input-evidence evidence/layer3-subtraction-inputs/isa-sources.json
           --cobol-input-evidence evidence/layer3-subtraction-inputs/cobol-source.json
           --compute-input-evidence evidence/layer3-subtraction-inputs/opencl-source.json evidence/layer3-wgsl-input/wgsl-source.json
@@ -748,7 +775,7 @@ jobs:
           evidence/layer3-metal-predicates/predicate-metal.json
           evidence/layer3-scalar-windows/scalar-windows.json
           evidence/layer3-fortran-csharp/fortran-csharp.json
-          evidence/scalar-st/scalar-st.json evidence/swift-ts/swift-ts.json evidence/script-patterns/scripts.json
+          evidence/formal/formal-patterns.json evidence/scalar-st/scalar-st.json evidence/swift-ts/swift-ts.json evidence/script-patterns/scripts.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

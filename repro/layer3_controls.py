@@ -179,7 +179,7 @@ def evidence_faults():
     fresh = json.loads(DOMAIN_SOURCES.read_text(encoding="utf8"))
     required = {"current": "verilogams", "margin": "css", "move": "gcode", "bounded-predicate": "alloy",
                 "quantum": "openqasm", "nodes": "xpath", "graph-nodes": "cypher", "predicate": "c",
-                "subtract": "plsql"}
+                "subtract": "plsql", "counter": "latex"}
     for example in domain_source_examples():
         lang = example["language"]
         if example["kind"] not in required:

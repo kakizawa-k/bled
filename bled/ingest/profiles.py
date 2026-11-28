@@ -1,10 +1,14 @@
 """Layer-one input dialects. Fragment rules consume the entire input."""
+from .analog_comparison import GRAMMAR as ANALOG_COMPARISON_GRAMMAR
 from .gpu_inputs import METAL_SUBTRACTION_GRAMMAR
 from .modelica_inputs import CONDUCTANCE_GRAMMAR
 from .isa_inputs import SUBTRACTION_GRAMMAR
+from .isa_comparison_inputs import COMPARISON_GRAMMAR
 from .compute_inputs import OPENCL_SUBTRACTION_GRAMMAR
 from .xml_amount_inputs import SUBTRACTION_GRAMMAR as XML_SUBTRACTION_GRAMMAR
 from .shell_predicate_inputs import AWK_PREDICATE_GRAMMAR
+from .query_comparison_inputs import PREDICATE_GRAMMAR as QUERY_PREDICATE_GRAMMAR
+from .openqasm_comparison import PREDICATE_GRAMMAR as QASM_PREDICATE_GRAMMAR
 
 TREE = {
     name: name for name in """
@@ -25,22 +29,22 @@ store: NAME "[" "get_global_id" "(" INT ")" "]" "=" INT ";"''' + OPENCL_SUBTRACT
     "metal": r'''start: kernel
 kernel: "kernel" "void" NAME "(" "device" "int" "*" NAME "," "uint" NAME "[[" "thread_position_in_grid" "]]" ")" "{" (store | signed_subtract) "}"
 store: NAME "[" NAME "]" "=" INT ";"''' + METAL_SUBTRACTION_GRAMMAR,
-    "x86": r'''start: add_immediate | sub_immediate
+    "x86": r'''start: add_immediate | sub_immediate | comparison
 add_immediate: "add" dest "," immediate
 dest: /e(ax|bx|cx|dx)/
-immediate: INT''' + SUBTRACTION_GRAMMAR["x86"],
-    "arm": r'''start: add_immediate | sub_immediate
+immediate: INT''' + SUBTRACTION_GRAMMAR["x86"] + COMPARISON_GRAMMAR["x86"],
+    "arm": r'''start: add_immediate | sub_immediate | comparison
 add_immediate: "add" dest "," source "," "#" immediate
 dest: REG
 source: REG
 REG: /w([12][0-9]|30|[0-9])/
-immediate: INT''' + SUBTRACTION_GRAMMAR["arm"],
-    "riscv": r'''start: add_immediate
+immediate: INT''' + SUBTRACTION_GRAMMAR["arm"] + COMPARISON_GRAMMAR["arm"],
+    "riscv": r'''start: add_immediate | comparison
 add_immediate: "addi" dest "," source "," immediate
 dest: REG
 source: REG
 REG: /a[0-7]/
-immediate: SIGNED_INT''',
+immediate: SIGNED_INT''' + COMPARISON_GRAMMAR["riscv"],
     "cobol": r'''start: item | posting | deduction
 posting: "COMPUTE"i data_name rounding? "=" data_name "*" INT "/" INT "."
 rounding: "ROUNDED"i
@@ -100,17 +104,19 @@ comparison: NAME ">=" INT''',
 scalar_subtract: "RETURN" "$" NAME ("-"|"+") INT "AS" NAME
 where_clause: "WHERE" property ">=" INT
 property: NAME "." NAME''',
-    "verilogams": r'''start: "analog" contribution
+    "verilogams": r'''start: "analog" (contribution | flag_contribution)
 contribution: access "<+" product ";"
 access: "I" "(" NAME "," NAME ")"
-product: INT "*" "V" "(" NAME "," NAME ")"''',
+product: INT "*" "V" "(" NAME "," NAME ")"''' + ANALOG_COMPARISON_GRAMMAR,
     "st": r'''start: assignment
 assignment: NAME ":=" comparison ";"
 comparison: NAME ">=" INT''',
-    "gcode": r'''start: linear_move
+    "gcode": r'''start: linear_move | incremental_mode | incremental_block
 linear_move: "G1" x_axis feed_rate
 x_axis: "X" SIGNED_NUMBER
-feed_rate: "F" INT''',
+feed_rate: "F" INT
+incremental_mode: "G91"
+incremental_block: incremental_mode linear_move''',
     "modelica": r'''start: equation_section | static_conductance
 equation_section: "equation" derivative "=" product ";"
 derivative: "der" "(" NAME ")"
@@ -119,13 +125,13 @@ product: INT "*" NAME''' + CONDUCTANCE_GRAMMAR,
 rule: comparison "{" "print" field "}"
 comparison: field ">=" INT
 field: "$" INT''' + AWK_PREDICATE_GRAMMAR,
-    "xpath": r'''start: path | gross_subtract
+    "xpath": r'''start: path | gross_subtract | amount_eligible
 path: "/" NAME "/" NAME "[" predicate "]"
-predicate: "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xpath"],
-    "xquery": r'''start: flwor | gross_subtract
+predicate: "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xpath"] + QUERY_PREDICATE_GRAMMAR["xpath"],
+    "xquery": r'''start: flwor | gross_subtract | amount_eligible
 flwor: "for" variable "in" "/" NAME "/" NAME "where" comparison "return" variable
 variable: "$" NAME
-comparison: variable "/" "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xquery"],
+comparison: variable "/" "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xquery"] + QUERY_PREDICATE_GRAMMAR["xquery"],
     "tla": r'''start: definition
 definition: NAME "(" NAME ")" "==" comparison
 comparison: NAME ">=" INT''',
@@ -140,10 +146,10 @@ VAR: /[A-Z][a-zA-Z0-9_]*/''',
     "lean": r'''start: definition
 definition: "def" NAME "(" NAME ":" "Nat" ")" ":" "Prop" ":=" comparison
 comparison: NAME ">=" INT''',
-    "openqasm": r'''start: "OPENQASM" "3.0" ";" declaration measure
+    "openqasm": r'''start: "OPENQASM" "3.0" ";" (declaration measure | amount_eligibility)
 declaration: "qubit" "[" width "]" NAME ";"
 width: INT
-measure: "measure" NAME "[" INT "]" ";"''',
+measure: "measure" NAME "[" INT "]" ";"''' + QASM_PREDICATE_GRAMMAR,
 }
 COMMON = """
 %import common.CNAME -> NAME

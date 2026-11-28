@@ -9281,5 +9281,171 @@
         true
       ]
     ]
+  },
+  {
+    "family": "gcode-travel",
+    "kind": "subtract",
+    "target": "gcode",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "d67ae1b37ccc06d83945d216fe5e5069f72cf18ad3fae6ee941d206bd51dae56",
+      "a4d51bb8eff9bd4936bf4440f7f01f43119e56b5ac9f7f8cff4b18f9894692ec"
+    ],
+    "runtime": "pygcode 0.2.1",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "gcode-travel",
+    "kind": "counter",
+    "target": "gcode",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "0ad14004076a9516cd419703155a16ef59e7b561f0ebabcf1e3f231d87ccf506",
+      "27f2d72b77c7507ce7f2a5d78358cfdae9c3a20458a59ce96a425f37720e9164"
+    ],
+    "runtime": "pygcode 0.2.1",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "predicate-analog",
+    "kind": "predicate",
+    "target": "verilogams",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "dde2ddabb0b626331dbc2037cb8c4f2d89a8af63fc6a0871d323a59f96c4e795",
+      "520dc238fec636bf3564487db0fec3a0abf7980bae60d212dadbbed46bbc9792"
+    ],
+    "runtime": "OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-analog",
+    "kind": "bounded-predicate",
+    "target": "verilogams",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "dde2ddabb0b626331dbc2037cb8c4f2d89a8af63fc6a0871d323a59f96c4e795",
+      "520dc238fec636bf3564487db0fec3a0abf7980bae60d212dadbbed46bbc9792"
+    ],
+    "runtime": "OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-alloy",
+    "kind": "predicate",
+    "target": "alloy",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "3eafe1da9af9858691313ba318b0260fb9aaac959f382406a70376af108e750b",
+      "b952fc9257d799eabe803d9e7ec6292ab36104f12af9a053f4fdd1fd408dc5ef"
+    ],
+    "runtime": "alloy-6.2.0.jar sha256 6037cbeee0e8423c / Kodkod 32-bit closed integer evaluator",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-openqasm",
+    "kind": "predicate",
+    "target": "openqasm",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "ac4048179e8487e9e5b10167d62f2de6cf70e0796da72a3a8f422735eb9bb66f",
+      "9ee0c232550b61f409bcfaf751ea0677a0108619202ba5b14c3d05da3065cf70"
+    ],
+    "runtime": "amazon-braket-default-simulator 1.32.0 (local state vector)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
   }
 ]

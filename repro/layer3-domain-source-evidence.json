@@ -788,5 +788,351 @@
         0
       ]
     ]
+  },
+  {
+    "language": "gcode",
+    "kind": "subtract",
+    "source_runtime": "pygcode 0.2.1",
+    "source_sha256": [
+      "a169d7677a4f8af42d1eddfe5b6eb12cac4c5511f87687550c3544005a265636",
+      "c6e3531afe276faa5b014fc25e747a8a8fed3bcb110fe496e2c8c0edc2e93a89"
+    ],
+    "unit_sha256": [
+      "ad8ee5c65166d3067217339f133bb2825e29198cdda904b4f52eddfa3dda9553",
+      "f6e6aebf0d85b4c28c1c9ebce2df60fcc4efba544292bd36b981e06410520f9e"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "gcode",
+    "kind": "counter",
+    "source_runtime": "pygcode 0.2.1",
+    "source_sha256": [
+      "165bcbdfbba0b32f3c087e4089c9893563135db6404691080f1e23b93e6a151e",
+      "6748d029df64a74c9a0542a330a90b9df26908e1c2a4b351232d276901bb0566"
+    ],
+    "unit_sha256": [
+      "6e71aefd2978adb511d17673ed28b470b9cd7d0c7057ab0345d59cc344162d43",
+      "3213785bdfa59cf4bb08a6788f85f343b60bb61b8284922e932abf2e137bfdd3"
+    ],
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "source_values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "language": "verilogams",
+    "kind": "predicate",
+    "source_runtime": "OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program",
+    "source_sha256": [
+      "1b8eeb56184ed63bb407f9dd89eb879f196c5aaf21eb6ef9fd9422858137bd38",
+      "a04ccd7362365df641299d71d34dae721e79b22a12032d16143cb25c2af72b37"
+    ],
+    "unit_sha256": [
+      "3180bfd1e0e565160a665d140a455cf8803bd363bf3d4185e6241f6db3bc642f",
+      "1a3f98ea1a1916c242fd4f40f3e04d4e5ea3f9bae234ee59bc41270578b09409"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "x86",
+    "kind": "predicate",
+    "source_runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "source_sha256": [
+      "686ed0f18e21840e8666a3a4e2bef981a99255539777f5c8368f4d4d0230799b",
+      "2fa3a7f34b81053a9b2be9575e8a0399777b1151508beae01d815c0b2d47f1f0"
+    ],
+    "unit_sha256": [
+      "f2b23435ad63d1e77b200fa9a5384de4d5615482e6a8146402c2b1a22ece554c",
+      "d9fb06c2f1b4e94226ecd0ed350bb75e538867a6b08ac5ed42ca3e189b9fb371"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "arm",
+    "kind": "predicate",
+    "source_runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "source_sha256": [
+      "3617c88c0ae85a77d1ba2b348f58bce603b7450b64ff24382a718cab02a68c0a",
+      "4e984df5100afe502ffd2f01240e201b5809fc4c9cb661ed5e97f6864cd8f94c"
+    ],
+    "unit_sha256": [
+      "08846c25c1d9f96ab6727fc4c1b64fd2b85d89d2ee0379179639feee08d1a262",
+      "dada256d13f3e1b6093e92f9961dd42fe75446bee4a2a7a355d2a5a9c9355c23"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "riscv",
+    "kind": "predicate",
+    "source_runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "source_sha256": [
+      "fa1830d0fcae2457410ecccfa71cf0ea729d8976b3fc252c4872c23f5ea1d88d",
+      "76b8470ecbe3cfac4c0a7f51965d292712e91d5c004295445d6ef980d75a9ce1"
+    ],
+    "unit_sha256": [
+      "201a79402ee840521e3280966d61424d930e06290d9b178149b43a85e3f50e97",
+      "09c95ac87c003a68df04b3a08be9faa26b3edd3a5197a255ee38b82dae2a02e0"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "sql",
+    "kind": "predicate",
+    "source_runtime": "SQLite 3.50.4",
+    "source_sha256": [
+      "20348a2da381e0f54a8606c6b6dbca3897ccb193519fea6c500f14d91c0cde0e",
+      "879d72cf53942373aaa1dbae1c03c47cf02c666d0272c48b393f22313607dc10"
+    ],
+    "unit_sha256": [
+      "e227768043aaca7c74948012754aeafad39a98a0f1c6024c62472db4208800ed",
+      "dc46e4c678a0937ad14dde9310bd06c4bc216cd10a9a67a7244f6dd2e94d504c"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "sparql",
+    "kind": "predicate",
+    "source_runtime": "rdflib 7.1.4",
+    "source_sha256": [
+      "94d37a9a702f39fe39abfc04e60831068d02327f2eda985a8f113b0f5e179e19",
+      "bd8afe612022d0c8e88135c5869e67ea6442613509f91eb028ae9a044cbe63c3"
+    ],
+    "unit_sha256": [
+      "f1deca7602945de350940ce118e219255239697542169b5cdbe35a774d4a75b4",
+      "b9bcd99bc1470f8c44e38f8e876db1b5b9106c6cf7efa1575450d34ea794657f"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xpath",
+    "kind": "predicate",
+    "source_runtime": "libxml2 2.11.9",
+    "source_sha256": [
+      "ca30d62b2f7cffd6e8b31a4f198982e6c21c8a9576387701799ea5f08ac3d3d9",
+      "a030402a7d032ed9c15c6cbb07893ed3a66e6302f471ef7c214c89fa8b5b99f8"
+    ],
+    "unit_sha256": [
+      "d96c2ed7afacdd64d0d00ecb234f7f0604067bb0bde4f645b2714c9745f763b3",
+      "0c743de0b4781743b5d04758a1e87776d6f9174f5da0b818cd863222f6101158"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xquery",
+    "kind": "predicate",
+    "source_runtime": "BaseX 9.7.2",
+    "source_sha256": [
+      "8e9ddf4b85513f9412d3daf897e09252ca30c48c293ea3021958e3f94db372bb",
+      "6f4328be7473f5db1f122156aa58c37c30e94e7d7524e5f9cd78caa52e3dbcf5"
+    ],
+    "unit_sha256": [
+      "61c75d8dd817e20234752119939a1e3e05628c6f0e88243be226f339a49b39d4",
+      "b858afed6db48a22b8c05ebba8b9ead1127b1629d663f76b4c0369e766ed98a6"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "openqasm",
+    "kind": "predicate",
+    "source_runtime": "amazon-braket-default-simulator 1.32.0 (local state vector)",
+    "source_sha256": [
+      "7c5e438837579e8ea4a50c3c9366dc51472110d4bef87571fb1f048f1f71e960",
+      "8d47f369cbdc0e4abffc58b6479b12ac5e515d9e42f61a22d325159d754a7a6e"
+    ],
+    "unit_sha256": [
+      "1b5639b0a74a17952f73af0434ebd8f12ca28e716974b52e82e470ab18af3d43",
+      "f52f14b92222abe7a6bf6e98c4e3c9c487ae55d7c44e462649c9128130c0e207"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
   }
 ]

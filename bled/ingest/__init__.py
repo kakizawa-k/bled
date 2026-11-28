@@ -45,6 +45,12 @@ def _fragment(language, source):
         return [str(node.data), None, [convert(child) for child in node.children]]
 
     try:
+        if language == "gcode":
+            blocks = [line for line in source.splitlines() if line.strip()]
+            if len(blocks) > 1:
+                # A physical newline ends a machine block. Keep that boundary
+                # so a split axis word cannot be mistaken for one move.
+                return ["program", None, [convert(parser.parse(block)) for block in blocks]]
         return convert(parser.parse(source))
     except UnexpectedInput as exc:
         raise ValueError(f"{language}: outside the input grammar at {exc.line}:{exc.column}") from exc

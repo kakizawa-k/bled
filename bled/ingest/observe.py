@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import re
 from xml.etree import ElementTree as ET
 
+from . import openqasm_comparison, analog_comparison, gcode_increment, query_comparison_inputs, isa_comparison_inputs
 from . import css_comparison_inputs, config_predicate_inputs, shader_comparison_inputs, shell_predicate_inputs
 from . import html_number, html_query_inputs, xml_amount_inputs, script_record_inputs
 from . import XSL, PLC, collection_profiles, gpu_inputs, hdl_inputs, query_inputs
@@ -231,7 +232,8 @@ def _ladder(tree):
 ALTERNATE_READERS = (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs,
                      cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs,
                      html_number, html_query_inputs, xml_amount_inputs, script_record_inputs,
-                     shader_comparison_inputs, shell_predicate_inputs, config_predicate_inputs, css_comparison_inputs)
+                     shader_comparison_inputs, shell_predicate_inputs, config_predicate_inputs, css_comparison_inputs,
+                     analog_comparison, gcode_increment, query_comparison_inputs, isa_comparison_inputs, openqasm_comparison)
 
 
 def lower(unit):

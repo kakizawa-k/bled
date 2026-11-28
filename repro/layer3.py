@@ -19,6 +19,11 @@ from layer3_compute_inputs import examples as compute_examples
 from layer3_isa_inputs import examples as isa_examples
 from layer3_cobol_inputs import examples as cobol_examples
 from layer3_modelica_inputs import examples as modelica_examples
+from layer3_openqasm_comparison import examples as openqasm_comparison_examples
+from layer3_analog_comparison import examples as analog_comparison_examples
+from layer3_isa_comparison_inputs import examples as isa_comparison_examples
+from layer3_gcode_increment import examples as travel_examples
+from layer3_query_comparison_inputs import examples as query_comparison_examples
 from layer3_css_comparison_inputs import examples as css_comparison_examples
 from layer3_config_predicate_inputs import examples as config_comparison_examples
 from layer3_shader_comparison_inputs import examples as shader_comparison_examples
@@ -51,6 +56,7 @@ DOMAIN_SOURCES = HERE / "layer3-domain-source-evidence.json"
 
 def domain_source_examples():
     return (modelica_examples() + style_examples() + cnc_examples() + bitfield_examples() + quantum_examples()
+            + openqasm_comparison_examples() + analog_comparison_examples() + isa_comparison_examples() + travel_examples() + query_comparison_examples()
             + css_comparison_examples() + config_comparison_examples() + shader_comparison_examples() + shell_comparison_examples()
             + script_record_examples() + html_query_examples() + xml_amount_examples() + [r for r in gpu_examples() if r["language"] == "metal"])
 
