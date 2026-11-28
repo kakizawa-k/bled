@@ -148,7 +148,19 @@ def measure(row, old, folder, exe):
                 if plan.execute(x):
                     total += 1+i%127
             return total
-        result["plan_here_ns"] = samples(interpreted,chk,5,process_time_ns if key=="lua" else perf_counter_ns)
+        if key == "lua":
+            # Windows process CPU time advances in ~15.6 ms ticks. Retain the
+            # prior Lua clock, but aggregate enough batches for a nonzero span.
+            repetitions = 128
+            spans = samples(lambda: [interpreted() for _ in range(repetitions)],
+                            [chk]*repetitions,5,process_time_ns)
+            if min(spans) < 32_000_000:
+                raise ValueError("insufficient CPU timer resolution")
+            result["plan_here_ns"] = [round(ns/repetitions) for ns in spans]
+            result["plan_cpu_repeats"] = repetitions
+            result["plan_cpu_spans_ns"] = spans
+        else:
+            result["plan_here_ns"] = samples(interpreted,chk,5)
         times, repeat, spans = native_samples(original_exe,plan,xs,[chk],w,n,1)
         result.update(native_ns=times,repeat=repeat,spans_ns=spans,checksum=chk)
     elif method == "launch":
