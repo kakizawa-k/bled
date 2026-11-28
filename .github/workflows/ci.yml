@@ -19,6 +19,11 @@ jobs:
     name: Layer 2 independent reference executions
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    env:
+      POCL_MAX_PTHREAD_COUNT: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      JULIA_NUM_THREADS: "1"
+      DOTNET_GCHeapHardLimit: "0x10000000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,8 +38,10 @@ jobs:
       - name: Install reference interpreters, compilers and simulators
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm
-          python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4
+          sudo apt-get install -y --no-install-recommends gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd
+          python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
+          npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
+          echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Execute both source versions and check boundary oracles
         run: python -X utf8 -B repro/layer2.py --out layer2-ci.json
       - uses: actions/upload-artifact@v4

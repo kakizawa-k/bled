@@ -3,6 +3,7 @@ from decimal import Decimal
 from pathlib import Path
 import os
 import shutil
+from importlib import metadata
 import sqlite3
 import sys
 from tempfile import TemporaryDirectory
@@ -22,6 +23,7 @@ class ReferenceError(Exception):
 # Runners are only for repository fixtures. User-provided source goes through
 # bled.ingest.observe; the public CLI never invokes any of these tools.
 TOOLS = {
+    "go": ("go", "version"), "powershell": ("pwsh", "--version"),
     "javascript": ("node", "--version"), "typescript": ("node", "--version"),
     "python": (sys.executable, "--version"), "java": ("java", "--version"),
     "c": ("gcc", "--version"), "cpp": ("g++", "--version"), "rust": ("rustc", "--version"),
@@ -51,6 +53,31 @@ def call(command, work, stdin=None, allowed=(0,), with_status=False):
 
 
 def version(lang, work):
+    if lang in ("gcode", "sparql"):
+        package = {"gcode": "pygcode", "sparql": "rdflib"}[lang]
+        try:
+            return package + " " + metadata.version(package)
+        except metadata.PackageNotFoundError as exc:
+            raise MissingReference(package) from exc
+    if lang == "opencl":
+        try:
+            import pyopencl as cl
+        except ImportError as exc:
+            raise MissingReference("pyopencl") from exc
+        from layer2_domains import opencl_device
+        try:
+            device = opencl_device()
+        except cl.LogicError as exc:
+            raise MissingReference(f"OpenCL ICD: {exc}") from exc
+        if device is None:
+            raise MissingReference("CPU OpenCL device")
+        return f"{device.platform.name} {device.driver_version} (CPU)"
+    if lang in ("html", "css"):
+        probe = "try {console.log(require('jsdom/package.json').version)} catch {console.log('absent')}"
+        tag = call(["node", "-e", probe], work)[0].strip()
+        if tag == "absent":
+            raise MissingReference("jsdom")
+        return "jsdom " + tag
     if lang in ("x86", "arm", "riscv"):
         try:
             import unicorn
@@ -105,6 +132,14 @@ def _pred(lang, source, data, work):
     elif lang == "php":
         file, command = "case.php", ["php", "case.php"]
         program += f'foreach ([{csv}] as $x) echo (int)free($x), PHP_EOL;'
+    elif lang == "go":
+        file, command = "fee.go", ["go", "test", "-p=1", "-v", "fee.go", "fee_test.go"]
+        test = ('package fee\nimport ("fmt"; "testing")\nfunc TestFee(t *testing.T) {'
+                'for _, x := range []int{' + csv + '} { if free(x) {fmt.Println("v=1")} else {fmt.Println("v=0")} }}')
+        (work / "fee_test.go").write_text(test)
+    elif lang == "powershell":
+        file, command = "fee.ps1", ["pwsh", "-NoProfile", "-NonInteractive", "-File", "fee.ps1"]
+        program = "foreach ($amount in @(" + csv + ")) {\n" + source + "\n[int]$free\n}"
     elif lang == "ruby":
         file, command = "case.rb", ["ruby", "case.rb"]
         program += f"[{csv}].each {{ |x| puts(free(x) ? 1 : 0) }}"
@@ -139,6 +174,8 @@ def _pred(lang, source, data, work):
     if compiler:
         call(compiler, work)
     lines = call(command, work)[0].splitlines()
+    if lang == "go":
+        lines = [line[2:] for line in lines if line.startswith("v=")]
     if len(lines) != len(data) or any(x.strip() not in ("0", "1") for x in lines):
         raise ReferenceError(f"invalid predicate output: {lines!r}")
     return [x.strip() == "1" for x in lines]
@@ -176,6 +213,11 @@ def _clock(lang, source, waves, work):
 def reference(lang, source, kind, data):
     with TemporaryDirectory() as temp:
         work = Path(temp)
+        if kind in ("cell", "margin", "move", "bindings", "store"):
+            import layer2_domains as domain
+            if kind in ("cell", "margin"):
+                return domain.dom(kind, source, data, work, call)
+            return {"move": domain.move, "bindings": domain.bindings, "store": domain.store}[kind](source, data)
         if kind == "add32":
             from layer2_asm import run_instruction
             return run_instruction(lang, source, data, work, call)

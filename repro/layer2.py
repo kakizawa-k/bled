@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 
 from layer1 import ROOT, cases
+from bled.measure.memcap import run_capped
+from bled.measure.memwatch import under_pressure
 from bled import ingest
 from bled.ingest.observe import lower, Unsupported
 from layer2_inputs import vectors
@@ -51,19 +53,24 @@ def measure(row):
     return dict(report, status="PASS")
 
 
-def main():
+def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--case", choices=[r["id"] for r in cases()])
     p.add_argument("--out", type=Path)
     p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     if args.case and args.check:
         p.error("--check measures the full inventory")
     reports, observations = [], {}
     for row in cases():
         if args.case and args.case != row["id"]:
             continue
-        report = measure(row)
+        try:
+            report = measure(row)
+        except Exception as exc:
+            # One broken driver must not hide the other 81 observations.
+            report = {"id": row["id"], "status": "ERROR",
+                      "reason": f"{type(exc).__name__}: {exc}"[:600]}
         if "kind" in report:
             data, expected = vectors(report["kind"])
             observations[report["kind"]] = {"inputs": data, "expected": expected}
@@ -88,4 +95,12 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if sys.argv[1:2] == ["--worker"]:
+        sys.exit(main(sys.argv[2:]))
+    if under_pressure():
+        sys.exit("memory pressure flag is set")
+    run = run_capped([sys.executable, "-X", "utf8", "-B", __file__, "--worker", *sys.argv[1:]],
+                     8, 540, cwd=str(Path.cwd()))
+    print(run.stdout, end="")
+    print(run.stderr, file=sys.stderr, end="")
+    sys.exit(run.returncode)

@@ -14,6 +14,8 @@ class Unsupported(ValueError):
 # Complete forms, including the surrounding statement, prevent an expression
 # inside e.g. a negation or a second statement from being silently accepted.
 PREDICATES = {
+    "go": "package fee func free ( amount int ) bool { return amount ?op ?n }",
+    "powershell": "$free = $amount ?shellop ?n",
     "javascript": "function free ( amount ) { return amount ?op ?n ; }",
     "typescript": "function free ( amount : number ) : boolean { return amount ?op ?n ; }",
     "java": "class Fee { boolean free ( int amount ) { return amount ?op ?n ; } }",
@@ -32,6 +34,11 @@ PREDICATES = {
     "prolog": "free ( Amount ) :- Amount ?op ?n .",
 }
 FORMS = {
+    "gcode": ("move", "G1 X ?n F ?feed"),
+    "sparql": ("bindings", "SELECT ?o WHERE { ?o < urn:amount > ?a . FILTER ( ?a ?op ?n ) }"),
+    "opencl": ("store", "__kernel void scale ( __global int * out ) { out [ get_global_id ( 0 ) ] = ?n ; }"),
+    "css": ("margin", ". ?class { margin : ?n px ; }"),
+    "html": ("cell", '< table > < tr > < td colspan = " ?span " > ?text </ td > </ tr > </ table >'),
     "x86": ("add32", "add eax , ?n"),
     "arm": ("add32", "add w0 , w1 , # ?n"),
     "riscv": ("add32", "addi a0 , a1 , ?n"),
@@ -62,12 +69,12 @@ def _match(node, pattern):
         raise Unsupported("outside the complete executable form")
     args = {}
     for token, part in zip(tokens, form):
-        if not part.startswith("?"):
+        if not part.startswith("?") or part in ("?a", "?o"):
             if token != part:
                 raise Unsupported(f"expected {part!r}, found {token!r}")
             continue
         key = part[1:]
-        if key in {"n", "digits", "scale", "fieldno", "printno"}:
+        if key in {"n", "digits", "scale", "fieldno", "printno", "feed", "span"}:
             if not re.fullmatch(r"0|[1-9][0-9]{0,8}", token):
                 raise Unsupported(f"out-of-profile integer {token!r}")
             args[key] = int(token)
@@ -163,6 +170,32 @@ class Plan:
             if self.kind == "predicate":
                 return above(data)
             return ["free"] if above(data) else []
+        if self.kind == "move":
+            if data["mode"] not in ("G90", "G91"):
+                raise ValueError("expected absolute or relative millimetres")
+            x = a["n"] + (data["x"] if data["mode"] == "G91" else 0)
+            return [x, data["y"], a["feed"]]
+        if self.kind == "bindings":
+            # RDF graphs are sets of triples. Multiple matching values for a
+            # subject still give multiple SELECT solutions without DISTINCT.
+            triples = {tuple(triple) for triple in data}
+            return sorted(s for s, p, v in triples if p == "urn:amount" and above(v))
+        if self.kind == "store":
+            buf = list(data["buffer"])
+            start, count = data["offset"], data["count"]
+            if not (0 <= start and count > 0 and start + count <= len(buf)):
+                raise ValueError("work-item range exceeds buffer")
+            for gid in range(start, start + count):
+                buf[gid] = a["n"]
+            return buf
+        if self.kind == "margin":
+            if data.get("inline") is not None:
+                return data["inline"]
+            return a["n"] if a["class"] in data["classes"] else data["base"]
+        if self.kind == "cell":
+            if data != [0, 0]:
+                return None
+            return [max(1, min(1000, a["span"])), a["text"]]
         if self.kind == "add32":
             word = data[a["source"]]
             if type(word) is not int or not 0 <= word < 2**32:
@@ -195,7 +228,12 @@ class Plan:
                 prev = tick["clk"]
             return samples
         if self.kind in ("nodes", "first-text"):
-            root = ET.fromstring(data)
+            if not isinstance(data, str) or "<!DOCTYPE" in data:
+                raise ValueError("expected XML without a DTD")
+            try:
+                root = ET.fromstring(data)
+            except ET.ParseError as exc:
+                raise ValueError(str(exc)) from exc
             selected = []
             if root.tag == a["root"]:
                 for node in root:

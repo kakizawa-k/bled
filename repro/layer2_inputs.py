@@ -10,6 +10,21 @@ WAVE = [dict(clk=clk, d=d, alt=alt) for clk, d, alt in
 
 
 def vectors(kind):
+    if kind == "move":
+        return [dict(mode="G90", x=5, y=-2), dict(mode="G91", x=-7, y=3)], [
+            [[7,-2,120], [0,3,120]], [[8,-2,120], [1,3,120]]]
+    if kind == "bindings":
+        return [[], [["urn:a","urn:amount",7], ["urn:a","urn:amount",8], ["urn:b","urn:amount",6],
+                     ["urn:c","urn:other",9], ["urn:a","urn:amount",8]]], [
+                     [[], ["urn:a","urn:a"]], [[], ["urn:a"]]]
+    if kind == "store":
+        return [dict(buffer=[1,-1,0,4], offset=0, count=1), dict(buffer=[-3,1,2,4], offset=1, count=3)], [
+            [[7,-1,0,4], [-3,7,7,7]], [[8,-1,0,4], [-3,8,8,8]]]
+    if kind == "cell":
+        return [[0,0],[0,1],[1,0]], [[[7,"Total"],None,None], [[8,"Total"],None,None]]
+    if kind == "margin":
+        return [dict(classes=[],base=2), dict(classes=["fee","big"],base=2),
+                dict(classes=["fee"],base=2,inline=11)], [[2,7,11],[2,8,11]]
     if kind == "add32":
         words = [0, 1, 2**32-9, 2**32-8, 2**32-7, 2**32-1]
         return [dict(eax=x, w1=x, a1=x) for x in words], [[7,8,4294967294,4294967295,0,6], [8,9,4294967295,0,1,7]]
