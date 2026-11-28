@@ -14,6 +14,10 @@ class Unsupported(ValueError):
 # Complete forms, including the surrounding statement, prevent an expression
 # inside e.g. a negation or a second statement from being silently accepted.
 PREDICATES = {
+    "csharp": "class Fee { bool Free ( int amount ) { return amount ?op ?n ; } }",
+    "swift": "func free ( _ amount : Int ) -> Bool { return amount ?op ?n }",
+    "erlang": "- module ( fee ) . - export ( [ free / 1 ] ) . free ( Amount ) -> Amount ?op ?n .",
+    "clojure": "( defn free [ amount ] ( ?op amount ?n ) )",
     "go": "package fee func free ( amount int ) bool { return amount ?op ?n }",
     "powershell": "$free = $amount ?shellop ?n",
     "javascript": "function free ( amount ) { return amount ?op ?n ; }",
@@ -34,6 +38,8 @@ PREDICATES = {
     "prolog": "free ( Amount ) :- Amount ?op ?n .",
 }
 FORMS = {
+    "latex": ("counter", r"\setcounter { section } { ?n }"),
+    "plpgsql": ("subtract", "BEGIN RETURN amount - ?n ; END ;"),
     "gcode": ("move", "G1 X ?n F ?feed"),
     "sparql": ("bindings", "SELECT ?o WHERE { ?o < urn:amount > ?a . FILTER ( ?a ?op ?n ) }"),
     "opencl": ("store", "__kernel void scale ( __global int * out ) { out [ get_global_id ( 0 ) ] = ?n ; }"),
@@ -170,6 +176,10 @@ class Plan:
             if self.kind == "predicate":
                 return above(data)
             return ["free"] if above(data) else []
+        if self.kind in ("subtract", "counter"):
+            if type(data) is not int or abs(data) > 2**30:
+                raise ValueError("expected a bounded integer")
+            return data - a["n"] if self.kind == "subtract" else a["n"] + data
         if self.kind == "move":
             if data["mode"] not in ("G90", "G91"):
                 raise ValueError("expected absolute or relative millimetres")
@@ -193,6 +203,8 @@ class Plan:
                 return data["inline"]
             return a["n"] if a["class"] in data["classes"] else data["base"]
         if self.kind == "cell":
+            if not isinstance(data, list) or len(data) != 2 or not all(type(x) is int and x >= 0 for x in data):
+                raise ValueError("expected [row index, cell index]")
             if data != [0, 0]:
                 return None
             return [max(1, min(1000, a["span"])), a["text"]]
@@ -220,6 +232,8 @@ class Plan:
         if self.kind == "edge":
             prev, q, samples = 0, None, []
             for tick in data:
+                if any(type(tick[s]) is not int or tick[s] not in (0, 1) for s in ("clk", "d", "alt")):
+                    raise ValueError("expected binary clock and data samples")
                 if prev == 0 and tick["clk"] == 1:
                     q = tick[a["wire"]]
                 if q is None:

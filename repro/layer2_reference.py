@@ -2,6 +2,7 @@
 from decimal import Decimal
 from pathlib import Path
 import os
+import re
 import shutil
 from importlib import metadata
 import sqlite3
@@ -23,6 +24,11 @@ class ReferenceError(Exception):
 # Runners are only for repository fixtures. User-provided source goes through
 # bled.ingest.observe; the public CLI never invokes any of these tools.
 TOOLS = {
+    "csharp": ("mcs", "--version"), "swift": ("swift", "--version"),
+    "clojure": ("clojure", "-e", "(println (clojure-version))"),
+    "erlang": ("erl", "+S", "2", "-noshell", "-eval",
+               'io:format("Erlang/OTP ~s",[erlang:system_info(otp_release)]),halt().'),
+    "latex": ("latex", "--version"),
     "go": ("go", "version"), "powershell": ("pwsh", "--version"),
     "javascript": ("node", "--version"), "typescript": ("node", "--version"),
     "python": (sys.executable, "--version"), "java": ("java", "--version"),
@@ -43,7 +49,12 @@ def call(command, work, stdin=None, allowed=(0,), with_status=False):
         raise ReferenceError("memory pressure flag is set")
     if not shutil.which(str(command[0])):
         raise MissingReference(str(command[0]))
-    r = run_capped([str(arg) for arg in command], 4, 45, cwd=str(work),
+    env = os.environ.copy()
+    if command[0] == "clojure":
+        env["JAVA_TOOL_OPTIONS"] = "-Xmx128m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=32m -XX:ReservedCodeCacheSize=48m"
+    if command[0] == "erlc":
+        env["ERL_FLAGS"] = "+S 2"
+    r = run_capped([str(arg) for arg in command], 4, 60, cwd=str(work), env=env,
                    stdin_bytes=stdin.encode() if stdin is not None else None)
     if r.returncode not in allowed or r.timed_out:
         raise ReferenceError(f"{Path(command[0]).name} exit {r.returncode}: {(r.stderr or r.stdout).strip()[:500]}")
@@ -53,6 +64,13 @@ def call(command, work, stdin=None, allowed=(0,), with_status=False):
 
 
 def version(lang, work):
+    if lang == "plpgsql":
+        if not os.environ.get("BLED_LAYER2_PG"):
+            raise MissingReference("isolated PostgreSQL connection (BLED_LAYER2_PG)")
+        return "PostgreSQL " + call(["psql", "-XAt", "-c", "show server_version"], work)[0].strip()
+    if lang == "csharp":
+        return (call(TOOLS[lang], work)[0].splitlines()[0] + " / " +
+                call(["mono", "--version"], work)[0].splitlines()[0])
     if lang in ("gcode", "sparql"):
         package = {"gcode": "pygcode", "sparql": "rdflib"}[lang]
         try:
@@ -132,6 +150,22 @@ def _pred(lang, source, data, work):
     elif lang == "php":
         file, command = "case.php", ["php", "case.php"]
         program += f'foreach ([{csv}] as $x) echo (int)free($x), PHP_EOL;'
+    elif lang == "swift":
+        file, command = "fee.swift", ["swift", "fee.swift"]
+        program += "for x in [" + csv + "] { print(free(x) ? 1 : 0) }"
+    elif lang == "csharp":
+        file, compiler, command = "Fee.cs", ["mcs", "Fee.cs"], ["mono", "Fee.exe"]
+        program += ('class Program { public static void Main() { var f = typeof(Fee).GetMethod("Free", '
+                    'System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); '
+                    'foreach(var x in new int[]{' + csv + '}) System.Console.WriteLine('
+                    '(bool)f.Invoke(new Fee(), new object[]{x}) ? 1 : 0); } }')
+    elif lang == "clojure":
+        file, command = "fee.clj", ["clojure", "fee.clj"]
+        program += "(doseq [x [" + csv + "]] (println (if (free x) 1 0)))"
+    elif lang == "erlang":
+        file, compiler = "fee.erl", ["erlc", "fee.erl"]
+        expr = 'lists:foreach(fun(X) -> io:format("~B~n",[case fee:free(X) of true -> 1; false -> 0 end]) end,[' + csv + ']),halt().'
+        command = ["erl", "+S", "2", "-noshell", "-pa", ".", "-eval", expr]
     elif lang == "go":
         file, command = "fee.go", ["go", "test", "-p=1", "-v", "fee.go", "fee_test.go"]
         test = ('package fee\nimport ("fmt"; "testing")\nfunc TestFee(t *testing.T) {'
@@ -213,6 +247,20 @@ def _clock(lang, source, waves, work):
 def reference(lang, source, kind, data):
     with TemporaryDirectory() as temp:
         work = Path(temp)
+        if kind == "subtract":
+            # pg_temp lasts only for this psql connection.
+            query = ("create function pg_temp.fee(amount integer) returns integer language plpgsql as $$"
+                     + source + "$$;\nselect pg_temp.fee(x) from unnest(array[" + ",".join(map(str, data))
+                     + "]) with ordinality as t(x, i) order by i;")
+            out = call(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1"], work, query)[0]
+            return [int(line) for line in out.splitlines()]
+        if kind == "counter":
+            snippets = [source + "\\addtocounter{section}{" + str(delta) +
+                        "}\\typeout{BLEDVALUE=\\arabic{section}}" for delta in data]
+            program = "\\documentclass{article}\n\\begin{document}\n" + "\n".join(snippets) + "\n\\end{document}\n"
+            (work / "counter.tex").write_text(program)
+            out = call(["latex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "counter.tex"], work)[0]
+            return [int(x) for x in re.findall(r"^BLEDVALUE=(-?[0-9]+)$", out, re.MULTILINE)]
         if kind in ("cell", "margin", "move", "bindings", "store"):
             import layer2_domains as domain
             if kind in ("cell", "margin"):
@@ -263,15 +311,21 @@ def reference(lang, source, kind, data):
         if kind in ("nodes", "first-text"):
             from lxml import etree
             results = []
+            if kind == "first-text":
+                # Import the unchanged fixture. The observer requests the text
+                # serialization so whitespace and ampersands remain observable.
+                (work / "fixture.xsl").write_text(source, encoding="utf-8")
+                observer = ('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+                            '<xsl:import href="fixture.xsl"/><xsl:output method="text" encoding="UTF-8"/>'
+                            '</xsl:stylesheet>')
+                (work / "observe.xsl").write_text(observer, encoding="utf-8")
+                transform = etree.XSLT(etree.parse(str(work / "observe.xsl")))
             for doc in data:
                 root = etree.fromstring(doc.encode())
                 if kind == "nodes":
                     results.append(["".join(n.itertext()) for n in root.xpath(source)])
                 else:
-                    result = etree.XSLT(etree.XML(source.encode()))(root)
-                    # The reference emits an XML text result, including an optional declaration.
-                    results.append(str(result.xpath("string(.)")) if result.getroot() is not None
-                                   else str(result).removeprefix('<?xml version="1.0"?>').strip())
+                    results.append(str(transform(root)))
             return results
         if kind == "awk":
             return [call(["gawk", source], work, "\n".join(rows) + ("\n" if rows else ""))[0].splitlines()

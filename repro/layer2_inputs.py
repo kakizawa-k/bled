@@ -10,6 +10,10 @@ WAVE = [dict(clk=clk, d=d, alt=alt) for clk, d, alt in
 
 
 def vectors(kind):
+    if kind == "subtract":
+        return [-1,0,6,7,8], [[-8,-7,-1,0,1], [-9,-8,-2,-1,0]]
+    if kind == "counter":
+        return [-8,-1,0,1], [[-1,6,7,8], [0,7,8,9]]
     if kind == "move":
         return [dict(mode="G90", x=5, y=-2), dict(mode="G91", x=-7, y=3)], [
             [[7,-2,120], [0,3,120]], [[8,-2,120], [1,3,120]]]
@@ -47,7 +51,9 @@ def vectors(kind):
     if kind == "edge":
         return [WAVE], [[[0, 0, 0, 1, 1, 0]], [[1, 1, 1, 0, 0, 0]]]
     if kind == "nodes":
-        return ["<orders/>", XML], [[[], ["A", "C"]], [[], ["C"]]]
+        return ["<orders/>", XML, "<orders><order amount='8'> A &amp; B </order></orders>"], [
+            [[], ["A", "C"], [" A & B "]], [[], ["C"], [" A & B "]]]
     if kind == "first-text":
-        return ["<orders/>", XML], [["", "A"], ["", "C"]]
+        return ["<orders/>", XML, "<orders><order amount='8'> A &amp; B </order></orders>"], [
+            ["", "A", " A & B "], ["", "C", " A & B "]]
     raise KeyError(kind)

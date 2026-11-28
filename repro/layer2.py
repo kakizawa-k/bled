@@ -91,6 +91,8 @@ def main(argv):
         if not same(record, published):
             print("current observations differ from the published matrix")
             ok = False
+    if args.case and reports[0]["status"] in ("ENV", "UNSUPPORTED"):
+        return 2
     return 0 if ok else 1
 
 
