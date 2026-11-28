@@ -26,13 +26,13 @@ Tree-sitterでは構文の種類・順序・文法上の役割と字句、Lark�
 
 ## レイヤー2の実行比較
 
-一致 74 · Bled未対応 0 · 環境不足 3 · 修正例で一致 1 · 参照経路未整備 4 · 不一致 0 · 実行エラー 0
+一致 75 · Bled未対応 0 · 環境不足 3 · 修正例で一致 0 · 参照経路未整備 4 · 不一致 0 · 実行エラー 0
 
-前回未検証だった39件の内訳は 一致 31 · 環境不足 3 · 修正例で一致 1 · 参照経路未整備 4 でした。
+前回未検証だった39件の内訳は 一致 32 · 環境不足 3 · 参照経路未整備 4 でした。
 
 一致は表に示した処理系と入力についての結果です。Object PascalはFree PascalのDelphiモード、MATLABはGNU Octave、Wolfram LanguageはMathics3、ABAPはabaplintの変換器と実行環境を使いました。これらのベンダー純正処理系での再試験は未実施です。HLSLはglslangでSPIR-Vにコンパイルし、SPIRV-CrossとMesaを通して実際の画素を読みました。MetalはmacOSのデバイスを使用します。
 
-「参照経路未整備」はBledの演算と期待値まで実行でき、独立した元の処理系との比較を実施できていない行です。ラダーの元の2例はPLCopenスキーマに拒否されました。「修正例で一致」はレール出力に端子名を追加した2例だけの判定です。
+「参照経路未整備」はBledの演算と期待値まで実行でき、独立した元の処理系との比較を実施できていない行です。ラダー図の公開例は、レール出力に必須の端子名を加えて修正しました。元・変更後の両方を通常の比較手順で実行します。
 
 Linux・macOS・Windowsの専用ジョブで元のソースを各言語の処理系に渡し、Bledでは取り込んだ構造から作った命令を実行しました。同じ入力で両方の結果が期待値と一致し、元と変更後を入れ替えると食い違うことを確認します。未対応はBledに実行命令がない例、環境不足は必要なツールを利用できなかった例です。
 
@@ -165,11 +165,11 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | VHDL (VHDL RTL) | `architecture rtl of ff is begin process(clk) begin if clk'event and clk = '1' then q <= d; end if; end process; end rtl;` | `if_statement` · `clk ' event and clk = '1' then q <= d` · `d → alt` | Tree-sitter | 合格 | 一致 · [`edge`](#edge) · GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2.1) [Dunoon edition] | `vhdl` |
 | Verilog-AMS (Verilog-AMS analog block) | `analog I(p,n) <+ 7 * V(p,n);` | `contribution` · `I p n <+ 7 * V p n` · `7 → 8` | Lark | 合格 | 一致 · [`current`](#current) · OpenVAF-Reloaded v24.0.2mob (CI release) / ngspice-45.2 : Circuit level simulation program | `verilogams` |
 
-## 工場・工作機械・物理シミュレーション · L2 3/4
+## 工場・工作機械・物理シミュレーション · L2 4/4
 
 | 言語・方言 | 試した箇所 | 確認した構造・変更 | 読み取り方法 | L1 | L2・観測・参照処理系 | 再現用ID |
 |---|---|---|---|---|---|---|
-| Ladder diagram (IEC 61131-3 / PLCopen TC6 2.01 LD) | `<variable>Start</variable>` | `LD` · `rail(1) → contact(2, Start ) → coil(3,Motor)` · `Start → Enable` | XML | 合格 | 修正例で一致 · 元の2例は必須の端子名がなく拒否 · [`rung`](#rung) · Beremiz 1.5.1 + MatIEC dd35fae5004b | `ladder` |
+| Ladder diagram (IEC 61131-3 / PLCopen TC6 2.01 LD) | `<variable>Start</variable>` | `LD` · `rail(1) → contact(2, Start ) → coil(3,Motor)` · `Start → Enable` | XML | 合格 | 一致 · [`rung`](#rung) · Beremiz 1.5.1 + MatIEC dd35fae5004b | `ladder` |
 | Structured Text (IEC 61131-3 ST) | `freeFee := amount >= 7;` | `comparison` · `amount >= 7` · `7 → 8` | Lark | 合格 | 一致 · [`predicate`](#predicate) · matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b | `st` |
 | G-code (RS274 / G1) | `G1 X7 F120` | `linear_move` · `G1 X 7 F 120` · `7 → 8` | Lark | 合格 | 一致 · [`move`](#move) · pygcode 0.2.1 | `gcode` |
 | Modelica (Modelica equation section) | `equation der(x) = 7 * x;` | `equation_section` · `der x = 7 * x` · `7 → 8` | Lark | 合格 | 一致 · [`derivative`](#derivative) · OpenModelica 1.25.3 | `modelica` |

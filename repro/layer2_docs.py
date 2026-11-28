@@ -96,10 +96,10 @@ def section(record, ja):
         "HLSL is compiled with glslang and rendered via SPIRV-Cross and Mesa. The Metal job uses a macOS device.")
     lines.append(
         "「参照経路未整備」はBledの演算と期待値まで実行でき、独立した元の処理系との比較を実施できていない行です。"
-        "ラダーの元の2例はPLCopenスキーマに拒否されました。「修正例で一致」はレール出力に端子名を追加した2例だけの判定です。"
+        "ラダー図の公開例は、レール出力に必須の端子名を加えて修正しました。元・変更後の両方を通常の比較手順で実行します。"
         if ja else
         "NO_REFERENCE means the Bled operation ran against the expected values but has no independent reference integration. "
-        "The original ladder variants fail the PLCopen schema. REPAIRED applies only to the pair with a named rail output pin.")
+        "The published ladder fixture now names its required rail output pin. Both source variants run through the regular comparison.")
     lines.append(
         "Linux・macOS・Windowsの専用ジョブで元のソースを各言語の処理系に渡し、Bledでは取り込んだ構造から作った命令を実行しました。"
         "同じ入力で両方の結果が期待値と一致し、元と変更後を入れ替えると食い違うことを確認します。未対応はBledに実行命令がない例、環境不足は必要なツールを利用できなかった例です。"

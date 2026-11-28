@@ -653,7 +653,7 @@
     "language": "Ladder diagram",
     "group": 10,
     "dialect": "IEC 61131-3 / PLCopen TC6 2.01 LD",
-    "source": "<LD xmlns=\"http://www.plcopen.org/xml/tc6_0201\"><leftPowerRail localId=\"1\"><position x=\"0\" y=\"0\"/><connectionPointOut/></leftPowerRail><contact localId=\"2\"><position x=\"1\" y=\"0\"/><connectionPointIn><connection refLocalId=\"1\"/></connectionPointIn><connectionPointOut/><variable>~</variable></contact><coil localId=\"3\"><position x=\"2\" y=\"0\"/><connectionPointIn><connection refLocalId=\"2\"/></connectionPointIn><variable>Motor</variable></coil></LD>",
+    "source": "<LD xmlns=\"http://www.plcopen.org/xml/tc6_0201\"><leftPowerRail localId=\"1\"><position x=\"0\" y=\"0\"/><connectionPointOut formalParameter=\"OUT\"/></leftPowerRail><contact localId=\"2\"><position x=\"1\" y=\"0\"/><connectionPointIn><connection refLocalId=\"1\"/></connectionPointIn><connectionPointOut/><variable>~</variable></contact><coil localId=\"3\"><position x=\"2\" y=\"0\"/><connectionPointIn><connection refLocalId=\"2\"/></connectionPointIn><variable>Motor</variable></coil></LD>",
     "old": "Start",
     "changed": "Enable",
     "scope": "LD",

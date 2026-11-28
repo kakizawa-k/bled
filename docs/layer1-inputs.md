@@ -26,13 +26,13 @@ Tree-sitter preserves grammar kinds, order, fields and lexemes. Lark reads indiv
 
 ## Level 2 execution comparisons
 
-PASS 74 · UNSUPPORTED 0 · ENV 3 · REPAIRED 1 · NO_REFERENCE 4 · MISMATCH 0 · ERROR 0
+PASS 75 · UNSUPPORTED 0 · ENV 3 · REPAIRED 0 · NO_REFERENCE 4 · MISMATCH 0 · ERROR 0
 
-Of the 39 previously unverified profiles, PASS 31 · ENV 3 · REPAIRED 1 · NO_REFERENCE 4.
+Of the 39 previously unverified profiles, PASS 32 · ENV 3 · NO_REFERENCE 4.
 
 Matches apply to the named implementation and inputs. The compatibility runs use Free Pascal in Delphi mode, GNU Octave for MATLAB, Mathics3 for Wolfram Language and abaplint for ABAP. Vendor implementations remain unverified for those rows. HLSL is compiled with glslang and rendered via SPIRV-Cross and Mesa. The Metal job uses a macOS device.
 
-NO_REFERENCE means the Bled operation ran against the expected values but has no independent reference integration. The original ladder variants fail the PLCopen schema. REPAIRED applies only to the pair with a named rail output pin.
+NO_REFERENCE means the Bled operation ran against the expected values but has no independent reference integration. The published ladder fixture now names its required rail output pin. Both source variants run through the regular comparison.
 
 On the Linux, macOS and Windows CI jobs the reference tool runs the original source and Bled executes an operation derived from its imported unit. Both versions must match the independent expected outputs. Exchanging the versions must produce a discrepancy. UNSUPPORTED means no executable Bled lowering. ENV means a required tool was unavailable.
 
@@ -165,11 +165,11 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | VHDL (VHDL RTL) | `architecture rtl of ff is begin process(clk) begin if clk'event and clk = '1' then q <= d; end if; end process; end rtl;` | `if_statement` · `clk ' event and clk = '1' then q <= d` · `d → alt` | Tree-sitter | PASS | PASS · [`edge`](#edge) · GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2.1) [Dunoon edition] | `vhdl` |
 | Verilog-AMS (Verilog-AMS analog block) | `analog I(p,n) <+ 7 * V(p,n);` | `contribution` · `I p n <+ 7 * V p n` · `7 → 8` | Lark | PASS | PASS · [`current`](#current) · OpenVAF-Reloaded v24.0.2mob (CI release) / ngspice-45.2 : Circuit level simulation program | `verilogams` |
 
-## Industrial · L2 3/4
+## Industrial · L2 4/4
 
 | Language and dialect | Tested excerpt | Checked structure and change | Reader | L1 | L2, observation and reference | Repro ID |
 |---|---|---|---|---|---|---|
-| Ladder diagram (IEC 61131-3 / PLCopen TC6 2.01 LD) | `<variable>Start</variable>` | `LD` · `rail(1) → contact(2, Start ) → coil(3,Motor)` · `Start → Enable` | XML | PASS | REPAIRED · both originals rejected for a missing rail output pin name · [`rung`](#rung) · Beremiz 1.5.1 + MatIEC dd35fae5004b | `ladder` |
+| Ladder diagram (IEC 61131-3 / PLCopen TC6 2.01 LD) | `<variable>Start</variable>` | `LD` · `rail(1) → contact(2, Start ) → coil(3,Motor)` · `Start → Enable` | XML | PASS | PASS · [`rung`](#rung) · Beremiz 1.5.1 + MatIEC dd35fae5004b | `ladder` |
 | Structured Text (IEC 61131-3 ST) | `freeFee := amount >= 7;` | `comparison` · `amount >= 7` · `7 → 8` | Lark | PASS | PASS · [`predicate`](#predicate) · matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b | `st` |
 | G-code (RS274 / G1) | `G1 X7 F120` | `linear_move` · `G1 X 7 F 120` · `7 → 8` | Lark | PASS | PASS · [`move`](#move) · pygcode 0.2.1 | `gcode` |
 | Modelica (Modelica equation section) | `equation der(x) = 7 * x;` | `equation_section` · `der x = 7 * x` · `7 → 8` | Lark | PASS | PASS · [`derivative`](#derivative) · OpenModelica 1.25.3 | `modelica` |

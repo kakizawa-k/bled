@@ -38,10 +38,6 @@ PROBES = {
 
 # A missing service cannot be inferred from a license or from the source language.
 # Describe the exact integration the canonical runner does not provision.
-class RejectedFixture(ValueError):
-    """The reference processor rejected the published source."""
-
-
 class NoReference(Exception):
     """No independent reference integration has been established for this row."""
 

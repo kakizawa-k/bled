@@ -23,15 +23,7 @@ def run_ladder(source, data, work, call):
         + source
         + "</body></pou></pous></types><instances><configurations/></instances></project>"
     )
-    out, _ = call(
-        ["xvfb-run", "-a", "/usr/bin/python3", Path(__file__).with_name("layer2_beremiz.py")],
-        work,
-        allowed=(0, 3),
-    )
-    if out.strip() == "PLCOPEN_MISSING_FORMAL_PARAMETER":
-        from layer2_extended import RejectedFixture
-
-        raise RejectedFixture("PLCopen TC6: leftPowerRail.connectionPointOut requires formalParameter")
+    call(["xvfb-run", "-a", "/usr/bin/python3", Path(__file__).with_name("layer2_beremiz.py")], work)
     result = []
     for scans in data:
         lines = [
