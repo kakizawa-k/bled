@@ -6,6 +6,7 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
+import layer3_embedded
 import layer3_science
 from layer2 import same
 from layer2_reference import call
@@ -26,9 +27,16 @@ SCIENCE_EXAMPLES = HERE / "layer3-science-examples.json"
 SCIENCE_EVIDENCE = HERE / "layer3-science-evidence.json"
 
 
-def examples(science=False):
-    path = SCIENCE_EXAMPLES if science else EXAMPLES
-    return json.loads(path.read_text(encoding="utf8"))
+EMBEDDED_EVIDENCE = HERE / "layer3-embedded-evidence.json"
+SUITES = {
+    "inputs": (EXAMPLES, "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687"),
+    "science": (SCIENCE_EXAMPLES, "53dd4d448fa7425e0a60149d89d623eb997fb0d2f632892fda19bfce29710e53"),
+    "embedded": (HERE / "layer3-embedded-examples.json", "c807f70954b6aa32e297c8f744d6bbf3ae5742b096ba964a7ee715a5464f390c"),
+}
+
+
+def examples(suite="inputs"):
+    return json.loads(SUITES[suite][0].read_text(encoding="utf8"))
 
 
 def sources(case):
@@ -38,6 +46,8 @@ def sources(case):
 def native(lang, source, data):
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
+        if lang in ("c", "cpp", "rust"):
+            return layer3_embedded.native(lang, source, data, work)
         if lang in ("r", "julia"):
             return layer3_science.native(lang, source, data, work)
         if lang == "javascript":
@@ -63,6 +73,8 @@ def native(lang, source, data):
 
 
 def target_run(target, kind, source, inputs):
+    if target in ("x86", "arm", "riscv"):
+        return layer3_embedded.target_run(target, kind, source, inputs)
     if target == "awk":
         with TemporaryDirectory() as tmp:
             return layer3_science.awk(kind, source, inputs, Path(tmp))
@@ -116,15 +128,16 @@ def target_run(target, kind, source, inputs):
     return out
 
 
-def measure(science=False):
+def measure(suite="inputs"):
     from layer3_domains import runtime
     records = []
-    for case in examples(science):
+    for case in examples(suite):
         lang, kind, data = case["language"], case["kind"], case["inputs"]
         original = sources(case)
         units = [ingest.read(lang, src) for src in original]
         with TemporaryDirectory() as tmp:
-            cmd = {"r": ["Rscript", "--version"], "julia": ["julia", "--version"],
+            cmd = {"c": ["cc", "--version"], "cpp": ["c++", "--version"], "rust": ["rustc", "--version"],
+                   "r": ["Rscript", "--version"], "julia": ["julia", "--version"],
                    "javascript": ["node", "--version"], "swift": ["swift", "--version"],
                    "ocaml": ["ocaml", "-version"]}[lang]
             out, err = call(cmd, Path(tmp))
@@ -149,13 +162,12 @@ def measure(science=False):
     return records
 
 
-def apply_examples(cells, records, science=False):
+def apply_examples(cells, records, suite="inputs"):
     """Check both source variants against every destination before counting new pairs."""
-    baseline = ("53dd4d448fa7425e0a60149d89d623eb997fb0d2f632892fda19bfce29710e53" if science else
-                "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687")
+    baseline = SUITES[suite][1]
     if input_digest(cells) != baseline:
         raise ValueError("earlier observations differ from the published baseline")
-    fixtures = examples(science)
+    fixtures = examples(suite)
     if [r["language"] for r in records] != [case["language"] for case in fixtures]:
         raise ValueError("additional source receipts must cover the fixtures in inventory order")
     result = {key: dict(values) for key, values in cells.items()}
@@ -191,11 +203,14 @@ def apply_examples(cells, records, science=False):
     return result
 
 
-def controls(science=False):
-    for case in examples(science):
+def controls(suite="inputs"):
+    for case in examples(suite):
         lang = case["language"]
-        # A third, independently observed operand and an operation-changing fault.
+        # Operand/input sensitivity and a source change outside the supported structure.
         operand, data, want, before, after = {
+            "c": ("27", [0, 2**31, 31 << 27], [0, 16, 31], "& 31u", "& 15u"),
+            "cpp": ("3", [2, 3, 2**32 - 1, 0], [3, 0, 0, 1], "head +", "head -"),
+            "rust": ("from_be_bytes", [[171, 205], [0, 255]], [43981, 255], "(bytes)", "([bytes[1], bytes[0]])"),
             "r": ("50", [[None, 1, 8, -4], [1, 2]], [1.0, 1.5], "type = 7", "type = 1"),
             "julia": ("1", [[0, 1, 4], [3, -1, 2]], [[2.0], [7.0]], "diff(diff(x))", "diff(x)"),
             "javascript": ("q", [[["tag","other"],["q","first"],["q","last"]]], [["first","last"]],
@@ -206,11 +221,11 @@ def controls(science=False):
         src = case["source"].replace("~", operand)
         unit = ingest.read(lang, src)
         if not same(native(lang, src, data), want) or not same([lower(unit).execute(x) for x in data], want):
-            raise ValueError(f"{lang}: third operand escaped detection")
+            raise ValueError(f"{lang}: additional native probe disagrees")
         for dest in case["targets"]:
             if not same(target_run(dest, case["kind"], export_unit(unit, dest), data), want):
-                raise ValueError(f"{lang} -> {dest}: wrong third operand")
-        if science:
+                raise ValueError(f"{lang} -> {dest}: additional target probe disagrees")
+        if suite == "science":
             extrema = [(-1)**i * 1_000_000 for i in range(128)]
             edges = ([("0", [[None], extrema], [None, -1_000_000.0]),
                       ("100", [[None], extrema], [None, 1_000_000.0])] if lang == "r" else
@@ -246,13 +261,17 @@ def controls(science=False):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--science", action="store_true", help="measure the R and Julia science fixtures")
+    group = p.add_mutually_exclusive_group()
+    for name in ("science", "embedded"):
+        group.add_argument("--" + name, dest="suite", action="store_const", const=name,
+                           help=f"measure the {name} fixtures")
+    p.set_defaults(suite="inputs")
     p.add_argument("--out", required=True, type=Path)
     args = p.parse_args()
-    records = measure(args.science)
-    controls(args.science)
+    records = measure(args.suite)
+    controls(args.suite)
     args.out.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
-    print(f"{len(records)} source examples, {sum(len(r['targets']) for r in records)} directions and third-operand controls matched")
+    print(f"{len(records)} source examples, {sum(len(r['targets']) for r in records)} directions and sensitivity controls matched")
 
 
 if __name__ == "__main__":

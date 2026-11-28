@@ -54,6 +54,13 @@ jobs:
           python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
+      - name: Compile embedded sources and execute the assembled target instructions
+        run: python -X utf8 -B repro/layer3_examples.py --embedded --out embedded-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-embedded-examples
+          path: embedded-receipts.json
+          if-no-files-found: error
       - name: Compare R and Julia science inputs with Bled, SQLite and GNU awk
         run: python -X utf8 -B repro/layer3_examples.py --science --out science-receipts.json
       - uses: actions/upload-artifact@v4

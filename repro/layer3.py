@@ -144,7 +144,7 @@ def main():
     base_cells = matrix(rows, records, domain_records)
     inputs = json.loads(args.input_evidence.read_text(encoding="utf8"))
     science = json.loads(args.science_evidence.read_text(encoding="utf8"))
-    cells = apply_examples(apply_examples(base_cells, inputs), science, science=True)
+    cells = apply_examples(apply_examples(base_cells, inputs), science, suite="science")
     if args.json:
         args.json.write_text(json.dumps(cells, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     if args.write and args.science_evidence != SCIENCE_EVIDENCE:
@@ -161,7 +161,7 @@ def main():
                             for r in records) + "\n]\n", encoding="utf8")
     if args.collect and not args.write:
         previous = apply_examples(matrix(rows, published), json.loads(INPUT_EVIDENCE.read_text(encoding="utf8")))
-        if apply_examples(previous, json.loads(SCIENCE_EVIDENCE.read_text(encoding="utf8")), science=True) != cells:
+        if apply_examples(previous, json.loads(SCIENCE_EVIDENCE.read_text(encoding="utf8")), suite="science") != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
         # Tool patch versions can change. Render the checked-in edition with its
         # measured versions, after comparing every freshly observed direction.

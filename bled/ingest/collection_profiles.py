@@ -2,12 +2,18 @@
 from functools import lru_cache
 import re
 
-from . import read, science_profiles
+from . import read, embedded_profiles, science_profiles
 
 
 # Capture one terminal of a complete syntax tree. A JavaScript line break
 # after 'return', for instance, changes the tree even when the tokens match.
 SOURCES = {
+    "c": ("register-field", "4711",
+          "#include <stdint.h>\nuint32_t field(uint32_t word) { return (word >> 4711) & 31u; }"),
+    "cpp": ("ring-next", "4711",
+            "#include <cstdint>\nconstexpr std::uint32_t next_slot(std::uint32_t head) { return (head + 1u) & 4711; }"),
+    "rust": ("decode-u16", "from_wire_bytes",
+             "fn sample(bytes: [u8; 2]) -> u16 { u16::from_wire_bytes(bytes) }"),
     "r": ("sample-quantile", "4711",
           "sample_q <- function(x) unname(quantile(x, probs = 4711 / 100, na.rm = TRUE, type = 7))"),
     "julia": ("grid-curvature", "4711", "curvature(x) = diff(diff(x)) ./ (4711 ^ 2)"),
@@ -50,6 +56,9 @@ def operands(language, tree):
     if not isinstance(tree, str):
         return None
     kind = SOURCES[language][0]
+    if kind in embedded_profiles.KINDS:
+        args = embedded_profiles.operands(kind, tree)
+        return (kind, args) if args is not None else None
     if kind == "query-values":
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", tree):
             return kind, {"key": tree}
@@ -65,6 +74,8 @@ def operands(language, tree):
 
 
 def execute(kind, args, value):
+    if kind in embedded_profiles.KINDS:
+        return embedded_profiles.execute(kind, args, value)
     if kind in science_profiles.KINDS:
         return science_profiles.execute(kind, args["n"], value)
     if kind == "visible-row":
@@ -89,6 +100,8 @@ def execute(kind, args, value):
 
 
 def emit(kind, args, target):
+    if kind in embedded_profiles.KINDS:
+        return embedded_profiles.emit(kind, args, target)
     if kind in science_profiles.KINDS:
         return science_profiles.emit(kind, args["n"], target)
     if kind == "visible-row":

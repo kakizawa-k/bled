@@ -83,7 +83,7 @@ def evidence_faults():
         sample = next(r for r in changed if r["language"] == source)
         sample["targets"][target]["values"].reverse()
         try:
-            apply_examples(earlier, changed, science=True)
+            apply_examples(earlier, changed, suite="science")
         except ValueError:
             continue
         raise ValueError(f"{source} -> {target}: swapped science variants escaped detection")
