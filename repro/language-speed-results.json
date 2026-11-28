@@ -1,0 +1,3176 @@
+{
+  "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+  "run": "46161692240",
+  "protocol": {
+    "timing_unit": "ns per reported input batch",
+    "samples": 5,
+    "source_fields": [
+      "source_native_ns",
+      "source_bled_ns"
+    ],
+    "prepared_fields": [
+      "native_ns",
+      "bled_ns"
+    ],
+    "bled": "CPython bled.ingest.observe.Plan.execute",
+    "boundary_inputs": "repro/layer2_inputs.py::vectors(kind)",
+    "threshold_inputs": "4096 calls to random.Random(8217).randrange(16) using one generator",
+    "threshold_oracle": "sum(1 + i % 127 for i, x in enumerate(xs) if x >= 7)"
+  },
+  "hosts": {
+    "original": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "original",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "extended": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "extended",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "database": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "database",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "windows": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "windows",
+      "run": "46161692240",
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "arch": "AMD64",
+      "cpu": "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD",
+      "python": "3.12.10",
+      "samples": 5
+    },
+    "apple": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "apple",
+      "run": "46161692240",
+      "os": "macOS-26.7.2-arm64-arm-64bit",
+      "arch": "arm64",
+      "cpu": "arm",
+      "python": "3.12.10",
+      "samples": 5
+    },
+    "industrial": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "industrial",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "workstation": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "workstation",
+      "run": null,
+      "os": "Windows-11-10.0.26300-SP0",
+      "arch": "AMD64",
+      "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+      "python": "3.12.13",
+      "samples": 5
+    }
+  },
+  "cases": [
+    {
+      "id": "javascript",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "513ba2fc187477b1029d7d807f4bc62dc5c97f980441131b15d30392434b09b7",
+      "engine": "v22.18.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        35201303,
+        34824643,
+        34835065,
+        35164454,
+        34892470
+      ],
+      "source_bled_ns": [
+        87443,
+        273196,
+        65443,
+        233885,
+        62997
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        105023,
+        110268,
+        105013,
+        132393,
+        103066
+      ],
+      "bled_ns": [
+        2577869,
+        2562953,
+        2640694,
+        2541897,
+        2531526
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "typescript",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "ab62c10ffe5218729e6417ec207de3bc009c101f143ec695dc3bac9af2aa1186",
+      "engine": "v22.18.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        117670202,
+        117929006,
+        117193999,
+        117121115,
+        117090683
+      ],
+      "source_bled_ns": [
+        82181,
+        273343,
+        81433,
+        274222,
+        77830
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        110015,
+        112562,
+        115169,
+        117868,
+        114707
+      ],
+      "bled_ns": [
+        2609800,
+        2640696,
+        2582464,
+        2620057,
+        2596836
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "python",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "daf73c217f7a2dd96f768386bc5094bf47aef2b781d85bf2c6060b8c072fc94f",
+      "engine": "Python 3.12.16",
+      "status": "MEASURED",
+      "source_native_ns": [
+        18529967,
+        18422547,
+        18444236,
+        18543932,
+        18421286
+      ],
+      "source_bled_ns": [
+        224174,
+        569958,
+        199712,
+        527028,
+        219301
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        771399,
+        771159,
+        797968,
+        822262,
+        786045
+      ],
+      "bled_ns": [
+        2717368,
+        2706091,
+        2687306,
+        2661586,
+        2649316
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "java",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "b877c095f9466dc941e5bce255886381dbdba1ca16f1b1e7c4bc2e4123cd6ac0",
+      "engine": "openjdk 17.0.21.1 2026-11-17",
+      "status": "MEASURED",
+      "source_native_ns": [
+        468399773,
+        468537066,
+        468481772,
+        519154969,
+        418309849
+      ],
+      "source_bled_ns": [
+        83333,
+        299656,
+        80181,
+        306544,
+        78292
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        107798,
+        129783,
+        109043,
+        107754,
+        107762
+      ],
+      "bled_ns": [
+        2634194,
+        2624301,
+        2666482,
+        2616827,
+        2625138
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "csharp",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "a9d6cdd48c3124bcc360fdaf569f469ef46b976cadd055f8f1f0eae6c9841cab",
+      "engine": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        186339225,
+        186054868,
+        185912842,
+        186089297,
+        186245374
+      ],
+      "source_bled_ns": [
+        78774,
+        264869,
+        79243,
+        311349,
+        80795
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        30500,
+        29700,
+        29200,
+        47400,
+        28900
+      ],
+      "bled_ns": [
+        2624219,
+        2675360,
+        2643195,
+        2623057,
+        2647907
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "php",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "2d742d7ffa5d17c03bc5db19ea5325f3d338747a5311e52e505d691c148d2f63",
+      "engine": "PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        66994906,
+        67272532,
+        68709049,
+        67300858,
+        67391631
+      ],
+      "source_bled_ns": [
+        75147,
+        270022,
+        72537,
+        268755,
+        70637
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        706984,
+        709851,
+        698962,
+        724713,
+        717161
+      ],
+      "bled_ns": [
+        2628475,
+        2636096,
+        2628139,
+        2623908,
+        2621753
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "ruby",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "830958ac74e8cf407f473f54b1e55de81130a9bdfdd3299e3f071f9380057fd0",
+      "engine": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+      "status": "MEASURED",
+      "source_native_ns": [
+        66738772,
+        66610346,
+        66666391,
+        66827101,
+        66714489
+      ],
+      "source_bled_ns": [
+        73616,
+        234957,
+        64573,
+        251831,
+        68930
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        308383,
+        302173,
+        310011,
+        298157,
+        300622
+      ],
+      "bled_ns": [
+        2684598,
+        2671086,
+        2786466,
+        2675889,
+        2690301
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "go",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "7d7aaa5423709945c33cdf94633c043b192240641186c1345ecabcf505d8481a",
+      "engine": "go version go1.26.11 linux/amd64",
+      "status": "MEASURED",
+      "source_native_ns": [
+        217450787,
+        217198856,
+        217185890,
+        217369684,
+        217555670
+      ],
+      "source_bled_ns": [
+        77737,
+        238359,
+        67437,
+        244507,
+        75616
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        6874,
+        6319,
+        5958,
+        5904,
+        5692
+      ],
+      "bled_ns": [
+        2767482,
+        2732383,
+        2702501,
+        2752679,
+        2746578
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "c",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "661b65b08cc7d458870ed845a49e83a70761546eedae11695b22879dc5cde30b",
+      "engine": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        37801987,
+        37549927,
+        37434051,
+        37271923,
+        37255031
+      ],
+      "source_bled_ns": [
+        69066,
+        218565,
+        64531,
+        215487,
+        64546
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        3408,
+        3410,
+        3408,
+        3409,
+        3403
+      ],
+      "bled_ns": [
+        2634612,
+        2672874,
+        2641458,
+        2624705,
+        2681382
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "cpp",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "4a5849d72547b2a0a2e4d5c60892d23cb2f341e34fbd18962c586e84c1e550af",
+      "engine": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        69945422,
+        70040889,
+        70091457,
+        70742108,
+        71896100
+      ],
+      "source_bled_ns": [
+        82372,
+        236121,
+        71867,
+        247763,
+        73522
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        3407,
+        3406,
+        3411,
+        3412,
+        3404
+      ],
+      "bled_ns": [
+        2604009,
+        2634025,
+        2648253,
+        2654336,
+        2605157
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "rust",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "729e065b118d152009f88dd4aa28109b80480443e7d435c2d7377817f8221a84",
+      "engine": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        123129403,
+        123078196,
+        122954508,
+        123070255,
+        123223151
+      ],
+      "source_bled_ns": [
+        77596,
+        276893,
+        72966,
+        270212,
+        69390
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        3861,
+        3693,
+        3589,
+        3524,
+        3520
+      ],
+      "bled_ns": [
+        2656798,
+        2659055,
+        2621527,
+        2631380,
+        2682556
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "ada",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "dace04d871defddc96f64dfa42a8856395f8f60d6ae4aef6f9efdb34c2b75b67",
+      "engine": "GNATMAKE 13.3.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        170522325,
+        120220108,
+        170729927,
+        120935653,
+        121123117
+      ],
+      "source_bled_ns": [
+        115183,
+        234528,
+        84269,
+        316731,
+        131783
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        14121,
+        13955,
+        13906,
+        13832,
+        13791
+      ],
+      "bled_ns": [
+        2467956,
+        2461246,
+        2537650,
+        2470873,
+        2421579
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "x86",
+      "kind": "add32",
+      "inputs": 6,
+      "source_sha256": "a141f3777b7a0d662bdc29680291a38fd67f874cfd58af15e212d38e5659feb8",
+      "engine": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+      "status": "MEASURED",
+      "source_native_ns": [
+        21279321,
+        20680418,
+        20743184,
+        21817655,
+        22133993
+      ],
+      "source_bled_ns": [
+        71907,
+        285628,
+        67117,
+        337852,
+        64463
+      ],
+      "workload": "resident",
+      "count": 6,
+      "native_ns": [
+        705472,
+        665207,
+        641193,
+        649390,
+        643338
+      ],
+      "bled_ns": [
+        6688,
+        5495,
+        5142,
+        5302,
+        4979
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "arm",
+      "kind": "add32",
+      "inputs": 6,
+      "source_sha256": "c660ea8da7214ce9d320a02787c6e99338e34e2decf8fda804f5a10d8ee667c1",
+      "engine": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+      "status": "MEASURED",
+      "source_native_ns": [
+        23111961,
+        22490578,
+        22237841,
+        22536833,
+        22872926
+      ],
+      "source_bled_ns": [
+        86926,
+        333787,
+        77044,
+        314567,
+        82604
+      ],
+      "workload": "resident",
+      "count": 6,
+      "native_ns": [
+        686384,
+        660226,
+        623218,
+        655955,
+        641751
+      ],
+      "bled_ns": [
+        5616,
+        4930,
+        4971,
+        4811,
+        4864
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "riscv",
+      "kind": "add32",
+      "inputs": 6,
+      "source_sha256": "12d0b6c3ec5bdb3fe93d4bb26d2ecadcd0ca11c9ebf61c76116f421ecbebafff",
+      "engine": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+      "status": "MEASURED",
+      "source_native_ns": [
+        21949366,
+        21768604,
+        21810383,
+        21804854,
+        20800827
+      ],
+      "source_bled_ns": [
+        79338,
+        319794,
+        69735,
+        279159,
+        69950
+      ],
+      "workload": "resident",
+      "count": 6,
+      "native_ns": [
+        634559,
+        626344,
+        610908,
+        623742,
+        613989
+      ],
+      "bled_ns": [
+        5689,
+        5153,
+        4948,
+        4941,
+        4886
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "swift",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "39d2f1dd51af9ad0d1cdf164cf340a88591d1d48d1cf700cfdf0b5b83ecde67f",
+      "engine": "Swift version 6.4.3 (swift-6.4.3-RELEASE)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        117979657,
+        117995606,
+        118250219,
+        117725321,
+        117814147
+      ],
+      "source_bled_ns": [
+        92814,
+        368373,
+        90167,
+        306245,
+        85573
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        6253,
+        5465,
+        5060,
+        4591,
+        4347
+      ],
+      "bled_ns": [
+        2699354,
+        2661108,
+        2704286,
+        2693888,
+        2798583
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "kotlin",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "22dfd1426eb9517fbca929daf7ed3338cd7ee410f8b692dd349bc68c23acac42",
+      "engine": "info: kotlinc-jvm 2.4.21 (JRE 17.0.21.1+2)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        3930058124,
+        3881023235,
+        3830097811,
+        3832028480,
+        3779186504
+      ],
+      "source_bled_ns": [
+        67899,
+        239067,
+        110585,
+        247410,
+        71788
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        98346,
+        92556,
+        117047,
+        92740,
+        92879
+      ],
+      "bled_ns": [
+        2503650,
+        2601945,
+        2622593,
+        2584054,
+        2628527
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "objc",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "3816e7352e6c098d7b90fec9c9f6b8bb50a288e783eb7c747855abc01cdfe489",
+      "engine": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        37332431,
+        37262088,
+        37270962,
+        37141321,
+        37270655
+      ],
+      "source_bled_ns": [
+        84635,
+        281744,
+        84459,
+        244702,
+        105710
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        27920,
+        27846,
+        28235,
+        28240,
+        28218
+      ],
+      "bled_ns": [
+        2641178,
+        2478320,
+        2510231,
+        2555614,
+        2557479
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "dart",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "3547a73cd64721acb10647fab60ddbf4dc4274314e421d4250d2824367400035",
+      "engine": "Dart SDK version: 3.5.4 (stable) (Wed Oct 16 16:18:51 2024 +0000) on \"linux_x64\"",
+      "status": "MEASURED",
+      "source_native_ns": [
+        218509351,
+        219637482,
+        218106052,
+        218637858,
+        218072810
+      ],
+      "source_bled_ns": [
+        71055,
+        246543,
+        88839,
+        322768,
+        72768
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        14582,
+        13245,
+        11412,
+        9174,
+        7450
+      ],
+      "bled_ns": [
+        2629768,
+        2604523,
+        2628659,
+        2624713,
+        2644045
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "pascal",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "fdee8b40857bb6777eb9c37458d4c9acdf7b03fe53d8f574dc396d4e563de47b",
+      "engine": "3.2.2",
+      "status": "MEASURED",
+      "source_native_ns": [
+        36238172,
+        37166082,
+        37222798,
+        36211906,
+        37228714
+      ],
+      "source_bled_ns": [
+        107792,
+        259310,
+        147208,
+        261580,
+        126169
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        10000,
+        8000,
+        10000,
+        8000,
+        10000
+      ],
+      "bled_ns": [
+        2665271,
+        2634554,
+        2554599,
+        2481203,
+        2474584
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "cobol",
+      "kind": "rounded",
+      "inputs": 8,
+      "source_sha256": "dfa5d9d72e12339d9eecd7adf2c0382539d01c5be021d879e141800ff00b0009",
+      "engine": "cobc (GnuCOBOL) 3.1.2.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        174828512,
+        123790183,
+        123738428,
+        123764249,
+        123841199
+      ],
+      "source_bled_ns": [
+        129839,
+        392363,
+        121125,
+        358237,
+        117006
+      ],
+      "workload": "launch",
+      "count": 8,
+      "native_ns": [
+        5623845,
+        5420096,
+        5707926,
+        5494075,
+        5388882
+      ],
+      "bled_ns": [
+        66810182,
+        67074525,
+        66906985,
+        67019340,
+        66724453
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "rpg",
+      "kind": "decimal-fit",
+      "inputs": 6,
+      "source_sha256": "5654a60d9b73003edbf7e951745979f2efc82c2b046503a8dd7f3a7db0507957",
+      "status": "NO_REFERENCE",
+      "reason": "IBM i ILE RPG packed-decimal assignment and overflow observer",
+      "suite": "workstation"
+    },
+    {
+      "id": "pli",
+      "kind": "decimal-fit",
+      "inputs": 6,
+      "source_sha256": "1a4833fc1d6ef22b866ab8ba85273c65db954da1f7224e1695203fcdecfb0750",
+      "status": "NO_REFERENCE",
+      "reason": "Enterprise PL/I FIXED DEC assignment and overflow observer",
+      "suite": "workstation"
+    },
+    {
+      "id": "abap",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "dea9748eb3e83e23329b9d57c6f92f0b75c42be9f5c8dd40188fda5719b5a773",
+      "engine": "abaplint transpiler/runtime 2.14.41",
+      "status": "MEASURED",
+      "source_native_ns": [
+        484708515,
+        484943264,
+        484976530,
+        485104799,
+        485168829
+      ],
+      "source_bled_ns": [
+        66683,
+        261909,
+        58760,
+        317972,
+        56853
+      ],
+      "workload": "launch",
+      "count": 6,
+      "native_ns": [
+        116848232,
+        117147082,
+        116777645,
+        116835093,
+        116938725
+      ],
+      "bled_ns": [
+        66667244,
+        66691743,
+        66757555,
+        66848486,
+        66639626
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "apex",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "0b5726ac6c376b0f1a4a7571f6dcd57a01d2bcde600c368f410ee15380c0466a",
+      "status": "ENV",
+      "reason": "Salesforce CLI present; 0 authorized org(s); no sandbox selected (BLED_APEX_ORG)",
+      "suite": "workstation"
+    },
+    {
+      "id": "vba",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "e6e3a28972669460a61714155779e83b7d7368a40e44ee57b1fa1b1824634513",
+      "status": "REFUSED",
+      "reason": "Excel opened the workbook but could not run its macro under current settings",
+      "suite": "workstation"
+    },
+    {
+      "id": "erlang",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "3491b583d72b29e4f312b7c8b38b734844490e338d1b4c3c299440ddec80a189",
+      "engine": "Erlang/OTP 25",
+      "status": "MEASURED",
+      "source_native_ns": [
+        386278156,
+        386778064,
+        385861371,
+        385948609,
+        386102528
+      ],
+      "source_bled_ns": [
+        95663,
+        328514,
+        91491,
+        300273,
+        93399
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        77487,
+        74125,
+        74249,
+        73397,
+        74336
+      ],
+      "bled_ns": [
+        2642098,
+        2673224,
+        2627553,
+        2646073,
+        2673325
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "elixir",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "01a275c579ef7bead0f16c147fa0d0d07c8540107a5aa4b28a9816dfa45bcf6f",
+      "engine": "Elixir 1.14.0 (compiled with Erlang/OTP 24)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        319417935,
+        367653054,
+        367864308,
+        367923401,
+        317695686
+      ],
+      "source_bled_ns": [
+        78786,
+        272337,
+        84772,
+        291105,
+        78365
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        78881,
+        74790,
+        83147,
+        83267,
+        74892
+      ],
+      "bled_ns": [
+        2435713,
+        2471781,
+        2526558,
+        2494374,
+        2511946
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "scala",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "db658dab49edd1c3d5faeeb89e9efd7c1544756320df54830cd550dd7b5fe5e4",
+      "engine": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL",
+      "status": "MEASURED",
+      "source_native_ns": [
+        2374417502,
+        2376562066,
+        2381638401,
+        2380038898,
+        2478918801
+      ],
+      "source_bled_ns": [
+        82633,
+        302150,
+        82725,
+        273959,
+        74003
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        174220,
+        194451,
+        173750,
+        174033,
+        175029
+      ],
+      "bled_ns": [
+        2700096,
+        3640527,
+        2755046,
+        2649272,
+        2608213
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "clojure",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "f8ac5b4a0b0a0ccbfb530c1b929e5d0bf98a7cbaa4029e93fe33293b8abad37a",
+      "engine": "1.11.1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        770214274,
+        676810323,
+        773800984,
+        726796672,
+        771598841
+      ],
+      "source_bled_ns": [
+        69750,
+        238030,
+        65819,
+        247732,
+        65921
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        1081263,
+        1073481,
+        1096608,
+        985489,
+        971382
+      ],
+      "bled_ns": [
+        2614457,
+        2642935,
+        2666936,
+        2643549,
+        2600903
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "haskell",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "49e28486fc8461583ffa97cc14bfa9bcc3dce4d3f438160d535f8b166af8c193",
+      "engine": "runghc 9.14.1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        167263325,
+        167367041,
+        167430694,
+        167550485,
+        167323328
+      ],
+      "source_bled_ns": [
+        65051,
+        290593,
+        72763,
+        266675,
+        65765
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        1941594,
+        2219905,
+        2005551,
+        2020111,
+        2055684
+      ],
+      "bled_ns": [
+        2523883,
+        2540973,
+        2469925,
+        2459552,
+        2461702
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "fsharp",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "89befc977bf2999754b10e4ef62d7c7858244620b6dbb4c9f2f3abaf04f162c5",
+      "engine": "11.0.100",
+      "status": "MEASURED",
+      "source_native_ns": [
+        1570384219,
+        1520441721,
+        1520202463,
+        1520386735,
+        1520540514
+      ],
+      "source_bled_ns": [
+        70048,
+        314529,
+        60830,
+        307025,
+        63338
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        12798,
+        10207,
+        8679,
+        7657,
+        6936
+      ],
+      "bled_ns": [
+        2675307,
+        3010985,
+        2995664,
+        3040369,
+        2613396
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "ocaml",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "89befc977bf2999754b10e4ef62d7c7858244620b6dbb4c9f2f3abaf04f162c5",
+      "engine": "The OCaml toplevel, version 4.14.1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        35018915,
+        34955078,
+        34684593,
+        34697167,
+        34639498
+      ],
+      "source_bled_ns": [
+        60445,
+        255121,
+        62785,
+        219452,
+        55479
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        154018,
+        154018,
+        154018,
+        152111,
+        154018
+      ],
+      "bled_ns": [
+        2678778,
+        2633236,
+        2618092,
+        2600138,
+        2634999
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "fortran",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "a87f7108031d1a734dbde88936aa5705937c86a84b45ab52af06dc891a534041",
+      "engine": "GNU Fortran (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        71955841,
+        71148729,
+        71227160,
+        71002200,
+        70825865
+      ],
+      "source_bled_ns": [
+        94513,
+        288267,
+        86695,
+        274973,
+        100511
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        11265,
+        9418,
+        7783,
+        6710,
+        6218
+      ],
+      "bled_ns": [
+        2677604,
+        2818890,
+        2745995,
+        2707833,
+        2714610
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "r",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "77709d381786187558d497498a99eadfc5141dbf61eb69c3f88699647418c1a3",
+      "engine": "Rscript (R) version 4.3.3 (2024-02-29)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        167776798,
+        167752292,
+        168447645,
+        167696359,
+        167760436
+      ],
+      "source_bled_ns": [
+        60551,
+        242704,
+        56259,
+        265002,
+        64187
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        18000,
+        17000,
+        18000,
+        19000,
+        19000
+      ],
+      "bled_ns": [
+        2591529,
+        2582185,
+        2628893,
+        2653877,
+        2681052
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "julia",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "c28973a3cc9f8fbac4f935a72f58144e263883428a4c8edf1c41c5d4c037d0c7",
+      "engine": "julia version 1.13.4",
+      "status": "MEASURED",
+      "source_native_ns": [
+        218103948,
+        218195314,
+        218201936,
+        218305431,
+        218286388
+      ],
+      "source_bled_ns": [
+        60215,
+        272883,
+        59964,
+        289360,
+        62542
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        4330,
+        4046,
+        3982,
+        3888,
+        3858
+      ],
+      "bled_ns": [
+        2593907,
+        2687183,
+        2664563,
+        2615257,
+        2589978
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "matlab",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "743c439dcc12980084ff311e135db1f08b7d80e702fd02e9266cc6efbf17ec5f",
+      "engine": "GNU Octave, version 8.4.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        66804977,
+        66998258,
+        66835193,
+        67014943,
+        67047482
+      ],
+      "source_bled_ns": [
+        70625,
+        233742,
+        67897,
+        245241,
+        76022
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        17290,
+        17300,
+        19009,
+        17440,
+        17400
+      ],
+      "bled_ns": [
+        2298104,
+        2457754,
+        2504881,
+        2486234,
+        2510725
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "sas",
+      "kind": "filter-rows",
+      "inputs": 2,
+      "source_sha256": "509f8e83bfce7e9910de49b4cb08eda830d998db04442c70740220f89a94b39e",
+      "status": "ENV",
+      "reason": "SAS batch executable and session",
+      "suite": "workstation"
+    },
+    {
+      "id": "wolfram",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "6c9059dcca42b12109cd58646bfe2ff0e3f352b4393cc0981bbefa54483995ea",
+      "engine": "Mathics3 9.0.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        2573203784,
+        2523235950,
+        2572936538,
+        2573914626,
+        2574494773
+      ],
+      "source_bled_ns": [
+        76018,
+        279291,
+        72192,
+        327498,
+        68368
+      ],
+      "workload": "resident",
+      "count": 6,
+      "native_ns": [
+        1780748,
+        1831532,
+        1786709,
+        1821756,
+        1931667
+      ],
+      "bled_ns": [
+        4260,
+        4069,
+        3769,
+        3730,
+        3698
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "sql",
+      "kind": "select",
+      "inputs": 2,
+      "source_sha256": "a606baafd0e5878d1f75a3bcc0db7d5983dc9a7f1ce5e8c0f307f259b5e474a5",
+      "engine": "SQLite 3.45.1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        454829,
+        366196,
+        309778,
+        316469,
+        282804
+      ],
+      "source_bled_ns": [
+        89336,
+        123222,
+        64811,
+        114473,
+        66890
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        8479,
+        6598,
+        5232,
+        5398,
+        5161
+      ],
+      "bled_ns": [
+        4781,
+        3868,
+        3537,
+        3502,
+        3527
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "plsql",
+      "kind": "subtract",
+      "inputs": 5,
+      "source_sha256": "a31433bb489f8e2ef7cfc9f22e60d0c2a751e4b6ea67442e9c59be52d1570443",
+      "engine": "Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for F\nree",
+      "status": "MEASURED",
+      "source_native_ns": [
+        118048523,
+        169521215,
+        168589047,
+        118817719,
+        117855059
+      ],
+      "source_bled_ns": [
+        160418,
+        347018,
+        76703,
+        414320,
+        118422
+      ],
+      "workload": "resident",
+      "count": 5,
+      "native_ns": [
+        484053,
+        497335,
+        477317,
+        497129,
+        514206
+      ],
+      "bled_ns": [
+        4014,
+        3673,
+        3254,
+        3277,
+        3241
+      ],
+      "suite": "database"
+    },
+    {
+      "id": "tsql",
+      "kind": "subtract",
+      "inputs": 5,
+      "source_sha256": "ad09c047c2e0d61f957d774a41acaba7a7ce2ce31a8de08f27534b8d442e1663",
+      "engine": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        2716796100,
+        2845940500,
+        2855709400,
+        2813357700,
+        2705919200
+      ],
+      "source_bled_ns": [
+        128200,
+        222400,
+        93100,
+        326900,
+        222100
+      ],
+      "workload": "resident",
+      "count": 5,
+      "native_ns": [
+        970200,
+        948200,
+        998100,
+        1013100,
+        971900
+      ],
+      "bled_ns": [
+        8000,
+        7700,
+        6900,
+        6700,
+        6900
+      ],
+      "suite": "windows"
+    },
+    {
+      "id": "plpgsql",
+      "kind": "subtract",
+      "inputs": 5,
+      "source_sha256": "1b57c878668a12f493e99c01be8ecbb85598c86898a41914eb47103c6d9caf4c",
+      "engine": "PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        67961511,
+        67736287,
+        67380336,
+        67968644,
+        69228871
+      ],
+      "source_bled_ns": [
+        73678,
+        309723,
+        64676,
+        432755,
+        118983
+      ],
+      "workload": "resident",
+      "count": 5,
+      "native_ns": [
+        303202,
+        255722,
+        184962,
+        165571,
+        166908
+      ],
+      "bled_ns": [
+        7294,
+        5646,
+        5589,
+        5723,
+        5290
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "dax",
+      "kind": "fee",
+      "inputs": 5,
+      "source_sha256": "31a5c8e7d710e041ebd2c5aad1cbc0735e50dc4a888930f95e63a6b1988a99f9",
+      "engine": "Excel Data Model DAX 16.0.20625",
+      "status": "MEASURED",
+      "source_native_ns": [
+        5022471100,
+        4582585200,
+        4094015800,
+        4407004300,
+        4338742500
+      ],
+      "source_bled_ns": [
+        110700,
+        213100,
+        87700,
+        136600,
+        50100
+      ],
+      "workload": "resident",
+      "count": 5,
+      "native_ns": [
+        13709900,
+        14639700,
+        13406300,
+        12050000,
+        22104100
+      ],
+      "bled_ns": [
+        1700,
+        1300,
+        1300,
+        1300,
+        1200
+      ],
+      "suite": "workstation"
+    },
+    {
+      "id": "powerquery",
+      "kind": "fee",
+      "inputs": 5,
+      "source_sha256": "d080ea2f7c97490d92f1a5d1c61bdfc302aaaf961b3742e73be356c78b8d5fb1",
+      "engine": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+      "status": "MEASURED",
+      "source_native_ns": [
+        2748394000,
+        2730565700,
+        2740306800,
+        2723442400,
+        2746253500
+      ],
+      "source_bled_ns": [
+        89300,
+        176800,
+        111500,
+        173800,
+        90400
+      ],
+      "workload": "launch",
+      "count": 5,
+      "native_ns": [
+        2846589600,
+        2870727100,
+        2864311600,
+        2945315200,
+        3283445600
+      ],
+      "bled_ns": [
+        89204700,
+        84827300,
+        91825900,
+        85280400,
+        85713800
+      ],
+      "suite": "windows"
+    },
+    {
+      "id": "cypher",
+      "kind": "graph-nodes",
+      "inputs": 2,
+      "source_sha256": "80dea1dd52c476364976a6a5610c342c682cab44c7ca3d6b9eef59ed131fb61a",
+      "engine": "Neo4j/5.26.34",
+      "status": "MEASURED",
+      "source_native_ns": [
+        21563619,
+        21201076,
+        21457214,
+        19543046,
+        18744537
+      ],
+      "source_bled_ns": [
+        89314,
+        241413,
+        139319,
+        260913,
+        119493
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        6663810,
+        5872769,
+        7359087,
+        10357825,
+        5428311
+      ],
+      "bled_ns": [
+        4036,
+        2792,
+        3531,
+        4818,
+        2550
+      ],
+      "suite": "database"
+    },
+    {
+      "id": "sparql",
+      "kind": "bindings",
+      "inputs": 2,
+      "source_sha256": "abd378ebe3f694d0a2a3393a126358e95d66ccd5cafc509022aee4c12d882f63",
+      "engine": "rdflib 7.1.4",
+      "status": "MEASURED",
+      "source_native_ns": [
+        7133688,
+        6245251,
+        6092033,
+        6144056,
+        6064312
+      ],
+      "source_bled_ns": [
+        90024,
+        156806,
+        81816,
+        142663,
+        82079
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        307485,
+        290642,
+        263870,
+        256857,
+        257115
+      ],
+      "bled_ns": [
+        5445,
+        3872,
+        3877,
+        3598,
+        3520
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "cuda",
+      "kind": "block-store",
+      "inputs": 2,
+      "source_sha256": "9594e2b28c85f1a986af244d15a1b9c7cef81b79d73782004c5282af635eac53",
+      "engine": "NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        18717500,
+        18096400,
+        17361000,
+        18446200,
+        18643200
+      ],
+      "source_bled_ns": [
+        59300,
+        127800,
+        51000,
+        130500,
+        49600
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        114600,
+        88400,
+        108700,
+        105100,
+        97800
+      ],
+      "bled_ns": [
+        1800,
+        1300,
+        1300,
+        1300,
+        1300
+      ],
+      "suite": "workstation"
+    },
+    {
+      "id": "opencl",
+      "kind": "store",
+      "inputs": 2,
+      "source_sha256": "015b6bd7d84697779b212802570391add885567682c1998a77d92bb4cffa6e72",
+      "engine": "Portable Computing Language 5.0+debian (CPU)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        31800259,
+        30251541,
+        29932097,
+        32601006,
+        29996091
+      ],
+      "source_bled_ns": [
+        207690,
+        239303,
+        103753,
+        251116,
+        105388
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        141619,
+        153233,
+        150969,
+        145435,
+        121458
+      ],
+      "bled_ns": [
+        3109,
+        2138,
+        2003,
+        2062,
+        1965
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "glsl",
+      "kind": "position",
+      "inputs": 2,
+      "source_sha256": "235d4c72e1e1f4fda552cbd1210a03fbb0aa93c3f2ee980a3028cdc8acc73515",
+      "engine": "moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5",
+      "status": "MEASURED",
+      "source_native_ns": [
+        23577650,
+        21756907,
+        21091775,
+        20565377,
+        19853293
+      ],
+      "source_bled_ns": [
+        74512,
+        165309,
+        62580,
+        162584,
+        62507
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        102541,
+        88826,
+        33208,
+        32103,
+        34537
+      ],
+      "bled_ns": [
+        3244,
+        2348,
+        2136,
+        2040,
+        2061
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "hlsl",
+      "kind": "pixel",
+      "inputs": 2,
+      "source_sha256": "f6fd89f37cf7a7b94658691d68818cf533ad53377b0db74fcf20bb6769d60796",
+      "engine": "moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 / Glslang Version: 11:15.1.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        72908158,
+        71670232,
+        71986850,
+        73135803,
+        74728127
+      ],
+      "source_bled_ns": [
+        91774,
+        265181,
+        80450,
+        258251,
+        91477
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        306692,
+        182287,
+        240697,
+        397547,
+        240890
+      ],
+      "bled_ns": [
+        2434,
+        2122,
+        1899,
+        1729,
+        1761
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "wgsl",
+      "kind": "invocations",
+      "inputs": 3,
+      "source_sha256": "c505166ab587f7b2a326f6df2a001bec6afe0bca42096232b8a98146006b6113",
+      "engine": "wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        14372247,
+        14316288,
+        14100843,
+        13792652,
+        13718778
+      ],
+      "source_bled_ns": [
+        55634,
+        133013,
+        50871,
+        129399,
+        47837
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        1233307,
+        925115,
+        984437,
+        971215,
+        875286
+      ],
+      "bled_ns": [
+        2246,
+        2277,
+        1881,
+        1796,
+        1718
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "metal",
+      "kind": "grid-store",
+      "inputs": 2,
+      "source_sha256": "d9dfb2bd0d0498e8af5045325e2ad0a50acc284bcc159cabfae8d3238a259d4c",
+      "engine": "Metal / Apple Paravirtual device / 26.7.2",
+      "status": "MEASURED",
+      "source_native_ns": [
+        474539042,
+        522296334,
+        445350125,
+        442139667,
+        453514125
+      ],
+      "source_bled_ns": [
+        82542,
+        339334,
+        76917,
+        284750,
+        75334
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        1271042,
+        1247167,
+        1184250,
+        1141458,
+        1109333
+      ],
+      "bled_ns": [
+        2167,
+        1500,
+        1209,
+        1209,
+        1167
+      ],
+      "suite": "apple"
+    },
+    {
+      "id": "lua",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "1df5f009ee5e6b956355c6e43c32a46cdadd55f36377a55c39dff3bc86aacf11",
+      "engine": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+      "status": "MEASURED",
+      "source_native_ns": [
+        6308182,
+        5833915,
+        5670441,
+        5217309,
+        5153450
+      ],
+      "source_bled_ns": [
+        87983,
+        229653,
+        60162,
+        214197,
+        64801
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        227000,
+        241000,
+        269000,
+        227000,
+        233000
+      ],
+      "bled_ns": [
+        2679827,
+        2689791,
+        2680736,
+        2678221,
+        2683322
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "gdscript",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "c39f83025fd5d50bbb2a6a1af32a836fe8a8506bf8e9113f7d808db882e694d7",
+      "engine": "4.4.1.stable.official.49a5bc7b6",
+      "status": "MEASURED",
+      "source_native_ns": [
+        1176583049,
+        1176667409,
+        1126419500,
+        1176819534,
+        1176169438
+      ],
+      "source_bled_ns": [
+        76788,
+        283589,
+        75484,
+        275070,
+        79744
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        627000,
+        634000,
+        632000,
+        628000,
+        628000
+      ],
+      "bled_ns": [
+        2530931,
+        2494812,
+        2496511,
+        2485206,
+        2368419
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "verilog",
+      "kind": "edge",
+      "inputs": 1,
+      "source_sha256": "6e10ab1b0811bc455dff7dc5e109940e7fb4245fa2164799ec24cae24f7e5d4c",
+      "engine": "Icarus Verilog version 12.0 (stable) ()",
+      "status": "MEASURED",
+      "source_native_ns": [
+        20293720,
+        19161463,
+        19206498,
+        19976994,
+        20141041
+      ],
+      "source_bled_ns": [
+        171021,
+        452841,
+        155744,
+        465060,
+        171746
+      ],
+      "workload": "launch",
+      "count": 1,
+      "native_ns": [
+        8032354,
+        7808405,
+        7659881,
+        7640107,
+        7456710
+      ],
+      "bled_ns": [
+        70058809,
+        70059906,
+        69551431,
+        69812649,
+        69787165
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "systemverilog",
+      "kind": "edge",
+      "inputs": 1,
+      "source_sha256": "1fbb8b48af3d711c4fc2a8a6b1ed72b08d55685aba1e99256e003d6c301455f4",
+      "engine": "Icarus Verilog version 12.0 (stable) ()",
+      "status": "MEASURED",
+      "source_native_ns": [
+        18863412,
+        23412602,
+        21182735,
+        20194174,
+        19758692
+      ],
+      "source_bled_ns": [
+        150874,
+        397315,
+        153789,
+        391189,
+        149694
+      ],
+      "workload": "launch",
+      "count": 1,
+      "native_ns": [
+        8342274,
+        7860772,
+        7601746,
+        7438451,
+        7566783
+      ],
+      "bled_ns": [
+        69180508,
+        69956384,
+        70071748,
+        69790527,
+        70038727
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "vhdl",
+      "kind": "edge",
+      "inputs": 1,
+      "source_sha256": "a0cf92313e6634f0bf13511dc8560f2c689749d26ec232ea9a57ed61f206ca8e",
+      "engine": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2.1) [Dunoon edition]",
+      "status": "MEASURED",
+      "source_native_ns": [
+        45401777,
+        44403465,
+        44298490,
+        43852062,
+        45272453
+      ],
+      "source_bled_ns": [
+        201809,
+        454127,
+        192677,
+        634866,
+        331256
+      ],
+      "workload": "launch",
+      "count": 1,
+      "native_ns": [
+        20298930,
+        21117993,
+        21253408,
+        21325810,
+        21345395
+      ],
+      "bled_ns": [
+        70062286,
+        70013491,
+        70416866,
+        69246512,
+        69810526
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "verilogams",
+      "kind": "current",
+      "inputs": 3,
+      "source_sha256": "b84eb7bc4b72e75919401d82389f2d71929ac7de93b3287e43bbf121c859ebd5",
+      "engine": "OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program",
+      "status": "MEASURED",
+      "source_native_ns": [
+        45696850,
+        44008853,
+        44589027,
+        43846971,
+        44899163
+      ],
+      "source_bled_ns": [
+        79769,
+        263770,
+        72967,
+        271246,
+        69184
+      ],
+      "workload": "launch",
+      "count": 3,
+      "native_ns": [
+        9592496,
+        9440600,
+        9392983,
+        9449196,
+        9420662
+      ],
+      "bled_ns": [
+        66598275,
+        66521502,
+        66639434,
+        66511435,
+        66570455
+      ],
+      "suite": "industrial"
+    },
+    {
+      "id": "ladder",
+      "kind": "rung",
+      "inputs": 1,
+      "source_sha256": "74299c39b8cd172db3df28ad9789b84fd89ca9878001ffc1aef038b9efed4d5f",
+      "engine": "Beremiz 1.5.1 + MatIEC dd35fae5004b",
+      "status": "MEASURED",
+      "source_native_ns": [
+        554270676,
+        554552466,
+        554172878,
+        554446798,
+        554086230
+      ],
+      "source_bled_ns": [
+        57718,
+        167764,
+        51574,
+        171822,
+        52541
+      ],
+      "workload": "resident",
+      "count": 1,
+      "native_ns": [
+        3572,
+        2871,
+        2003,
+        1931,
+        1814
+      ],
+      "bled_ns": [
+        2408,
+        1006,
+        829,
+        693,
+        723
+      ],
+      "suite": "industrial"
+    },
+    {
+      "id": "st",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "c7aeb8135d0f5d0cc556e743fc606dafa2bdbc31418b65c1cfa76f8b4d388783",
+      "engine": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+      "status": "MEASURED",
+      "source_native_ns": [
+        337714577,
+        337963034,
+        337597663,
+        337631757,
+        337564703
+      ],
+      "source_bled_ns": [
+        53713,
+        228549,
+        46952,
+        236358,
+        48967
+      ],
+      "workload": "resident",
+      "count": 6,
+      "native_ns": [
+        3128,
+        2266,
+        1955,
+        2004,
+        1922
+      ],
+      "bled_ns": [
+        3396,
+        3075,
+        3043,
+        3086,
+        3083
+      ],
+      "suite": "industrial"
+    },
+    {
+      "id": "gcode",
+      "kind": "move",
+      "inputs": 2,
+      "source_sha256": "b5daa4782f32dc4836beddf1f37223175a0e126050416e31fa2d16e0e567101c",
+      "engine": "pygcode 0.2.1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        1859430,
+        1647593,
+        1666420,
+        1613352,
+        1643098
+      ],
+      "source_bled_ns": [
+        69789,
+        103213,
+        72115,
+        92054,
+        62512
+      ],
+      "workload": "resident",
+      "count": 2,
+      "native_ns": [
+        1394413,
+        1285369,
+        1251469,
+        1252795,
+        1263899
+      ],
+      "bled_ns": [
+        2504,
+        2073,
+        1729,
+        1769,
+        1699
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "modelica",
+      "kind": "derivative",
+      "inputs": 3,
+      "source_sha256": "c0a989807e5b08984be00b34a014e9012593835a4fb39d573a0508cec9000312",
+      "engine": "OpenModelica 1.25.3",
+      "status": "MEASURED",
+      "source_native_ns": [
+        2310340528,
+        2310347447,
+        2309945176,
+        2308509962,
+        2306727499
+      ],
+      "source_bled_ns": [
+        58230,
+        238683,
+        53270,
+        248319,
+        56206
+      ],
+      "workload": "launch",
+      "count": 3,
+      "native_ns": [
+        349950378,
+        350180606,
+        349805237,
+        351326370,
+        350951035
+      ],
+      "bled_ns": [
+        199559653,
+        199809468,
+        200064595,
+        199679299,
+        199642989
+      ],
+      "suite": "industrial"
+    },
+    {
+      "id": "bash",
+      "kind": "echo-if",
+      "inputs": 6,
+      "source_sha256": "5ef05d2d5add5d2983b7b4ef2ccd604c71beeba401333d02af363919d6e01ac8",
+      "engine": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        30481318,
+        29489271,
+        30199919,
+        29168803,
+        29057733
+      ],
+      "source_bled_ns": [
+        76509,
+        285428,
+        72701,
+        304712,
+        75459
+      ],
+      "workload": "launch",
+      "count": 6,
+      "native_ns": [
+        31446323,
+        30747853,
+        30647344,
+        30371092,
+        30870457
+      ],
+      "bled_ns": [
+        418837066,
+        419410671,
+        419491302,
+        418913645,
+        418789477
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "powershell",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "e67fa68580a1dec67c1fa4ee14c3a409c4967407a31dd6f969ff7f4b0e696e63",
+      "engine": "PowerShell 7.6.10",
+      "status": "MEASURED",
+      "source_native_ns": [
+        220424561,
+        221575694,
+        222586846,
+        221269688,
+        220589996
+      ],
+      "source_bled_ns": [
+        92423,
+        442688,
+        161986,
+        307598,
+        86337
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        10628451,
+        9897144,
+        9943950,
+        10554934,
+        10642084
+      ],
+      "bled_ns": [
+        2682766,
+        2667475,
+        2680241,
+        2678496,
+        2779438
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "perl",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "e0f47762be22f6f702fde23957e3fd97e611ee2d82b9bae573c9b7fa17748764",
+      "engine": "Perl v5.38.2",
+      "status": "MEASURED",
+      "source_native_ns": [
+        7293161,
+        7216210,
+        7921040,
+        4987895,
+        4976908
+      ],
+      "source_bled_ns": [
+        68441,
+        296537,
+        99627,
+        213911,
+        92289
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        384482,
+        399505,
+        410832,
+        419374,
+        411249
+      ],
+      "bled_ns": [
+        2684891,
+        2651726,
+        2673553,
+        2654260,
+        2664779
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "awk",
+      "kind": "awk",
+      "inputs": 2,
+      "source_sha256": "17f273b3b609763e24955ffe862d853478c1ccf7a0aeb3a463244c036349fc2c",
+      "engine": "GNU Awk 5.2.1, API 3.2, PMA Avon 8-g1, (GNU MPFR 4.2.1, GNU MP 6.3.0)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        9594542,
+        9375798,
+        9531707,
+        9436111,
+        9350219
+      ],
+      "source_bled_ns": [
+        95566,
+        259971,
+        80651,
+        267585,
+        83083
+      ],
+      "workload": "launch",
+      "count": 2,
+      "native_ns": [
+        10142453,
+        10162960,
+        9734639,
+        9743360,
+        9540150
+      ],
+      "bled_ns": [
+        138520383,
+        138232066,
+        138089397,
+        137995338,
+        138341942
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "make",
+      "kind": "outdated",
+      "inputs": 4,
+      "source_sha256": "13bf0931faa10eb0dee7fa3d4d3b1455e15b056b928601b1b7d94a6d067b0da6",
+      "engine": "GNU Make 4.3",
+      "status": "MEASURED",
+      "source_native_ns": [
+        21796243,
+        20394530,
+        20494659,
+        20331013,
+        19602906
+      ],
+      "source_bled_ns": [
+        51372,
+        217192,
+        45082,
+        301597,
+        70391
+      ],
+      "workload": "launch",
+      "count": 4,
+      "native_ns": [
+        19699244,
+        19654772,
+        19683345,
+        19810880,
+        19779944
+      ],
+      "bled_ns": [
+        277970146,
+        433748934,
+        383493267,
+        484691368,
+        331018552
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "cmake",
+      "kind": "variable",
+      "inputs": 3,
+      "source_sha256": "e0a3ac322d2b4dfefd4df82d04957ca91ed71ed55aadad7184a66aa536854f68",
+      "engine": "cmake version 3.31.6",
+      "status": "MEASURED",
+      "source_native_ns": [
+        9734531,
+        9469174,
+        9421631,
+        9356645,
+        9215239
+      ],
+      "source_bled_ns": [
+        56251,
+        173550,
+        40732,
+        165028,
+        43894
+      ],
+      "workload": "launch",
+      "count": 3,
+      "native_ns": [
+        7864787,
+        7550843,
+        7484839,
+        7531887,
+        7514183
+      ],
+      "bled_ns": [
+        69463854,
+        70198910,
+        71160492,
+        69914885,
+        70090130
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "hcl",
+      "kind": "attribute",
+      "inputs": 3,
+      "source_sha256": "02de8309bc24faa6443c7006f9d471d39c1f0b722b062b04d9943b4f8946abba",
+      "engine": "dep\tgithub.com/hashicorp/hcl/v2\tv2.23.0\th1:Fphj1/gCylPxHutVSEOf2fBOh1VE4AuLV7+kbJf3qos=",
+      "status": "MEASURED",
+      "source_native_ns": [
+        9272358,
+        9003470,
+        9140485,
+        8949123,
+        9182563
+      ],
+      "source_bled_ns": [
+        42037,
+        158508,
+        41544,
+        153877,
+        39171
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        868,
+        445,
+        344,
+        440,
+        302
+      ],
+      "bled_ns": [
+        2207,
+        1567,
+        1386,
+        1327,
+        1287
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "nix",
+      "kind": "attribute",
+      "inputs": 3,
+      "source_sha256": "0e39901d084bb45ab4b53138d06917d67f5bad6b5ea7760a4a820835cf53f411",
+      "engine": "nix-instantiate (Nix) 2.18.1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        21617902,
+        22137189,
+        21693547,
+        21587301,
+        21804700
+      ],
+      "source_bled_ns": [
+        45132,
+        176600,
+        43509,
+        207833,
+        47201
+      ],
+      "workload": "launch",
+      "count": 3,
+      "native_ns": [
+        20186293,
+        20150546,
+        20024639,
+        19939100,
+        20011506
+      ],
+      "bled_ns": [
+        70240860,
+        70887431,
+        70458596,
+        70362060,
+        70704856
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "html",
+      "kind": "cell",
+      "inputs": 3,
+      "source_sha256": "6cd0153e839f29dbb88501c79540f156cdd455e65dcc08be1e0d6c94aeae8c78",
+      "engine": "jsdom 26.1.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        420883285,
+        423326439,
+        422931133,
+        420919890,
+        420226056
+      ],
+      "source_bled_ns": [
+        93976,
+        285982,
+        87665,
+        281396,
+        87636
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        267423,
+        376814,
+        167409,
+        128095,
+        121646
+      ],
+      "bled_ns": [
+        5613,
+        4377,
+        3882,
+        3895,
+        3910
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "css",
+      "kind": "margin",
+      "inputs": 3,
+      "source_sha256": "3622402faddfbf56f57b0726b73343acc93d369f1b2c0929bc6b169f3b076c38",
+      "engine": "jsdom 26.1.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        470825541,
+        522294081,
+        521972249,
+        472214841,
+        470693287
+      ],
+      "source_bled_ns": [
+        54826,
+        291679,
+        59897,
+        240349,
+        55200
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        387992,
+        438193,
+        3980066,
+        372011,
+        292881
+      ],
+      "bled_ns": [
+        3490,
+        3054,
+        2297,
+        2255,
+        2348
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "latex",
+      "kind": "counter",
+      "inputs": 4,
+      "source_sha256": "2d86245a51bb725ac16df4bd3b1a2dbbacd71efdf78b2dd55bd5fa939db2b7b9",
+      "engine": "pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        169886693,
+        170250102,
+        170079942,
+        170148091,
+        170058662
+      ],
+      "source_bled_ns": [
+        51579,
+        218624,
+        45179,
+        255182,
+        43564
+      ],
+      "workload": "launch",
+      "count": 4,
+      "native_ns": [
+        119852015,
+        169842831,
+        119847859,
+        169806048,
+        119714145
+      ],
+      "bled_ns": [
+        68950464,
+        69225072,
+        69277200,
+        68548157,
+        68706572
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "xslt",
+      "kind": "first-text",
+      "inputs": 3,
+      "source_sha256": "9e4d234662dd4e745844c94f0118572e1a626abf0a64c107643476f74b18535d",
+      "engine": "libxslt 1.1.43",
+      "status": "MEASURED",
+      "source_native_ns": [
+        571591,
+        426076,
+        424875,
+        363124,
+        481384
+      ],
+      "source_bled_ns": [
+        173863,
+        214524,
+        137224,
+        206957,
+        148029
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        76236,
+        66189,
+        63949,
+        65965,
+        63884
+      ],
+      "bled_ns": [
+        40030,
+        29745,
+        29144,
+        30447,
+        26722
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "xpath",
+      "kind": "nodes",
+      "inputs": 3,
+      "source_sha256": "6c61e36ec2a6e2cfd1d68be970bc0ff45e19e95916cbdd0aae99dcc0825bc460",
+      "engine": "libxml2 2.13.8",
+      "status": "MEASURED",
+      "source_native_ns": [
+        177186,
+        118714,
+        124896,
+        103491,
+        150455
+      ],
+      "source_bled_ns": [
+        166257,
+        129244,
+        106059,
+        154799,
+        101720
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        23822,
+        20647,
+        19398,
+        19239,
+        18610
+      ],
+      "bled_ns": [
+        29042,
+        29271,
+        28126,
+        51155,
+        30679
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "xquery",
+      "kind": "nodes",
+      "inputs": 3,
+      "source_sha256": "1ec05dd3fba5d852332bc5d5e407daef30ba6792b359fe8d17b88b722526beac",
+      "engine": "BaseX 10.5-1",
+      "status": "MEASURED",
+      "source_native_ns": [
+        2030271063,
+        2030051730,
+        2027960828,
+        2081038332,
+        2128775538
+      ],
+      "source_bled_ns": [
+        155651,
+        437236,
+        147482,
+        434735,
+        182533
+      ],
+      "workload": "launch",
+      "count": 3,
+      "native_ns": [
+        2069678708,
+        2023924441,
+        2022690214,
+        2020731052,
+        2023486370
+      ],
+      "bled_ns": [
+        212995352,
+        212806582,
+        212347901,
+        211785339,
+        212051445
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "tla",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "2f3bcfe6d76876dcb7cd9d21afccf6a0a6460cce9a49ef190ba54142126716df",
+      "engine": "tla2tools-1.7.4.jar sha256 936a262061c91469",
+      "status": "MEASURED",
+      "source_native_ns": [
+        777489711,
+        775520219,
+        775678073,
+        778001173,
+        776206510
+      ],
+      "source_bled_ns": [
+        70629,
+        291768,
+        70821,
+        292351,
+        69227
+      ],
+      "workload": "launch",
+      "count": 6,
+      "native_ns": [
+        823889122,
+        824004559,
+        774539166,
+        774944894,
+        774903566
+      ],
+      "bled_ns": [
+        70786960,
+        71104324,
+        70975335,
+        70932117,
+        70445752
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "alloy",
+      "kind": "bounded-predicate",
+      "inputs": 5,
+      "source_sha256": "9154890c13a2759abc296fa0643a3f2781092ae5d8ecac21d29368dcb4f39b77",
+      "engine": "alloy-6.2.0.jar sha256 6037cbeee0e8423c",
+      "status": "MEASURED",
+      "source_native_ns": [
+        827106788,
+        829215892,
+        781344090,
+        927433378,
+        881090524
+      ],
+      "source_bled_ns": [
+        82782,
+        331848,
+        80470,
+        301489,
+        74676
+      ],
+      "workload": "resident",
+      "count": 5,
+      "native_ns": [
+        18175553,
+        13686933,
+        10099731,
+        13685524,
+        11095328
+      ],
+      "bled_ns": [
+        3065,
+        31933,
+        2908,
+        2315,
+        2333
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "prolog",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "80a9655d8e5473e283bf43799466341ecdab87fffd079322e00440102cbf3aaf",
+      "engine": "SWI-Prolog version 9.0.4 for x86_64-linux",
+      "status": "MEASURED",
+      "source_native_ns": [
+        36544351,
+        36844022,
+        36878985,
+        36597107,
+        36522574
+      ],
+      "source_bled_ns": [
+        79451,
+        277494,
+        70571,
+        278807,
+        72399
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        847816,
+        853300,
+        845432,
+        851154,
+        856400
+      ],
+      "bled_ns": [
+        2523129,
+        2526354,
+        2561365,
+        2548158,
+        2606751
+      ],
+      "suite": "original"
+    },
+    {
+      "id": "lean",
+      "kind": "predicate",
+      "inputs": 6,
+      "source_sha256": "8da8133d3fa90fe2ce50e82c71625a6a2ec5a61740c37f3e5e689cdea2cbed5c",
+      "engine": "Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)",
+      "status": "MEASURED",
+      "source_native_ns": [
+        175134123,
+        176587204,
+        174356922,
+        174498753,
+        174310882
+      ],
+      "source_bled_ns": [
+        87674,
+        309240,
+        107563,
+        317670,
+        80029
+      ],
+      "workload": "threshold4096",
+      "count": 4096,
+      "checksum": 143749,
+      "native_ns": [
+        1016448,
+        1016912,
+        1034917,
+        990718,
+        991902
+      ],
+      "bled_ns": [
+        2480364,
+        2592484,
+        2574065,
+        2460114,
+        2419246
+      ],
+      "suite": "extended"
+    },
+    {
+      "id": "openqasm",
+      "kind": "quantum",
+      "inputs": 3,
+      "source_sha256": "4c7cacc94f3ec33b23d63cf110d0bd95ce5476d739b69e02bb1a5ba1cd2defc1",
+      "engine": "amazon-braket-default-simulator 1.32.0",
+      "status": "MEASURED",
+      "source_native_ns": [
+        4749287,
+        4591355,
+        4694493,
+        5112481,
+        4661380
+      ],
+      "source_bled_ns": [
+        87842,
+        141114,
+        83363,
+        127832,
+        78966
+      ],
+      "workload": "resident",
+      "count": 3,
+      "native_ns": [
+        4717059,
+        4309457,
+        4308465,
+        4580023,
+        4186448
+      ],
+      "bled_ns": [
+        2498,
+        2077,
+        2017,
+        1975,
+        1938
+      ],
+      "suite": "extended"
+    }
+  ]
+}
