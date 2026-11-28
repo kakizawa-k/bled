@@ -1,14 +1,15 @@
 # See docs/status.md for dated results from each runner.
 # The package self-test reports NOTRUN for the native runtime outside Windows x64.
-# macOS is advisory while its measurement-tool fix awaits a runner check.
 # - PostgreSQL-backed operation tests run separately against a disposable service.
 # - The self-test uses 127.0.0.1 ports 8720 and 8723 for a moment.
 
 name: ci
 
 on:
-  workflow_dispatch:      # started by hand until the first runs are confirmed (see docs/status.md); then push is added
+  workflow_dispatch:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -17,7 +18,6 @@ jobs:
   selftest:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
