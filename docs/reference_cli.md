@@ -4,7 +4,7 @@ Run `python -m bled <command> --help` for the live text. This page is built from
 
 ## Run from outside the tree
 
-`python -m bled` finds the package through `PYTHONPATH` (the directory that contains `bled/` and `pyproject.toml`), or through `pip install .` (not checked here). Set it once per shell:
+`python -m bled` finds the package through `PYTHONPATH` (the directory that contains `bled/` and `pyproject.toml`), or through `pip install .`. Set it once per shell:
 
 ```
 # bash (Git Bash, WSL, macOS, Linux), run from the root of this repository (the directory that contains bled/)
@@ -56,6 +56,7 @@ Positional arguments are required unless the table says otherwise. `required` is
 | `python -m bled run` | run one mouth once in the reference runtime (any OS; no database: expression results come from a fake-return file) |
 | `python -m bled dev up` | check, seal, build and start a directory of contracts and flows (ports 8720-8724 only) |
 | `python -m bled dev down` | stop what `dev up` started (by pid file and command line, never by name) |
+| `python -m bled figures emit` | update the four figures from all project contracts and the world contract |
 | `python -m bled figures check` | check whole figures from a set of contracts |
 | `python -m bled chain build` | check the mouths in <dir> (pair.contract.json etc.) and write the store |
 | `python -m bled seal keygen` | make a key pair for sealing (keep the secret out of the repository) |
@@ -103,6 +104,7 @@ Positional arguments are required unless the table says otherwise. `required` is
 | `dev up` | `--db` | no | - | fake expression results (JSON, keys = expression keys); default: <dir>/dev.db.json |
 | `dev up` | `--workers` | no | 1 | - |
 | `dev down` | `--out` | yes | - | - |
+| `figures emit` | `project` | yes | - | directory containing *.contract.json and figures/world.json |
 | `figures check` | `contracts` | yes | - | - |
 | `figures check` | `--figures` | yes | - | directory with org.json, relation.json, correlation.json, dependency.json |
 | `chain build` | `dir` | yes | - | - |

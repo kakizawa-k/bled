@@ -53,7 +53,7 @@ Numbers re-run by the coordinator on 2026-11-27 (night), each on an export of on
 | Breaking the chain around the core | 300 duplicate-contract attacks and 255 overlapping-route attacks: 0 reached a wrong mouth or the seal. A role check written by the contract is emitted in front of each expression call: 944 runs over 236 binaries, 0 calls by a role the contract does not list |
 | Package self-test (`python -m bled selftest`) | PASS 17, FAIL 0. Each of the 21 registered gates has a fault that only it stops; hiding any one turns the self-test red. 78 unit tests pass in the 5 suites that need no database |
 | Database-side guard (fresh PostgreSQL 16) | 267 attack kinds, twice in a row: **0 got through**, 0 broken. With the guard's privilege net removed, 84 get through. 32 of 32 seeded faulty versions found. 18 guard tests pass. Demo with the database: 19 requests (6 of 6 successes, 13 of 13 refusals), 0 reached another tenant's rows |
-| Reading a flow as Python and back (`python -m bled.decompile`) | 20 sample flows: flow to Python to the same flow. `run` goes through the emitter and the reference runtime (no second interpreter). The emitter writes 52 of the 64 readable forms |
+| Reading a flow as Python and back (`python -m bled.decompile`) | 20 sample flows: flow to Python to the same flow. `run` goes through the emitter and the reference runtime (no second interpreter). The [64-case reproduction](docs/decompile_forms.md) read back 64 forms, ran 53 emitted binaries and wrote all 53 via `bled emit` |
 | Reusing existing code (C and the CPython 3.12.10 interpreter, through WebAssembly) | All 188 instruction kinds on 294,908 edge-value inputs: 0 mismatches (`repro/wasm_entry_ops.py` runs this from the repository alone). The interpreter runs as one executable with no Python at run time; 45 expressions give the same 3,342 bytes of output as a WebAssembly runtime. A library test of 163 rows: 125 give the original's result. The slowest row is about **5 times slower** than the original CPython (1.3 s against 0.26 s) |
 
 ### Known open issues (not hidden)
@@ -63,8 +63,8 @@ Numbers re-run by the coordinator on 2026-11-27 (night), each on an export of on
 - **Database-side guard.** It detects changes made by an administrator (settings, grants, replaced built-in functions) and closes the entry; it does not prevent them. The keys of an audit row's free-form field are not bound yet. Details and the remaining hand-written lists: [`docs/guard.md`](docs/guard.md).
 - 10 of the 21 registered gates still match forms or lists instead of comparing with a re-emission.
 - A ticket whose role field is null, a number or a boolean ends in status 500 instead of 403 (the expression is not called).
-- The machine-code runtime and the single executable are **Windows x64 only**. **macOS has not been tried.** The Linux executable is the builder's count†.
-- **CI: the first run (2026-11-28, started by hand) was red** and found a real defect, now fixed: without the optional `cryptography` package the sealing tool accepted an empty signing key. On macOS two items of the measurement-tool self-test still fail. Details: [`docs/status.md`](docs/status.md).
+- The machine-code runtime and the single executable are **Windows x64 only**. The Linux executable is the builder's count†.
+- **CI: the first run (2026-11-28, started by hand) was red** and found a real defect, now fixed: without the optional `cryptography` package the sealing tool accepted an empty signing key. In the [second CI run](https://github.com/kakizawa-k/bled/actions/runs/46024884691), Windows and Linux passed. On macOS the package self-test passed its runnable checks, but the measurement-tool self-test failed when identifying a child process. The unit tests were skipped. Details: [`docs/status.md`](docs/status.md).
 - Part of the comments in the source are in Japanese. What the tools print to a user is English or Japanese, chosen with `BLED_LANG`.
 - Exception instructions are not converted yet; threads are not accepted by the common entry.
 
@@ -76,8 +76,8 @@ The foundation works: contracts and diagrams as the source of truth, binaries ad
 
 - **Speed.** The translated CPython is about 5 times slower than the original on our slowest test row (1.3 s against 0.26 s). A faster machine-code generator exists as a candidate (about 0.7 s), but it does not pass every acceptance check yet, so it is not in this tree.
 - **Whole existing backends.** Translated code has no threads, processes or sockets yet, and native extensions written in Rust pass only in part.
-- **The emitter** writes 52 of the 64 forms that the readable Python view can express.
-- **Other machines.** Every number was measured on one Windows x64 machine. Runs on Linux and macOS, and a first CI run, are open.
+- **The emitter** refused 11 of the 64 published probes. See the [form-by-form results](docs/decompile_forms.md).
+- **Other machines.** The performance measurements come from one Windows x64 machine. Comparable measurements on Linux and macOS are still open.
 - **Breaking it.** A technical report that lists every break found so far, with its count, is in preparation; until it is out, [`docs/status.md`](docs/status.md) says what is open. A new break is the most useful contribution; [`SECURITY.md`](SECURITY.md) says how to report one.
 - **A baseline, and people.** Nobody has measured yet whether contracts and diagrams are easier to review than code, or compared the same operations written in a conventional language behind the same guard.
 
@@ -87,7 +87,7 @@ Start with [`docs/status.md`](docs/status.md) (what is open, with causes) and [`
 
 | Command | Windows x64 | Linux x86-64 | macOS |
 |---|---|---|---|
-| `contract`, `flow`, `emit`, `conform`, `chain`, `seal`, `run`, `decompile`, `demo --no-db` (reference runtime, Python) | yes | self-test ran under WSL (1 item cannot run there)† | not tried |
+| `contract`, `flow`, `emit`, `conform`, `chain`, `seal`, `run`, `decompile`, `demo --no-db` (reference runtime, Python) | yes | CI package self-test passed (1 native item skipped) | CI package self-test passed (1 native item skipped); unit suite pending |
 | machine-code runtime, `runtime build`, the single executable | yes | no (builder's Linux executable†) | no |
 | `guard`, `demo` with a database | yes (PostgreSQL 16) | not re-run | not tried |
 

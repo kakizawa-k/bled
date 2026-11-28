@@ -21,6 +21,10 @@ store-tamper cases for `\\?\` names, alternate data streams and junctions exist 
 Times: one Windows 11 x64 machine that was busy with other work at the same time; expect less on an idle machine.
 Measured on the current tree: `all.py` full **669 s**, `all.py --quick` **136 s** (all 7 scripts).
 
+## Python-view form coverage
+
+`python -X utf8 -B repro/decompile_forms.py --check-docs` runs the 64 fixed cases and compares each verdict with the English and Japanese tables. See the [form matrix](decompile_forms.md). This deterministic check runs separately from `repro/all.py`.
+
 ## Claims that this repository reproduces
 
 | Claim | Command | Expected | Quick | Full |

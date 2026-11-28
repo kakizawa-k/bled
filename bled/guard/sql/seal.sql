@@ -300,7 +300,9 @@ BEGIN
     UNION ALL SELECT concat_ws('|', 'c', c.oid, c.castsource, c.casttarget, c.castfunc, c.castcontext, c.castmethod) FROM pg_cast c
     UNION ALL SELECT concat_ws('|', 't', t.oid, t.typname, t.typnamespace, t.typowner, t.typinput, t.typoutput, t.typreceive, t.typsend, t.typmodin, t.typmodout, t.typanalyze, t.typsubscript, t.typacl::text) FROM pg_type t
     UNION ALL SELECT concat_ws('|', 'a', a.aggfnoid, a.aggkind, a.aggtransfn, a.aggfinalfn, a.aggcombinefn, a.aggserialfn, a.aggdeserialfn, a.aggmtransfn, a.aggminvtransfn, a.aggmfinalfn, a.aggsortop, a.aggtranstype, a.agginitval) FROM pg_aggregate a
-    UNION ALL SELECT concat_ws('|', 'l', l.oid, l.collname, l.collnamespace, l.collprovider, l.collisdeterministic, l.collencoding, l.collcollate, l.collctype, l.colliculocale, l.collicurules, l.collversion) FROM pg_collation l
+    -- The locale column was named colliculocale in PostgreSQL 16.
+    UNION ALL SELECT concat_ws('|', 'l', l.oid, l.collname, l.collnamespace, l.collprovider, l.collisdeterministic, l.collencoding, l.collcollate, l.collctype,
+                               coalesce(to_jsonb(l)->>'colllocale', to_jsonb(l)->>'colliculocale'), l.collicurules, l.collversion) FROM pg_collation l
     UNION ALL SELECT concat_ws('|', 'r', c.oid, c.relname, c.relnamespace, c.relkind, c.relacl::text, c.relrowsecurity, c.relhasrules, c.relhastriggers) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('pg_catalog', 'information_schema')
     UNION ALL SELECT concat_ws('|', 'w', w.oid, w.rulename, w.ev_class, w.ev_type, w.ev_enabled, md5(w.ev_action::text)) FROM pg_rewrite w JOIN pg_class c ON c.oid = w.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('pg_catalog', 'information_schema')
     UNION ALL SELECT concat_ws('|', 'n', n.oid, n.nspname, n.nspowner, n.nspacl::text) FROM pg_namespace n WHERE n.nspname IN ('pg_catalog', 'information_schema')

@@ -444,7 +444,7 @@ class Dec:
         if op == "continue":
             return [("cont",)]
         if op == "return":
-            return [("ret", self.e(s["v"]))]
+            return [("ret", self.e(s.get("v", ["c", None])))]
         if op == "end":
             return [("ret", self.e(s["v"]))] if "v" in s else []
         if op == "fail" and "branch" not in s:

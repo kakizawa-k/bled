@@ -91,20 +91,17 @@ Every line says what is wrong, where (`main[1]` is step 1 of the flow's main; `/
 
 ## 5. Keep the whole figures in step
 
-The org figure lists every operation under its block. Add the new one to `shop/figures/org.json`, in `elements`, next to `GET /items`:
+Update the four figures from all operation contracts in the project and `shop/figures/world.json`. This adds `GET /items/recent` to the org figure. Running it again with the same inputs updates zero files.
 
 ```
-{"type": "op", "id": "GET /items/recent", "keys": {"method": "GET", "path": "/items/recent"},
- "fields": {"block": {"src": "declared", "v": "items", "rule": "starter"}}}
-```
-
-```
+python -m bled figures emit shop
+  Updated 1 figure(s).
 python -m bled figures check --figures shop/figures shop/op_0000000001.contract.json shop/op_0000000002.contract.json
   OK op_0000000001
   OK op_0000000002
 ```
 
-If the operation is missing from the org figure the check fails: with all the contracts given, `figures check` prints `NG ... R1_op_listed ...` with a `[fix: ...]` text and exits 1, and `chain build` rejects the set. Add the entry as shown above.
+If the operation is missing from the org figure the check fails: with all the contracts given, `figures check` prints `NG ... R1_op_listed ...` with a `[fix: ...]` text and exits 1, and `chain build` rejects the set. Run `bled figures emit shop` after adding the contract.
 
 The figures directory also holds the world contract, `figures/world.json`: the text side of what the figures say about the whole service (blocks, tables, outside parties, limits). `bled new` writes it. The contracts (the operation contracts and the world contract) and the figures are checked as one pair, so with the operation missing from the org figure you also see a line `NG org:op GET /items/recent D1_pair ...`. Adding an operation that uses the tables the service already has does not change the world contract.
 

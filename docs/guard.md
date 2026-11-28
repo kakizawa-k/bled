@@ -2,6 +2,8 @@
 
 `python -m bled guard install | check | attack | selfmod` (and `python -m bled demo` for a five-minute walk). This page covers two things the tool does not do for you: splitting the connecting role from the running role, and putting the machine-code runtime behind a connection pooler.
 
+Five operation tests ran against fresh PostgreSQL 16.15 and 18.6 clusters on 2026-11-28. They covered installation, tenant-scoped reads, creation of a note with its audit record, role checks on deletion, and the remaining sample operations. The CI workflow runs these five tests on both major versions.
+
 
 ## What the guard does, and what it does not
 

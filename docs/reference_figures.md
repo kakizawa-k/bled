@@ -377,7 +377,7 @@ A difference is printed as one line per element and field. It gives the value an
 NG correlation:table notes D1_pair pii: the contracts say false (world contract: tables.pii); the figure says true
 ```
 
-There is no command yet that writes a world contract or the figures (see `status`). The world contracts of the two samples were made by reading their figures backwards.
+After editing the top-level `*.contract.json` files and `figures/world.json`, run `bled figures emit PROJECT` to create or update all four figures. Removing an element from the contracts removes it from the figures. Unchanged fields retain their annotations and provenance. Changed fields receive contract-derived provenance and keep their field-level `note`. The command validates the full set before writing.
 
 ## Known limits of the figure checks
 

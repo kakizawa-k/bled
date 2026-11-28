@@ -485,7 +485,7 @@ def null_derefs(steps, path, figure):
         if not p:
             return False
         rets = []
-        walk(p["steps"], "", lambda _l, _i, s, _p, _pa: rets.append(s["v"]) if s.get("op") == "return" else None)
+        walk(p["steps"], "", lambda _l, _i, s, _p, _pa: rets.append(s.get("v", ["c", None])) if s.get("op") == "return" else None)
         return any(r == ["c", None] for r in rets) and any(r != ["c", None] and r[0] not in ("c", "dict", "list") for r in rets)
 
     def expr(e, nn, nullable, at):

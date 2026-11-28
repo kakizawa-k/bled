@@ -1,6 +1,6 @@
 # Install
 
-Status: early. This page describes what exists in the tree today. The commands in it were run from a scratch directory outside the tree, with the package found through `PYTHONPATH` (2026-11-27, Windows 11, Python 3.12). `pip install` was **not** run for this page, and nothing was tried on a clean machine; see "Install with pip" below.
+Both the checkout and an installation into a fresh virtual environment have been exercised on Windows x64 with Python 3.12.
 
 ## What you need
 
@@ -37,14 +37,15 @@ Without it you get `No module named bled`. `python -m bled doctor` checks the ma
 
 ## Install with pip
 
-`pyproject.toml` names the package `bled` (version 0.0.1, license Apache-2.0), a console script `bled`, the standard build backend `setuptools.build_meta` (needs `setuptools>=68`), and the optional extra `sign`.
+`pyproject.toml` names the package `bled` (version 0.0.1, license Apache-2.0), a console script `bled`, the standard build backend `setuptools.build_meta` (needs `setuptools>=77`), and the optional extra `sign`.
 
 ```
-pip install .            # not run for this page: unconfirmed
-pip install ".[sign]"    # not run for this page: unconfirmed
+python -m pip install .
 ```
 
-Installing fetches the build tool from a package index, so it needs network access. The author of this page did not run it; treat it as the intended route, not a checked one. Until it is confirmed, the checkout route above is the one that was run.
+On 2026-11-28 the base package was installed in a fresh virtual environment. From outside the checkout, the installed CLI passed `bled new shop`, `bled figures emit shop` and `bled figures check`. Pip obtains the build dependency from a package index or cache.
+
+To include the optional signing library, use `python -m pip install ".[sign]"`.
 
 ## What is not in the package yet
 

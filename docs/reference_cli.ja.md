@@ -4,7 +4,7 @@
 
 ## 木の外から動かす
 
-`python -m bled` は、`PYTHONPATH` (`bled/` と `pyproject.toml` の在る dir) か、`pip install .` (ここでは未確認) で package を見つけます。shell ごとに 1 回設定します:
+`python -m bled` は、`PYTHONPATH` (`bled/` と `pyproject.toml` の在る dir) か、`pip install .` で package を見つけます。shell ごとに 1 回設定します:
 
 ```
 # bash (Git Bash, WSL, macOS, Linux), run from the root of this repository (the directory that contains bled/)
@@ -56,6 +56,7 @@ python -X utf8 -B -m bled --help
 | `python -m bled run` | run one mouth once in the reference runtime (any OS; no database: expression results come from a fake-return file) |
 | `python -m bled dev up` | check, seal, build and start a directory of contracts and flows (ports 8720-8724 only) |
 | `python -m bled dev down` | stop what `dev up` started (by pid file and command line, never by name) |
+| `python -m bled figures emit` | 全操作の契約と世界の契約から図を作成・更新する |
 | `python -m bled figures check` | check whole figures from a set of contracts |
 | `python -m bled chain build` | check the mouths in <dir> (pair.contract.json etc.) and write the store |
 | `python -m bled seal keygen` | make a key pair for sealing (keep the secret out of the repository) |
@@ -103,6 +104,7 @@ python -X utf8 -B -m bled --help
 | `dev up` | `--db` | no | - | fake expression results (JSON, keys = expression keys); default: <dir>/dev.db.json |
 | `dev up` | `--workers` | no | 1 | - |
 | `dev down` | `--out` | yes | - | - |
+| `figures emit` | `project` | yes | - | 操作の契約と figures/world.json のあるディレクトリ |
 | `figures check` | `contracts` | yes | - | - |
 | `figures check` | `--figures` | yes | - | directory with org.json, relation.json, correlation.json, dependency.json |
 | `chain build` | `dir` | yes | - | - |

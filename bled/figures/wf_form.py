@@ -19,7 +19,8 @@ TYPES_SIMPLE = {
 
 
 def load_form(path):
-    return json.load(open(path, encoding="utf-8"))
+    with open(path, encoding="utf-8") as source:
+        return json.load(source)
 
 
 FIELD_CLASSES = ("a", "b", "c", "d")          # a = 契約と突き合わせる / b = 図の中の決まりが読む / d = 強制されない宣言 (読む人の為。まだ、どの検査も強制しない)
@@ -103,6 +104,7 @@ def check_figures(form, figs):
     whys = set(form["why_values"])
     forbidden = set(form["forbidden_keys"])
     ids = {}          # "fig.type" -> set(id)
+    screen_keys = set()
     els = {}          # "fig.type" -> {id: element}
     for fname, fdef in form["figures"].items():
         fig = figs.get(fname)
@@ -148,6 +150,11 @@ def check_figures(form, figs):
                 E("E23", f"keys の値が、空でない文字列でない: {tkey} {eid}")
             elif canon_id(keys) is not None and eid != canon_id(keys):
                 E("E22", f"id が keys と合わない: {tkey} {eid} (keys から決まる id は {canon_id(keys)})")
+            elif tkey == "correlation.screen":
+                screen = (keys["route"], keys["root"])
+                if screen in screen_keys:
+                    E("E04", f"画面の keys が重なる: {tkey} {eid}")
+                screen_keys.add(screen)
             for k in _walk_keys(el):
                 if k in forbidden:
                     E("E16", f"持ってはいけない鍵 ({k}): {tkey} {eid}")

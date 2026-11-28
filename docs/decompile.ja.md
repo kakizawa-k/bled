@@ -84,7 +84,7 @@ def main():
 | `flow.ctx()` | ログインしている人の ctx |
 | `a.b`・`a[b]`・`[..]`・`{..}`・比べ・`and` / `or` / `not`・`len(x)` | 対応する式 |
 
-ほかの書き方 (`while`・`lambda`・`import`・知らない `db.` の種類・最上位の文) は、`to-flow` が断る。
+[64ケースの対応表](decompile_forms.ja.md)に、読み戻し・生成・実行を確認した書き方を掲載しています。`to-flow` は `while`・`lambda`・`import`・未定義の `db.` 呼び出し・関数の外の文を拒否します。
 
 ## Python に書けない key
 
@@ -139,16 +139,11 @@ Python は、識別子を NFKC で読む。全角の `a` は、名前 `a` と同
   名前と 1 つにならない。
 - 役の条件・`notin`・契約の `numbers`・`min`・`max`・`enum` の付いた本文の欄を持つ流れが、往復で同じで、
   binary と同じに動く。
-- `try` の中の失敗が、型の名前で拾われる。式が返す行の列が、契約と合わなければ 500。
+- 例外の型をタプルで書いた `try` は読み戻せますが、出し手がそのステップを拒否します。DBが返す行の列が契約と合わないときはHTTP 500になります。
 
 ## まだ実装していない所
 
-- `run` は、出し手がまだ書けない形を断る。view が言える 64 の形 (`to-flow` が読む) のうち、出し手が書くのは 23、断るのは 41:
-  method の呼び (14 個全部: `lower strip split replace startswith endswith count removesuffix get items pop clear setdefault
-  append`)・値としての `and` / `or` / `not` / 条件式・値としての比べ (出し手は `if` の条件にだけ書く)・`commit`・流れの手続きの
-  呼び (`fns.名前(...)`)・`len` 以外の組み込み・定数の小数と list・`try`・`return`・`is` / `is not` や比べでない値への `if`・
-  `for a, b in ...` (出し手は TypeError で止まり、`run` は同じ断りとして出す)。原因: `run` に、流れの 2 つ目の実装が無く
-  なったから。直す線: 出し手がその形を覚える (共有の部品に既に在る method が先) と、view は、すぐ動く。
+- 公開した64ケースでは、64件を読み戻し、53件を参照VMで実行できました。公開コマンド `bled emit` でも、手続き内の値なし `return` を含む同じ53件を書き出せました。[形式別の対応表](decompile_forms.ja.md)に、2つの生成経路と各ケースの拒否理由を掲載しています。
 - 断りは、その形を持つ一番外の文の行を言う (method の呼びを持つ `for` は、`for` の行)。直す線: 出し手の誤りが step の
   位置を持つ。
 - 流れの file の頭の欄 (`main` と `procs` の外) は、Python の text でなく `--like` から来る。流れの file が正本

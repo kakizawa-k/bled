@@ -23,6 +23,7 @@ HELP = {
     "dev up": ("check, seal, build and start a directory of contracts and flows on this machine (Windows x64)", "python -m bled dev up shop --out dev --port 8721 --db-port 8724", "0 = up, 2 = cannot start (port in use, OS not supported, ...)"),
     "dev down": ("stop what dev up started, by pid file and command line (never by name)", "python -m bled dev down --out dev", "0 = stopped"),
     "figures check": ("check the four whole figures against a set of contracts", "python -m bled figures check --figures shop/figures shop/op_0000000001.contract.json", "0 = all fit, 1 = a rule is broken, 2 = a figure is missing or has the wrong shape"),
+    "figures emit": ("update the four figures using every project contract and figures/world.json", "python -m bled figures emit shop", "0 = updated or already current, 1 = a rule is broken, 2 = cannot read or write"),
     "chain build": ("run the check bundle over a directory of mouths and write the store of admitted ones", "python -m bled chain build w --out store --figures shop/figures --lib lib.blex", "0 = all admitted, 1 = a mouth or a figure was refused (--verbose adds the raw paths), 2 = no mouth could be read"),
     "seal keygen": ("make a key pair for sealing (the secret stays out of the repository)", "python -m bled seal keygen --out keys", "0 = written"),
     "seal sign": ("re-run every check on the store and seal it only if all pass", "python -m bled seal sign store --key keys/seal.priv", "0 = sealed, 1 = not sealed"),

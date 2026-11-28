@@ -1,6 +1,6 @@
 # 入れ方
 
-状態: 初期。この頁は、今の木に在る物を書く。頁の command は、木の外の scratch の dir から、`PYTHONPATH` で package を見つける形で流した (2026-11-27・Windows 11・Python 3.12)。**`pip install` は流していない**。まっさらな機械でも試していない。下の「pip で入れる」を見る。
+Windows x64・Python 3.12で、チェックアウトからの起動と、新規仮想環境へのインストールを試しました。
 
 ## 要る物
 
@@ -37,14 +37,15 @@ set PYTHONPATH=%CD%
 
 ## pip で入れる
 
-`pyproject.toml` は、package 名 `bled` (版 0.0.1・license Apache-2.0)・console script `bled`・標準の build の道具 `setuptools.build_meta` (`setuptools>=68` が要る)・任意の extra `sign` を持つ。
+`pyproject.toml` は、package 名 `bled` (版 0.0.1・license Apache-2.0)・console script `bled`・標準の build の道具 `setuptools.build_meta` (`setuptools>=77` が要る)・任意の extra `sign` を持つ。
 
 ```
-pip install .            # この頁では流していない: 未確認
-pip install ".[sign]"    # この頁では流していない: 未確認
+python -m pip install .
 ```
 
-入れる時に build の道具を package の置き場から取るので、network が要る。この頁の書き手は流していない。見込みの道であって、確かめた道ではない。確かめるまでは、上の「木から流す」が、流した道。
+2026-11-28に、新しい仮想環境へ基本パッケージを入れ、リポジトリの外で `bled new shop`、`bled figures emit shop`、`bled figures check` が通りました。pip はビルドに必要な setuptools をパッケージインデックスまたはキャッシュから取得します。
+
+任意の署名ライブラリも入れる場合は `python -m pip install ".[sign]"` を使います。
 
 ## package にまだ無い物
 

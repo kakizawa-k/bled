@@ -18,6 +18,10 @@ README と論文の数字のうち、この repository で出し直せる物に�
 秒は、Windows 11 x64 の 1 台で、ほかの仕事が同時に走っている時の物です。空いた機械では短く成ります。
 今の木での実測: `all.py` の全部 **669 秒**・`all.py --quick` **136 秒** (7 本)。
 
+## Python表現の対応範囲
+
+`python -X utf8 -B repro/decompile_forms.py --check-docs` は固定した64ケースを流し、各判定を日英の対応表と照合します。[形式別の結果](decompile_forms.ja.md)を参照してください。この試験は毎回同じ入力を使い、`repro/all.py` とは別に実行します。
+
 ## この repository で出し直せる主張
 
 | 主張 | 命令 | 出る筈の数字 | 短い版 | 全部 |

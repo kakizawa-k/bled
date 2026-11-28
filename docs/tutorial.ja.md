@@ -91,20 +91,17 @@ python -m bled flow check shop/op_0000000002.contract.json bad.flow.json
 
 ## 5. 全体の図を揃える
 
-組織図は、操作を塊ごとに並べます。`shop/figures/org.json` の `elements` に、`GET /items` の隣へ足します。
+プロジェクト直下の全操作の契約と `shop/figures/world.json` から、4つの図を更新します。今回は `GET /items/recent` が組織図に加わります。同じ入力でもう一度流すと更新は0件です。
 
 ```
-{"type": "op", "id": "GET /items/recent", "keys": {"method": "GET", "path": "/items/recent"},
- "fields": {"block": {"src": "declared", "v": "items", "rule": "starter"}}}
-```
-
-```
+python -m bled figures emit shop
+  Updated 1 figure(s).
 python -m bled figures check --figures shop/figures shop/op_0000000001.contract.json shop/op_0000000002.contract.json
   OK op_0000000001
   OK op_0000000002
 ```
 
-操作が組織図に無いと、検査は落ちます: 契約を全部渡すと、`figures check` は `[fix: ...]` つきの `NG ... R1_op_listed ...` を出して終了 1 になり、`chain build` も束を断ります。上のとおり、組織図に足してください。
+操作が組織図に無いと、検査は落ちます: 契約を全部渡すと、`figures check` は `[fix: ...]` つきの `NG ... R1_op_listed ...` を出して終了 1 になり、`chain build` も束を断ります。契約を追加した後に `bled figures emit shop` を実行してください。
 
 図の dir には、世界の契約 `figures/world.json` も在ります: 図が service の全体について言う事 (塊・表・外の相手・上限) の、文章の側です。`bled new` が書きます。契約 (操作ごとの契約と世界の契約) と図は、1 つの対として確かめるので、操作が組織図に無い時は、`NG org:op GET /items/recent D1_pair ...` の行も出ます。service が既に持っている表を使う操作を足すだけなら、世界の契約は変わりません。
 
