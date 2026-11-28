@@ -167,9 +167,16 @@ def cmd_figures(a):
         from bled.figures import emit
         ctx = _ctx()
         st, lines = emit.update(a.project, lambda c: _contract_errors(c, ctx))
+    elif a.figures is not None:
+        st, lines = whole.check_dir(a.figures, [_load(x) for x in a.contracts])
     else:
-        contracts = [_load(x) for x in a.contracts]
-        st, lines = whole.check_dir(a.figures, contracts)
+        if len(a.contracts) != 1 or not Path(a.contracts[0]).is_dir():
+            raise ValueError(t("give one project directory, or use --figures DIR with contract files",
+                               "プロジェクトのディレクトリを1つ指定するか、--figures DIR と契約ファイルを指定してください"))
+        project = Path(a.contracts[0])
+        ctx = _ctx()
+        contracts, errors = whole.project_contracts(project, lambda c: _contract_errors(c, ctx))
+        st, lines = ("ng", errors) if errors else whole.check_dir(project / "figures", contracts)
     for x in lines:
         print(M.say(x))
     return {"ok": 0, "ng": 1}.get(st, 2)
@@ -511,8 +518,8 @@ def build_parser():
     x.add_argument("project", help=t("directory with *.contract.json and figures/world.json", "*.contract.json と figures/world.json のあるディレクトリ"))
     x.set_defaults(fn=cmd_figures)
     x = g.add_parser("check", help=t("check whole figures from a set of contracts", "契約の集まりから全体の図を調べる"))
-    x.add_argument("contracts", nargs="+")
-    x.add_argument("--figures", required=True, help=t("directory with org.json, relation.json, correlation.json, dependency.json", "org.json・relation.json・correlation.json・dependency.json の入った dir"))
+    x.add_argument("contracts", nargs="+", metavar="PROJECT|CONTRACT", help=t("project directory, or contract files with --figures", "プロジェクトのディレクトリ、または --figures と契約ファイル"))
+    x.add_argument("--figures", help=t("directory with org.json, relation.json, correlation.json, dependency.json", "org.json・relation.json・correlation.json・dependency.json の入った dir"))
     x.set_defaults(fn=cmd_figures)
     h = sub.add_parser("chain", help=t("run the check bundle and build the store of admissible mouths", "検査の束を通して、載せてよい口の集まりを作る")).add_subparsers(dest="sub", metavar="build")
     x = h.add_parser("build", help=t("check the mouths in <dir> (pair.contract.json etc.) and write the store", "<dir> の口 (pair.contract.json など) を検査して store に書く"))

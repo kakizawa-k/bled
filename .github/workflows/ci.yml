@@ -102,3 +102,4 @@ jobs:
           "$RUNNER_TEMP/venv/bin/bled" selftest
           "$RUNNER_TEMP/venv/bin/bled" new shop
           "$RUNNER_TEMP/venv/bin/bled" figures emit shop
+          "$RUNNER_TEMP/venv/bin/bled" figures check shop

@@ -109,20 +109,7 @@ def update(project, validate):
     project = Path(project)
     directory = project / "figures"
     with _writer_lock(directory):
-        contracts = []
-        ids, routes = set(), set()
-        for path in sorted(project.glob("*.contract.json")):
-            c = json.loads(path.read_text(encoding="utf-8"))
-            errors = validate(c)
-            if errors:
-                return "ng", ["NG %s %s %s: %s" % (path.name, *e) for e in errors]
-            tr = c.get("trigger", {})
-            route = (tr.get("method"), tr.get("path"))
-            if c["id"] in ids or (all(route) and route in routes):
-                return "ng", ["NG %s: duplicate operation id or route" % path.name]
-            ids.add(c["id"])
-            routes.add(route)
-            contracts.append(c)
-        if not contracts:
-            raise ValueError("no *.contract.json in %s" % project)
+        contracts, errors = whole.project_contracts(project, validate)
+        if errors:
+            return "ng", errors
         return _update(directory, contracts)

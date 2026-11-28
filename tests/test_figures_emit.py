@@ -34,6 +34,10 @@ class FiguresEmit(unittest.TestCase):
         second["origin"]["ledger_id"] = "op:GET /items/recent"
         (self.project / "op_0000000002.contract.json").write_text(json.dumps(second), encoding="utf-8")
         before = self.snapshot()
+        rc, out = run("figures", "check", str(self.project))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("R1_op_listed", out)
+        self.assertEqual(self.snapshot(), before)
         rc, out = self.emit()
         self.assertEqual(rc, 0, out)
         after = self.snapshot()
@@ -41,9 +45,32 @@ class FiguresEmit(unittest.TestCase):
         result = json.loads(after["org.json"])
         self.assertEqual(result["elements"][:-1], data["elements"])
         self.assertEqual(result["elements"][-1]["id"], "GET /items/recent")
-        self.assertEqual(whole.check_dir(self.figures, [newproj.contract(), second])[0], "ok")
+        result = run("figures", "check", str(self.project))
+        paths = sorted(str(p) for p in self.project.glob("*.contract.json"))
+        self.assertEqual(result, run("figures", "check", "--figures", str(self.figures), *paths))
+        self.assertEqual(result[0], 0, result[1])
+        self.assertIn("OK op_0000000002", result[1])
         self.assertEqual(self.emit()[0], 0)
         self.assertEqual(self.snapshot(), after)
+
+    def test_check_rejects_ambiguous_and_empty_inputs(self):
+        contract = next(self.project.glob("*.contract.json"))
+        for inputs in ([str(contract)], [str(self.project), str(contract)]):
+            rc, out = run("figures", "check", *inputs)
+            self.assertEqual(rc, 2)
+            self.assertIn("--figures", out)
+        contract.unlink()
+        rc, out = run("figures", "check", str(self.project))
+        self.assertEqual(rc, 2)
+        self.assertIn("no *.contract.json", out)
+
+    def test_project_check_names_the_unreadable_contract(self):
+        (self.project / "broken.contract.json").write_text("{", encoding="utf-8")
+        before = self.snapshot()
+        rc, out = run("figures", "check", str(self.project))
+        self.assertEqual(rc, 2)
+        self.assertIn("broken.contract.json", out)
+        self.assertEqual(self.snapshot(), before)
 
     def test_emit_from_world_only_and_distinguish_screens(self):
         for name in whole.FIG_NAMES:

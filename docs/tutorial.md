@@ -96,7 +96,7 @@ Update the four figures from all operation contracts in the project and `shop/fi
 ```
 python -m bled figures emit shop
   Updated 1 figure(s).
-python -m bled figures check --figures shop/figures shop/op_0000000001.contract.json shop/op_0000000002.contract.json
+python -m bled figures check shop
   OK op_0000000001
   OK op_0000000002
 ```

@@ -146,6 +146,30 @@ def _check_figs(figs, contracts, skip=frozenset(), universe=None):
     return ("ng" if bad else "ok"), lines
 
 
+def project_contracts(project, validate):
+    """Load the same complete, validated operation set for figures emit and check."""
+    contracts = []
+    ids, routes = set(), set()
+    for path in sorted(project.glob("*.contract.json")):
+        try:
+            c = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
+        errors = validate(c)
+        if errors:
+            return [], ["NG %s %s %s: %s" % (path.name, *e) for e in errors]
+        tr = c.get("trigger", {})
+        route = (tr.get("method"), tr.get("path"))
+        if c["id"] in ids or (all(route) and route in routes):
+            return [], ["NG %s: duplicate operation id or route" % path.name]
+        ids.add(c["id"])
+        routes.add(route)
+        contracts.append(c)
+    if not contracts:
+        raise ValueError("no *.contract.json in %s" % project)
+    return contracts, []
+
+
 def check_dir(figure_dir, contracts, universe=None, files=None):
     figs, err = load_figures(figure_dir, files)
     if figs is None:

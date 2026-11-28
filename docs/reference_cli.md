@@ -57,7 +57,7 @@ Positional arguments are required unless the table says otherwise. `required` is
 | `python -m bled dev up` | check, seal, build and start a directory of contracts and flows (ports 8720-8724 only) |
 | `python -m bled dev down` | stop what `dev up` started (by pid file and command line, never by name) |
 | `python -m bled figures emit` | update the four figures from all project contracts and the world contract |
-| `python -m bled figures check` | check whole figures from a set of contracts |
+| `python -m bled figures check` | check the four figures against all top-level operation contracts in a project without modifying files |
 | `python -m bled chain build` | check the mouths in <dir> (pair.contract.json etc.) and write the store |
 | `python -m bled seal keygen` | make a key pair for sealing (keep the secret out of the repository) |
 | `python -m bled seal sign` | re-run every check on the store and seal it only if all pass |
@@ -105,8 +105,8 @@ Positional arguments are required unless the table says otherwise. `required` is
 | `dev up` | `--workers` | no | 1 | - |
 | `dev down` | `--out` | yes | - | - |
 | `figures emit` | `project` | yes | - | directory containing *.contract.json and figures/world.json |
-| `figures check` | `contracts` | yes | - | - |
-| `figures check` | `--figures` | yes | - | directory with org.json, relation.json, correlation.json, dependency.json |
+| `figures check` | `PROJECT` / `CONTRACT ...` | yes | - | one project directory, or explicit contract files with `--figures DIR` |
+| `figures check` | `--figures` | with explicit files | - | directory containing the four figures and world.json |
 | `chain build` | `dir` | yes | - | - |
 | `chain build` | `--out` | no | store | - |
 | `chain build` | `--figures` | no | - | directory with the 4 whole figures (without it the result says: no figures) |

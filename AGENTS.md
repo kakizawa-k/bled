@@ -11,7 +11,7 @@ Bled: an AI-era way of building a backend, and its binary language. The Python p
 1. `python -X utf8 -B -m bled doctor` checks the machine.
 2. `python -m bled new <dir>` writes a one-operation starting project that already passes to the seal.
 3. Write the contract and the flow of each new operation: copy the nearest operation and change what differs (`docs/tutorial.md`, section 3; the contract and flow can also be built by code: `examples/tickets/gen.py`). Run `python -m bled figures emit <project>` to update the four figures from all operation contracts and `figures/world.json`.
-4. Check, build and seal: `contract check`, `flow check`, `emit`, `conform`, `figures check` (give it all the contracts), `chain build`, `seal keygen`, `seal sign`, `seal verify`.
+4. Check, build and seal: `contract check`, `flow check`, `emit`, `conform`, `figures check <project>`, `chain build`, `seal keygen`, `seal sign`, `seal verify`.
 5. Confirm: `python -m bled demo --no-db` (about 1 second) or `python -m bled run` on one mouth.
 
 Signposts: `docs/tutorial.md` (a second operation, step by step), `docs/reference_contract.md`, `docs/reference_flow.md`, `docs/reference_figures.md` (adding an operation), `docs/reference_errors.md` (every rule number and how to fix it), `docs/reference_cli.md`, `docs/quickstart.md`, `docs/guard.md` (the database side).
