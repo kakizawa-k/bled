@@ -58,6 +58,8 @@ jobs:
         run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py layer2-ci.json --out layer3-layer2-ci.json
+      - name: Execute the generated opencl observation
+        run: python -X utf8 -B repro/layer3_domains.py --targets opencl --out domain-opencl.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,6 +67,7 @@ jobs:
           path: |
             layer2-ci.json
             layer3-layer2-ci.json
+            domain-opencl.json
           if-no-files-found: error
 
   layer2-extended:
@@ -277,6 +280,8 @@ jobs:
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
+      - name: Execute the generated st observation
+        run: python -X utf8 -B repro/layer3_domains.py --targets st --out domain-st.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -284,6 +289,7 @@ jobs:
           path: |
             industrial.json
             layer3-industrial.json
+            domain-st.json
 
   layer3-domains:
     name: Non-predicate domain output executions
@@ -299,7 +305,7 @@ jobs:
           node-version: "22"
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fp-compiler ocaml-interp gfortran
       - run: python -m pip install ".[ingest]" lxml==5.4.0
-      - run: python -X utf8 -B repro/layer3_domains.py --out domain-receipts.json
+      - run: python -X utf8 -B repro/layer3_domains.py --targets python javascript sql pascal ocaml fortran xpath xslt --out domain-receipts.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-domain-evidence

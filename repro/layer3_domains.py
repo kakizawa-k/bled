@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from layer1 import cases
 from layer2 import same
 from layer2_inputs import vectors
-from layer2_reference import call
+from layer2_reference import call, version
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.domain_export import emit_observation
@@ -25,7 +25,7 @@ SCRIPTS = ("python", "javascript")
 ADDITIONS = {
     "subtract": SCALARS, "counter": SCALARS, "current": SCALARS, "derivative": SCALARS,
     "add32": SCRIPTS, "variable": SCRIPTS, "attribute": SCRIPTS, "edge": SCRIPTS,
-    "rung": SCRIPTS, "move": SCRIPTS, "store": SCRIPTS, "rounded": ("python",),
+    "rung": (*SCRIPTS, "st"), "grid-store": ("opencl",), "block-store": ("opencl",), "move": SCRIPTS, "store": SCRIPTS, "rounded": ("python",),
     "quantum": ("python",), "nodes": ("xslt",), "first-text": ("xpath",),
 }
 DOMAIN_RECORD = Path(__file__).with_name("layer3-domain-evidence.json")
@@ -35,6 +35,9 @@ DOMAIN_RECORD = Path(__file__).with_name("layer3-domain-evidence.json")
 def runtime(dest):
     if dest == "python":
         return "CPython " + sys.version.split()[0]
+    if dest in ("opencl", "st"):
+        with TemporaryDirectory() as temp:
+            return version(dest, Path(temp))
     if dest == "sql":
         return "SQLite " + sqlite3.sqlite_version
     if dest in ("xpath", "xslt"):
@@ -49,7 +52,16 @@ def runtime(dest):
         return dest + " " + value
 
 
-def execute(dest, source, data):
+def execute(dest, source, kind, data):
+    if dest == "opencl":
+        from layer2_domains import store
+        return store(source, data, workgroups=True)
+    if dest == "st":
+        from layer2_industrial import observe_motor
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "fee.st").write_bytes(source.encode())
+            return observe_motor(data, path, call)
     if dest == "sql":
         conn = sqlite3.connect(":memory:")
         try:
@@ -80,21 +92,26 @@ def execute(dest, source, data):
                            "console.log(JSON.stringify(JSON.parse(readFileSync(0,'utf8')).map(x=>observe(x))));")
                 command = ["node", "--disable-wasm-trap-handler", "--input-type=module", "-e", harness]
             return json.loads(call(command, path, json.dumps(data))[0])
+        real = kind in ("current", "derivative")
         if dest == "pascal":
             (path / "unit.inc").write_bytes(source.encode())
-            harness = ("program test;\n{$mode objfpc}\n{$I unit.inc}\nvar x: Int64;\n"
+            dtype = "Double" if real else "Int64"
+            harness = ("program test;\n{$mode objfpc}\n{$I unit.inc}\n" + f"var x: {dtype};\n"
                        "begin while not eof(input) do begin readln(x); writeln(Observe(x)); end; end.")
             (path / "driver.pas").write_text(harness, encoding="ascii")
             call(["fpc", "-odriver", "driver.pas"], path)
             command = [path / "driver"]
         elif dest == "ocaml":
             (path / "unit.ml").write_bytes(source.encode())
-            (path / "driver.ml").write_text('#use "unit.ml";;\ntry while true do print_int (observe (read_int ())); print_newline () done with End_of_file -> ();;\n', encoding="ascii")
+            report = 'Printf.printf "%.17g\\n" (observe (read_float ()))' if real else 'print_endline (string_of_int (observe (read_int ())))'
+            (path / "driver.ml").write_text('#use "unit.ml";;\ntry while true do ' + report + ' done with End_of_file -> ();;\n', encoding="ascii")
             command = ["ocaml", "driver.ml"]
         elif dest == "fortran":
             (path / "unit.f90").write_bytes(source.encode())
-            harness = ("program test\nuse observation\nimplicit none\ninteger(int64) :: x\ninteger :: status\n"
-                       "do\nread(*,*,iostat=status) x\nif (status /= 0) exit\nprint '(i0)', observe(x)\n"
+            dtype = "real(real64)" if real else "integer(int64)"
+            fmt = "es24.15" if real else "i0"
+            harness = (f"program test\nuse observation\nimplicit none\n{dtype} :: x\ninteger :: status\n"
+                       f"do\nread(*,*,iostat=status) x\nif (status /= 0) exit\nprint '({fmt})', observe(x)\n"
                        "end do\nend program")
             (path / "driver.f90").write_text(harness, encoding="ascii")
             call(["gfortran", "-std=f2008", "unit.f90", "driver.f90", "-o", "driver"], path)
@@ -102,6 +119,9 @@ def execute(dest, source, data):
         else:
             raise ValueError(f"unknown measurement target {dest}")
         text = call(command, path, "".join(f"{x}\n" for x in data))[0]
+        if real:
+            values = [float(line) for line in text.splitlines()]
+            return [int(v) if v.is_integer() else v for v in values]
         return [int(line.strip()) for line in text.splitlines()]
 
 
@@ -121,7 +141,7 @@ def measure(targets=None):
             for code in generated:
                 token = (dest, kind, code, input_digest(data))
                 if token not in cache:
-                    cache[token] = execute(dest, code, data)
+                    cache[token] = execute(dest, code, kind, data)
                 outputs.append(cache[token])
             if not same(outputs, expected) or same(outputs[0], outputs[1]):
                 raise ValueError(f"{key} -> {dest}: expected {expected!r}, observed {outputs!r}")

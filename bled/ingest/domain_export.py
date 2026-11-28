@@ -7,6 +7,7 @@ SCALAR_TARGETS = {"python", "javascript", "sql", "pascal", "ocaml", "fortran"}
 
 
 def _scalar(kind, n, target):
+    real = kind in ("current", "derivative")
     expression = f"x {ARITHMETIC[kind]} {n}"
     if target == "python":
         return f"def observe(x):\n    return {expression}\n"
@@ -15,12 +16,14 @@ def _scalar(kind, n, target):
     if target == "sql":
         return f"SELECT :x {ARITHMETIC[kind]} {n};\n"
     if target == "pascal":
-        return f"function Observe(x: Int64): Int64;\nbegin\n  Observe := {expression};\nend;\n"
+        dtype = "Double" if real else "Int64"
+        return f"function Observe(x: {dtype}): {dtype};\nbegin\n  Observe := {expression};\nend;\n"
     if target == "ocaml":
-        return f"let observe x = {expression}\n"
-    return ("module observation\n  use iso_fortran_env, only: int64\n  implicit none\ncontains\n"
-            "  pure function observe(x) result(y)\n    integer(int64), intent(in) :: x\n"
-            f"    integer(int64) :: y\n    y = {expression}_int64\n  end function\nend module\n")
+        return f"let observe x = x *. {n}.0\n" if real else f"let observe x = {expression}\n"
+    dtype, precision = ("real", "real64") if real else ("integer", "int64")
+    return (f"module observation\n  use iso_fortran_env, only: {precision}\n  implicit none\ncontains\n"
+            f"  pure function observe(x) result(y)\n    {dtype}({precision}), intent(in) :: x\n"
+            f"    {dtype}({precision}) :: y\n    y = {expression}{'.0' if real else ''}_{precision}\n  end function\nend module\n")
 
 
 def _xml(plan, target):
@@ -96,6 +99,13 @@ def _javascript(plan):
 
 def emit_observation(plan, target):
     """Operands have already passed the source profile's field and value checks."""
+    if target == "st" and plan.kind == "rung":
+        return ("FUNCTION Motor : BOOL\nVAR_INPUT Start, Enable : BOOL; END_VAR\n"
+                f"{plan.args['coil']} := {plan.args['contact']};\nEND_FUNCTION\n")
+    if target == "opencl" and plan.kind in ("grid-store", "block-store"):
+        index = "get_global_id(0)" if plan.kind == "grid-store" else "get_local_id(0)"
+        return ("__kernel void scale(__global int *out) {\n"
+                f"    out[{index}] = {plan.args['n']};\n}}\n")
     if plan.kind in ARITHMETIC and target in SCALAR_TARGETS:
         return _scalar(plan.kind, plan.args["n"], target)
     if plan.kind in ("first-text", "nodes"):

@@ -58,7 +58,7 @@ def opencl_device():
                  if d.type & cl.device_type.CPU), None)
 
 
-def store(source, data):
+def store(source, data, *, workgroups=False):
     import numpy as np
     import pyopencl as cl
     ctx = cl.Context([opencl_device()])
@@ -68,7 +68,10 @@ def store(source, data):
     for row in data:
         array = np.array(row["buffer"], dtype=np.int32)
         buf = cl.Buffer(ctx, cl.mem_flags.READ_WRITE | cl.mem_flags.COPY_HOST_PTR, hostbuf=array)
-        kernel(queue, (row["count"],), None, buf, global_offset=(row["offset"],)).wait()
+        if workgroups:
+            kernel(queue, (row["lanes"] * row["groups"],), (row["lanes"],), buf).wait()
+        else:
+            kernel(queue, (row["count"],), None, buf, global_offset=(row["offset"],)).wait()
         cl.enqueue_copy(queue, array, buf).wait()
         result.append(array.tolist())
     return result

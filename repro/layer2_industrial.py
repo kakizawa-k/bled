@@ -24,6 +24,11 @@ def run_ladder(source, data, work, call):
         + "</body></pou></pous></types><instances><configurations/></instances></project>"
     )
     call(["xvfb-run", "-a", "/usr/bin/python3", Path(__file__).with_name("layer2_beremiz.py")], work)
+    return observe_motor(data, work, call)
+
+
+def observe_motor(data, work, call):
+    """Compile the Motor function in fee.st and sample each input scan."""
     result = []
     for scans in data:
         lines = [
