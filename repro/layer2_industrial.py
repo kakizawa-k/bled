@@ -35,8 +35,11 @@ def _compile_st(work,call,lines):
               '\n'.join(lines) +
               '\nreturn 0;}')
     (work/"probe.c").write_text(driver)
-    call(["gcc","-I", lib/"C","probe.c","-lm","-o","probe"],work)
-    return [int(x) == 1 for x in call([work/"probe"],work)[0].splitlines()]
+    call(["gcc", "-O2", "-I", lib/"C","probe.c","-lm","-o","probe"],work)
+    lines = call([work/"probe"],work)[0].splitlines()
+    if any(x not in ("0", "1") for x in lines):
+        raise ValueError("invalid BOOL output")
+    return [x == "1" for x in lines]
 
 
 def run_analog(source, data, work, call):

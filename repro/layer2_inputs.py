@@ -16,10 +16,10 @@ def vectors(kind):
     if kind == "rung":
         return [[{"Start":False,"Enable":True},{"Start":True,"Enable":False},{"Start":True,"Enable":True}]], [
             [[{"Motor":False},{"Motor":True},{"Motor":True}]], [[{"Motor":True},{"Motor":False},{"Motor":True}]]]
-    if kind == "lookup":
+    if kind == "variable":
         return ["WORKERS", "workers", "missing"], [["7", None, None], ["8", None, None]]
-    if kind == "lookup-lower":
-        return ["WORKERS", "workers", "missing"], [[None, "7", None], [None, "8", None]]
+    if kind == "attribute":
+        return ["WORKERS", "workers", "missing"], [[None, 7, None], [None, 8, None]]
     if kind == "bounded-predicate":
         return [-16, 6, 7, 8, 15], [[False,False,True,True,True], [False,False,False,True,True]]
     if kind == "fee":

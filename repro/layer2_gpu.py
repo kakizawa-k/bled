@@ -17,7 +17,7 @@ def observe(lang, source, data, work, call):
         head, tail = source.rsplit("{", 1)
         if tail.strip() != "}":
             raise ValueError("expected an empty compute entry")
-        device.create_compute_pipeline(layout="auto",compute={"module":device.create_shader_module(code=source),"entry_point":"main"})
+        original = device.create_compute_pipeline(layout="auto",compute={"module":device.create_shader_module(code=source),"entry_point":"main"})
         counted = "@group(0) @binding(0) var<storage,read_write> hits:atomic<u32>;\n" + head + "{ atomicAdd(&hits,1u); }"
         pipeline = device.create_compute_pipeline(layout="auto",compute={"module":device.create_shader_module(code=counted),"entry_point":"main"})
         result = []
@@ -25,6 +25,10 @@ def observe(lang, source, data, work, call):
             buf = device.create_buffer(size=4,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC)
             bind = device.create_bind_group(layout=pipeline.get_bind_group_layout(0),entries=[{"binding":0,"resource":{"buffer":buf,"size":4}}])
             encoder=device.create_command_encoder()
+            unmodified = encoder.begin_compute_pass()
+            unmodified.set_pipeline(original)
+            unmodified.dispatch_workgroups(groups)
+            unmodified.end()
             run=encoder.begin_compute_pass()
             run.set_pipeline(pipeline)
             run.set_bind_group(0,bind)

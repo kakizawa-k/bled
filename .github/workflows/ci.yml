@@ -89,7 +89,7 @@ jobs:
           if ! command -v kotlinc >/dev/null; then sudo apt-get install -y kotlin; fi
           sudo apt-get install -y --no-install-recommends elan
           elan default leanprover/lean4:v4.19.0
-          python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "numpy<2" "scipy<1.16"
+          python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/bled-tools" "$RUNNER_TEMP/hcl-observer"

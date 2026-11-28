@@ -58,9 +58,9 @@ FORMS = {
     "rpg": ("decimal-fit", "dcl-s amount packed ( ?digits : ?scale ) ;"),
     "pli": ("decimal-fit", "dcl amount fixed decimal ( ?digits , ?scale ) ;"),
     "alloy": ("bounded-predicate", "pred free [ amount : Int ] { amount ?op ?n }"),
-    "cmake": ("lookup", "set ( ?key ?n )"),
-    "hcl": ("lookup-lower", "?key = ?n"),
-    "nix": ("lookup-lower", "{ ?key = ?n ; }"),
+    "cmake": ("variable", "set ( ?key ?n )"),
+    "hcl": ("attribute", "?key = ?n"),
+    "nix": ("attribute", "{ ?key = ?n ; }"),
     "xquery": ("nodes", "for $ o in / ?root / ?child where $ o / @ ?field ?op ?n return $ o"),
     "plsql": ("subtract", "BEGIN net := amount - ?n ; END ;"),
     "tsql": ("subtract", "SET @ net = @ amount - ?n ;"),
@@ -277,8 +277,10 @@ class Plan:
                     raise ValueError("expected a Boolean contact input")
                 scans.append({a["coil"]: value})
             return scans
-        if self.kind in ("lookup", "lookup-lower"):
-            return str(a["n"]) if data == a["key"] else None
+        if self.kind in ("variable", "attribute"):
+            if data != a["key"]:
+                return None
+            return str(a["n"]) if self.kind == "variable" else a["n"]
         if self.kind == "fee":
             return a["yes"] if above(data) else a["no"]
         if self.kind == "bounded-predicate":

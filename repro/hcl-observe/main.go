@@ -3,7 +3,6 @@ package main
 
 import (
     "encoding/json"
-    "fmt"
     "io"
     "os"
 
@@ -22,11 +21,12 @@ func main() {
         if attr, ok := attrs[key]; ok {
             value, diags := attr.Expr.Value(nil)
             if diags.HasErrors() { panic(diags.Error()) }
-            values = append(values, fmt.Sprint(value.AsBigFloat().Text('f', -1)))
+            n, accuracy := value.AsBigFloat().Int64()
+            if accuracy != 0 { panic("expected an exact integer") }
+            values = append(values, n)
         } else {
             values = append(values, nil)
         }
     }
     if err := json.NewEncoder(os.Stdout).Encode(values); err != nil { panic(err) }
 }
-

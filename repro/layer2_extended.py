@@ -47,6 +47,14 @@ PACKAGES = {"openqasm": "amazon-braket-default-simulator",
 
 
 def version(lang, work, call, missing):
+    if lang == "wolfram":
+        if not shutil.which("mathics"):
+            raise missing("Mathics3")
+        return "Mathics3 " + metadata.version("Mathics3")
+    if lang == "xquery" and shutil.which("dpkg-query"):
+        if not shutil.which("basex"):
+            raise missing("BaseX")
+        return "BaseX " + call(["dpkg-query","-W","-f=${Version}","basex"],work)[0].strip()
     if lang == "cuda":
         if not shutil.which("nvcc") or not shutil.which("nvidia-smi"):
             raise missing("nvcc and an NVIDIA CUDA device are required")
@@ -101,6 +109,10 @@ def version(lang, work, call, missing):
             name = pkg + " " + metadata.version(pkg)
         except metadata.PackageNotFoundError as exc:
             raise missing(pkg) from exc
+        if lang == "wgsl":
+            import wgpu
+            adapter = wgpu.gpu.request_adapter_sync(power_preference="low-power")
+            name += " / " + adapter.info["device"]
         if lang in ("glsl", "hlsl"):
             from layer2_gpu import context
             ctx = context()
@@ -278,7 +290,7 @@ def execute(lang, source, kind, data, call):
         if lang == "nix":
             (work/"source.nix").write_text(source)
             keys = " ".join(json.dumps(k) for k in data)
-            expr = 'let v = import ./source.nix; in map (k: if builtins.hasAttr k v then toString (builtins.getAttr k v) else null) ['+keys+']'
+            expr = 'let v = import ./source.nix; in map (k: if builtins.hasAttr k v then builtins.getAttr k v else null) ['+keys+']'
             (work/"probe.nix").write_text(expr)
             return json.loads(call(["nix-instantiate","--eval","--strict","--json","probe.nix"],work)[0])
         if lang == "hcl":
