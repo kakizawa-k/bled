@@ -2,11 +2,11 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 3,141 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 3,423 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 2,563 matched directions. The remaining 578 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 2,563 matched directions. The remaining 860 matched directions cover all other tested observations combined.
 
-Of the 6,642 cross-format directions, 3,064 matched. 77/82 inputs have a measured route to a different format, and 72/82 outputs have one from a different format. 3,583 of all 6,724 directions still lack an execution match.
+Of the 6,642 cross-format directions, 3,346 matched. 77/82 inputs have a measured route to a different format, and 72/82 outputs have one from a different format. 3,301 of all 6,724 directions still lack an execution match.
 
 Of the 77 inputs with native source observations, 77 have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.
 
@@ -26,6 +26,38 @@ python repro/layer3.py --hdl-input-evidence hdl-inputs.json
 ```
 
 [Source fixtures and native driver](../repro/layer3_hdl_inputs.py) · [Native source results](../repro/layer3-hdl-input-evidence.json)
+
+## Net amounts and subtraction in queries, native instructions and GPU kernels
+
+SQLite, Neo4j and RDFLib evaluated parameterized expressions for a net amount. A separate CUDA kernel subtracted the same deduction from buffer elements on an RTX 4090. An input of −1 returned −8 for a deduction of 7 and −9 for a deduction of 8. The GPU probe also checked multiple blocks and the guard words around the buffer. The database probes required one integer result per bound input.
+
+A COBOL receiving field uses signed binary storage. The three assembly fixtures use the result register of the selected x86-32, AArch64 or RV32I instruction. LLVM MC and Unicorn assembled and executed the original instructions. OpenCL C and WGSL kernels ran on PoCL and WebGPU, including empty and multi-workgroup inputs and guard-word checks. The same signed result batch and source variants determine matches for all rows.
+
+| Input | Matched outputs | New directions (✓⁵) |
+| --- | --- | --- |
+| SQL | 35 | 28 |
+| Cypher | 35 | 28 |
+| SPARQL | 35 | 28 |
+| OpenCL C | 35 | 33 |
+| WGSL | 35 | 4 |
+| x86 assembly | 35 | 32 |
+| Arm assembly | 35 | 32 |
+| RISC-V assembly | 35 | 32 |
+| COBOL | 35 | 32 |
+| CUDA C++ | 35 | 33 |
+
+```sh
+python repro/layer3_query_inputs.py --targets sql sparql --out queries.json
+python repro/layer3_query_inputs.py --targets cypher --out cypher.json
+python repro/layer3_compute_inputs.py --targets opencl --out opencl-source.json
+python repro/layer3_compute_inputs.py --targets wgsl --out wgsl-source.json
+python repro/layer3_cobol_inputs.py --out cobol-source.json
+python repro/layer3_isa_inputs.py --out isa-sources.json
+python repro/layer3_gpu_inputs.py --targets cuda --out cuda-source.json
+python repro/layer3.py --query-input-evidence queries.json cypher.json --cuda-input-evidence cuda-source.json --compute-input-evidence opencl-source.json wgsl-source.json --cobol-input-evidence cobol-source.json --isa-input-evidence isa-sources.json
+```
+
+[Database source measurements](../repro/layer3-query-input-evidence.json) · [CUDA source measurement](../repro/layer3-cuda-input-evidence.json)
 
 ## Literal table from an XSLT stylesheet
 
@@ -274,13 +306,13 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 3141 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 3423 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 148 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 3350 | Outside the target observation or fixed operand profile |
+| – | 3068 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 325 are within one discipline and 2816 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 352 are within one discipline and 3071 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
@@ -327,13 +359,13 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Input / output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 Web and servers | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 24/40 |
-| 2 OS and embedded | 38/56 | 31/49 | 20/35 | 8/42 | 28/49 | 20/42 | 32/56 | 32/56 | 12/28 | 5/28 | 28/56 | 16/42 | 12/35 |
+| 2 OS and embedded | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 8/28 | 37/56 | 22/42 | 12/35 |
 | 3 Mobile and desktop | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 15/20 | 5/20 | 35/40 | 20/30 | 15/25 |
-| 4 Enterprise | 10/48 | 7/42 | 5/30 | 4/36 | 7/42 | 5/36 | 9/48 | 8/48 | 3/24 | 1/24 | 7/48 | 4/36 | 3/30 |
+| 4 Enterprise | 15/48 | 13/42 | 7/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 6/24 | 2/24 | 10/48 | 6/36 | 3/30 |
 | 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
 | 6 Science and statistics | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
-| 7 Databases and analytics | 47/64 | 30/56 | 8/40 | 0/48 | 8/56 | 20/48 | 28/64 | 0/64 | 15/32 | 5/32 | 24/64 | 10/48 | 0/40 |
-| 8 GPU and games | 33/64 | 20/56 | 11/40 | 4/48 | 15/56 | 14/48 | 19/64 | 24/64 | 9/32 | 3/32 | 17/64 | 10/48 | 6/40 |
+| 7 Databases and analytics | 56/64 | 48/56 | 14/40 | 0/48 | 14/56 | 32/48 | 40/64 | 0/64 | 24/32 | 8/32 | 27/64 | 16/48 | 0/40 |
+| 8 GPU and games | 43/64 | 32/56 | 16/40 | 4/48 | 20/56 | 22/48 | 31/64 | 24/64 | 15/32 | 5/32 | 23/64 | 14/48 | 6/40 |
 | 9 Electronics | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
 | 10 Industrial | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 3/16 | 5/16 | 9/32 | 5/24 | 3/20 |
 | 11 Operations and build | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
@@ -461,15 +493,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | ✓+ | – | ✓+ | – | – | – | – | – |
-| Arm assembly | ✓+ | – | ✓+ | – | – | – | – | – |
-| RISC-V assembly | ✓+ | – | ✓+ | – | – | – | – | – |
+| x86 assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Arm assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| RISC-V assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | ✓³ | – | ✓+ | – | – | – | – | – |
+| COBOL | ✓³ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | S | – | S | – | – | – | – | – |
 | PL/I | S | – | S | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -488,16 +520,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | S | – | S | – | – | S | S | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
+| SQL | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | PL/SQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | T-SQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | DAX | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Power Query M | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Cypher | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
-| SPARQL | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
-| CUDA C++ | ✓³ | – | ✓³ | – | – | – | – | – |
-| OpenCL C | ✓+ | – | ✓+ | – | – | – | – | – |
+| Cypher | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| SPARQL | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| CUDA C++ | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | HLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | WGSL | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -548,15 +580,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | ✓ | – | – |
-| Arm assembly | – | – | – | – | – | ✓ | – |
-| RISC-V assembly | – | – | – | – | – | – | ✓ |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓ | ✓⁵ | ✓⁵ |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓ | ✓⁵ |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
@@ -575,16 +607,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | – | – | – | – | – |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | T-SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | DAX | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Power Query M | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Cypher | – | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
@@ -635,15 +667,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – |
+| x86 assembly | – | ✓⁵ | – | – | ✓⁵ |
+| Arm assembly | – | ✓⁵ | – | – | ✓⁵ |
+| RISC-V assembly | – | ✓⁵ | – | – | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | – | – | – | – |
+| COBOL | – | ✓⁵ | – | – | ✓⁵ |
 | RPG | – | – | – | – | – |
 | PL/I | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -662,19 +694,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | – | – | – | – | – |
+| SQL | – | ✓⁵ | – | – | ✓⁵ |
 | PL/SQL | – | ✓³ | – | – | ✓+ |
 | T-SQL | – | ✓³ | – | – | ✓+ |
 | PL/pgSQL | – | ✓³ | – | – | ✓+ |
 | DAX | – | ✓³ | – | – | – |
 | Power Query M | – | ✓³ | – | – | – |
-| Cypher | – | – | – | – | – |
-| SPARQL | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – |
+| Cypher | – | ✓⁵ | – | – | ✓⁵ |
+| SPARQL | – | ✓⁵ | – | – | ✓⁵ |
+| CUDA C++ | – | ✓⁵ | – | – | ✓⁵ |
+| OpenCL C | – | ✓⁵ | – | – | ✓⁵ |
 | GLSL | – | – | – | – | – |
 | HLSL | – | – | – | – | – |
-| WGSL | – | ✓³ | – | – | – |
+| WGSL | – | ✓³ | – | – | ✓⁵ |
 | Metal Shading Language | – | – | – | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -809,15 +841,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | – | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – | – |
+| x86 assembly | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| Arm assembly | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| RISC-V assembly | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | – | – | – | – | – | – |
+| COBOL | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | RPG | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -836,19 +868,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | – | – | – | – | – | – | – |
+| SQL | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | PL/SQL | – | – | ✓³ | – | – | – | ✓+ |
 | T-SQL | – | – | ✓³ | – | – | – | ✓+ |
 | PL/pgSQL | – | – | ✓³ | – | – | – | ✓+ |
 | DAX | – | – | ✓³ | – | – | – | – |
 | Power Query M | – | – | ✓³ | – | – | – | – |
-| Cypher | – | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – |
+| Cypher | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| SPARQL | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| CUDA C++ | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| OpenCL C | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
-| WGSL | – | – | ✓³ | – | – | – | – |
+| WGSL | – | – | ✓³ | – | – | – | ✓⁵ |
 | Metal Shading Language | – | – | – | – | – | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -896,15 +928,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| x86 assembly | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | Swift | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| COBOL | – | – | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -923,16 +955,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | SAS | – | – | – | – | B | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| SQL | – | – | – | – | – | – |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
-| Cypher | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
@@ -983,15 +1015,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Rust | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Ada | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – | – | – |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | Swift | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Kotlin | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Objective-C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | ✓² | – | – | – | – | – | – | – |
+| COBOL | ✓² | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1010,19 +1042,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SAS | S | – | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| SQL | ✓ | – | – | – | – | – | – | – |
+| SQL | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | PL/SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | T-SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | PL/pgSQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | DAX | ✓³ | – | ✓³ | – | ✓ | ✓ | – | – |
 | Power Query M | ✓³ | – | ✓³ | – | ✓ | ✓ | – | – |
-| Cypher | ✓³ | – | – | – | – | – | ✓ | – |
-| SPARQL | ✓³ | – | – | – | – | – | – | ✓ |
-| CUDA C++ | – | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – | – |
+| Cypher | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓ | – |
+| SPARQL | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
-| WGSL | ✓³ | – | ✓³ | – | – | ✓³ | – | – |
+| WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | – | ✓³ | – | – |
 | Metal Shading Language | – | – | – | – | – | – | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1157,15 +1189,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓³ | ✓³ | ✓³ | – |
 | Rust | ✓³ | ✓³ | ✓³ | – |
 | Ada | ✓³ | ✓³ | ✓³ | – |
-| x86 assembly | – | – | – | – |
-| Arm assembly | – | – | – | – |
-| RISC-V assembly | – | – | – | – |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | Swift | ✓³ | ✓³ | ✓³ | – |
 | Kotlin | ✓³ | ✓³ | ✓³ | – |
 | Objective-C | ✓³ | ✓³ | ✓³ | – |
 | Dart | ✓³ | ✓³ | ✓³ | – |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | – |
-| COBOL | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
 | ABAP | ✓³ | ✓³ | ✓³ | – |
@@ -1184,16 +1216,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓³ | ✓³ | ✓³ | – |
 | SAS | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | – |
-| SQL | – | – | – | – |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | PL/SQL | ✓³ | ✓³ | ✓³ | – |
 | T-SQL | ✓³ | ✓³ | ✓³ | – |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | – |
 | DAX | ✓³ | ✓³ | ✓³ | – |
 | Power Query M | ✓³ | ✓³ | ✓³ | – |
-| Cypher | – | – | – | – |
-| SPARQL | – | – | – | – |
-| CUDA C++ | – | – | – | – |
-| OpenCL C | – | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – |
@@ -1244,15 +1276,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | – | ✓ | – | – |
 | Rust | – | ✓ | – | – |
 | Ada | – | ✓ | – | – |
-| x86 assembly | – | – | – | – |
-| Arm assembly | – | – | – | – |
-| RISC-V assembly | – | – | – | – |
+| x86 assembly | – | ✓⁵ | – | – |
+| Arm assembly | – | ✓⁵ | – | – |
+| RISC-V assembly | – | ✓⁵ | – | – |
 | Swift | – | ✓ | – | – |
 | Kotlin | – | ✓ | – | – |
 | Objective-C | – | ✓ | – | – |
 | Dart | – | ✓ | – | – |
 | Object Pascal (Delphi) | – | ✓ | – | – |
-| COBOL | – | – | – | – |
+| COBOL | – | ✓⁵ | – | – |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
 | ABAP | – | ✓ | – | – |
@@ -1271,16 +1303,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | – | ✓ | – | – |
 | SAS | – | – | – | – |
 | Wolfram Language | – | ✓ | – | – |
-| SQL | – | – | – | – |
+| SQL | – | ✓⁵ | – | – |
 | PL/SQL | – | ✓³ | – | – |
 | T-SQL | – | ✓³ | – | – |
 | PL/pgSQL | – | ✓³ | – | – |
 | DAX | – | ✓³ | – | – |
 | Power Query M | – | ✓³ | – | – |
-| Cypher | – | – | – | – |
-| SPARQL | – | – | – | – |
-| CUDA C++ | – | – | – | – |
-| OpenCL C | – | – | – | – |
+| Cypher | – | ✓⁵ | – | – |
+| SPARQL | – | ✓⁵ | – | – |
+| CUDA C++ | – | ✓⁵ | – | – |
+| OpenCL C | – | ✓⁵ | – | – |
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | – | ✓³ | – | – |
@@ -1331,15 +1363,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Rust | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Ada | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – | – | – |
+| x86 assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| Arm assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| RISC-V assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | Swift | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Kotlin | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Objective-C | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | – | – | – | – | – |
+| COBOL | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
@@ -1358,16 +1390,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | S | – | – | – | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | ✓³ | – | – | – | ✓³ | ✓³ |
+| SQL | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
 | PL/SQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | T-SQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | PL/pgSQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | DAX | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | Power Query M | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Cypher | – | – | ✓³ | – | – | – | ✓³ | ✓³ |
-| SPARQL | – | – | ✓³ | – | – | – | ✓³ | ✓³ |
-| CUDA C++ | – | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – | – |
+| Cypher | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
+| SPARQL | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
+| CUDA C++ | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| OpenCL C | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
 | WGSL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
@@ -1418,15 +1450,15 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | C++ | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Rust | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Ada | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – |
+| x86 assembly | – | – | – | ✓⁵ | ✓⁵ | – |
+| Arm assembly | – | – | – | ✓⁵ | ✓⁵ | – |
+| RISC-V assembly | – | – | – | ✓⁵ | ✓⁵ | – |
 | Swift | – | – | ✓³ | ✓³ | ✓² | ✓³ |
 | Kotlin | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Objective-C | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | – | – | – |
+| COBOL | – | – | – | ✓⁵ | ✓⁵ | – |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
 | ABAP | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1445,16 +1477,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | MATLAB | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | – | – | – | – |
 | Wolfram Language | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | – | – | – | – |
+| SQL | – | – | – | ✓⁵ | ✓⁵ | – |
 | PL/SQL | – | – | – | ✓³ | ✓³ | – |
 | T-SQL | – | – | – | ✓³ | ✓³ | – |
 | PL/pgSQL | – | – | – | ✓³ | ✓³ | – |
 | DAX | – | – | – | ✓³ | ✓³ | – |
 | Power Query M | – | – | – | ✓³ | ✓³ | – |
-| Cypher | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – |
+| Cypher | – | – | – | ✓⁵ | ✓⁵ | – |
+| SPARQL | – | – | – | ✓⁵ | ✓⁵ | – |
+| CUDA C++ | – | – | – | ✓⁵ | ✓⁵ | – |
+| OpenCL C | – | – | – | ✓⁵ | ✓⁵ | – |
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | – | – | – | ✓³ | ✓³ | – |

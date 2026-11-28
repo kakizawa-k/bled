@@ -13,6 +13,11 @@ from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDD
 import layer3_patterns
 import layer3_alternate_sources
 from layer3_hdl_inputs import examples as hdl_examples
+from layer3_query_inputs import examples as query_examples
+from layer3_gpu_inputs import examples as gpu_examples
+from layer3_compute_inputs import examples as compute_examples
+from layer3_isa_inputs import examples as isa_examples
+from layer3_cobol_inputs import examples as cobol_examples
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.export import export_unit
@@ -23,6 +28,12 @@ from bled.measure.memwatch import under_pressure
 HERE = Path(__file__).resolve().parent
 RECEIPTS = HERE / "layer3-evidence.json"
 HDL_INPUTS = HERE / "layer3-hdl-input-evidence.json"
+QUERY_INPUTS = HERE / "layer3-query-input-evidence.json"
+CUDA_INPUT = HERE / "layer3-cuda-input-evidence.json"
+COMPUTE_INPUTS = HERE / "layer3-compute-input-evidence.json"
+ISA_INPUTS = HERE / "layer3-isa-input-evidence.json"
+COBOL_INPUT = HERE / "layer3-cobol-input-evidence.json"
+
 
 
 def collect(directory, supplements):
@@ -146,6 +157,11 @@ def main():
     p.add_argument("--science-evidence", type=Path, default=SCIENCE_EVIDENCE, help="R and Julia source and target receipts")
     p.add_argument("--pattern-evidence", nargs="+", type=Path, default=[layer3_patterns.EVIDENCE],
                    help="execution receipts for shared target programs")
+    p.add_argument("--compute-input-evidence", nargs="+", type=Path, default=[COMPUTE_INPUTS])
+    p.add_argument("--isa-input-evidence", type=Path, default=ISA_INPUTS)
+    p.add_argument("--cobol-input-evidence", type=Path, default=COBOL_INPUT)
+    p.add_argument("--query-input-evidence", nargs="+", type=Path, default=[QUERY_INPUTS], help="native SQL, Cypher and SPARQL net amounts")
+    p.add_argument("--cuda-input-evidence", type=Path, default=CUDA_INPUT, help="CUDA kernel native source execution on an NVIDIA workstation")
     p.add_argument("--hdl-input-evidence", type=Path, default=HDL_INPUTS, help="native signed subtraction circuits")
     p.add_argument("--contact-evidence", type=Path, default=CONTACT_EVIDENCE, help="native C contact and scan observations")
     p.add_argument("--workstation-evidence", nargs="+", type=Path, default=[layer3_patterns.WORKSTATION_EVIDENCE],
@@ -180,11 +196,22 @@ def main():
     cells = pattern_cells
     for suite, fresh, _ in overlays:
         cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
-    hdl_records = json.loads(args.hdl_input_evidence.read_text(encoding="utf8"))
+    alternate_inputs = [(hdl_examples(), [args.hdl_input_evidence], HDL_INPUTS),
+                        (query_examples(), args.query_input_evidence, QUERY_INPUTS),
+                        (compute_examples(), args.compute_input_evidence, COMPUTE_INPUTS),
+                        (isa_examples(), [args.isa_input_evidence], ISA_INPUTS),
+                        (cobol_examples(), [args.cobol_input_evidence], COBOL_INPUT),
+                        ([r for r in gpu_examples() if r["language"] == "cuda"], [args.cuda_input_evidence], CUDA_INPUT)]
+    fixtures = [fixture for examples, _, _ in alternate_inputs for fixture in examples]
+    native_batches = [[rec for path in paths for rec in json.loads(path.read_text(encoding="utf8"))]
+                      for _, paths, _ in alternate_inputs]
+    observations = [rec for batch in native_batches for rec in batch]
     cells, alternate_stats = layer3_alternate_sources.apply(
-        cells, hdl_examples(), hdl_records, records, domain_records, pattern_records + workstation)
-    if args.write and args.hdl_input_evidence != HDL_INPUTS:
-        HDL_INPUTS.write_text(json.dumps(hdl_records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+        cells, fixtures, observations, records, domain_records, pattern_records + workstation)
+    if args.write:
+        for (_, paths, frozen), native in zip(alternate_inputs, native_batches, strict=True):
+            if paths != [frozen]:
+                frozen.write_text(json.dumps(native, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     if args.write and args.workstation_evidence != [layer3_patterns.WORKSTATION_EVIDENCE]:
         layer3_patterns.WORKSTATION_EVIDENCE.write_text(json.dumps(workstation, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     if args.write and args.pattern_evidence != [layer3_patterns.EVIDENCE]:
@@ -213,7 +240,7 @@ def main():
         for suite, _, frozen in overlays:
             previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
         previous, previous_stats = layer3_alternate_sources.apply(
-            previous, hdl_examples(), json.loads(HDL_INPUTS.read_text(encoding="utf8")), published,
+            previous, fixtures, [r for _, _, file in alternate_inputs for r in json.loads(file.read_text(encoding="utf8"))], published,
             json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
             frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
         if previous != cells:

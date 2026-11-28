@@ -68,6 +68,26 @@ jobs:
         with:
           name: layer3-patterns
           path: pattern-receipts.json
+      - name: Run signed net amounts in SQLite and RDFLib
+        run: python -X utf8 -B repro/layer3_query_inputs.py --targets sql sparql --out query-inputs.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-query-inputs
+          path: query-inputs.json
+          if-no-files-found: error
+      - name: Execute native COBOL, ISA and OpenCL subtraction sources
+        run: |
+          python -X utf8 -B repro/layer3_cobol_inputs.py --out cobol-source.json
+          python -X utf8 -B repro/layer3_isa_inputs.py --out isa-sources.json
+          python -X utf8 -B repro/layer3_compute_inputs.py --targets opencl --out opencl-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-subtraction-inputs
+          path: |
+            cobol-source.json
+            isa-sources.json
+            opencl-source.json
+          if-no-files-found: error
       - name: Simulate signed subtraction from three circuit sources
         run: python -X utf8 -B repro/layer3_hdl_inputs.py --out hdl-inputs.json
       - uses: actions/upload-artifact@v4
@@ -164,6 +184,15 @@ jobs:
         with:
           name: layer3-hcl-predicates
           path: hcl-predicates.json
+          if-no-files-found: error
+      - name: Run the original WGSL subtraction kernel on WebGPU
+        env:
+          LP_NUM_THREADS: "2"
+        run: python -X utf8 -B repro/layer3_compute_inputs.py --targets wgsl --out wgsl-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-wgsl-input
+          path: wgsl-source.json
           if-no-files-found: error
       - name: Run generated MATLAB scalar functions in GNU Octave
         run: python -X utf8 -B repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.json
@@ -263,6 +292,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]" neo4j==5.28.2
+      - name: Run a parameterized net amount in Neo4j
+        env:
+          BLED_LAYER2_DBS: "1"
+        run: python -X utf8 -B repro/layer3_query_inputs.py --targets cypher --out cypher-input.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-cypher-input
+          path: cypher-input.json
+          if-no-files-found: error
       - name: Measure standalone Oracle and Neo4j predicates
         env:
           BLED_LAYER2_DBS: "1"
@@ -344,6 +382,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
+      - name: Run an input Metal subtraction kernel on the device
+        run: python -X utf8 -B repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-metal-input
+          path: metal-input.json
+          if-no-files-found: error
       - name: Compare integer predicates on the Metal device
         run: python -X utf8 -B repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json
       - uses: actions/upload-artifact@v4
@@ -554,6 +599,22 @@ jobs:
           path: evidence/scalar-st
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-query-inputs
+          path: evidence/layer3-query-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-cypher-input
+          path: evidence/layer3-cypher-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-subtraction-inputs
+          path: evidence/layer3-subtraction-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-wgsl-input
+          path: evidence/layer3-wgsl-input
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-patterns
           path: evidence/patterns
       - uses: actions/download-artifact@v4
@@ -587,6 +648,10 @@ jobs:
           --document-evidence evidence/documents/document-receipts.json
           --contact-evidence evidence/contacts/contact-receipts.json
           --hdl-input-evidence evidence/hdl-inputs/hdl-inputs.json
+          --isa-input-evidence evidence/layer3-subtraction-inputs/isa-sources.json
+          --cobol-input-evidence evidence/layer3-subtraction-inputs/cobol-source.json
+          --compute-input-evidence evidence/layer3-subtraction-inputs/opencl-source.json evidence/layer3-wgsl-input/wgsl-source.json
+          --query-input-evidence evidence/layer3-query-inputs/query-inputs.json evidence/layer3-cypher-input/cypher-input.json
           --pattern-evidence evidence/patterns/pattern-receipts.json
           evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
           evidence/wgsl-patterns/wgsl-patterns.json evidence/wgsl-patterns/graphics-patterns.json

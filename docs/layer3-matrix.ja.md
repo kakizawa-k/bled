@@ -2,11 +2,11 @@
 
 [English](layer3-matrix.md)
 
-6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,141方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
+6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,423方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
 
-一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計578方向です。
+一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計860方向です。
 
-異なる形式間の6,642方向のうち3,064方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は72/82です。全6,724方向のうち、実行一致を確認できていないのは3,583方向です。
+異なる形式間の6,642方向のうち3,346方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は72/82です。全6,724方向のうち、実行一致を確認できていないのは3,301方向です。
 
 元の処理系で観測できた77入力のうち、77入力でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。RPG・PL/I・Apex・VBA・SASは、今回の入力例を元の処理系で照合できていません。
 
@@ -26,6 +26,38 @@ python repro/layer3.py --hdl-input-evidence hdl-inputs.json
 ```
 
 [回路の入力例と実行手順](../repro/layer3_hdl_inputs.py)・[元の処理系の実測値](../repro/layer3-hdl-input-evidence.json)
+
+## 基幹業務・問い合わせ・CPU命令・GPUでの減算
+
+SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額を求めました。CUDAでは同じ減算をバッファの各要素に適用してRTX 4090で実行しました。入力が−1なら、7を引く版が−8、8を引く版が−9になります。GPUでは複数ブロックでの実行とバッファ前後の保護領域を、データベースでは各入力に対して整数が1件返ることを確認しました。
+
+COBOLでは符号付きのバイナリ項目に差引額を格納しました。x86-32、AArch64、RV32Iの元命令をLLVM MCでアセンブルし、Unicornで実行して結果レジスタを読みました。OpenCL CとWGSLはPoCLとWebGPUで実行し、空入力・複数ワークグループ・バッファ前後の保護領域も検証しました。各行で同じ符号付き入力と2通りのソースを使っています。
+
+| 入力 | 一致した出力先 | 新規方向（✓⁵） |
+| --- | --- | --- |
+| SQL | 35 | 28 |
+| Cypher | 35 | 28 |
+| SPARQL | 35 | 28 |
+| OpenCL C | 35 | 33 |
+| WGSL | 35 | 4 |
+| x86 assembly | 35 | 32 |
+| Arm assembly | 35 | 32 |
+| RISC-V assembly | 35 | 32 |
+| COBOL | 35 | 32 |
+| CUDA C++ | 35 | 33 |
+
+```sh
+python repro/layer3_query_inputs.py --targets sql sparql --out queries.json
+python repro/layer3_query_inputs.py --targets cypher --out cypher.json
+python repro/layer3_compute_inputs.py --targets opencl --out opencl-source.json
+python repro/layer3_compute_inputs.py --targets wgsl --out wgsl-source.json
+python repro/layer3_cobol_inputs.py --out cobol-source.json
+python repro/layer3_isa_inputs.py --out isa-sources.json
+python repro/layer3_gpu_inputs.py --targets cuda --out cuda-source.json
+python repro/layer3.py --query-input-evidence queries.json cypher.json --cuda-input-evidence cuda-source.json --compute-input-evidence opencl-source.json wgsl-source.json --cobol-input-evidence cobol-source.json --isa-input-evidence isa-sources.json
+```
+
+[データベースの元処理系の実測値](../repro/layer3-query-input-evidence.json)・[CUDA入力の実測値](../repro/layer3-cuda-input-evidence.json)
 
 ## XSLTの表をHTMLに書き出す
 
@@ -274,13 +306,13 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
-| ✓ | 3141 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
+| ✓ | 3423 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
 | S | 148 | 生成済み。元の処理系で観測できず |
 | T | 76 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 3350 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 3068 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
-一致した方向のうち、同一分野内は325方向、分野をまたぐものは2816方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
+一致した方向のうち、同一分野内は352方向、分野をまたぐものは3071方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
 ## 比較の範囲
 
@@ -327,13 +359,13 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | 入力／出力 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 Web・サーバー | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 24/40 |
-| 2 OS・組み込み・低レベル | 38/56 | 31/49 | 20/35 | 8/42 | 28/49 | 20/42 | 32/56 | 32/56 | 12/28 | 5/28 | 28/56 | 16/42 | 12/35 |
+| 2 OS・組み込み・低レベル | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 8/28 | 37/56 | 22/42 | 12/35 |
 | 3 スマホ・デスクトップ | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 15/20 | 5/20 | 35/40 | 20/30 | 15/25 |
-| 4 銀行・基幹業務・企業システム | 10/48 | 7/42 | 5/30 | 4/36 | 7/42 | 5/36 | 9/48 | 8/48 | 3/24 | 1/24 | 7/48 | 4/36 | 3/30 |
+| 4 銀行・基幹業務・企業システム | 15/48 | 13/42 | 7/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 6/24 | 2/24 | 10/48 | 6/36 | 3/30 |
 | 5 通信・分散処理・関数型 | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
 | 6 科学計算・統計 | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
-| 7 データベース・データ分析 | 47/64 | 30/56 | 8/40 | 0/48 | 8/56 | 20/48 | 28/64 | 0/64 | 15/32 | 5/32 | 24/64 | 10/48 | 0/40 |
-| 8 GPU・映像・ゲーム | 33/64 | 20/56 | 11/40 | 4/48 | 15/56 | 14/48 | 19/64 | 24/64 | 9/32 | 3/32 | 17/64 | 10/48 | 6/40 |
+| 7 データベース・データ分析 | 56/64 | 48/56 | 14/40 | 0/48 | 14/56 | 32/48 | 40/64 | 0/64 | 24/32 | 8/32 | 27/64 | 16/48 | 0/40 |
+| 8 GPU・映像・ゲーム | 43/64 | 32/56 | 16/40 | 4/48 | 20/56 | 22/48 | 31/64 | 24/64 | 15/32 | 5/32 | 23/64 | 14/48 | 6/40 |
 | 9 半導体・電子回路 | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
 | 10 工場・工作機械・物理シミュレーション | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 3/16 | 5/16 | 9/32 | 5/24 | 3/20 |
 | 11 運用・自動化・ビルド | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
@@ -461,15 +493,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | ✓+ | – | ✓+ | – | – | – | – | – |
-| Arm assembly | ✓+ | – | ✓+ | – | – | – | – | – |
-| RISC-V assembly | ✓+ | – | ✓+ | – | – | – | – | – |
+| x86 assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Arm assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| RISC-V assembly | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | ✓³ | – | ✓+ | – | – | – | – | – |
+| COBOL | ✓³ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | S | – | S | – | – | – | – | – |
 | PL/I | S | – | S | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -488,16 +520,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | S | – | S | – | – | S | S | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
+| SQL | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | PL/SQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | T-SQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓+ | – | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | DAX | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Power Query M | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Cypher | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
-| SPARQL | ✓³ | – | ✓³ | – | – | ✓³ | ✓³ | – |
-| CUDA C++ | ✓³ | – | ✓³ | – | – | – | – | – |
-| OpenCL C | ✓+ | – | ✓+ | – | – | – | – | – |
+| Cypher | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| SPARQL | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| CUDA C++ | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | HLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | WGSL | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -548,15 +580,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | ✓ | – | – |
-| Arm assembly | – | – | – | – | – | ✓ | – |
-| RISC-V assembly | – | – | – | – | – | – | ✓ |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓ | ✓⁵ | ✓⁵ |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓ | ✓⁵ |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
@@ -575,16 +607,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | – | – | – | – | – |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | T-SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | DAX | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Power Query M | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Cypher | – | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
@@ -635,15 +667,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – |
+| x86 assembly | – | ✓⁵ | – | – | ✓⁵ |
+| Arm assembly | – | ✓⁵ | – | – | ✓⁵ |
+| RISC-V assembly | – | ✓⁵ | – | – | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | – | – | – | – |
+| COBOL | – | ✓⁵ | – | – | ✓⁵ |
 | RPG | – | – | – | – | – |
 | PL/I | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -662,19 +694,19 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | – | – | – | – | – |
+| SQL | – | ✓⁵ | – | – | ✓⁵ |
 | PL/SQL | – | ✓³ | – | – | ✓+ |
 | T-SQL | – | ✓³ | – | – | ✓+ |
 | PL/pgSQL | – | ✓³ | – | – | ✓+ |
 | DAX | – | ✓³ | – | – | – |
 | Power Query M | – | ✓³ | – | – | – |
-| Cypher | – | – | – | – | – |
-| SPARQL | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – |
+| Cypher | – | ✓⁵ | – | – | ✓⁵ |
+| SPARQL | – | ✓⁵ | – | – | ✓⁵ |
+| CUDA C++ | – | ✓⁵ | – | – | ✓⁵ |
+| OpenCL C | – | ✓⁵ | – | – | ✓⁵ |
 | GLSL | – | – | – | – | – |
 | HLSL | – | – | – | – | – |
-| WGSL | – | ✓³ | – | – | – |
+| WGSL | – | ✓³ | – | – | ✓⁵ |
 | Metal Shading Language | – | – | – | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -809,15 +841,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| x86 assembly | – | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – | – |
+| x86 assembly | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| Arm assembly | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| RISC-V assembly | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | – | – | – | – | – | – |
+| COBOL | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | RPG | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -836,19 +868,19 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAS | – | – | – | – | – | – | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SQL | – | – | – | – | – | – | – |
+| SQL | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | PL/SQL | – | – | ✓³ | – | – | – | ✓+ |
 | T-SQL | – | – | ✓³ | – | – | – | ✓+ |
 | PL/pgSQL | – | – | ✓³ | – | – | – | ✓+ |
 | DAX | – | – | ✓³ | – | – | – | – |
 | Power Query M | – | – | ✓³ | – | – | – | – |
-| Cypher | – | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – |
+| Cypher | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| SPARQL | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| CUDA C++ | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| OpenCL C | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
-| WGSL | – | – | ✓³ | – | – | – | – |
+| WGSL | – | – | ✓³ | – | – | – | ✓⁵ |
 | Metal Shading Language | – | – | – | – | – | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -896,15 +928,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| x86 assembly | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | Swift | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| COBOL | – | – | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -923,16 +955,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | SAS | – | – | – | – | B | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| SQL | – | – | – | – | – | – |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
-| Cypher | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
@@ -983,15 +1015,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Rust | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Ada | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – | – | – |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | Swift | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Kotlin | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Objective-C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | ✓² | – | – | – | – | – | – | – |
+| COBOL | ✓² | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1010,19 +1042,19 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SAS | S | – | – | – | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| SQL | ✓ | – | – | – | – | – | – | – |
+| SQL | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | PL/SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | T-SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | PL/pgSQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | DAX | ✓³ | – | ✓³ | – | ✓ | ✓ | – | – |
 | Power Query M | ✓³ | – | ✓³ | – | ✓ | ✓ | – | – |
-| Cypher | ✓³ | – | – | – | – | – | ✓ | – |
-| SPARQL | ✓³ | – | – | – | – | – | – | ✓ |
-| CUDA C++ | – | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – | – |
+| Cypher | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓ | – |
+| SPARQL | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
-| WGSL | ✓³ | – | ✓³ | – | – | ✓³ | – | – |
+| WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | – | ✓³ | – | – |
 | Metal Shading Language | – | – | – | – | – | – | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1157,15 +1189,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓³ | ✓³ | ✓³ | – |
 | Rust | ✓³ | ✓³ | ✓³ | – |
 | Ada | ✓³ | ✓³ | ✓³ | – |
-| x86 assembly | – | – | – | – |
-| Arm assembly | – | – | – | – |
-| RISC-V assembly | – | – | – | – |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | Swift | ✓³ | ✓³ | ✓³ | – |
 | Kotlin | ✓³ | ✓³ | ✓³ | – |
 | Objective-C | ✓³ | ✓³ | ✓³ | – |
 | Dart | ✓³ | ✓³ | ✓³ | – |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | – |
-| COBOL | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
 | ABAP | ✓³ | ✓³ | ✓³ | – |
@@ -1184,16 +1216,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓³ | ✓³ | ✓³ | – |
 | SAS | – | – | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | – |
-| SQL | – | – | – | – |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | PL/SQL | ✓³ | ✓³ | ✓³ | – |
 | T-SQL | ✓³ | ✓³ | ✓³ | – |
 | PL/pgSQL | ✓³ | ✓³ | ✓³ | – |
 | DAX | ✓³ | ✓³ | ✓³ | – |
 | Power Query M | ✓³ | ✓³ | ✓³ | – |
-| Cypher | – | – | – | – |
-| SPARQL | – | – | – | – |
-| CUDA C++ | – | – | – | – |
-| OpenCL C | – | – | – | – |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – |
@@ -1244,15 +1276,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | – | ✓ | – | – |
 | Rust | – | ✓ | – | – |
 | Ada | – | ✓ | – | – |
-| x86 assembly | – | – | – | – |
-| Arm assembly | – | – | – | – |
-| RISC-V assembly | – | – | – | – |
+| x86 assembly | – | ✓⁵ | – | – |
+| Arm assembly | – | ✓⁵ | – | – |
+| RISC-V assembly | – | ✓⁵ | – | – |
 | Swift | – | ✓ | – | – |
 | Kotlin | – | ✓ | – | – |
 | Objective-C | – | ✓ | – | – |
 | Dart | – | ✓ | – | – |
 | Object Pascal (Delphi) | – | ✓ | – | – |
-| COBOL | – | – | – | – |
+| COBOL | – | ✓⁵ | – | – |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
 | ABAP | – | ✓ | – | – |
@@ -1271,16 +1303,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | – | ✓ | – | – |
 | SAS | – | – | – | – |
 | Wolfram Language | – | ✓ | – | – |
-| SQL | – | – | – | – |
+| SQL | – | ✓⁵ | – | – |
 | PL/SQL | – | ✓³ | – | – |
 | T-SQL | – | ✓³ | – | – |
 | PL/pgSQL | – | ✓³ | – | – |
 | DAX | – | ✓³ | – | – |
 | Power Query M | – | ✓³ | – | – |
-| Cypher | – | – | – | – |
-| SPARQL | – | – | – | – |
-| CUDA C++ | – | – | – | – |
-| OpenCL C | – | – | – | – |
+| Cypher | – | ✓⁵ | – | – |
+| SPARQL | – | ✓⁵ | – | – |
+| CUDA C++ | – | ✓⁵ | – | – |
+| OpenCL C | – | ✓⁵ | – | – |
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | – | ✓³ | – | – |
@@ -1331,15 +1363,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Rust | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Ada | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – | – | – |
+| x86 assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| Arm assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| RISC-V assembly | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | Swift | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Kotlin | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Objective-C | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | – | – | – | – | – |
+| COBOL | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
@@ -1358,16 +1390,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | S | – | – | – | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | ✓³ | – | – | – | ✓³ | ✓³ |
+| SQL | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
 | PL/SQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | T-SQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | PL/pgSQL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | DAX | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
 | Power Query M | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Cypher | – | – | ✓³ | – | – | – | ✓³ | ✓³ |
-| SPARQL | – | – | ✓³ | – | – | – | ✓³ | ✓³ |
-| CUDA C++ | – | – | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – | – | – |
+| Cypher | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
+| SPARQL | – | – | ✓³ | ✓⁵ | – | – | ✓³ | ✓³ |
+| CUDA C++ | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
+| OpenCL C | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
 | WGSL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
@@ -1418,15 +1450,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Rust | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Ada | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| x86 assembly | – | – | – | – | – | – |
-| Arm assembly | – | – | – | – | – | – |
-| RISC-V assembly | – | – | – | – | – | – |
+| x86 assembly | – | – | – | ✓⁵ | ✓⁵ | – |
+| Arm assembly | – | – | – | ✓⁵ | ✓⁵ | – |
+| RISC-V assembly | – | – | – | ✓⁵ | ✓⁵ | – |
 | Swift | – | – | ✓³ | ✓³ | ✓² | ✓³ |
 | Kotlin | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Objective-C | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | – | – | – |
+| COBOL | – | – | – | ✓⁵ | ✓⁵ | – |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
 | ABAP | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1445,16 +1477,16 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | SAS | – | – | – | – | – | – |
 | Wolfram Language | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
-| SQL | – | – | – | – | – | – |
+| SQL | – | – | – | ✓⁵ | ✓⁵ | – |
 | PL/SQL | – | – | – | ✓³ | ✓³ | – |
 | T-SQL | – | – | – | ✓³ | ✓³ | – |
 | PL/pgSQL | – | – | – | ✓³ | ✓³ | – |
 | DAX | – | – | – | ✓³ | ✓³ | – |
 | Power Query M | – | – | – | ✓³ | ✓³ | – |
-| Cypher | – | – | – | – | – | – |
-| SPARQL | – | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – |
+| Cypher | – | – | – | ✓⁵ | ✓⁵ | – |
+| SPARQL | – | – | – | ✓⁵ | ✓⁵ | – |
+| CUDA C++ | – | – | – | ✓⁵ | ✓⁵ | – |
+| OpenCL C | – | – | – | ✓⁵ | ✓⁵ | – |
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | – | – | – | ✓³ | ✓³ | – |

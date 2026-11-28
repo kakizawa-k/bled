@@ -1,4 +1,8 @@
 """Layer-one input dialects. Fragment rules consume the entire input."""
+from .gpu_inputs import METAL_SUBTRACTION_GRAMMAR
+from .isa_inputs import SUBTRACTION_GRAMMAR
+from .compute_inputs import OPENCL_SUBTRACTION_GRAMMAR
+
 TREE = {
     name: name for name in """
     javascript typescript java csharp php ruby go c cpp rust ada swift kotlin
@@ -12,29 +16,29 @@ TREE.update(systemverilog="verilog")
 # Each start rule accepts a syntax fragment in its stated dialect. Field names
 # are grammar roles, so changing an identifier or operand changes the unit.
 FRAGMENTS = {
-    "opencl": r'''start: kernel
+    "opencl": r'''start: kernel | signed_subtract_kernel
 kernel: "__kernel" "void" NAME "(" "__global" "int" "*" NAME ")" "{" store "}"
-store: NAME "[" "get_global_id" "(" INT ")" "]" "=" INT ";"''',
+store: NAME "[" "get_global_id" "(" INT ")" "]" "=" INT ";"''' + OPENCL_SUBTRACTION_GRAMMAR,
     "metal": r'''start: kernel
-kernel: "kernel" "void" NAME "(" "device" "int" "*" NAME "," "uint" NAME "[[" "thread_position_in_grid" "]]" ")" "{" store "}"
-store: NAME "[" NAME "]" "=" INT ";"''',
-    "x86": r'''start: add_immediate
+kernel: "kernel" "void" NAME "(" "device" "int" "*" NAME "," "uint" NAME "[[" "thread_position_in_grid" "]]" ")" "{" (store | signed_subtract) "}"
+store: NAME "[" NAME "]" "=" INT ";"''' + METAL_SUBTRACTION_GRAMMAR,
+    "x86": r'''start: add_immediate | sub_immediate
 add_immediate: "add" dest "," immediate
 dest: /e(ax|bx|cx|dx)/
-immediate: INT''',
-    "arm": r'''start: add_immediate
+immediate: INT''' + SUBTRACTION_GRAMMAR["x86"],
+    "arm": r'''start: add_immediate | sub_immediate
 add_immediate: "add" dest "," source "," "#" immediate
 dest: REG
 source: REG
 REG: /w([12][0-9]|30|[0-9])/
-immediate: INT''',
+immediate: INT''' + SUBTRACTION_GRAMMAR["arm"],
     "riscv": r'''start: add_immediate
 add_immediate: "addi" dest "," source "," immediate
 dest: REG
 source: REG
 REG: /a[0-7]/
 immediate: SIGNED_INT''',
-    "cobol": r'''start: item | posting
+    "cobol": r'''start: item | posting | deduction
 posting: "COMPUTE"i data_name rounding? "=" data_name "*" INT "/" INT "."
 rounding: "ROUNDED"i
 item: level data_name "PIC"i decimal_picture "."
@@ -42,7 +46,10 @@ level: "01"
 data_name: /[a-zA-Z][a-zA-Z0-9-]*/
 decimal_picture: "9" "(" whole_digits ")" "V"i "9" "(" fractional_digits ")"
 whole_digits: INT
-fractional_digits: INT''',
+fractional_digits: INT
+deduction: wide_item wide_item net_compute
+wide_item: level data_name "USAGE"i "BINARY-DOUBLE"i "SIGNED"i "."
+net_compute: "COMPUTE"i data_name "=" data_name "-" INT "."''',
     "rpg": r'''start: declaration
 declaration: "dcl-s"i NAME packed_type ";"
 packed_type: "packed"i "(" precision ":" scale ")"
@@ -86,6 +93,8 @@ comparison: "[" NAME "]" ">=" INT''',
 conditional: "if" comparison "then" INT "else" INT
 comparison: NAME ">=" INT''',
     "cypher": r'''start: "MATCH" "(" NAME ":" NAME ")" where_clause "RETURN" NAME
+     | scalar_subtract
+scalar_subtract: "RETURN" "$" NAME ("-"|"+") INT "AS" NAME
 where_clause: "WHERE" property ">=" INT
 property: NAME "." NAME''',
     "verilogams": r'''start: "analog" contribution

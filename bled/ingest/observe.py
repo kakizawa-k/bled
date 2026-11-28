@@ -4,7 +4,8 @@ from decimal import Decimal, ROUND_HALF_UP
 import re
 from xml.etree import ElementTree as ET
 
-from . import XSL, PLC, collection_profiles
+from . import XSL, PLC, collection_profiles, gpu_inputs, hdl_inputs, query_inputs
+from . import isa_inputs, cobol_inputs, compute_inputs
 
 
 class Unsupported(ValueError):
@@ -225,6 +226,11 @@ def _ladder(tree):
     return Plan("rung", variables)
 
 
+ALTERNATE_READERS = {language: module.operands
+                     for module in (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs)
+                     for language in module.TARGETS}
+
+
 def lower(unit):
     if unit.get("format") != "bled.source/1":
         raise Unsupported("expected bled.source/1")
@@ -244,9 +250,9 @@ def lower(unit):
                 raise
             return Plan(*captured)
         return Plan("predicate", args)
-    if lang in ("verilog", "systemverilog", "vhdl"):
-        from .hdl_inputs import operands
-        captured = operands(lang, tree)
+    reader = ALTERNATE_READERS.get(lang)
+    if reader is not None:
+        captured = reader(lang, tree)
         if captured is not None:
             return Plan(*captured)
     if lang not in FORMS:
