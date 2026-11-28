@@ -23,7 +23,7 @@ from bled.measure.memcap import run_capped
 from bled.measure.memwatch import under_pressure
 
 SAMPLES = 5
-RESIDENT = set("x86 arm riscv sql sparql cuda opencl glsl hlsl wgsl gcode xslt xpath cypher openqasm dax tsql metal html css plsql plpgsql st ladder alloy".split())
+RESIDENT = set("x86 arm riscv sql sparql cuda opencl glsl hlsl wgsl gcode xslt xpath cypher openqasm dax tsql metal html css plsql plpgsql st ladder alloy wolfram hcl".split())
 
 
 def checked_sample(action, expected):

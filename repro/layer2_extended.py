@@ -113,7 +113,7 @@ def version(lang, work, call, missing):
         if not os.environ.get("BLED_LAYER2_DBS"):
             raise missing("disposable Oracle Free and Neo4j CI services (BLED_LAYER2_DBS)")
         if lang == "plsql":
-            out = _oracle("select banner from v$version where banner like 'Oracle Database%';", work, call)
+            out = _oracle("select banner from v$version where rownum = 1;", work, call)
             return out.strip()
         with _neo4j() as driver:
             return driver.get_server_info().agent
@@ -238,6 +238,15 @@ def _pred(lang, source, data, work, call):
         program = "for x = [" + csv + ']; fprintf("%d\\n", freeFee(x)); end'
     elif lang == "wolfram":
         file, cmd = "fee.m", ["mathics", "-q", "-f", "fee.m"]
+        if ACTIVE.get() is not None:
+            import re
+            program += ("Do[t = AbsoluteTiming[Map[Function[x,Boole[free[x]]], {" + csv
+                        + '}]]; Print["BLED ",Round[1000000000*t[[1]]]," ",'
+                        + 'StringJoin[Map[ToString,t[[2]]]]],{6}]')
+            (work / file).write_text(program, encoding="utf-8")
+            out = call(cmd, work)[0]
+            readings = re.findall(r"^BLED\s+(\d+)\s+([01]+)\s*$", out, re.MULTILINE)
+            return native_samples([(int(ns), [v == "1" for v in bits]) for ns, bits in readings])
         program += "Scan[(Print[Boole[free[#]]]) &, {" + csv + "}]"
     elif lang == "gdscript":
         file, cmd = "fee.gd", ["godot4", "--headless", "--path", str(work), "--script", "fee.gd"]
@@ -262,7 +271,7 @@ def _pred(lang, source, data, work, call):
     (work / file).write_text(program, encoding="utf-8")
     if build:
         call(build, work)
-    out = sample(lambda: call(cmd, work)[0]) if lang == "wolfram" else call(cmd, work)[0]
+    out = call(cmd, work)[0]
     return [line.strip() == "1" for line in out.splitlines() if line.strip() in ("0", "1")]
 
 
@@ -427,7 +436,9 @@ def execute(lang, source, kind, data, call):
             (work / "probe.nix").write_text(expr)
             return sample(lambda: json.loads(call(["nix-instantiate", "--eval", "--strict", "--json", "probe.nix"], work)[0]))
         if lang == "hcl":
-            return sample(lambda: json.loads(call(["bled-hcl-observe", *data], work, source)[0]))
+            if ACTIVE.get() is not None:
+                return native_samples(json.loads(call(["bled-hcl-observe", "--timed", *data], work, source)[0]))
+            return json.loads(call(["bled-hcl-observe", *data], work, source)[0])
         if lang == "xquery":
             (work / "query.xq").write_text(source)
             result = []
