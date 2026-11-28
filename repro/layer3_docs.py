@@ -35,6 +35,29 @@ def render(rows, records, base_cells, cells, ja):
              if base_cells[key][dest] != cells[key][dest]}
     scientific = {pair for pair in extra if pair[0] in ("r", "julia")}
     embedded = {pair for pair in extra if pair[0] in ("c", "cpp", "rust")}
+    banking = {pair for pair in extra if pair[0] in ("cobol", "abap")}
+    lines += [tr("## Banking and enterprise source examples", "## 銀行・基幹業務からの追加入力"), "",
+              tr(f"Of the 4,975 directions outside the profiles at 44a90a9, {len(banking)} now match. Each source variant was tried against all 82 outputs. The four ✓² cells below had no previous match.",
+                 f"44a90a9で範囲外だった4,975方向のうち、{len(banking)}方向で新たに一致しました。各例の変更前後を82出力すべてに試しました。下記4方向は全対応表で✓²と表示します。"), ""]
+    table([tr("Source", "入力"), tr("Standalone targets", "生成先"), tr("Behavior", "処理"), tr("Observed values in cents", "実測値（セント）")],
+          [["COBOL", "ABAP / SQL", tr("Apply 5% or 15% to a signed posting and round to whole cents, with ties away from zero.",
+                                      "正負の金額に5%または15%を掛け、最も近い整数セントに丸める。ちょうど半分は絶対値が大きい方へ。"),
+            tr("At 5%, 9 / 10 / 11 give 0 / 1 / 1. At 15%, +10 and −10 give +2 and −2.",
+               "5%では9・10・11が順に0・1・1。15%では+10が+2、−10が−2。")],
+           ["ABAP", "COBOL / SQL", tr("Sum signed postings in the selected currency (USD or EUR). Repeated postings count separately.",
+                                      "指定通貨（USDまたはEUR）の金額を合計。同じ明細も件数分を計上。"),
+            tr("USD +125, EUR +90, USD −30 give USD 95 or EUR 90. An empty ledger gives 0. Two EUR refunds of 7 give −14.",
+               "USD +125、EUR +90、USD −30の3明細はUSD指定で95、EUR指定で90。空の台帳は0。EURの7セントの返金2件は−14。")]])
+    lines += [tr("The unit contains a COBOL COMPUTE ... ROUNDED statement or an ABAP internal-table loop. Each generated fragment runs in its own host with only declarations, input setup and output collection. GnuCOBOL compiles the COBOL programs, the open-source abaplint transpiler/runtime executes ABAP, and SQLite executes parameterized SQL. SAP application-server behavior is unmeasured.",
+                 "BledにはCOBOLのCOMPUTE ... ROUNDED文またはABAPの内部テーブルのループを取り込みます。生成した処理は変数宣言・入力の準備・結果の取得を補ったホスト上で単独実行しました。COBOLはGnuCOBOL、ABAPはオープンソースのabaplint変換器と実行環境、SQLはSQLiteで実行しました。SAP純正サーバーでの動作は未検証です。"), "",
+              tr("Inputs use signed integer cents up to 10,000,000 in magnitude, positive whole percentages through 100, and at most 128 ledger rows with three uppercase ASCII currency letters. The fixtures exercise two rates on 11 amounts and two currency filters on six ledgers. Each result is compared with the native source, the Bled operation and a fixed oracle. Currency conversion, other decimal scales, database transactions and overflow behavior are outside this profile.",
+                 "入力は絶対値1,000万以下の整数セント、率は1～100の整数%、台帳は最大128明細、通貨コードは英大文字3文字です。11通りの金額に2種類の率を適用し、6通りの台帳を2種類の通貨で集計して、元の処理系・Bled・生成先の実測値を固定した期待値と照合しました。為替換算、別の小数桁数、データベースの取引処理、桁あふれは対象外です。"), "",
+              '```sh', 'python repro/layer3_examples.py --banking --out fresh-banking.json',
+              'python repro/layer3.py --banking-evidence fresh-banking.json', '```', "",
+              tr("Use GnuCOBOL, Node and both abaplint packages pinned in CI. Set BLED_ABAP_TOOLS to the npm prefix containing those packages.",
+                 "GnuCOBOLとNode、およびCIで版を固定したabaplintの2パッケージを使います。BLED_ABAP_TOOLSにはそのnpmのインストール先を指定します。"), "",
+              tr("[Banking inputs and expected values](../repro/layer3-banking-examples.json) · [Runtime versions, output hashes and observations](../repro/layer3-banking-evidence.json)",
+                 "[入力と期待値](../repro/layer3-banking-examples.json)・[処理系の版、生成物のハッシュ、実測値](../repro/layer3-banking-evidence.json)"), ""]
     lines += [tr("## OS and embedded source examples", "## OS・組み込みからの追加入力"), "",
               tr(f"Of the 4,984 directions outside the profiles at d87ff4e, {len(embedded)} now match. Both variants of each source were tried against all 82 targets. Each of these three examples emits an x86-32, AArch64 and RV32I instruction block. The full matrix marks these additional source matches with ✓².",
                  f"d87ff4eで範囲外だった4,984方向のうち、{len(embedded)}方向が新たに一致しました。各例の変更前後を82出力すべてに試し、3例ともx86-32・AArch64・RV32Iの命令列を書き出せました。全対応表では追加した例での一致を✓²で示します。"), ""]
@@ -76,8 +99,8 @@ def render(rows, records, base_cells, cells, ja):
               tr("[Science inputs and explicit expected values](../repro/layer3-science-examples.json) · [Native versions, hashes and observations](../repro/layer3-science-evidence.json)",
                  "[科学計算の入力と期待値](../repro/layer3-science-examples.json)・[処理系のバージョン、ハッシュ、実測結果](../repro/layer3-science-evidence.json)"), ""]
     lines += [tr("## Additional web, mobile and functional inputs", "## Web・モバイル・関数型からの追加入力"), "",
-              tr(f"These three inputs add {len(extra - scientific - embedded)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
-                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra - scientific - embedded)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
+              tr(f"These three inputs add {len(extra - scientific - embedded - banking)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
+                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra - scientific - embedded - banking)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
     table([tr("Discipline and source", "分野・元の形式"), tr("New outputs", "追加した出力先"), tr("Behavior and boundaries", "振る舞いと境界")],
           [[tr("Web · JavaScript", "Web・JavaScript"), "SQL / XSLT",
             tr("Read all values of a decoded query key. Switching tag to lang changes the selection. Empty input, absent keys, case, repeated keys, empty strings, Unicode and literal + or %2B are preserved according to URLSearchParams.getAll.",
@@ -133,8 +156,8 @@ def render(rows, records, base_cells, cells, ja):
     lines += [tr(f"Of the matched directions, {same_group} are within one discipline and {counts['✓'] - same_group} cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.",
                  f"一致した方向のうち、同一分野内は{same_group}方向、分野をまたぐものは{counts['✓'] - same_group}方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。"), ""]
     lines += [tr("## What each comparison covers","## 比較の範囲"), "",
-        tr("Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
-           "各形式で表に記載した方言の基本例を使い、C・C++・Rust・JavaScript・Swift・OCaml・R・Juliaでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
+        tr("Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R, Julia, COBOL and ABAP also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
+           "各形式で表に記載した方言の基本例を使い、C・C++・Rust・JavaScript・Swift・OCaml・R・Julia・COBOL・ABAPでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
         tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
            "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
         tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
@@ -178,8 +201,8 @@ def render(rows, records, base_cells, cells, ja):
          "条件式と1命令の加算に加え、Cのビット抽出・C++のリング位置・Rustのバイト復元を3命令セットで比較。フラグや作業レジスタは結果比較の範囲外。"),
         ("Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop.",
          "メソッドや関数を直接呼び出す。アプリのライフサイクルと画面のイベント処理は範囲外。"),
-        ("COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type.",
-         "COBOLは代入時の丸めと桁あふれ、RPG・PL/Iは指定桁数で表現できるかを扱う。真偽を返す条件式とも区別。"),
+        ("COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. Additional profiles compare rounded percentage postings and single-currency ledger totals.",
+         "COBOLは代入時の丸めと桁あふれ、RPG・PL/Iは指定桁数で表現できるかを扱う。追加入力例では端数を丸めた金額と通貨別の台帳合計を比較。"),
         ("The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures.",
          "スカラー述語と、OCamlでの順序付き左畳み込みを扱う。メッセージ順序、ストリームの遅延評価、分散処理の障害は範囲外。"),
         ("The R sample quantile and Julia interior stencil add vector inputs alongside the scalar predicates. The SAS table filter has a separate observation.",

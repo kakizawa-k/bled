@@ -9,7 +9,7 @@ from layer2 import same
 from layer3 import RECEIPTS, matrix
 from layer3_evidence import run_output
 from layer3_domains import DOMAIN_RECORD
-from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, apply_examples
+from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, apply_examples
 from bled import ingest
 from bled.ingest.export import export_unit
 from bled.ingest.observe import Unsupported
@@ -99,12 +99,26 @@ def evidence_faults():
             continue
         raise ValueError(f"{sample_id} -> {isa}: swapped results escaped detection")
 
+    earlier = apply_examples(earlier, embedded, suite="embedded")
+    banking = json.loads(BANKING_EVIDENCE.read_text(encoding="utf8"))
+    for index, row in enumerate(banking):
+        for destination in [None, *row["targets"]]:
+            changed = deepcopy(banking)
+            rec = changed[index]
+            values = rec["source_values"] if destination is None else rec["targets"][destination]["values"]
+            values.reverse()
+            try:
+                apply_examples(earlier, changed, suite="banking")
+            except ValueError:
+                continue
+            raise ValueError(f"{row['language']} / {destination}: swapped banking observations escaped detection")
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and eighteen receipt faults checked")
+        print("Strict comparison, profile refusals and twenty-four receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

@@ -2,9 +2,31 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 1,588 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 1,592 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 1,444 matched directions. The remaining 144 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 1,444 matched directions. The remaining 148 matched directions cover all other tested observations combined.
+
+## Banking and enterprise source examples
+
+Of the 4,975 directions outside the profiles at 44a90a9, 4 now match. Each source variant was tried against all 82 outputs. The four ✓² cells below had no previous match.
+
+| Source | Standalone targets | Behavior | Observed values in cents |
+| --- | --- | --- | --- |
+| COBOL | ABAP / SQL | Apply 5% or 15% to a signed posting and round to whole cents, with ties away from zero. | At 5%, 9 / 10 / 11 give 0 / 1 / 1. At 15%, +10 and −10 give +2 and −2. |
+| ABAP | COBOL / SQL | Sum signed postings in the selected currency (USD or EUR). Repeated postings count separately. | USD +125, EUR +90, USD −30 give USD 95 or EUR 90. An empty ledger gives 0. Two EUR refunds of 7 give −14. |
+
+The unit contains a COBOL COMPUTE ... ROUNDED statement or an ABAP internal-table loop. Each generated fragment runs in its own host with only declarations, input setup and output collection. GnuCOBOL compiles the COBOL programs, the open-source abaplint transpiler/runtime executes ABAP, and SQLite executes parameterized SQL. SAP application-server behavior is unmeasured.
+
+Inputs use signed integer cents up to 10,000,000 in magnitude, positive whole percentages through 100, and at most 128 ledger rows with three uppercase ASCII currency letters. The fixtures exercise two rates on 11 amounts and two currency filters on six ledgers. Each result is compared with the native source, the Bled operation and a fixed oracle. Currency conversion, other decimal scales, database transactions and overflow behavior are outside this profile.
+
+```sh
+python repro/layer3_examples.py --banking --out fresh-banking.json
+python repro/layer3.py --banking-evidence fresh-banking.json
+```
+
+Use GnuCOBOL, Node and both abaplint packages pinned in CI. Set BLED_ABAP_TOOLS to the npm prefix containing those packages.
+
+[Banking inputs and expected values](../repro/layer3-banking-examples.json) · [Runtime versions, output hashes and observations](../repro/layer3-banking-evidence.json)
 
 ## OS and embedded source examples
 
@@ -116,17 +138,17 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 1588 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 1592 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 76 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 4975 | Outside the target observation or fixed operand profile |
+| – | 4971 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 273 are within one discipline and 1315 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 275 are within one discipline and 1317 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
-Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
+Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R, Julia, COBOL and ABAP also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
 
 The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.
 
@@ -171,7 +193,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | 1 Web and servers | 64/64 | 32/56 | 40/40 | 8/48 | 56/56 | 40/48 | 1/64 | 16/64 | 0/32 | 8/32 | 16/64 | 1/48 | 24/40 |
 | 2 OS and embedded | 38/56 | 28/49 | 20/35 | 4/42 | 28/49 | 20/42 | 0/56 | 8/56 | 0/28 | 4/28 | 8/56 | 0/42 | 12/35 |
 | 3 Mobile and desktop | 40/40 | 20/35 | 25/25 | 5/30 | 35/35 | 25/30 | 1/40 | 10/40 | 0/20 | 5/20 | 10/40 | 1/30 | 15/25 |
-| 4 Enterprise | 9/48 | 4/42 | 5/30 | 2/36 | 7/42 | 5/36 | 0/48 | 2/48 | 0/24 | 1/24 | 2/48 | 0/36 | 3/30 |
+| 4 Enterprise | 9/48 | 4/42 | 5/30 | 4/36 | 7/42 | 5/36 | 2/48 | 2/48 | 0/24 | 1/24 | 2/48 | 0/36 | 3/30 |
 | 5 Distributed and functional | 56/56 | 28/49 | 35/35 | 7/42 | 49/49 | 35/42 | 1/56 | 14/56 | 0/28 | 7/28 | 14/56 | 1/42 | 21/35 |
 | 6 Science and statistics | 40/48 | 20/42 | 25/30 | 5/36 | 35/42 | 25/36 | 2/48 | 10/48 | 0/24 | 5/24 | 12/48 | 0/36 | 15/30 |
 | 7 Databases and analytics | 6/64 | 0/56 | 3/40 | 0/48 | 3/56 | 3/48 | 19/64 | 0/64 | 0/32 | 0/32 | 0/64 | 0/48 | 0/40 |
@@ -189,7 +211,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Web and servers | The examples observe an amount predicate and JavaScript query-value selection. Network I/O is outside scope. |
 | OS and embedded | Alongside the predicates and single-instruction addition examples, C bitfields, C++ ring indices and Rust byte decoding are checked on three target ISAs. Flags and scratch registers are outside the result comparison. |
 | Mobile and desktop | Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop. |
-| Enterprise | COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type. |
+| Enterprise | COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. Additional profiles compare rounded percentage postings and single-currency ledger totals. |
 | Distributed and functional | The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures. |
 | Science and statistics | The R sample quantile and Julia interior stencil add vector inputs alongside the scalar predicates. The SAS table filter has a separate observation. |
 | Databases and analytics | Each query has a fixed schema and observation: projected IDs, scalar fees, graph matches or RDF bindings. Order and duplicates follow the per-query oracle. |
@@ -572,10 +594,10 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | – | – | – | ✓ | T | T |
 | Dart | – | – | – | ✓ | T | T |
 | Object Pascal (Delphi) | – | – | – | ✓ | T | T |
-| COBOL | ✓ | – | – | – | – | – |
+| COBOL | ✓ | – | – | ✓² | – | – |
 | RPG | – | B | B | – | – | – |
 | PL/I | – | B | B | – | – | – |
-| ABAP | – | – | – | ✓ | T | T |
+| ABAP | ✓² | – | – | ✓ | T | T |
 | Apex | – | – | – | S | B | B |
 | VBA | – | – | – | S | B | B |
 | Erlang | – | – | – | ✓ | T | T |
@@ -833,10 +855,10 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | – | – | – | – | – | – | – | – |
 | Dart | – | – | – | – | – | – | – | – |
 | Object Pascal (Delphi) | – | – | – | – | – | – | – | – |
-| COBOL | – | – | – | – | – | – | – | – |
+| COBOL | ✓² | – | – | – | – | – | – | – |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
-| ABAP | – | – | – | – | – | – | – | – |
+| ABAP | ✓² | – | – | – | – | – | – | – |
 | Apex | – | – | – | – | – | – | – | – |
 | VBA | – | – | – | – | – | – | – | – |
 | Erlang | – | – | – | – | – | – | – | – |

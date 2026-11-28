@@ -222,7 +222,8 @@ def controls(suite="inputs"):
         # Operand/input sensitivity and a source change outside the supported structure.
         operand, data, want, before, after = {
             "cobol": ("25", [-2, 0, 2], [-1, 0, 1], " ROUNDED", ""),
-            "abap": ("GBP", [[["USD", 10]], [["GBP", -4], ["GBP", -4]]], [0, -8], "total +", "other +"),
+            "abap": ("GBP", [[["USD", 10]], [["GBP", -4], ["GBP", -4]], [["GBP", 10_000_000]] * 128],
+                     [0, -8, 1_280_000_000], "total +", "other +"),
             "c": ("27", [0, 2**31, 31 << 27], [0, 16, 31], "& 31u", "& 15u"),
             "cpp": ("3", [2, 3, 2**32 - 1, 0], [3, 0, 0, 1], "head +", "head -"),
             "rust": ("from_be_bytes", [[171, 205], [0, 255]], [43981, 255], "(bytes)", "([bytes[1], bytes[0]])"),
@@ -265,6 +266,13 @@ def controls(suite="inputs"):
                 raise ValueError(f"{lang}: accepted an input outside the science profile")
         faults = [src.replace(before, after)]
         if suite == "banking":
+            if lang == "cobol":
+                faults.extend([src.replace("/ 100", "/ 10"), case["source"].replace("~", "101")])
+            sql = export_unit(unit, "sql")
+            changed_sql = (sql.replace("+ 50", "+ 49") if lang == "cobol"
+                           else sql.replace("sum(", "sum(DISTINCT "))
+            if same(target_run("sql", case["kind"], changed_sql, data), want):
+                raise ValueError(f"{lang}: faulty SQL still matches the expected boundary results")
             invalid = ([True, 1.5, 10_000_001, -10_000_001] if lang == "cobol" else
                        [[["USD", 1]] * 129, [["usd", 1]], [["GBP", True]], [["USD", -10_000_001]]])
             for value in invalid:
