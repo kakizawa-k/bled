@@ -364,12 +364,17 @@ jobs:
         with:
           name: layer3-science-examples
           path: evidence/science
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-embedded-examples
+          path: evidence/embedded
       - run: >-
           python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
           evidence/new/domain-receipts.json evidence/original/domain-opencl.json
           evidence/layer2-industrial-evidence/domain-st.json
           --input-evidence evidence/inputs/input-example-receipts.json
           --science-evidence evidence/science/science-receipts.json
+          --embedded-evidence evidence/embedded/embedded-receipts.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

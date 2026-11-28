@@ -2,9 +2,30 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 1,579 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 1,588 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 1,444 matched directions. The remaining 135 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 1,444 matched directions. The remaining 144 matched directions cover all other tested observations combined.
+
+## OS and embedded source examples
+
+Of the 4,984 directions outside the profiles at d87ff4e, 9 now match. Both variants of each source were tried against all 82 targets. Each of these three examples emits an x86-32, AArch64 and RV32I instruction block. The full matrix marks these additional source matches with ✓².
+
+| Native source | Compared behavior | Boundary observation |
+| --- | --- | --- |
+| C17 | Extract five bits from an unsigned 32-bit register value. | For 0x1000, shifting by 4 gives 0 and shifting by 12 gives 1. All bits set gives 31 in either case. |
+| C++17 | Advance the index of a power-of-two ring using unsigned addition and a mask. | At index 7, an 8-slot ring wraps to 0 and a 16-slot ring advances to 8. UINT32_MAX advances to 0 in both. |
+| Rust 2021 | Decode two unsigned bytes into a 16-bit sample, in either byte order. | [0x34, 0x12] gives 4660 little-endian and 13330 big-endian. [0xff, 0xff] gives 65535 in both. |
+
+The native functions run after compilation with cc, c++ and rustc. LLVM MC assembles the generated target text; Unicorn executes the resulting machine bytes and the checker reads the result register at the end of each block. The input word and zero-extended result use EAX, W0 or a0. The Rust source takes a two-byte array by value. Its target harness places the same bytes in read-only memory and passes their address in EAX, X0 or a0. The decoder also uses EDX, W1 or t0 as a scratch register. It checks an odd address and the last two bytes of a mapped page, and checks every target data read against those two bytes.
+
+These are fall-through instruction blocks with a documented register interface. The comparison covers returned values and reads of the supplied bytes in emulation. Device I/O, hardware timing, interrupts, concurrent ring access and a platform function-call ABI are outside its scope.
+
+```sh
+python repro/layer3_examples.py --embedded --out fresh-embedded.json
+python repro/layer3.py --embedded-evidence fresh-embedded.json
+```
+
+[Embedded inputs and boundary oracles](../repro/layer3-embedded-examples.json) · [Compiler and emulator versions, hashes and measurements](../repro/layer3-embedded-evidence.json)
 
 ## Scientific computing and statistics inputs
 
@@ -95,17 +116,17 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 1579 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 1588 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 76 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 4984 | Outside the target observation or fixed operand profile |
+| – | 4975 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 264 are within one discipline and 1315 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 273 are within one discipline and 1315 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
-Each format contributes a primary program, declaration or expression. JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
+Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
 
 The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.
 
@@ -148,7 +169,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Input / output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 Web and servers | 64/64 | 32/56 | 40/40 | 8/48 | 56/56 | 40/48 | 1/64 | 16/64 | 0/32 | 8/32 | 16/64 | 1/48 | 24/40 |
-| 2 OS and embedded | 38/56 | 19/49 | 20/35 | 4/42 | 28/49 | 20/42 | 0/56 | 8/56 | 0/28 | 4/28 | 8/56 | 0/42 | 12/35 |
+| 2 OS and embedded | 38/56 | 28/49 | 20/35 | 4/42 | 28/49 | 20/42 | 0/56 | 8/56 | 0/28 | 4/28 | 8/56 | 0/42 | 12/35 |
 | 3 Mobile and desktop | 40/40 | 20/35 | 25/25 | 5/30 | 35/35 | 25/30 | 1/40 | 10/40 | 0/20 | 5/20 | 10/40 | 1/30 | 15/25 |
 | 4 Enterprise | 9/48 | 4/42 | 5/30 | 2/36 | 7/42 | 5/36 | 0/48 | 2/48 | 0/24 | 1/24 | 2/48 | 0/36 | 3/30 |
 | 5 Distributed and functional | 56/56 | 28/49 | 35/35 | 7/42 | 49/49 | 35/42 | 1/56 | 14/56 | 0/28 | 7/28 | 14/56 | 1/42 | 21/35 |
@@ -166,7 +187,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Discipline | Observation boundary |
 | --- | --- |
 | Web and servers | The examples observe an amount predicate and JavaScript query-value selection. Network I/O is outside scope. |
-| OS and embedded | C-family predicates share an integer domain. Instructions observe the destination word after addition, including wraparound; flags and other registers are outside the observation. |
+| OS and embedded | Alongside the predicates and single-instruction addition examples, C bitfields, C++ ring indices and Rust byte decoding are checked on three target ISAs. Flags and scratch registers are outside the result comparison. |
 | Mobile and desktop | Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop. |
 | Enterprise | COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type. |
 | Distributed and functional | The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures. |
@@ -365,9 +386,9 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | PHP | ✓ | ✓ | ✓ | ✓ | – | – | – |
 | Ruby | ✓ | ✓ | ✓ | ✓ | – | – | – |
 | Go | ✓ | ✓ | ✓ | ✓ | – | – | – |
-| C | ✓ | ✓ | ✓ | ✓ | – | – | – |
-| C++ | ✓ | ✓ | ✓ | ✓ | – | – | – |
-| Rust | ✓ | ✓ | ✓ | ✓ | – | – | – |
+| C | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
+| C++ | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
+| Rust | ✓ | ✓ | ✓ | ✓ | ✓² | ✓² | ✓² |
 | Ada | ✓ | ✓ | ✓ | ✓ | – | – | – |
 | x86 assembly | – | – | – | – | ✓ | – | – |
 | Arm assembly | – | – | – | – | – | ✓ | – |

@@ -9,7 +9,7 @@ from layer2 import same
 from layer3 import RECEIPTS, matrix
 from layer3_evidence import run_output
 from layer3_domains import DOMAIN_RECORD
-from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, apply_examples
+from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, apply_examples
 from bled import ingest
 from bled.ingest.export import export_unit
 from bled.ingest.observe import Unsupported
@@ -87,13 +87,24 @@ def evidence_faults():
         except ValueError:
             continue
         raise ValueError(f"{source} -> {target}: swapped science variants escaped detection")
+    earlier = apply_examples(earlier, scientific, suite="science")
+    embedded = json.loads(EMBEDDED_EVIDENCE.read_text(encoding="utf8"))
+    for sample_id, isa in (("c", "x86"), ("cpp", "riscv"), ("rust", "arm")):
+        changed = deepcopy(embedded)
+        receipt = next(r for r in changed if r["language"] == sample_id)
+        receipt["targets"][isa]["values"].reverse()
+        try:
+            apply_examples(earlier, changed, suite="embedded")
+        except ValueError:
+            continue
+        raise ValueError(f"{sample_id} -> {isa}: swapped results escaped detection")
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and fifteen receipt faults checked")
+        print("Strict comparison, profile refusals and eighteen receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

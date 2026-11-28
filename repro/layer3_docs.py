@@ -34,6 +34,29 @@ def render(rows, records, base_cells, cells, ja):
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != cells[key][dest]}
     scientific = {pair for pair in extra if pair[0] in ("r", "julia")}
+    embedded = {pair for pair in extra if pair[0] in ("c", "cpp", "rust")}
+    lines += [tr("## OS and embedded source examples", "## OS・組み込みからの追加入力"), "",
+              tr(f"Of the 4,984 directions outside the profiles at d87ff4e, {len(embedded)} now match. Both variants of each source were tried against all 82 targets. Each of these three examples emits an x86-32, AArch64 and RV32I instruction block. The full matrix marks these additional source matches with ✓².",
+                 f"d87ff4eで範囲外だった4,984方向のうち、{len(embedded)}方向が新たに一致しました。各例の変更前後を82出力すべてに試し、3例ともx86-32・AArch64・RV32Iの命令列を書き出せました。全対応表では追加した例での一致を✓²で示します。"), ""]
+    table([tr("Native source", "元の処理系"), tr("Compared behavior", "比較した振る舞い"),
+           tr("Boundary observation", "境界での実測結果")],
+          [["C17", tr("Extract five bits from an unsigned 32-bit register value.", "符号なし32ビットのレジスタ値から連続する5ビットを抽出。"),
+            tr("For 0x1000, shifting by 4 gives 0 and shifting by 12 gives 1. All bits set gives 31 in either case.",
+               "0x1000の開始位置をビット4にすると0、ビット12にすると1。全ビットが1ならどちらも31。")],
+           ["C++17", tr("Advance the index of a power-of-two ring using unsigned addition and a mask.", "符号なし加算とマスクで2の累乗長のリングバッファの位置を進める。"),
+            tr("At index 7, an 8-slot ring wraps to 0 and a 16-slot ring advances to 8. UINT32_MAX advances to 0 in both.",
+               "現在位置7は容量8なら0に戻り、容量16なら8に進む。32ビット符号なし整数の最大値はどちらも0に戻る。")],
+           ["Rust 2021", tr("Decode two unsigned bytes into a 16-bit sample, in either byte order.", "2バイトの符号なしデータから16ビット値を復元。"),
+            tr("[0x34, 0x12] gives 4660 little-endian and 13330 big-endian. [0xff, 0xff] gives 65535 in both.",
+               "[0x34, 0x12]はリトルエンディアンで4660、ビッグエンディアンで13330。[0xff, 0xff]はどちらも65535。")]])
+    lines += [tr("The native functions run after compilation with cc, c++ and rustc. LLVM MC assembles the generated target text; Unicorn executes the resulting machine bytes and the checker reads the result register at the end of each block. The input word and zero-extended result use EAX, W0 or a0. The Rust source takes a two-byte array by value. Its target harness places the same bytes in read-only memory and passes their address in EAX, X0 or a0. The decoder also uses EDX, W1 or t0 as a scratch register. It checks an odd address and the last two bytes of a mapped page, and checks every target data read against those two bytes.",
+                 "元の関数はcc・c++・rustcでコンパイルして実行しました。生成した命令列をLLVM MCでアセンブルし、Unicornで機械語を実行して、命令列の終端でレジスタの値を比較します。入力の32ビット値と結果にはEAX・W0・a0を使います。Rust側は2バイト配列を値で受け取ります。生成先では同じ2バイトを読み取り専用メモリに置き、EAX・X0・a0にそのアドレスを渡します。復元には作業レジスタEDX・W1・t0も使います。奇数アドレスとページ末尾の2バイトで繰り返し、データの読み取りがその2バイト内に収まることも調べます。"), "",
+              tr("These are fall-through instruction blocks with a documented register interface. The comparison covers returned values and reads of the supplied bytes in emulation. Device I/O, hardware timing, interrupts, concurrent ring access and a platform function-call ABI are outside its scope.",
+                 "生成物は指定レジスタで値を受け渡す直線的な命令列です。エミュレータ上の結果と入力バイトの読み取りを観測しました。実デバイスの入出力、実機での所要時間、割り込み、リングの並行アクセス、OSの関数呼び出し規約は今回の範囲外です。"), "",
+              '```sh', 'python repro/layer3_examples.py --embedded --out fresh-embedded.json',
+              'python repro/layer3.py --embedded-evidence fresh-embedded.json', '```', "",
+              tr("[Embedded inputs and boundary oracles](../repro/layer3-embedded-examples.json) · [Compiler and emulator versions, hashes and measurements](../repro/layer3-embedded-evidence.json)",
+                 "[組み込みの入力と期待値](../repro/layer3-embedded-examples.json)・[コンパイラとエミュレータのバージョン、ハッシュ、実測結果](../repro/layer3-embedded-evidence.json)"), ""]
     lines += [tr("## Scientific computing and statistics inputs", "## 科学計算・統計からの追加入力"), "",
               tr(f"The R and Julia examples cover {len(scientific)} of the 4,988 previously uncovered directions at ced8732. Each of the two source variants was tried against all 82 destinations. A ✓² in the full matrix identifies a direction covered by an additional input example.",
                  f"ced8732で範囲外だった4,988方向のうち、RとJuliaの入力例で{len(scientific)}方向が一致しました。各例でオペランドを変えた2種類を82出力すべてに試しました。全対応表では、追加した例での一致に✓²を付けています。"), ""]
@@ -53,8 +76,8 @@ def render(rows, records, base_cells, cells, ja):
               tr("[Science inputs and explicit expected values](../repro/layer3-science-examples.json) · [Native versions, hashes and observations](../repro/layer3-science-evidence.json)",
                  "[科学計算の入力と期待値](../repro/layer3-science-examples.json)・[処理系のバージョン、ハッシュ、実測結果](../repro/layer3-science-evidence.json)"), ""]
     lines += [tr("## Additional web, mobile and functional inputs", "## Web・モバイル・関数型からの追加入力"), "",
-              tr(f"These three inputs add {len(extra - scientific)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
-                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra - scientific)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
+              tr(f"These three inputs add {len(extra - scientific - embedded)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
+                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra - scientific - embedded)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
     table([tr("Discipline and source", "分野・元の形式"), tr("New outputs", "追加した出力先"), tr("Behavior and boundaries", "振る舞いと境界")],
           [[tr("Web · JavaScript", "Web・JavaScript"), "SQL / XSLT",
             tr("Read all values of a decoded query key. Switching tag to lang changes the selection. Empty input, absent keys, case, repeated keys, empty strings, Unicode and literal + or %2B are preserved according to URLSearchParams.getAll.",
@@ -110,8 +133,8 @@ def render(rows, records, base_cells, cells, ja):
     lines += [tr(f"Of the matched directions, {same_group} are within one discipline and {counts['✓'] - same_group} cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.",
                  f"一致した方向のうち、同一分野内は{same_group}方向、分野をまたぐものは{counts['✓'] - same_group}方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。"), ""]
     lines += [tr("## What each comparison covers","## 比較の範囲"), "",
-        tr("Each format contributes a primary program, declaration or expression. JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
-           "各形式で表に記載した方言の基本例を使い、JavaScript・Swift・OCaml・R・Juliaでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
+        tr("Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R and Julia also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
+           "各形式で表に記載した方言の基本例を使い、C・C++・Rust・JavaScript・Swift・OCaml・R・Juliaでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
         tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
            "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
         tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
@@ -151,8 +174,8 @@ def render(rows, records, base_cells, cells, ja):
     scope = [
         ("The examples observe an amount predicate and JavaScript query-value selection. Network I/O is outside scope.",
          "注文額の条件式とJavaScriptでのクエリ値の取得を観測。ネットワーク入出力は範囲外。"),
-        ("C-family predicates share an integer domain. Instructions observe the destination word after addition, including wraparound; flags and other registers are outside the observation.",
-         "C系の条件式は整数の範囲を共有。CPU命令は桁あふれを含む加算後のワードを観測し、フラグや他レジスタは範囲外。"),
+        ("Alongside the predicates and single-instruction addition examples, C bitfields, C++ ring indices and Rust byte decoding are checked on three target ISAs. Flags and scratch registers are outside the result comparison.",
+         "条件式と1命令の加算に加え、Cのビット抽出・C++のリング位置・Rustのバイト復元を3命令セットで比較。フラグや作業レジスタは結果比較の範囲外。"),
         ("Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop.",
          "メソッドや関数を直接呼び出す。アプリのライフサイクルと画面のイベント処理は範囲外。"),
         ("COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type.",

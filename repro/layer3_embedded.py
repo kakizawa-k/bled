@@ -51,7 +51,7 @@ def target_run(dest, kind, source, data):
     start, page = 0x10000, 0x30000
     machine = uc.Uc(arch, mode)
     # Each instance translates one block of at most eight instructions.
-    machine.ctl_set_tcg_buffer_size(2 * 1024 * 1024)
+    machine.ctl_set_tcg_buffer_size(16 * 1024 * 1024)
     machine.mem_map(start, 4096, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
     machine.mem_write(start, code)
     machine.mem_map(page, 4096, uc.UC_PROT_READ)
