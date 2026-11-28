@@ -305,6 +305,13 @@ jobs:
           node-version: "22"
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fp-compiler ocaml-interp gfortran
       - run: python -m pip install ".[ingest]" lxml==5.4.0
+      - name: Compare JavaScript, Swift and OCaml inputs with Bled and emitted queries
+        run: python -X utf8 -B repro/layer3_examples.py --out input-example-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-input-examples
+          path: input-example-receipts.json
+          if-no-files-found: error
       - run: python -X utf8 -B repro/layer3_domains.py --targets python javascript sql pascal ocaml fortran xpath xslt --out domain-receipts.json
       - uses: actions/upload-artifact@v4
         with:

@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import re
 from xml.etree import ElementTree as ET
 
-from . import XSL, PLC
+from . import XSL, PLC, collection_profiles
 
 
 class Unsupported(ValueError):
@@ -226,7 +226,14 @@ def lower(unit):
     if lang == "xslt":
         return _xslt(tree)
     if lang in PREDICATES:
-        return Plan("predicate", _match(tree, PREDICATES[lang]))
+        try:
+            args = _match(tree, PREDICATES[lang])
+        except Unsupported:
+            captured = collection_profiles.operands(lang, tree)
+            if captured is None:
+                raise
+            return Plan(*captured)
+        return Plan("predicate", args)
     if lang not in FORMS:
         raise Unsupported(f"no behavioral lowering for {lang}")
     kind, form = FORMS[lang]
@@ -262,6 +269,8 @@ class Plan:
     def execute(self, data):
         """Execute one observation. Integer predicates use the shared nonnegative int32 domain."""
         a = self.args
+        if self.kind in collection_profiles.KINDS:
+            return collection_profiles.execute(self.kind, a, data)
 
         def above(value):
             return value >= a["n"] if a["op"] == ">=" else value > a["n"]

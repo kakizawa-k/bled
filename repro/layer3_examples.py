@@ -1,0 +1,222 @@
+"""Measure the three additional source examples and apply them to previously uncovered pairs."""
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import sys
+from tempfile import TemporaryDirectory
+
+from layer1 import cases
+from layer2 import same
+from layer2_reference import call
+from layer3_evidence import digest, input_digest
+from bled import ingest
+from bled.ingest.export import export_unit
+from bled.ingest.observe import lower, Unsupported
+from bled.measure.memcap import run_capped
+from bled.measure.memwatch import under_pressure
+
+
+HERE = Path(__file__).resolve().parent
+EXAMPLES = HERE / "layer3-input-examples.json"
+EVIDENCE = HERE / "layer3-input-evidence.json"
+
+
+def examples():
+    return json.loads(EXAMPLES.read_text(encoding="utf8"))
+
+
+def sources(case):
+    return [case["source"].replace("~", operand) for operand in case["operands"]]
+
+
+def native(lang, source, data):
+    with TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        if lang == "javascript":
+            harness = ("\nimport {readFileSync} from 'node:fs';\n"
+                       "console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(queryValues)));")
+            (work / "run.mjs").write_bytes((source + harness).encode())
+            command, stdin = ["node", "--disable-wasm-trap-handler", "run.mjs"], json.dumps(data)
+            return json.loads(call(command, work, stdin)[0])
+        if lang == "swift":
+            harness = "\nwhile let line = readLine() { print(firstRow(Int(line)!)) }\n"
+            (work / "run.swift").write_bytes((source + harness).encode())
+            command, lines = ["swift", "run.swift"], [str(x) for x in data]
+        elif lang == "ocaml":
+            harness = ("\nlet () = try while true do\n  let line = read_line () in\n"
+                       "  let digits = if line = \"\" then [] else List.map int_of_string "
+                       "(String.split_on_char ',' line) in\n  Printf.printf \"%d\\n\" (checksum digits)\n"
+                       "done with End_of_file -> ()\n")
+            (work / "run.ml").write_bytes((source + harness).encode())
+            command, lines = ["ocaml", "run.ml"], [",".join(map(str, x)) for x in data]
+        else:
+            raise ValueError(lang)
+        return [int(line) for line in call(command, work, "\n".join(lines) + "\n")[0].splitlines()]
+
+
+def target_run(target, kind, source, inputs):
+    if target == "sql":
+        db = sqlite3.connect(":memory:")
+        try:
+            out = []
+            for data in inputs:
+                params = ({"entries": json.dumps(data)} if kind == "query-values" else
+                          {"digits": json.dumps(data)} if kind == "checksum-fold" else {"offset": data})
+                rows = db.execute(source, params).fetchall()
+                if any(len(row) != 1 for row in rows):
+                    raise ValueError("expected one SQL column")
+                if kind == "query-values":
+                    out.append([value for value, in rows])
+                else:
+                    ((value,),) = rows
+                    out.append(value)
+            return out
+        finally:
+            db.close()
+    from lxml import etree
+    program = (etree.XPath(source) if target == "xpath" else
+               etree.XSLT(etree.fromstring(source.encode()), access_control=etree.XSLTAccessControl.DENY_ALL))
+    out = []
+    for data in inputs:
+        if kind == "visible-row":
+            value = program(etree.Element("scroll", offset=str(data)))
+            if type(value) is not float or not value.is_integer():
+                raise ValueError("expected integral XPath number")
+            out.append(int(value))
+        elif kind == "query-values":
+            doc = etree.Element("entries")
+            for key, value in data:
+                pair = etree.SubElement(doc, "pair")
+                etree.SubElement(pair, "key").text = key
+                etree.SubElement(pair, "value").text = value
+            root = program(doc).getroot()
+            if root.tag != "items" or any(item.tag != "item" for item in root):
+                raise ValueError("unexpected XSLT sequence")
+            out.append([item.text or "" for item in root])
+        else:
+            doc = etree.Element("digits")
+            for digit in data:
+                etree.SubElement(doc, "digit").text = str(digit)
+            root = program(doc).getroot()
+            if root.tag != "result" or len(root):
+                raise ValueError("expected one XSLT scalar")
+            out.append(int(root.text))
+    return out
+
+
+def measure():
+    from layer3_domains import runtime
+    records = []
+    for case in examples():
+        lang, kind, data = case["language"], case["kind"], case["inputs"]
+        original = sources(case)
+        units = [ingest.read(lang, src) for src in original]
+        with TemporaryDirectory() as tmp:
+            cmd = {"javascript": ["node", "--version"], "swift": ["swift", "--version"],
+                   "ocaml": ["ocaml", "-version"]}[lang]
+            source_version = call(cmd, Path(tmp))[0].strip().splitlines()[0]
+        src_values = [native(lang, src, data) for src in original]
+        if not same(src_values, case["expected"]):
+            raise ValueError(f"{lang}: unexpected source values {src_values!r}")
+        targets = {}
+        for target in case["targets"]:
+            emitted = [export_unit(u, target) for u in units]
+            values = [target_run(target, kind, text, data) for text in emitted]
+            if not same(values, src_values):
+                raise ValueError(f"{lang} -> {target}: {values!r}")
+            targets[target] = dict(output=list(map(digest, emitted)), runtime=runtime(target), values=values)
+        records.append(dict(language=lang, kind=kind, source_runtime=source_version,
+                            source_sha256=list(map(digest, original)), unit_sha256=list(map(input_digest, units)),
+                            inputs_sha256=input_digest(data), source_values=src_values, targets=targets))
+    return records
+
+
+def apply_examples(cells, records):
+    """Verify all 246 additional export attempts before counting unique language pairs."""
+    fixtures = examples()
+    if [r["language"] for r in records] != [case["language"] for case in fixtures]:
+        raise ValueError("additional source receipts must cover the fixtures in inventory order")
+    result = {key: dict(values) for key, values in cells.items()}
+    for case, rec in zip(fixtures, records, strict=True):
+        lang, kind, data = case["language"], case["kind"], case["inputs"]
+        src = sources(case)
+        units = [ingest.read(lang, s) for s in src]
+        plans = [lower(u) for u in units]
+        actual = [[plan.execute(x) for x in data] for plan in plans]
+        if (rec["kind"] != kind or any(p.kind != kind for p in plans) or not rec["source_runtime"]
+                or rec["source_sha256"] != list(map(digest, src)) or rec["unit_sha256"] != list(map(input_digest, units))
+                or rec["inputs_sha256"] != input_digest(data) or not same(rec["source_values"], actual)
+                or not same(actual, case["expected"]) or same(actual[0], actual[1])
+                or set(rec["targets"]) != set(case["targets"])):
+            raise ValueError(f"{lang}: additional source observation mismatch")
+        for dest in result[lang]:
+            output = []
+            for unit in units:
+                try:
+                    output.append(export_unit(unit, dest))
+                except Unsupported:
+                    output.append(None)
+            if dest not in case["targets"]:
+                if output != [None, None]:
+                    raise ValueError(f"{lang} -> {dest}: additional output lacks observations")
+                continue
+            target = rec["targets"][dest]
+            if (cells[lang][dest] != "–" or None in output or output[0] == output[1]
+                    or not target["runtime"] or target["output"] != list(map(digest, output))
+                    or not same(target["values"], actual)):
+                raise ValueError(f"{lang} -> {dest}: extra route duplicated or inconsistent")
+            result[lang][dest] = "✓"
+    return result
+
+
+def controls():
+    for case in examples():
+        lang = case["language"]
+        # A third, independently observed operand and an operation-changing fault.
+        operand, data, want, before, after = {
+            "javascript": ("q", [[["tag","other"],["q","first"],["q","last"]]], [["first","last"]],
+                           ".getAll(", ".get("),
+            "swift": ("3", [-1,2,3,4], [0,0,1,1], "max(0,", "min(0,"),
+            "ocaml": ("3", [[1,2,3],[3,2,1]], [18,34], "acc *", "acc +"),
+        }[lang]
+        src = case["source"].replace("~", operand)
+        unit = ingest.read(lang, src)
+        if not same(native(lang, src, data), want) or not same([lower(unit).execute(x) for x in data], want):
+            raise ValueError(f"{lang}: third operand escaped detection")
+        for dest in case["targets"]:
+            if not same(target_run(dest, case["kind"], export_unit(unit, dest), data), want):
+                raise ValueError(f"{lang} -> {dest}: wrong third operand")
+        faults = [src.replace(before, after)]
+        if lang == "javascript":
+            faults.append(src.replace("return new", "return\nnew"))
+        for changed in faults:
+            try:
+                lower(ingest.read(lang, changed))
+            except Unsupported:
+                continue
+            raise ValueError(f"{lang}: unsupported change was silently lowered")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--out", required=True, type=Path)
+    args = p.parse_args()
+    records = measure()
+    controls()
+    args.out.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+    print("Three source examples, six directions and third-operand controls matched")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--worker"]:
+        del sys.argv[1]
+        main()
+    else:
+        if under_pressure():
+            sys.exit("memory pressure flag is set")
+        r = run_capped([sys.executable, "-X", "utf8", "-B", __file__, "--worker", *sys.argv[1:]],
+                       4, 240, cwd=str(Path.cwd()))
+        print(r.stdout, end="")
+        print(r.stderr, end="", file=sys.stderr)
+        sys.exit(r.returncode)

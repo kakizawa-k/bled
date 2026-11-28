@@ -1,4 +1,5 @@
 """Emit a target-language fragment from the operands of a bounded Bled unit."""
+from . import collection_profiles
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -9,6 +10,11 @@ def export_unit(unit, target):
     if target not in TARGETS:
         raise Unsupported(f"unknown output language: {target}")
     plan = lower(unit)
+    if plan.kind in collection_profiles.KINDS:
+        output = collection_profiles.emit(plan.kind, plan.args, target)
+        if output is None:
+            raise Unsupported(f"{target} has no output for {plan.kind}")
+        return output
     native_kind = TARGETS[target][0]
     profile = target if native_kind == plan.kind else unit["language"]
     _, operand, fixed, syntax = TARGETS[profile]
