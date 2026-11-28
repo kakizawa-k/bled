@@ -1,4 +1,4 @@
-"""Measure the three additional source examples and apply them to previously uncovered pairs."""
+"""Measure additional source examples and apply them to previously uncovered pairs."""
 import argparse
 import json
 from pathlib import Path
@@ -6,6 +6,7 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
+import layer3_science
 from layer2 import same
 from layer2_reference import call
 from layer3_evidence import digest, input_digest
@@ -21,8 +22,13 @@ EXAMPLES = HERE / "layer3-input-examples.json"
 EVIDENCE = HERE / "layer3-input-evidence.json"
 
 
-def examples():
-    return json.loads(EXAMPLES.read_text(encoding="utf8"))
+SCIENCE_EXAMPLES = HERE / "layer3-science-examples.json"
+SCIENCE_EVIDENCE = HERE / "layer3-science-evidence.json"
+
+
+def examples(science=False):
+    path = SCIENCE_EXAMPLES if science else EXAMPLES
+    return json.loads(path.read_text(encoding="utf8"))
 
 
 def sources(case):
@@ -32,6 +38,8 @@ def sources(case):
 def native(lang, source, data):
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
+        if lang in ("r", "julia"):
+            return layer3_science.native(lang, source, data, work)
         if lang == "javascript":
             harness = ("\nimport {readFileSync} from 'node:fs';\n"
                        "console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(queryValues)));")
@@ -55,17 +63,21 @@ def native(lang, source, data):
 
 
 def target_run(target, kind, source, inputs):
+    if target == "awk":
+        with TemporaryDirectory() as tmp:
+            return layer3_science.awk(kind, source, inputs, Path(tmp))
     if target == "sql":
         db = sqlite3.connect(":memory:")
         try:
             out = []
             for data in inputs:
-                params = ({"entries": json.dumps(data)} if kind == "query-values" else
+                params = ({"samples": json.dumps(data)} if kind in ("sample-quantile", "grid-curvature") else
+                          {"entries": json.dumps(data)} if kind == "query-values" else
                           {"digits": json.dumps(data)} if kind == "checksum-fold" else {"offset": data})
                 rows = db.execute(source, params).fetchall()
                 if any(len(row) != 1 for row in rows):
                     raise ValueError("expected one SQL column")
-                if kind == "query-values":
+                if kind in ("query-values", "grid-curvature"):
                     out.append([value for value, in rows])
                 else:
                     ((value,),) = rows
@@ -104,17 +116,19 @@ def target_run(target, kind, source, inputs):
     return out
 
 
-def measure():
+def measure(science=False):
     from layer3_domains import runtime
     records = []
-    for case in examples():
+    for case in examples(science):
         lang, kind, data = case["language"], case["kind"], case["inputs"]
         original = sources(case)
         units = [ingest.read(lang, src) for src in original]
         with TemporaryDirectory() as tmp:
-            cmd = {"javascript": ["node", "--version"], "swift": ["swift", "--version"],
+            cmd = {"r": ["Rscript", "--version"], "julia": ["julia", "--version"],
+                   "javascript": ["node", "--version"], "swift": ["swift", "--version"],
                    "ocaml": ["ocaml", "-version"]}[lang]
-            source_version = call(cmd, Path(tmp))[0].strip().splitlines()[0]
+            out, err = call(cmd, Path(tmp))
+            source_version = (out.strip() or err.strip()).splitlines()[0]
         src_values = [native(lang, src, data) for src in original]
         if not same(src_values, case["expected"]):
             raise ValueError(f"{lang}: unexpected source values {src_values!r}")
@@ -131,11 +145,13 @@ def measure():
     return records
 
 
-def apply_examples(cells, records):
-    """Verify all 246 additional export attempts before counting unique language pairs."""
-    if input_digest(cells) != "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687":
-        raise ValueError("earlier observations differ from the 9d30847 matrix")
-    fixtures = examples()
+def apply_examples(cells, records, science=False):
+    """Check both source variants against every destination before counting new pairs."""
+    baseline = ("53dd4d448fa7425e0a60149d89d623eb997fb0d2f632892fda19bfce29710e53" if science else
+                "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687")
+    if input_digest(cells) != baseline:
+        raise ValueError("earlier observations differ from the published baseline")
+    fixtures = examples(science)
     if [r["language"] for r in records] != [case["language"] for case in fixtures]:
         raise ValueError("additional source receipts must cover the fixtures in inventory order")
     result = {key: dict(values) for key, values in cells.items()}
@@ -171,11 +187,13 @@ def apply_examples(cells, records):
     return result
 
 
-def controls():
-    for case in examples():
+def controls(science=False):
+    for case in examples(science):
         lang = case["language"]
         # A third, independently observed operand and an operation-changing fault.
         operand, data, want, before, after = {
+            "r": ("50", [[None, 1, 8, -4], [1, 2]], [1.0, 1.5], "type = 7", "type = 1"),
+            "julia": ("1", [[0, 1, 4], [3, -1, 2]], [[2.0], [7.0]], "diff(diff(x))", "diff(x)"),
             "javascript": ("q", [[["tag","other"],["q","first"],["q","last"]]], [["first","last"]],
                            ".getAll(", ".get("),
             "swift": ("3", [-1,2,3,4], [0,0,1,1], "max(0,", "min(0,"),
@@ -201,12 +219,13 @@ def controls():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--science", action="store_true", help="measure the R and Julia science fixtures")
     p.add_argument("--out", required=True, type=Path)
     args = p.parse_args()
-    records = measure()
-    controls()
+    records = measure(args.science)
+    controls(args.science)
     args.out.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
-    print("Three source examples, six directions and third-operand controls matched")
+    print(f"{len(records)} source examples, {sum(len(r['targets']) for r in records)} directions and third-operand controls matched")
 
 
 if __name__ == "__main__":

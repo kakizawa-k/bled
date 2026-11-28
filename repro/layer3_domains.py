@@ -45,7 +45,7 @@ def runtime(dest):
         name, numbers = (("libxml2", etree.LIBXML_VERSION) if dest == "xpath" else
                          ("libxslt", etree.LIBXSLT_VERSION))
         return name + " " + ".".join(map(str, numbers))
-    commands = {"fortran": ["gfortran", "--version"], "pascal": ["fpc", "-iV"],
+    commands = {"awk": ["gawk", "--version"], "fortran": ["gfortran", "--version"], "pascal": ["fpc", "-iV"],
                 "ocaml": ["ocaml", "-version"], "javascript": ["node", "--version"]}
     with TemporaryDirectory() as tmp:
         value = call(commands[dest], Path(tmp))[0].strip().splitlines()[0]

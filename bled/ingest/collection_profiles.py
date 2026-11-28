@@ -1,13 +1,16 @@
-"""Three bounded source shapes and their standalone query-language outputs."""
+"""Additional bounded source shapes and standalone outputs."""
 from functools import lru_cache
 import re
 
-from . import read
+from . import read, science_profiles
 
 
 # Capture one terminal of a complete syntax tree. A JavaScript line break
 # after 'return', for instance, changes the tree even when the tokens match.
 SOURCES = {
+    "r": ("sample-quantile", "4711",
+          "sample_q <- function(x) unname(quantile(x, probs = 4711 / 100, na.rm = TRUE, type = 7))"),
+    "julia": ("grid-curvature", "4711", "curvature(x) = diff(diff(x)) ./ (4711 ^ 2)"),
     "javascript": ("query-values", "parameterName",
                    'function queryValues(entries) { return new URLSearchParams(entries).getAll("parameterName"); }'),
     "swift": ("visible-row", "4711",
@@ -18,7 +21,7 @@ SOURCES = {
 KINDS = {kind for kind, _, _ in SOURCES.values()}
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=len(SOURCES))
 def _shape(language):
     _, marker, source = SOURCES[language]
     tree = read(language, source)["tree"]
@@ -50,6 +53,10 @@ def operands(language, tree):
     if kind == "query-values":
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", tree):
             return kind, {"key": tree}
+    elif kind in science_profiles.KINDS:
+        allowed = {"0", "25", "50", "75", "100"} if kind == "sample-quantile" else {"1", "2", "4", "8"}
+        if tree in allowed:
+            return kind, {"n": int(tree)}
     elif re.fullmatch(r"[1-9][0-9]{0,3}", tree):
         n = int(tree)
         if n <= (1024 if kind == "visible-row" else 96):
@@ -58,6 +65,8 @@ def operands(language, tree):
 
 
 def execute(kind, args, value):
+    if kind in science_profiles.KINDS:
+        return science_profiles.execute(kind, args["n"], value)
     if kind == "visible-row":
         if type(value) is not int or not -(2**31) <= value < 2**31:
             raise ValueError("expected a signed 32-bit pixel offset")
@@ -80,6 +89,8 @@ def execute(kind, args, value):
 
 
 def emit(kind, args, target):
+    if kind in science_profiles.KINDS:
+        return science_profiles.emit(kind, args["n"], target)
     if kind == "visible-row":
         h = args["n"]
         if target == "sql":
