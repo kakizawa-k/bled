@@ -1,0 +1,91 @@
+"""Compare the public layer-one fixtures against independent executions."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+from layer1 import ROOT, cases
+from bled import ingest
+from bled.ingest.observe import lower, Unsupported
+from layer2_inputs import vectors
+from layer2_reference import reference, version, MissingReference, ReferenceError
+
+
+def same(a, b):
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def measure(row):
+    key = row["id"]
+    report = {"id": key}
+    sources = [row["source"].replace("~", value) for value in (row["old"], row["changed"])]
+    try:
+        plans = []
+        for source in sources:
+            unit = ingest.read(key, source)
+            if not ingest.verify(key, source, unit):
+                raise ValueError("source unit did not verify")
+            plans.append(lower(unit))
+    except Unsupported as exc:
+        return dict(report, status="UNSUPPORTED", reason=str(exc))
+    except ingest.ToolUnavailable as exc:
+        return dict(report, status="ENV", reason=str(exc))
+    kind = plans[0].kind
+    data, expected = vectors(kind)
+    actual = [[plan.execute(value) for value in data] for plan in plans]
+    report.update(kind=kind, plans=[p.args for p in plans], bled=actual)
+    if not same(actual, expected):
+        return dict(report, status="MISMATCH", reason="Bled differs from the boundary oracle")
+    try:
+        report["version"] = version(key, ROOT)
+        report["reference"] = [reference(key, src, kind, data) for src in sources]
+    except MissingReference as exc:
+        return dict(report, status="ENV", reason=str(exc))
+    except ReferenceError as exc:
+        return dict(report, status="ERROR", reason=str(exc))
+    if not same(report["reference"], expected):
+        return dict(report, status="MISMATCH", reason="reference differs from the boundary oracle")
+    if same(actual[1], report["reference"][0]) or same(actual[0], report["reference"][1]):
+        return dict(report, status="MISMATCH", reason="crossed plans escaped detection")
+    return dict(report, status="PASS")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--case", choices=[r["id"] for r in cases()])
+    p.add_argument("--out", type=Path)
+    p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
+    args = p.parse_args()
+    if args.case and args.check:
+        p.error("--check measures the full inventory")
+    reports, observations = [], {}
+    for row in cases():
+        if args.case and args.case != row["id"]:
+            continue
+        report = measure(row)
+        if "kind" in report:
+            data, expected = vectors(report["kind"])
+            observations[report["kind"]] = {"inputs": data, "expected": expected}
+        print(report["id"], report["status"], report.get("version", ""), report.get("reason", ""), flush=True)
+        reports.append(report)
+    counts = dict(Counter(row["status"] for row in reports))
+    print(counts)
+    record = {"cases": reports, "observations": observations}
+    if args.out:
+        args.out.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    ok = not any(status in counts for status in ("ERROR", "MISMATCH"))
+    if args.check:
+        published = json.loads(args.check.read_text(encoding="utf-8"))
+        # Patch versions can change. Keep the actual versions in each CI artifact.
+        for evidence in (record, published):
+            for row in evidence["cases"]:
+                row.pop("version", None)
+        if not same(record, published):
+            print("current observations differ from the published matrix")
+            ok = False
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

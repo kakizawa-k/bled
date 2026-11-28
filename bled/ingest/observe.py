@@ -1,0 +1,182 @@
+"""Execute the bounded layer-two profiles from a layer-one unit, without a source runtime."""
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
+import re
+from xml.etree import ElementTree as ET
+
+from . import XSL
+
+
+class Unsupported(ValueError):
+    """This structure has no executable observation profile."""
+
+
+# Complete forms, including the surrounding statement, prevent an expression
+# inside e.g. a negation or a second statement from being silently accepted.
+PREDICATES = {
+    "javascript": "function free ( amount ) { return amount ?op ?n ; }",
+    "typescript": "function free ( amount : number ) : boolean { return amount ?op ?n ; }",
+    "java": "class Fee { boolean free ( int amount ) { return amount ?op ?n ; } }",
+    "php": "<?php function free ( $ amount ) { return $ amount ?op ?n ; }",
+    "ruby": "def free ( amount ) amount ?op ?n end",
+    "c": "int free_fee ( int amount ) { return amount ?op ?n ; }",
+    "cpp": "constexpr bool free_fee ( int amount ) { return amount ?op ?n ; }",
+    "rust": "pub fn free ( amount : u32 ) -> bool { amount ?op ?n }",
+    "dart": "bool free ( int amount ) => amount ?op ?n ;",
+    "ocaml": "let free amount = amount ?op ?n",
+    "fortran": "logical function free_fee ( amount ) integer :: amount free_fee = amount ?op ?n end function free_fee",
+    "r": "free <- function ( amount ) amount ?op ?n",
+    "julia": "free ( amount ) = amount ?op ?n",
+    "lua": "function free ( amount ) return amount ?op ?n end",
+    "perl": "my $ free = $ amount ?op ?n ;",
+    "prolog": "free ( Amount ) :- Amount ?op ?n .",
+}
+FORMS = {
+    "sql": ("select", "SELECT ?projection FROM ?table WHERE ?field ?op ?n ;"),
+    "cobol": ("rounded", "01 AMOUNT PIC 9 ( ?digits ) V 9 ( ?scale ) ."),
+    "awk": ("awk", "$ ?fieldno ?op ?n { print $ ?printno }"),
+    "bash": ("echo-if", "if [[ $ amount ?shellop ?n ]] ; then echo free ; fi"),
+    "xpath": ("nodes", "/ ?root / ?child [ @ ?field ?op ?n ]"),
+    "verilog": ("edge", "module ff ( input clk , input d , input alt , output reg q ) ; always @ ( posedge clk ) q <= ?wire ; endmodule"),
+    "systemverilog": ("edge", "module ff ( input logic clk , d , alt , output logic q ) ; always_ff @ ( posedge clk ) q <= ?wire ; endmodule"),
+    "vhdl": ("edge", "entity ff is port ( clk , d , alt : in bit ; q : out bit ) ; end ff ; architecture rtl of ff is begin process ( clk ) begin if clk ' event and clk = '1' then q <= ?wire ; end if ; end process ; end rtl ;"),
+}
+
+
+def _tokens(node):
+    value = node[2]
+    if isinstance(value, list):
+        for child in value:
+            yield from _tokens(child)
+    elif value.strip():
+        yield value
+
+
+def _match(node, pattern):
+    tokens, form = list(_tokens(node)), pattern.split()
+    if len(tokens) != len(form):
+        raise Unsupported("outside the complete executable form")
+    args = {}
+    for token, part in zip(tokens, form):
+        if not part.startswith("?"):
+            if token != part:
+                raise Unsupported(f"expected {part!r}, found {token!r}")
+            continue
+        key = part[1:]
+        if key in {"n", "digits", "scale", "fieldno", "printno"}:
+            if not re.fullmatch(r"0|[1-9][0-9]{0,8}", token):
+                raise Unsupported(f"out-of-profile integer {token!r}")
+            args[key] = int(token)
+        elif key in {"op", "shellop"}:
+            operators = {">=": ">=", ">": ">"} if key == "op" else {"-ge": ">=", "-gt": ">"}
+            if token not in operators:
+                raise Unsupported(f"unknown comparison {token!r}")
+            args["op"] = operators[token]
+        elif key == "wire":
+            if token not in ("d", "alt"):
+                raise Unsupported("expected a declared input wire")
+            args[key] = token
+        elif re.fullmatch("[a-zA-Z_][a-zA-Z_0-9]*", token):
+            args[key] = token
+        else:
+            raise Unsupported(f"expected a simple name for {key}")
+    return args
+
+
+def _python(tree):
+    # Lower the two existing flow steps, retaining the constant and comparison.
+    steps = tree.get("main", {}).get("steps", [])
+    if len(steps) == 2 and tree.get("procs") == []:
+        read, assign = steps
+        match assign:
+            case {"op": "set", "to": "free", "v": ["cmp", op, ["l", name], ["c", n]]}:
+                if (read == {"op": "in", "field": "amount", "to": name} and op in (">=", ">")
+                        and type(n) is int and set(assign) == {"op", "to", "v"}):
+                    return Plan("predicate", {"op": op, "n": n})
+    raise Unsupported("expected input followed by a threshold assignment")
+
+
+def _xslt(tree):
+    tag = "{" + XSL + "}"
+    match tree:
+        case [stylesheet, None, [["attribute", "version", "1.0"], [template, None, [
+            ["attribute", "match", "/"], [value_of, None, [["xpath", "select", [path]]]]
+        ]]]] if (stylesheet, template, value_of) == tuple(tag + n for n in ("stylesheet", "template", "value-of")):
+            return Plan("first-text", _match(path, FORMS["xpath"][1]))
+    raise Unsupported("expected a root template with one value-of selection")
+
+
+def lower(unit):
+    if unit.get("format") != "bled.source/1":
+        raise Unsupported("expected bled.source/1")
+    lang, tree = unit["language"], unit["tree"]
+    if lang == "python":
+        return _python(tree)
+    if lang == "xslt":
+        return _xslt(tree)
+    if lang in PREDICATES:
+        return Plan("predicate", _match(tree, PREDICATES[lang]))
+    if lang not in FORMS:
+        raise Unsupported(f"no behavioral lowering for {lang}")
+    kind, form = FORMS[lang]
+    args = _match(tree, form)
+    if kind == "rounded" and not (1 <= args["digits"] <= 9 and 1 <= args["scale"] <= 6):
+        raise Unsupported("PIC profile covers 1–9 whole and 1–6 fractional digits")
+    if kind == "awk" and min(args["fieldno"], args["printno"]) < 1:
+        raise Unsupported("expected positive field numbers")
+    return Plan(kind, args)
+
+
+@dataclass
+class Plan:
+    kind: str
+    args: dict
+
+    def execute(self, data):
+        """Execute one observation. Integer predicates use the shared nonnegative int32 domain."""
+        a = self.args
+
+        def above(value):
+            return value >= a["n"] if a["op"] == ">=" else value > a["n"]
+
+        if self.kind in ("predicate", "echo-if"):
+            if type(data) is not int or not 0 <= data < 2**31:
+                raise ValueError("expected a nonnegative int32")
+            if self.kind == "predicate":
+                return above(data)
+            return ["free"] if above(data) else []
+        if self.kind == "select":
+            rows = data[a["table"]]
+            return sorted(row[a["projection"]] for row in rows
+                          if row[a["field"]] is not None and above(row[a["field"]]))
+        if self.kind == "awk":
+            rows = [line.split() for line in data]
+            return [row[a["printno"] - 1] for row in rows if above(int(row[a["fieldno"] - 1]))]
+        if self.kind == "rounded":
+            if not isinstance(data, str) or not re.fullmatch(r"[0-9]{1,12}(\.[0-9]{1,6})?", data):
+                raise ValueError("expected an unsigned decimal string")
+            quantum = Decimal(1).scaleb(-a["scale"])
+            value = Decimal(data).quantize(quantum, rounding=ROUND_HALF_UP)
+            return "overflow" if value >= 10**a["digits"] else format(value, "f")
+        if self.kind == "edge":
+            prev, q, samples = 0, None, []
+            for tick in data:
+                if prev == 0 and tick["clk"] == 1:
+                    q = tick[a["wire"]]
+                if q is None:
+                    raise ValueError("start waveform observations on a rising edge")
+                samples.append(q)
+                prev = tick["clk"]
+            return samples
+        if self.kind in ("nodes", "first-text"):
+            root = ET.fromstring(data)
+            selected = []
+            if root.tag == a["root"]:
+                for node in root:
+                    attr = node.get(a["field"])
+                    if node.tag == a["child"] and attr is not None and above(int(attr)):
+                        selected.append("".join(node.itertext()))
+            if self.kind == "nodes":
+                return selected
+            return selected[0] if selected else ""
+        raise Unsupported(self.kind)

@@ -35,6 +35,7 @@ HELP = {
     "measure": ("measurement tools: init, freeze, holdout, mutants, memwatch, selftest", "python -m bled measure selftest", "0 = ok; see the tool's own message"),
     "guard": ("the database-side guard: install, check, attack, gen-checks", "python -m bled guard install --port 5440 --db demo", "0 = ok, 1 = a check or an attack was not as expected, 2 = cannot run"),
     "ingest read": ("read source into a structured layer-one unit", "python -m bled ingest read cobol field.cob -o field.json", "0 = read, 2 = cannot read"),
+    "ingest observe": ("run one layer-two observation on JSON input", "python -m bled ingest observe sql orders.sql rows.json", "0 = evaluated, 2 = unsupported or invalid input"),
     "ingest verify": ("compare a saved layer-one unit with its source", "python -m bled ingest verify cobol field.cob field.json", "0 = equal, 1 = different, 2 = cannot read"),
     "wasm": ("the WebAssembly entry: selftest, translate, verify, to-python, to-javascript", "python -m bled wasm selftest", "0 = ok, 1 = a check failed"),
     "decompile": ("turn a flow into readable Python and back: to-python, to-flow, run", "python -m bled decompile to-python examples/notes/op_0000000a03.flow.json", "0 = ok, 1 = refused (the line and the reason are printed)"),

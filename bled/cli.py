@@ -582,12 +582,14 @@ def build_parser():
     from bled.ingest import command as ingest_command
     ingest = sub.add_parser("ingest", help=t("read and check source structure", "ソースの構造を取り込んで確認"))
     actions = ingest.add_subparsers(dest="action", required=True)
-    for action in ("read", "verify"):
+    for action in ("read", "verify", "observe"):
         cmd = actions.add_parser(action)
         cmd.add_argument("language")
         cmd.add_argument("source")
         if action == "read":
             cmd.add_argument("-o", "--output", required=True)
+        elif action == "observe":
+            cmd.add_argument("input", help="JSON file containing one observation input")
         else:
             cmd.add_argument("unit")
         cmd.set_defaults(fn=ingest_command)

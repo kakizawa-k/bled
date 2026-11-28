@@ -154,5 +154,10 @@ def command(args):
         print("OK" if matched else "NG")
         return 0 if matched else 1
     unit = read(args.language, source)
+    if args.action == "observe":
+        from .observe import lower
+        data = json.loads(_bounded_bytes(Path(args.input), MAX_BYTES))
+        print(json.dumps(lower(unit).execute(data), ensure_ascii=False))
+        return 0
     Path(args.output).write_text(json.dumps(unit, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return 0

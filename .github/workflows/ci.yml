@@ -15,6 +15,32 @@ permissions:
   contents: read
 
 jobs:
+  layer2:
+    name: Layer 2 independent reference executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+      - name: Install reference interpreters, compilers and simulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk
+          python -m pip install ".[ingest]" lxml==5.4.0
+      - name: Execute both source versions and check boundary oracles
+        run: python -X utf8 -B repro/layer2.py --out layer2-ci.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-evidence
+          path: layer2-ci.json
+          if-no-files-found: error
+
   shipping:
     name: Rust and C shipping fees to Python and JavaScript
     runs-on: ubuntu-24.04
