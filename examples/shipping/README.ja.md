@@ -37,16 +37,24 @@ Rustの [shipping.rs](shipping.rs) とCの [shipping.c](shipping.c) に同じ仕
 | 5,100円 | 101円 | 4,999円 | 600円 |
 | 5,100円 | 5,101円 | 0円 | 600円 |
 
-ネイティブとwasm32に対応するClangとWebAssembly用リンカーを追加で用意し、次を実行します。
+Node.js（CIは22系）、ネイティブとwasm32に対応するClang、WebAssembly用リンカーを追加で用意し、次を実行します。
 
 ```sh
 python -X utf8 -B repro/discount_shipping.py --clang clang
 ```
 
-元のRustとCをそれぞれネイティブとWebAssemblyにコンパイルします。両方のWebAssemblyを同じBled変換器とPython書き出しに通し、生成した2つのファイルを独立したCPythonで実行します。表の値、32ビットの最大値、境界付近の乱数など計142組で、RustとCそれぞれのネイティブ・Bled VM・Pythonの計6結果を期待する送料と比べます。生成物を残すには、上のRustのコマンドで関数名を `discounted_shipping_fee` に変更します。Cでは最初のコンパイルを次のコマンドに置き換え、同じ `translate` と `to-python` を使います。
+各入力言語から作った検証済みBledユニットを共通のフローに変換し、そのフローをPythonとJavaScriptに書き出します。4つの生成物をCPythonとNode.jsの独立したプロセスで実行し、それぞれを入力言語のネイティブ実行、Bled VM、期待する送料と照合します。結果は経路ごとに表示されます。[5段階の到達表](../../docs/translate.ja.md)に検証範囲を記録しています。
+
+生成ファイルを残すには、リポジトリのルートから次を実行します。最初のコマンドはRust版です。C版を試すときは2行目のClangコマンドを代わりに実行します。以降のコマンドは共通です。
 
 ```sh
-clang --target=wasm32-unknown-unknown -std=c11 -Os -ffreestanding -nostdlib -Wl,--no-entry -Wl,--export=discounted_shipping_fee examples/shipping/shipping.c -o shipping.wasm
+rustc --edition=2021 --crate-type=cdylib --target wasm32-unknown-unknown -C opt-level=s -C panic=abort examples/shipping/shipping.rs -o shipping.wasm
+# clang --target=wasm32-unknown-unknown -std=c11 -Os -ffreestanding -nostdlib -Wl,--no-entry -Wl,--export=discounted_shipping_fee examples/shipping/shipping.c -o shipping.wasm
+python -m bled wasm translate shipping.wasm -o shipping.unit
+python -m bled wasm to-python shipping.unit --entry discounted_shipping_fee -o fee.py
+python -m bled wasm to-javascript shipping.unit --entry discounted_shipping_fee -o fee.mjs
+python -c "from fee import discounted_shipping_fee; print(discounted_shipping_fee(5100, 101))"
+node --input-type=module -e "import {discounted_shipping_fee} from './fee.mjs'; console.log(discounted_shipping_fee(5100, 101))"
 ```
 
 ## 自動変換の範囲

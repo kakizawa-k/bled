@@ -1,8 +1,27 @@
 # Translating compiler, decompiler, and migration
 
-When migrating between languages, run the same inputs against the original and its translation to establish which behavior carries over. The [Rust shipping fee example](../examples/shipping/README.md) compares native Rust, the Bled VM and generated Python.
+Record progress for each source language, target language and operation. The [discounted shipping fee example](../examples/shipping/README.md) exercises the same inputs on the original, the Bled VM and the generated code.
 
 Status: research prototype. † marks the builder's unconfirmed report.
+
+## Five layers for language migration
+
+| Layer | Evidence to collect |
+|---|---|
+| 1. Ingest | Compile the source and translate the selected function into a verified Bled representation. |
+| 2. Compare | Run the original and Bled on identical inputs and compare their results. |
+| 3. Export | Run the generated code independently of Bled and compare it with the original. |
+| 4. Integrate | Connect the translated code to the original application and exercise value and error handling. |
+| 5. Qualify a migration | Define the scope and acceptance criteria, then validate large-scale migration under real load, failures and recovery. |
+
+The following results cover the discounted shipping function with two unsigned 32-bit inputs. Layers 2 and 3 use the same 142 subtotal and discount pairs.
+
+| Direction | 1. Ingest | 2. Compare | 3. Standalone | 4. Integration | 5. Qualification |
+|---|---|---|---|---|---|
+| Rust → Python | Verified unit | 142/142 | 142/142 (CPython) | Untested | Untested |
+| Rust → JavaScript | Verified unit | 142/142 | 142/142 (Node.js) | Untested | Untested |
+| C → Python | Verified unit | 142/142 | 142/142 (CPython) | Untested | Untested |
+| C → JavaScript | Verified unit | 142/142 | 142/142 (Node.js) | Untested | Untested |
 
 ## Migration: copy everything, compare against the original
 
