@@ -26,9 +26,9 @@ Tree-sitterでは構文の種類・順序・文法上の役割と字句、Lark�
 
 ## レイヤー2の実行比較
 
-一致 75 · Bled未対応 0 · 環境不足 3 · 修正例で一致 0 · 参照経路未整備 4 · 不一致 0 · 実行エラー 0
+**全82件中77件で一致**。CIで再実行した例 75 件、手元の処理系で一致した追加例 2 件、実行結果を比較できなかった例 5 件。
 
-前回未検証だった39件の内訳は 一致 32 · 環境不足 3 · 参照経路未整備 4 でした。
+今回の8件はCIで一致 1 件、手元で一致 2 件、引き継ぎ 5 件です。
 
 一致は表に示した処理系と入力についての結果です。Object PascalはFree PascalのDelphiモード、MATLABはGNU Octave、Wolfram LanguageはMathics3、ABAPはabaplintの変換器と実行環境を使いました。これらのベンダー純正処理系での再試験は未実施です。HLSLはglslangでSPIR-Vにコンパイルし、SPIRV-CrossとMesaを通して実際の画素を読みました。MetalはmacOSのデバイスを使用します。
 
@@ -36,9 +36,26 @@ Tree-sitterでは構文の種類・順序・文法上の役割と字句、Lark�
 
 Linux・macOS・Windowsの専用ジョブで元のソースを各言語の処理系に渡し、Bledでは取り込んだ構造から作った命令を実行しました。同じ入力で両方の結果が期待値と一致し、元と変更後を入れ替えると食い違うことを確認します。未対応はBledに実行命令がない例、環境不足は必要なツールを利用できなかった例です。
 
-各行から入力・期待値の組へ移れます。「一致」は両処理系でその出力を実測した判定です。全入力・各行のBled命令の引数・両処理系の実際の出力は[測定記録](../repro/layer2-results.json)にあります。
+各行から入力・期待値の組へ移れます。CIで使った全入力、Bled命令の引数、取得できた出力は[CI測定記録](../repro/layer2-results.json)にあります。
 
 Bled側では `bled.source/1` の構造を実行可能な命令に変換します。各行のリンク名が命令の種類です。境界の仕様は公開した入力の範囲です。たとえば回路は0と1、COBOLは符号なし金額の四捨五入、OpenCLはCPU上の1次元カーネルを観測します。Pythonでは元の関数のローカル変数を返す観測用の行を加えます。個々の比較は元アプリ全体を実行する試験ではありません。
+
+CUDAはNVIDIAのNVRTCでソースをコンパイルしてRTX 4090でバッファを読み戻しました。DAXはExcelのMicrosoftデータモデルに実際の注文表を作り、金額で絞り込んでメジャーの結果を取得しました。標準CIにはこのGPUとExcelがありません。CIでは[手元の測定記録](../repro/layer2-vendor-host.json)のソースのハッシュ、入力、両方の出力、変更を入れ替えた場合の不一致を検査します。
+
+同じ手元試験には、WindowsのExcel、対応するNVIDIAドライバーとGPUを使います。Excel VBAではブック内に元の関数を保存して読み直し、既存のOfficeマクロ設定で実行を試みます。Salesforceの実行先は認証済みの検証組織を `BLED_APEX_ORG` に指定します。
+
+```sh
+python -m pip install '.[ingest]' cupy-cuda12x==13.6.0 nvidia-cuda-nvrtc-cu12==12.9.86 pyopenvba==3.5.1
+python repro/layer2.py --vendor-host --out host.json
+```
+
+RPGとPL/Iの引き継ぎ用には、それぞれの元の宣言を含む2本のソースを生成できます。広い桁数の入力を実際に代入し、保持できた値を元の値と比較するプログラムです。IBM iのCRTBNDRPG、またはz/OSのEnterprise PL/Iでのコンパイルと実行が残っています。
+
+```sh
+python repro/layer2_vendor.py rpg probes/rpg
+python repro/layer2_vendor.py pli probes/pli
+python repro/layer2_vendor.py apex probes/apex
+```
 
 再現には[CIの参照ツール設定](../.github/workflows/ci.yml)を使います。
 
@@ -47,7 +64,7 @@ python repro/layer2.py --case sql --out sql-result.json
 python repro/layer2.py --suite original --check repro/layer2-results.json --out current.json
 ```
 
-CI 1回分の6つの測定ファイルから表を更新する手順です。個別に再測定する場合は表の右端のIDを `--case` に渡します。
+CI 1回分の6つのファイルからCI記録を更新し、保存済みの手元記録と合わせて表を生成します。個別に再測定する場合は表の右端のIDを `--case` に渡します。
 
 ```sh
 gh run download RUN_ID --repo kakizawa-k/bled --dir measurements
@@ -101,11 +118,11 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | 言語・方言 | 試した箇所 | 確認した構造・変更 | 読み取り方法 | L1 | L2・観測・参照処理系 | 再現用ID |
 |---|---|---|---|---|---|---|
 | COBOL (COBOL free-format / DATA DIVISION) | `01 AMOUNT PIC 9(7)V9(2).` | `decimal_picture` · `9 7 V 9 2` · `7 → 8` | Lark | 合格 | 一致 · [`rounded`](#rounded) · cobc (GnuCOBOL) 3.1.2.0 | `cobol` |
-| RPG (ILE RPG free form) | `dcl-s amount packed(7:2);` | `packed_type` · `packed 7 2` · `7 → 8` | Lark | 合格 | 参照経路未整備 · [`decimal-fit`](#decimal-fit) · IBM iのILE RPGで金額欄の代入と桁あふれを観測する接続が未整備 | `rpg` |
-| PL/I (Enterprise PL/I) | `dcl amount fixed decimal(7,2);` | `fixed_decimal` · `fixed decimal 7 2` · `7 → 8` | Lark | 合格 | 参照経路未整備 · [`decimal-fit`](#decimal-fit) · Enterprise PL/Iで固定小数点代入の結果を読む経路が未整備 | `pli` |
+| RPG (ILE RPG free form) | `dcl-s amount packed(7:2);` | `packed_type` · `packed 7 2` · `7 → 8` | Lark | 合格 | 参照経路未整備 · [`decimal-fit`](#decimal-fit) · ILE RPGを使えるIBM iがなく、代入試験の2本のソースまで用意 | `rpg` |
+| PL/I (Enterprise PL/I) | `dcl amount fixed decimal(7,2);` | `fixed_decimal` · `fixed decimal 7 2` · `7 → 8` | Lark | 合格 | 参照経路未整備 · [`decimal-fit`](#decimal-fit) · Enterprise PL/Iを使えるz/OSがなく、代入試験の2本のソースまで用意 | `pli` |
 | ABAP | `CHECK amount >= 7.` | `comparison` · `amount >= 7` · `7 → 8` | Lark | 合格 | 一致 · [`predicate`](#predicate) · abaplint transpiler/runtime 2.14.41 | `abap` |
-| Apex (Salesforce Apex) | `public class Fee { public static Boolean free(Integer amount) { return amount >= 7; } }` | `binary_expression` · `amount >= 7` · `7 → 8` | Tree-sitter | 合格 | 参照経路未整備 · [`predicate`](#predicate) · 実行に使える認証済みSalesforce検証組織と接続が未整備 | `apex` |
-| VBA (Excel VBA) | `freeFee = amount >= 7` | `comparison` · `amount >= 7` · `7 → 8` | Lark | 合格 | 環境不足 · [`predicate`](#predicate) · Windows CIにExcelがなく、元のVBA関数を実行できず | `vba` |
+| Apex (Salesforce Apex) | `public class Fee { public static Boolean free(Integer amount) { return amount >= 7; } }` | `binary_expression` · `amount >= 7` · `7 → 8` | Tree-sitter | 合格 | 環境不足 · [`predicate`](#predicate) · Salesforce CLI 2.159.7の認証済み組織は0件。元・変更後とも実行先未設定 | `apex` |
+| VBA (Excel VBA) | `freeFee = amount >= 7` | `comparison` · `amount >= 7` · `7 → 8` | Lark | 合格 | 呼び出し不可 · [`predicate`](#predicate) · Excel VBA 16.0.20625 · Excelは2冊とも開けたが、既存の設定ではどちらのマクロも呼び出せず | `vba` |
 
 ## 通信・分散処理・関数型 · L2 7/7
 
@@ -127,10 +144,10 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | R | `free <- function(amount) amount >= 7` | `binary_operator` · `amount >= 7` · `7 → 8` | Tree-sitter | 合格 | 一致 · [`predicate`](#predicate) · GNU R Rscript (R) version 4.3.3 (2024-02-29) | `r` |
 | Julia | `free(amount) = amount >= 7` | `binary_expression` · `amount >= 7` · `7 → 8` | Tree-sitter | 合格 | 一致 · [`predicate`](#predicate) · julia version 1.13.4 | `julia` |
 | MATLAB | `ok = amount >= 7;` | `comparison_operator` · `amount >= 7` · `7 → 8` | Tree-sitter | 合格 | 一致 · [`predicate`](#predicate) · GNU Octave, version 8.4.0 | `matlab` |
-| SAS (Base SAS DATA step) | `data big; set orders; where amount >= 7; run;` | `where_clause` · `amount >= 7` · `7 → 8` | Lark | 合格 | 環境不足 · [`filter-rows`](#filter-rows) · CIにSASバッチ処理系がないためデータセット生成を実行できず | `sas` |
+| SAS (Base SAS DATA step) | `data big; set orders; where amount >= 7; run;` | `where_clause` · `amount >= 7` · `7 → 8` | Lark | 合格 | 環境不足 · [`filter-rows`](#filter-rows) · Base SASのバッチ処理系と利用できるSAS環境がなく、元のDATAステップは未実行 | `sas` |
 | Wolfram Language | `free[amount_] := amount >= 7` | `comparison` · `amount >= 7` · `7 → 8` | Lark | 合格 | 一致 · [`predicate`](#predicate) · Mathics3 9.0.0 | `wolfram` |
 
-## データベース・データ分析 · L2 7/8
+## データベース・データ分析 · L2 8/8
 
 | 言語・方言 | 試した箇所 | 確認した構造・変更 | 読み取り方法 | L1 | L2・観測・参照処理系 | 再現用ID |
 |---|---|---|---|---|---|---|
@@ -138,16 +155,16 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | PL/SQL (Oracle PL/SQL block body) | `BEGIN net := amount - 7; END;` | `assignment` · `net := amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) ·  | `plsql` |
 | T-SQL (Transact-SQL batch statement) | `SET @net = @amount - 7;` | `subtraction` · `@ amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) · Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64) | `tsql` |
 | PL/pgSQL (PostgreSQL PL/pgSQL function body) | `BEGIN RETURN amount - 7; END;` | `subtraction` · `amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) · PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) | `plpgsql` |
-| DAX (Power BI DAX measure) | `Fee = IF([Amount] >= 7, 0, 6)` | `comparison` · `Amount >= 7` · `7 → 8` | Lark | 合格 | 参照経路未整備 · [`fee`](#fee) · Amountメジャーを評価できるDAX表形式モデルと接続が未整備 | `dax` |
+| DAX (Power BI DAX measure) | `Fee = IF([Amount] >= 7, 0, 6)` | `comparison` · `Amount >= 7` · `7 → 8` | Lark | 合格 | 手元で一致 · [`fee`](#fee) · Excel Data Model DAX 16.0.20625 · 標準CIは環境不足 | `dax` |
 | Power Query M | `if amount >= 7 then 0 else 6` | `comparison` · `amount >= 7` · `7 → 8` | Lark | 合格 | 一致 · [`fee`](#fee) · Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff | `powerquery` |
 | Cypher (openCypher) | `MATCH (o:Order) WHERE o.amount >= 7 RETURN o` | `where_clause` · `o . amount >= 7` · `7 → 8` | Lark | 合格 | 一致 · [`graph-nodes`](#graph-nodes) · Neo4j/5.26.34 | `cypher` |
 | SPARQL (SPARQL 1.1) | `SELECT ?o WHERE { ?o <urn:amount> ?a . FILTER (?a >= 7) }` | `filter` · `FILTER ?a >= 7` · `7 → 8` | Tree-sitter | 合格 | 一致 · [`bindings`](#bindings) · rdflib 7.1.4 | `sparql` |
 
-## GPU・映像・ゲーム · L2 7/8
+## GPU・映像・ゲーム · L2 8/8
 
 | 言語・方言 | 試した箇所 | 確認した構造・変更 | 読み取り方法 | L1 | L2・観測・参照処理系 | 再現用ID |
 |---|---|---|---|---|---|---|
-| CUDA C++ | `__global__ void scale(int *out) { out[threadIdx.x] = 7; }` | `assignment_expression` · `out threadIdx . x = 7` · `7 → 8` | Tree-sitter | 合格 | 環境不足 · [`block-store`](#block-store) · CIにnvccとNVIDIA実行デバイスの組み合わせなし | `cuda` |
+| CUDA C++ | `__global__ void scale(int *out) { out[threadIdx.x] = 7; }` | `assignment_expression` · `out threadIdx . x = 7` · `7 → 8` | Tree-sitter | 合格 | 手元で一致 · [`block-store`](#block-store) · NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0 · 標準CIは環境不足 | `cuda` |
 | OpenCL C (OpenCL C 1.2) | `__kernel void scale(__global int *out) { out[get_global_id(0)] = 7; }` | `store` · `out get_global_id 0 = 7` · `7 → 8` | Lark | 合格 | 一致 · [`store`](#store) · Portable Computing Language 5.0+debian (CPU) | `opencl` |
 | GLSL (GLSL 450) | `void main() { gl_Position = vec4(7.0); }` | `assignment_expression` · `gl_Position = vec4 7.0` · `7.0 → 8.0` | Tree-sitter | 合格 | 一致 · [`position`](#position) · moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 | `glsl` |
 | HLSL (HLSL pixel shader) | `float4 main() : SV_Target { return float4(7.0, 0.0, 0.0, 1.0); }` | `call_expression` · `float4 7.0 0.0` · `7.0 → 8.0` | Tree-sitter | 合格 | 一致 · [`pixel`](#pixel) · moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 / Glslang Version: 11:15.1.0 | `hlsl` |

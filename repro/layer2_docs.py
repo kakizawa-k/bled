@@ -3,11 +3,11 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from layer2_extended import IDS as ADDITIONAL_PROFILES
+import layer2_host
 
 RECORD = Path(__file__).with_name("layer2-results.json")
 STATUS = {"PASS": "一致", "UNSUPPORTED": "Bled未対応", "ENV": "環境不足",
-          "REPAIRED": "修正例で一致", "NO_REFERENCE": "参照経路未整備",
+          "LOCAL_PASS": "手元で一致", "REFUSED": "呼び出し不可", "NO_REFERENCE": "参照経路未整備",
           "MISMATCH": "不一致", "ERROR": "実行エラー"}
 PURPOSE = {
     "subtract": ("Integer returned or assigned by the procedural query", "手続き型クエリが返した整数または代入した値"),
@@ -74,18 +74,32 @@ def evidence(ids):
     record = json.loads(RECORD.read_text(encoding="utf-8"))
     if [r["id"] for r in record["cases"]] != ids:
         raise ValueError("layer-two evidence must cover the same 82 IDs in order")
+    native = json.loads(RECORD.with_name("layer2-vendor-host.json").read_text(encoding="utf-8"))
+    fixtures = json.loads(RECORD.with_name("layer1_cases.json").read_text(encoding="utf-8"))
+    layer2_host.check(native, record, fixtures)
+    local = {r["id"]: r for r in native["cases"]}
+    for i, ci in enumerate(record["cases"]):
+        host = local.get(ci["id"])
+        if host and ci["status"] != "PASS":
+            status = "LOCAL_PASS" if host["status"] == "PASS" else host["status"]
+            record["cases"][i] = dict(host, status=status, hosted=ci["status"])
     return record
 
 
 def section(record, ja):
     counts = Counter(r["status"] for r in record["cases"])
     lines = ["## " + ("レイヤー2の実行比較" if ja else "Level 2 execution comparisons")]
-    labels = [f"{STATUS[s] if ja else s} {counts[s]}" for s in STATUS]
-    lines.append(" · ".join(labels))
-    extra = Counter(r["status"] for r in record["cases"] if r["id"] in ADDITIONAL_PROFILES)
-    extra_labels = [f"{STATUS[s] if ja else s} {extra[s]}" for s in STATUS if extra[s]]
-    lines.append(("前回未検証だった39件の内訳は " if ja else "Of the 39 previously unverified profiles, ")
-                 + " · ".join(extra_labels) + (" でした。" if ja else "."))
+    matched = counts["PASS"] + counts["LOCAL_PASS"]
+    lines.append((f"**全82件中{matched}件で一致**。CIで再実行した例 {counts['PASS']} 件、"
+                  f"手元の処理系で一致した追加例 {counts['LOCAL_PASS']} 件、実行結果を比較できなかった例 {82-matched} 件。"
+                  if ja else f"**{matched} of 82 matched.** Hosted CI repeated {counts['PASS']} matches. "
+                  f"A Windows workstation supplied {counts['LOCAL_PASS']} additional matches. "
+                  f"{82-matched} profiles have no independent output comparison."))
+    followup = Counter(r["status"] for r in record["cases"] if r["id"] in layer2_host.IDS | {"ladder"})
+    open_count = 8 - followup["PASS"] - followup["LOCAL_PASS"]
+    lines.append((f"今回の8件はCIで一致 {followup['PASS']} 件、手元で一致 {followup['LOCAL_PASS']} 件、引き継ぎ {open_count} 件です。"
+                  if ja else f"Of the eight follow-ups, {followup['PASS']} matched in hosted CI, "
+                  f"{followup['LOCAL_PASS']} matched on the workstation, and {open_count} remain for handoff."))
     lines.append(
         "一致は表に示した処理系と入力についての結果です。Object PascalはFree PascalのDelphiモード、MATLABはGNU Octave、"
         "Wolfram LanguageはMathics3、ABAPはabaplintの変換器と実行環境を使いました。これらのベンダー純正処理系での再試験は未実施です。"
@@ -108,10 +122,10 @@ def section(record, ja):
         "Both versions must match the independent expected outputs. Exchanging the versions must produce a discrepancy. "
         "UNSUPPORTED means no executable Bled lowering. ENV means a required tool was unavailable.")
     lines.append(
-        "各行から入力・期待値の組へ移れます。「一致」は両処理系でその出力を実測した判定です。全入力・各行のBled命令の引数・両処理系の実際の出力は[測定記録](../repro/layer2-results.json)にあります。"
+        "各行から入力・期待値の組へ移れます。CIで使った全入力、Bled命令の引数、取得できた出力は[CI測定記録](../repro/layer2-results.json)にあります。"
         if ja else
-        "Each entry links to its input and expected vectors. PASS records an observed match on both engines. "
-        "The [measurement record](../repro/layer2-results.json) contains the inputs, Bled operation arguments and both actual vectors per row.")
+        "Each entry links to its inputs and expected vectors. "
+        "The [hosted CI record](../repro/layer2-results.json) contains its inputs, Bled operation arguments and available outputs.")
     lines.append(
         "Bled側では `bled.source/1` の構造を実行可能な命令に変換します。各行のリンク名が命令の種類です。"
         "境界の仕様は公開した入力の範囲です。たとえば回路は0と1、COBOLは符号なし金額の四捨五入、OpenCLはCPU上の1次元カーネルを観測します。"
@@ -121,14 +135,42 @@ def section(record, ja):
         "The input vectors bound the claim. Examples include binary circuit signals, unsigned COBOL rounded assignment, "
         "and a one-dimensional OpenCL kernel on a CPU. The Python reference returns a local variable through an appended observation line. "
         "Application integration is outside this measurement.")
+    lines.append(
+        "CUDAはNVIDIAのNVRTCでソースをコンパイルしてRTX 4090でバッファを読み戻しました。"
+        "DAXはExcelのMicrosoftデータモデルに実際の注文表を作り、金額で絞り込んでメジャーの結果を取得しました。"
+        "標準CIにはこのGPUとExcelがありません。CIでは[手元の測定記録](../repro/layer2-vendor-host.json)のソースのハッシュ、"
+        "入力、両方の出力、変更を入れ替えた場合の不一致を検査します。"
+        if ja else
+        "NVIDIA NVRTC compiled the CUDA fixture and an RTX 4090 produced the output buffers. "
+        "Microsoft’s Excel Data Model evaluated the DAX measure over an order table filtered by amount. "
+        "Hosted CI lacks that GPU and Excel. It checks the [workstation record](../repro/layer2-vendor-host.json) "
+        "against the source hashes, input vectors, both outputs and the crossed-variant check.")
+    lines.append(
+        "同じ手元試験には、WindowsのExcel、対応するNVIDIAドライバーとGPUを使います。Excel VBAではブック内に元の関数を保存して"
+        "読み直し、既存のOfficeマクロ設定で実行を試みます。Salesforceの実行先は認証済みの検証組織を `BLED_APEX_ORG` に指定します。"
+        if ja else
+        "To repeat the workstation measurements, use Windows with Excel, a compatible NVIDIA driver and GPU. "
+        "The VBA probe packages and rereads the function, then attempts execution under the existing Office macro policy. "
+        "For Salesforce, set `BLED_APEX_ORG` to an authorized sandbox alias.")
+    lines.append("```sh\npython -m pip install '.[ingest]' cupy-cuda12x==13.6.0 nvidia-cuda-nvrtc-cu12==12.9.86 pyopenvba==3.5.1\n"
+                 "python repro/layer2.py --vendor-host --out host.json\n```")
+    lines.append(
+        "RPGとPL/Iの引き継ぎ用には、それぞれの元の宣言を含む2本のソースを生成できます。広い桁数の入力を実際に代入し、"
+        "保持できた値を元の値と比較するプログラムです。IBM iのCRTBNDRPG、またはz/OSのEnterprise PL/Iでのコンパイルと実行が残っています。"
+        if ja else
+        "Generate the two RPG or PL/I source files for a reviewer with the vendor compiler. Each wraps the fixture declaration, "
+        "assigns a wide decimal and tests the stored value against the input. Native compilation and execution on IBM i "
+        "with CRTBNDRPG or z/OS with Enterprise PL/I remain outstanding.")
+    lines.append("```sh\npython repro/layer2_vendor.py rpg probes/rpg\npython repro/layer2_vendor.py pli probes/pli\n"
+                 "python repro/layer2_vendor.py apex probes/apex\n```")
     lines.append(("再現には[CIの参照ツール設定](../.github/workflows/ci.yml)を使います。" if ja else
                   "Use the [CI reference tool setup](../.github/workflows/ci.yml) for the platform-specific suites."))
     lines.append("```sh\npython repro/layer2.py --case sql --out sql-result.json\n"
                  "python repro/layer2.py --suite original --check repro/layer2-results.json --out current.json\n```")
     lines.append(
-        "CI 1回分の6つの測定ファイルから表を更新する手順です。個別に再測定する場合は表の右端のIDを `--case` に渡します。"
+        "CI 1回分の6つのファイルからCI記録を更新し、保存済みの手元記録と合わせて表を生成します。個別に再測定する場合は表の右端のIDを `--case` に渡します。"
         if ja else
-        "To rebuild both tables from the six measurement files for one CI run, use the commands below. "
+        "The commands below combine the six files from one CI run and rebuild both tables alongside the saved workstation record. "
         "For a single comparison, pass the ID in the last column to `--case`.")
     lines.append("```sh\ngh run download RUN_ID --repo kakizawa-k/bled --dir measurements\n"
                  "python repro/layer2.py --combine measurements --out repro/layer2-results.json\n"
@@ -165,22 +207,25 @@ def cell(row, ja):
     kind = row.get("kind")
     label = STATUS[status] if ja else status
     version = row.get("version", row.get("reason", "—"))
-    if status == "REPAIRED":
-        return ("修正例で一致 · 元の2例は必須の端子名がなく拒否" if ja else
-                "REPAIRED · both originals rejected for a missing rail output pin name") + f" · [`rung`](#rung) · {version}"
-    if status in ("ENV","NO_REFERENCE") and ja:
-        reasons = {
-            "rpg": "IBM iのILE RPGで金額欄の代入と桁あふれを観測する接続が未整備",
-            "pli": "Enterprise PL/Iで固定小数点代入の結果を読む経路が未整備",
-            "dax": "Amountメジャーを評価できるDAX表形式モデルと接続が未整備",
-            "apex": "実行に使える認証済みSalesforce検証組織と接続が未整備",
-            "sas": "CIにSASバッチ処理系がないためデータセット生成を実行できず",
-            "cuda": "CIにnvccとNVIDIA実行デバイスの組み合わせなし",
-            "vba": "Windows CIにExcelがなく、元のVBA関数を実行できず",
+    if status == "LOCAL_PASS":
+        return (("手元で一致" if ja else "PASS on workstation") + f" · [`{kind}`](#{kind}) · {version} · "
+                + ("標準CIは環境不足" if ja else "hosted CI lacks this runtime"))
+    if "hosted" in row:
+        notes = {
+            "rpg": ("No IBM i host with ILE RPG; paired assignment probes prepared",
+                    "ILE RPGを使えるIBM iがなく、代入試験の2本のソースまで用意"),
+            "pli": ("No z/OS host with Enterprise PL/I; paired assignment probes prepared",
+                    "Enterprise PL/Iを使えるz/OSがなく、代入試験の2本のソースまで用意"),
+            "sas": ("No Base SAS batch executable or configured SAS environment",
+                    "Base SASのバッチ処理系と利用できるSAS環境がなく、元のDATAステップは未実行"),
+            "apex": ("Salesforce CLI 2.159.7 found no authorized org; both attempts returned NoDefaultEnvError",
+                     "Salesforce CLI 2.159.7の認証済み組織は0件。元・変更後とも実行先未設定"),
+            "vba": ("Excel opened both workbooks but could not invoke the macros under the current settings",
+                    "Excelは2冊とも開けたが、既存の設定ではどちらのマクロも呼び出せず"),
         }
-        version = reasons.get(key,version)
-    if key == "vba" and not ja and version == "NO_EXCEL":
-        version = "Excel is absent on the Windows reference runner"
+        detail = notes[key][ja]
+        engine = f" · {row['version']}" if "version" in row else ""
+        return f"{label} · [`{kind}`](#{kind}){engine} · {detail}"
     if key == "verilogams":
         version = version.replace("OpenVAF-reloaded unknown", "OpenVAF-Reloaded v24.0.2mob (CI release)")
     name = REFERENCE.get(key, "")

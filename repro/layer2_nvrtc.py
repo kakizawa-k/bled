@@ -1,7 +1,6 @@
 """Compile the unmodified CUDA kernel with NVIDIA NVRTC and launch it on a local device."""
 from importlib.metadata import distribution, version
 import os
-from pathlib import Path
 
 
 def runtime():

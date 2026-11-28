@@ -47,3 +47,19 @@ class LayerTwo(unittest.TestCase):
         self.assertEqual(operation.execute(probe), [7, 7, 0])
         with self.assertRaises(ValueError):
             operation.execute(dict(probe, groups=2))
+
+    def test_workstation_record_rejects_stale_source_and_crossed_native_output(self):
+        from repro import layer2_host
+        directory = Path(__file__).resolve().parents[1] / "repro"
+
+        def load(name):
+            return json.loads((directory / name).read_text(encoding="utf-8"))
+
+        hosted = load("layer2-results.json")
+        fixtures = load("layer1_cases.json")
+        for field in ("source_sha256", "reference"):
+            local = load("layer2-vendor-host.json")
+            row = next(r for r in local["cases"] if r["id"] == "cuda")
+            row[field].reverse()
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                layer2_host.check(local, hosted, fixtures)

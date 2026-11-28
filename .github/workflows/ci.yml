@@ -92,17 +92,26 @@ jobs:
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
+      - name: Fetch pinned reference artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           mkdir -p "$RUNNER_TEMP/bled-tools" "$RUNNER_TEMP/hcl-observer"
           echo "$RUNNER_TEMP/bled-tools" >> "$GITHUB_PATH"
           BLED_TLA_JAR="$RUNNER_TEMP/tla2tools-1.7.4.jar"
           BLED_ALLOY_JAR="$RUNNER_TEMP/alloy-6.2.0.jar"
           echo "BLED_TLA_JAR=$BLED_TLA_JAR" >> "$GITHUB_ENV"
           echo "BLED_ALLOY_JAR=$BLED_ALLOY_JAR" >> "$GITHUB_ENV"
-          curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar -o "$BLED_TLA_JAR"
-          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar -o "$BLED_ALLOY_JAR"
-          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          gh release download v1.7.4 --repo tlaplus/tlaplus --pattern tla2tools.jar --output "$BLED_TLA_JAR"
+          artifact=org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar
+          curl -fsSL --retry 2 "https://repo.maven.apache.org/maven2/$artifact" -o "$BLED_ALLOY_JAR" ||
+            curl -fsSL --retry 2 "https://maven-central.storage-download.googleapis.com/maven2/$artifact" -o "$BLED_ALLOY_JAR"
+          echo "6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d  $BLED_ALLOY_JAR" | sha256sum -c -
+          gh release download 4.4.1-stable --repo godotengine/godot --pattern Godot_v4.4.1-stable_linux.x86_64.zip --output "$RUNNER_TEMP/godot.zip"
           unzip -p "$RUNNER_TEMP/godot.zip" Godot_v4.4.1-stable_linux.x86_64 > "$RUNNER_TEMP/bled-tools/godot4"
           chmod +x "$RUNNER_TEMP/bled-tools/godot4"
+      - name: Build the HCL reference observer
+        run: |
           cp repro/hcl-observe/main.go "$RUNNER_TEMP/hcl-observer/"
           cd "$RUNNER_TEMP/hcl-observer"
           go mod init bled-hcl-observe

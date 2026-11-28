@@ -26,9 +26,9 @@ Tree-sitter preserves grammar kinds, order, fields and lexemes. Lark reads indiv
 
 ## Level 2 execution comparisons
 
-PASS 75 · UNSUPPORTED 0 · ENV 3 · REPAIRED 0 · NO_REFERENCE 4 · MISMATCH 0 · ERROR 0
+**77 of 82 matched.** Hosted CI repeated 75 matches. A Windows workstation supplied 2 additional matches. 5 profiles have no independent output comparison.
 
-Of the 39 previously unverified profiles, PASS 32 · ENV 3 · NO_REFERENCE 4.
+Of the eight follow-ups, 1 matched in hosted CI, 2 matched on the workstation, and 5 remain for handoff.
 
 Matches apply to the named implementation and inputs. The compatibility runs use Free Pascal in Delphi mode, GNU Octave for MATLAB, Mathics3 for Wolfram Language and abaplint for ABAP. Vendor implementations remain unverified for those rows. HLSL is compiled with glslang and rendered via SPIRV-Cross and Mesa. The Metal job uses a macOS device.
 
@@ -36,9 +36,26 @@ NO_REFERENCE means the Bled operation ran against the expected values but has no
 
 On the Linux, macOS and Windows CI jobs the reference tool runs the original source and Bled executes an operation derived from its imported unit. Both versions must match the independent expected outputs. Exchanging the versions must produce a discrepancy. UNSUPPORTED means no executable Bled lowering. ENV means a required tool was unavailable.
 
-Each entry links to its input and expected vectors. PASS records an observed match on both engines. The [measurement record](../repro/layer2-results.json) contains the inputs, Bled operation arguments and both actual vectors per row.
+Each entry links to its inputs and expected vectors. The [hosted CI record](../repro/layer2-results.json) contains its inputs, Bled operation arguments and available outputs.
 
 Bled lowers the imported `bled.source/1` structure to the operation linked in each row. The input vectors bound the claim. Examples include binary circuit signals, unsigned COBOL rounded assignment, and a one-dimensional OpenCL kernel on a CPU. The Python reference returns a local variable through an appended observation line. Application integration is outside this measurement.
+
+NVIDIA NVRTC compiled the CUDA fixture and an RTX 4090 produced the output buffers. Microsoft’s Excel Data Model evaluated the DAX measure over an order table filtered by amount. Hosted CI lacks that GPU and Excel. It checks the [workstation record](../repro/layer2-vendor-host.json) against the source hashes, input vectors, both outputs and the crossed-variant check.
+
+To repeat the workstation measurements, use Windows with Excel, a compatible NVIDIA driver and GPU. The VBA probe packages and rereads the function, then attempts execution under the existing Office macro policy. For Salesforce, set `BLED_APEX_ORG` to an authorized sandbox alias.
+
+```sh
+python -m pip install '.[ingest]' cupy-cuda12x==13.6.0 nvidia-cuda-nvrtc-cu12==12.9.86 pyopenvba==3.5.1
+python repro/layer2.py --vendor-host --out host.json
+```
+
+Generate the two RPG or PL/I source files for a reviewer with the vendor compiler. Each wraps the fixture declaration, assigns a wide decimal and tests the stored value against the input. Native compilation and execution on IBM i with CRTBNDRPG or z/OS with Enterprise PL/I remain outstanding.
+
+```sh
+python repro/layer2_vendor.py rpg probes/rpg
+python repro/layer2_vendor.py pli probes/pli
+python repro/layer2_vendor.py apex probes/apex
+```
 
 Use the [CI reference tool setup](../.github/workflows/ci.yml) for the platform-specific suites.
 
@@ -47,7 +64,7 @@ python repro/layer2.py --case sql --out sql-result.json
 python repro/layer2.py --suite original --check repro/layer2-results.json --out current.json
 ```
 
-To rebuild both tables from the six measurement files for one CI run, use the commands below. For a single comparison, pass the ID in the last column to `--case`.
+The commands below combine the six files from one CI run and rebuild both tables alongside the saved workstation record. For a single comparison, pass the ID in the last column to `--case`.
 
 ```sh
 gh run download RUN_ID --repo kakizawa-k/bled --dir measurements
@@ -101,11 +118,11 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | Language and dialect | Tested excerpt | Checked structure and change | Reader | L1 | L2, observation and reference | Repro ID |
 |---|---|---|---|---|---|---|
 | COBOL (COBOL free-format / DATA DIVISION) | `01 AMOUNT PIC 9(7)V9(2).` | `decimal_picture` · `9 7 V 9 2` · `7 → 8` | Lark | PASS | PASS · [`rounded`](#rounded) · cobc (GnuCOBOL) 3.1.2.0 | `cobol` |
-| RPG (ILE RPG free form) | `dcl-s amount packed(7:2);` | `packed_type` · `packed 7 2` · `7 → 8` | Lark | PASS | NO_REFERENCE · [`decimal-fit`](#decimal-fit) · IBM i ILE RPG packed-decimal assignment and overflow observer | `rpg` |
-| PL/I (Enterprise PL/I) | `dcl amount fixed decimal(7,2);` | `fixed_decimal` · `fixed decimal 7 2` · `7 → 8` | Lark | PASS | NO_REFERENCE · [`decimal-fit`](#decimal-fit) · Enterprise PL/I FIXED DEC assignment and overflow observer | `pli` |
+| RPG (ILE RPG free form) | `dcl-s amount packed(7:2);` | `packed_type` · `packed 7 2` · `7 → 8` | Lark | PASS | NO_REFERENCE · [`decimal-fit`](#decimal-fit) · No IBM i host with ILE RPG; paired assignment probes prepared | `rpg` |
+| PL/I (Enterprise PL/I) | `dcl amount fixed decimal(7,2);` | `fixed_decimal` · `fixed decimal 7 2` · `7 → 8` | Lark | PASS | NO_REFERENCE · [`decimal-fit`](#decimal-fit) · No z/OS host with Enterprise PL/I; paired assignment probes prepared | `pli` |
 | ABAP | `CHECK amount >= 7.` | `comparison` · `amount >= 7` · `7 → 8` | Lark | PASS | PASS · [`predicate`](#predicate) · abaplint transpiler/runtime 2.14.41 | `abap` |
-| Apex (Salesforce Apex) | `public class Fee { public static Boolean free(Integer amount) { return amount >= 7; } }` | `binary_expression` · `amount >= 7` · `7 → 8` | Tree-sitter | PASS | NO_REFERENCE · [`predicate`](#predicate) · authenticated Salesforce Apex sandbox for the static method | `apex` |
-| VBA (Excel VBA) | `freeFee = amount >= 7` | `comparison` · `amount >= 7` · `7 → 8` | Lark | PASS | ENV · [`predicate`](#predicate) · Excel is absent on the Windows reference runner | `vba` |
+| Apex (Salesforce Apex) | `public class Fee { public static Boolean free(Integer amount) { return amount >= 7; } }` | `binary_expression` · `amount >= 7` · `7 → 8` | Tree-sitter | PASS | ENV · [`predicate`](#predicate) · Salesforce CLI 2.159.7 found no authorized org; both attempts returned NoDefaultEnvError | `apex` |
+| VBA (Excel VBA) | `freeFee = amount >= 7` | `comparison` · `amount >= 7` · `7 → 8` | Lark | PASS | REFUSED · [`predicate`](#predicate) · Excel VBA 16.0.20625 · Excel opened both workbooks but could not invoke the macros under the current settings | `vba` |
 
 ## Distributed and functional · L2 7/7
 
@@ -127,10 +144,10 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | R | `free <- function(amount) amount >= 7` | `binary_operator` · `amount >= 7` · `7 → 8` | Tree-sitter | PASS | PASS · [`predicate`](#predicate) · GNU R Rscript (R) version 4.3.3 (2024-02-29) | `r` |
 | Julia | `free(amount) = amount >= 7` | `binary_expression` · `amount >= 7` · `7 → 8` | Tree-sitter | PASS | PASS · [`predicate`](#predicate) · julia version 1.13.4 | `julia` |
 | MATLAB | `ok = amount >= 7;` | `comparison_operator` · `amount >= 7` · `7 → 8` | Tree-sitter | PASS | PASS · [`predicate`](#predicate) · GNU Octave, version 8.4.0 | `matlab` |
-| SAS (Base SAS DATA step) | `data big; set orders; where amount >= 7; run;` | `where_clause` · `amount >= 7` · `7 → 8` | Lark | PASS | ENV · [`filter-rows`](#filter-rows) · SAS batch executable and session | `sas` |
+| SAS (Base SAS DATA step) | `data big; set orders; where amount >= 7; run;` | `where_clause` · `amount >= 7` · `7 → 8` | Lark | PASS | ENV · [`filter-rows`](#filter-rows) · No Base SAS batch executable or configured SAS environment | `sas` |
 | Wolfram Language | `free[amount_] := amount >= 7` | `comparison` · `amount >= 7` · `7 → 8` | Lark | PASS | PASS · [`predicate`](#predicate) · Mathics3 9.0.0 | `wolfram` |
 
-## Databases and analytics · L2 7/8
+## Databases and analytics · L2 8/8
 
 | Language and dialect | Tested excerpt | Checked structure and change | Reader | L1 | L2, observation and reference | Repro ID |
 |---|---|---|---|---|---|---|
@@ -138,16 +155,16 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | PL/SQL (Oracle PL/SQL block body) | `BEGIN net := amount - 7; END;` | `assignment` · `net := amount - 7` · `7 → 8` | Lark | PASS | PASS · [`subtract`](#subtract) ·  | `plsql` |
 | T-SQL (Transact-SQL batch statement) | `SET @net = @amount - 7;` | `subtraction` · `@ amount - 7` · `7 → 8` | Lark | PASS | PASS · [`subtract`](#subtract) · Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64) | `tsql` |
 | PL/pgSQL (PostgreSQL PL/pgSQL function body) | `BEGIN RETURN amount - 7; END;` | `subtraction` · `amount - 7` · `7 → 8` | Lark | PASS | PASS · [`subtract`](#subtract) · PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) | `plpgsql` |
-| DAX (Power BI DAX measure) | `Fee = IF([Amount] >= 7, 0, 6)` | `comparison` · `Amount >= 7` · `7 → 8` | Lark | PASS | NO_REFERENCE · [`fee`](#fee) · tabular DAX engine with an Amount measure in filter context | `dax` |
+| DAX (Power BI DAX measure) | `Fee = IF([Amount] >= 7, 0, 6)` | `comparison` · `Amount >= 7` · `7 → 8` | Lark | PASS | PASS on workstation · [`fee`](#fee) · Excel Data Model DAX 16.0.20625 · hosted CI lacks this runtime | `dax` |
 | Power Query M | `if amount >= 7 then 0 else 6` | `comparison` · `amount >= 7` · `7 → 8` | Lark | PASS | PASS · [`fee`](#fee) · Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff | `powerquery` |
 | Cypher (openCypher) | `MATCH (o:Order) WHERE o.amount >= 7 RETURN o` | `where_clause` · `o . amount >= 7` · `7 → 8` | Lark | PASS | PASS · [`graph-nodes`](#graph-nodes) · Neo4j/5.26.34 | `cypher` |
 | SPARQL (SPARQL 1.1) | `SELECT ?o WHERE { ?o <urn:amount> ?a . FILTER (?a >= 7) }` | `filter` · `FILTER ?a >= 7` · `7 → 8` | Tree-sitter | PASS | PASS · [`bindings`](#bindings) · rdflib 7.1.4 | `sparql` |
 
-## GPU and games · L2 7/8
+## GPU and games · L2 8/8
 
 | Language and dialect | Tested excerpt | Checked structure and change | Reader | L1 | L2, observation and reference | Repro ID |
 |---|---|---|---|---|---|---|
-| CUDA C++ | `__global__ void scale(int *out) { out[threadIdx.x] = 7; }` | `assignment_expression` · `out threadIdx . x = 7` · `7 → 8` | Tree-sitter | PASS | ENV · [`block-store`](#block-store) · nvcc and an NVIDIA CUDA device are required | `cuda` |
+| CUDA C++ | `__global__ void scale(int *out) { out[threadIdx.x] = 7; }` | `assignment_expression` · `out threadIdx . x = 7` · `7 → 8` | Tree-sitter | PASS | PASS on workstation · [`block-store`](#block-store) · NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0 · hosted CI lacks this runtime | `cuda` |
 | OpenCL C (OpenCL C 1.2) | `__kernel void scale(__global int *out) { out[get_global_id(0)] = 7; }` | `store` · `out get_global_id 0 = 7` · `7 → 8` | Lark | PASS | PASS · [`store`](#store) · Portable Computing Language 5.0+debian (CPU) | `opencl` |
 | GLSL (GLSL 450) | `void main() { gl_Position = vec4(7.0); }` | `assignment_expression` · `gl_Position = vec4 7.0` · `7.0 → 8.0` | Tree-sitter | PASS | PASS · [`position`](#position) · moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 | `glsl` |
 | HLSL (HLSL pixel shader) | `float4 main() : SV_Target { return float4(7.0, 0.0, 0.0, 1.0); }` | `call_expression` · `float4 7.0 0.0` · `7.0 → 8.0` | Tree-sitter | PASS | PASS · [`pixel`](#pixel) · moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 / Glslang Version: 11:15.1.0 | `hlsl` |

@@ -79,7 +79,7 @@ def render(results, ja):
         if group != row["group"]:
             group = row["group"]
             members = [r["id"] for r, _, _ in results if r["group"] == group]
-            passed = sum(behavioral[key]["status"] == "PASS" for key in members)
+            passed = sum(behavioral[key]["status"] in ("PASS", "LOCAL_PASS") for key in members)
             lines.extend([f"## {GROUPS[group-1][ja]} · L2 {passed}/{len(members)}",
                 ("| 言語・方言 | 試した箇所 | 確認した構造・変更 | 読み取り方法 | L1 | L2・観測・参照処理系 | 再現用ID |" if ja else
                  "| Language and dialect | Tested excerpt | Checked structure and change | Reader | L1 | L2, observation and reference | Repro ID |"),
