@@ -49,8 +49,9 @@ The HDL simulations sample a one-bit result after settling a 31-bit unsigned inp
 python repro/layer3_patterns.py --portable --out portable.json
 python repro/layer3_patterns.py --families predicate-postgres --out postgres.json
 python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json
-python repro/layer3_patterns.py --families predicate-wgsl predicate-graphics --out wgsl.json
-python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json
+python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json
+python repro/layer3_patterns.py --families predicate-graphics --out graphics.json
+python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json
 ```
 
 [Execution records](../repro/layer3-pattern-evidence.json) · [Target tools and CI setup](../.github/workflows/ci.yml)

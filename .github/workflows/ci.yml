@@ -127,12 +127,22 @@ jobs:
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
-      - name: Compare standalone compute and graphics shader predicates
-        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-wgsl predicate-graphics --out wgsl-patterns.json
+      - name: Compare standalone WGSL compute predicates
+        env:
+          PYTHONFAULTHANDLER: "1"
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-wgsl --out wgsl-patterns.json
+      - name: Compare standalone GLSL and HLSL pixel predicates
+        env:
+          PYTHONFAULTHANDLER: "1"
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-graphics --out graphics-patterns.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-wgsl-patterns
-          path: wgsl-patterns.json
+          path: |
+            wgsl-patterns.json
+            graphics-patterns.json
       - name: Compare native banking sources, Bled and standalone outputs
         run: python -X utf8 -B repro/layer3_examples.py --banking --out banking-receipts.json
       - uses: actions/upload-artifact@v4
@@ -433,7 +443,7 @@ jobs:
           --banking-evidence evidence/banking/banking-receipts.json
           --pattern-evidence evidence/patterns/pattern-receipts.json
           evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
-          evidence/wgsl-patterns/wgsl-patterns.json
+          evidence/wgsl-patterns/wgsl-patterns.json evidence/wgsl-patterns/graphics-patterns.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:
