@@ -27,7 +27,7 @@ def engine_version():
             f"CUDA driver API {cp.cuda.runtime.driverGetVersion()} / CuPy {version('cupy-cuda12x')}")
 
 
-def execute(source, data):
+def execute(source, data, *, single_block=True):
     cp, handle = runtime()
     nvrtc = cp.cuda.nvrtc
     program = nvrtc.createProgram(source, "scale.cu", (), ())
@@ -42,9 +42,9 @@ def execute(source, data):
     kernel = module.get_function(entry)
     result = []
     for row in data:
-        if row["groups"] != 1:
+        if single_block and row["groups"] != 1:
             raise ValueError("the threadIdx.x fixture requires a single block")
         buffer = cp.asarray(row["buffer"], dtype=cp.int32)
-        kernel((1,), (row["lanes"],), (buffer,))
+        kernel((row["groups"],), (row["lanes"],), (buffer,))
         result.append(buffer.get().tolist())
     return result

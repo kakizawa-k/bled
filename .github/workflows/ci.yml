@@ -68,6 +68,13 @@ jobs:
         with:
           name: layer3-patterns
           path: pattern-receipts.json
+      - name: Compile integer, Boolean and physical calculations in C# and Fortran
+        run: python -X utf8 -B repro/layer3_scalar_fortran_csharp.py --out fortran-csharp.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-fortran-csharp
+          path: fortran-csharp.json
+          if-no-files-found: error
       - name: Measure standalone PL/pgSQL predicates
         run: python -X utf8 -B repro/layer3_patterns.py --families predicate-postgres --out postgres-patterns.json
       - uses: actions/upload-artifact@v4
@@ -82,7 +89,7 @@ jobs:
           path: embedded-receipts.json
           if-no-files-found: error
       - name: Run generated scalar functions in R and Julia
-        run: python -X utf8 -B repro/layer3_scalar_science.py --targets r julia --out scalar-r-julia.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-r-julia --out scalar-r-julia.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-r-julia
@@ -140,8 +147,19 @@ jobs:
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+          terraform_wrapper: false
+      - name: Evaluate generated expressions in Terraform and Nix
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-hcl predicate-nix record-hcl --out hcl-predicates.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-hcl-predicates
+          path: hcl-predicates.json
+          if-no-files-found: error
       - name: Run generated MATLAB scalar functions in GNU Octave
-        run: python -X utf8 -B repro/layer3_scalar_science.py --targets matlab --out scalar-matlab.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-scalar-matlab
@@ -284,8 +302,15 @@ jobs:
           (Join-Path $folder "tools") >> $env:GITHUB_PATH
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
+      - name: Run generated scalar calculations in SQL Server and Power Query
+        run: python -X utf8 -B repro/layer3_scalar_windows.py --out scalar-windows.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-scalar-windows
+          path: scalar-windows.json
+          if-no-files-found: error
       - name: Run generated predicates in SQL Server and Power Query
-        run: python -X utf8 -B repro/layer3_predicate_windows.py --out windows-predicates.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-windows --out windows-predicates.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-windows-predicates
@@ -312,6 +337,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
+      - name: Compare integer predicates on the Metal device
+        run: python -X utf8 -B repro/layer3_predicate_vendor_gpu.py --targets metal --out predicate-metal.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-metal-predicates
+          path: predicate-metal.json
+          if-no-files-found: error
       - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py metal.json --out layer3-metal.json
@@ -468,6 +500,26 @@ jobs:
           path: evidence/documents
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-contact-examples
+          path: evidence/contacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-hcl-predicates
+          path: evidence/predicate-hcl
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-windows-predicates
+          path: evidence/predicate-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-r-julia
+          path: evidence/scalar-r-julia
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-scalar-matlab
+          path: evidence/scalar-matlab
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-patterns
           path: evidence/patterns
       - uses: actions/download-artifact@v4
@@ -499,10 +551,15 @@ jobs:
           --embedded-evidence evidence/embedded/embedded-receipts.json
           --banking-evidence evidence/banking/banking-receipts.json
           --document-evidence evidence/documents/document-receipts.json
+          --contact-evidence evidence/contacts/contact-receipts.json
           --pattern-evidence evidence/patterns/pattern-receipts.json
           evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
           evidence/wgsl-patterns/wgsl-patterns.json evidence/wgsl-patterns/graphics-patterns.json
           evidence/jvm/jvm-patterns.json evidence/conductance/conductance-modelica.json
+          evidence/predicate-hcl/hcl-predicates.json
+          evidence/predicate-windows/windows-predicates.json
+          evidence/scalar-r-julia/scalar-r-julia.json
+          evidence/scalar-matlab/scalar-matlab.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

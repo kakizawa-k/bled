@@ -17,6 +17,14 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "predicate-cobol": (("predicate",), ("cobol",)),
+    "predicate-nix": (("predicate",), ("nix",)),
+    "record-hcl": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("hcl",)),
+    "predicate-hcl": (("predicate",), ("hcl",)),
+    "predicate-windows": (("predicate",), ("tsql", "powerquery")),
+    "record-perl": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("perl",)),
+    "scalar-r-julia": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("r", "julia")),
+    "scalar-matlab": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("matlab",)),
     "conductance-modelica": (("current",), ("modelica",)),
     "scalar-jvm": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("java", "kotlin", "scala")),
     "record-dynamic": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("ruby", "php")),
@@ -60,6 +68,24 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family in ("predicate-cobol", "predicate-nix"):
+        import layer3_predicate_cobol_nix as config
+        return config.execute, config.runtime, lambda: config.controls(FAMILIES[family][1])
+    if family == "record-hcl":
+        import layer3_record_hcl as records
+        return records.execute, records.runtime, records.controls
+    if family == "predicate-hcl":
+        import layer3_predicate_hcl as hcl
+        return hcl.execute, hcl.runtime, hcl.controls
+    if family == "predicate-windows":
+        import layer3_predicate_windows as windows
+        return lambda dest, code, kind, values: windows.run(dest, code, values), windows.runtime, windows.controls
+    if family == "record-perl":
+        import layer3_record_perl as perl
+        return perl.execute, perl.runtime, perl.controls
+    if family in ("scalar-r-julia", "scalar-matlab"):
+        import layer3_scalar_science as science
+        return science.execute, science.runtime, lambda: science.controls(FAMILIES[family][1])
     if family == "conductance-modelica":
         import layer3_conductance_modelica as modelica
         return modelica.execute, modelica.runtime, modelica.controls
@@ -219,7 +245,10 @@ def main():
     args = parser.parse_args()
     families = args.families or list(FAMILIES)
     if args.portable:
-        families = [family for family in families if family not in ("predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics", "scalar-jvm", "conductance-modelica")]
+        separately_provisioned = {"predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics",
+                                  "scalar-jvm", "conductance-modelica", "predicate-windows", "predicate-hcl",
+                                  "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl"}
+        families = [family for family in families if family not in separately_provisioned]
     records = measure(families)
     args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print(f"{len(records)} distinct pairs of standalone target programs matched")

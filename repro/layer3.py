@@ -9,7 +9,7 @@ from layer1 import cases, ROOT
 from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
 from layer3_domains import ADDITIONS, DOMAIN_RECORD
-from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, DOCUMENT_EVIDENCE, apply_examples
+from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, DOCUMENT_EVIDENCE, CONTACT_EVIDENCE, apply_examples
 import layer3_patterns
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
@@ -143,6 +143,7 @@ def main():
     p.add_argument("--science-evidence", type=Path, default=SCIENCE_EVIDENCE, help="R and Julia source and target receipts")
     p.add_argument("--pattern-evidence", nargs="+", type=Path, default=[layer3_patterns.EVIDENCE],
                    help="execution receipts for shared target programs")
+    p.add_argument("--contact-evidence", type=Path, default=CONTACT_EVIDENCE, help="native C contact and scan observations")
     p.add_argument("--document-evidence", type=Path, default=DOCUMENT_EVIDENCE, help="native literal table observations")
     p.add_argument("--banking-evidence", type=Path, default=BANKING_EVIDENCE, help="COBOL and ABAP source and target receipts")
     p.add_argument("--embedded-evidence", type=Path, default=EMBEDDED_EVIDENCE, help="compiled C, C++ and Rust and target ISA receipts")
@@ -167,16 +168,17 @@ def main():
     historical = cells
     pattern_records = [r for path in args.pattern_evidence for r in json.loads(path.read_text(encoding="utf8"))]
     pattern_cells = layer3_patterns.apply(rows, records, historical, pattern_records)
-    document_records = json.loads(args.document_evidence.read_text(encoding="utf8"))
-    cells = apply_examples(pattern_cells, document_records, suite="documents")
-    if args.write and args.document_evidence != DOCUMENT_EVIDENCE:
-        DOCUMENT_EVIDENCE.write_text(json.dumps(document_records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+    overlays = [("documents", args.document_evidence, DOCUMENT_EVIDENCE),
+                ("contacts", args.contact_evidence, CONTACT_EVIDENCE)]
+    cells = pattern_cells
+    for suite, fresh, _ in overlays:
+        cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
     if args.write and args.pattern_evidence != [layer3_patterns.EVIDENCE]:
         layer3_patterns.EVIDENCE.write_text(json.dumps(pattern_records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     if args.json:
         args.json.write_text(json.dumps(cells, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     if args.write:
-        for _, fresh, frozen in batches:
+        for _, fresh, frozen in batches + overlays:
             if fresh != frozen:
                 evidence = json.loads(fresh.read_text(encoding="utf8"))
                 frozen.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
@@ -194,7 +196,8 @@ def main():
             previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
         frozen_patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
         previous = layer3_patterns.apply(rows, published, previous, frozen_patterns)
-        previous = apply_examples(previous, json.loads(DOCUMENT_EVIDENCE.read_text(encoding="utf8")), suite="documents")
+        for suite, _, frozen in overlays:
+            previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
         # Tool patch versions can change. Render the checked-in edition with its

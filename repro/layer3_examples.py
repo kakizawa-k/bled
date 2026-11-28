@@ -31,6 +31,7 @@ SCIENCE_EVIDENCE = HERE / "layer3-science-evidence.json"
 EMBEDDED_EVIDENCE = HERE / "layer3-embedded-evidence.json"
 BANKING_EVIDENCE = HERE / "layer3-banking-evidence.json"
 DOCUMENT_EVIDENCE = HERE / "layer3-document-evidence.json"
+CONTACT_EVIDENCE = HERE / "layer3-contact-evidence.json"
 SUITES = {
     "contacts": (HERE / "layer3-contact-examples.json", None),
     "documents": (HERE / "layer3-document-examples.json", None),

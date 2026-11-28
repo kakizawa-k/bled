@@ -5222,5 +5222,1097 @@
         true
       ]
     ]
+  },
+  {
+    "family": "predicate-hcl",
+    "kind": "predicate",
+    "target": "hcl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "ddb04e24be4cec3e3957b4ef294f5bda0c7a13897136efbd14e3fdac72c5a8ff",
+      "b7ebeb6f19522abbff3b124bc1e4a2c9dbea7c755e58afa3f924d4474658bdd0"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "filter-rows",
+    "target": "perl",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "733764b880b2c012a8793984c8e01474ecb2044331466b4c419b1884511a47ed",
+      "9b1a632ab7f3d1fc035d2e00a4a60f510dcae34e028d888450d01b90633f17af"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        [],
+        [
+          {
+            "amount": 7,
+            "id": "A"
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "select",
+    "target": "perl",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "3956336dcbdbc224f285a2421861f6fa0f6a73286bf3d37f2192154f38c55c45",
+      "01a04aa1eb92864aa9b0ef0da05d9586089defdab655dd6e17d25085637731cf"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "graph-nodes",
+    "target": "perl",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "b8a6cd05ec8ddfeef1eaa18d012791ab136c4ffae8f1ae2305070b89a9966d62",
+      "1256349bcd6ea0339f5e119d3170c5d94c78d74c8d5017cda289b634a65f2398"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "bindings",
+    "target": "perl",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "0f63cfd62600996e081f53a211d072793b0e220229591f6c287cf585371d43ff",
+      "8bd28b7caa876e06b7394a04e6e58920f9b63472cc5fc6f14b28e4210562efe4"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "echo-if",
+    "target": "perl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "74b272d922de763458e2e8336b8e604a5fc1e31d9c387aa093ca4ce9b279df6c",
+      "7cc60b8aba0289214dcc147a3c893d6ae943845ad837a5e8400492a4c6cb4fbd"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "awk",
+    "target": "perl",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "72b88b750232d679894a42041c8601387eefb1811f3e6f455ba085c0404aabcf",
+      "ed8f1333e4b1b792a8054717cb8afa2681c50642392e150c4e062c8afe0042e8"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-perl",
+    "kind": "outdated",
+    "target": "perl",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "fce5fc8c13b916d8a5c3216ab460f6504a66f74717032d8b09110afd077dc5a8",
+      "1b6faa5e2a29654e742f30f2434a4a7cfba1ee56d2b2660dc24c5e1964f46369"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-windows",
+    "kind": "predicate",
+    "target": "tsql",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "0bc5055b7475fd5e7043c08e6bf065a6252dafabcc0f90c7ecd86919cbf7e887",
+      "1fb1fb4b876a969c9e3e201ec110ad3355a42e1195e8a541dc2ce9f3cfc52723"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-windows",
+    "kind": "predicate",
+    "target": "powerquery",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "ae98edf1a341d57767f6fb20485bec6fc1fbf4f64ddb5fa6e6edaec479fd6263",
+      "06e639ff9ee37e57cadf37acfd91bb775bd0146fad40a944c268a6c121646ad0"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "subtract",
+    "target": "r",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "ee3d844f7010701599dcaadee97ea1f55efd763d6eb353d954db7da02fe04a03",
+      "696c98fba858930f87f10350576e620f76044103507957ad91b2d5bf9c269753"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "subtract",
+    "target": "julia",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "852ece2436ea71801ab937f45717009c7d89fbaf9f854ab0a25da5a59fc5857d",
+      "1e613b6c29fb2724b93270970a214e2e49ccbf282c33e73634bdebc08d946b24"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "fee",
+    "target": "r",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "9444cfa037efdb2306d26a4df52adf5ffd894d9849eca159c7491345b1104fd5",
+      "92b0aa3a2f2f86d1a2e6f6d6fa317f86e8213f0ed832f6befbb5beb64e7c6bcf"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "fee",
+    "target": "julia",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "8aa0f674589920b632e43b24ef546e52b326797ef875e976208b6408ca71b662",
+      "4e32bd2a407195db2fbc11cd2151e59e0824d02dcd948211e7976a2c340b8332"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "invocations",
+    "target": "r",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "716d2c87073109f396253acf548de3e5e370a573b439aa5c2cf24415e1bb6fd7",
+      "2606667138d0ade20a843d917a952a84dca19afe8d8270eb9c7a2e1cb8c6bc0d"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "invocations",
+    "target": "julia",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "a0911ad8eb89113baf12a93eac6b9d896b31cd0cf1e3ae402e29bb2c9fedf352",
+      "c5e1b66592e408a6ba8279e11b3256fbd1892e0a46bbacbe6b90648ab8bb42ea"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "current",
+    "target": "r",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "1359f6a0548eb0adf187b395aeefe8c9041d4bb6f5dd285c593816f738276db2",
+      "4567b76cde28f9bbe869dd5e6eee56688eedce609dc76f4524ae69c502f6e1a7"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "current",
+    "target": "julia",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "7fc3455b139d511954d3ae620518c589f951f770536b8ebf907db76265566cf5",
+      "60c8614bd0202174a0cc9d2b66f13fca1d986a73c3266052b4668e71e88e98b9"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "derivative",
+    "target": "r",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "1359f6a0548eb0adf187b395aeefe8c9041d4bb6f5dd285c593816f738276db2",
+      "4567b76cde28f9bbe869dd5e6eee56688eedce609dc76f4524ae69c502f6e1a7"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "derivative",
+    "target": "julia",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "7fc3455b139d511954d3ae620518c589f951f770536b8ebf907db76265566cf5",
+      "60c8614bd0202174a0cc9d2b66f13fca1d986a73c3266052b4668e71e88e98b9"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "counter",
+    "target": "r",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "62502a0cd836c6a98a953911785e65683150f41c14acc8bff95615af620c3cd1",
+      "873e8a1f1e1adec55e5ebdb798bc331ad69f6bbb204db68df16ad9e791dce14f"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "counter",
+    "target": "julia",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "35c75ed4437862d9dfd489546bb55abc62d5fdbeda024bb9925619f9f20afe97",
+      "1d99e8e1b7e47c0830271f354daafa353333c356d94a2da83bcc599a2778aecf"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "bounded-predicate",
+    "target": "r",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "2f47d38aea7efcef9fe93fe58e5cc4702bc5f6e291902df4eee2592f3735452b",
+      "b78694961d818c19500548deff8ffbd235bee3ba7a36728cc120cf67d2971217"
+    ],
+    "runtime": "Rscript (R) version 4.3.3 (2024-02-29)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-r-julia",
+    "kind": "bounded-predicate",
+    "target": "julia",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "1cd10d7f3b7eb6fb3a4d149161ac1dffecb085e09d009946e5eef9b1d84d2101",
+      "c1e4d08ea0c88e1b3a91a60ddda1a03cca98d679ec4f58204745c5bee010fcff"
+    ],
+    "runtime": "julia version 1.13.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "subtract",
+    "target": "matlab",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "1fab0bb35c7732f01613d6c8455cf8a856f95f84264f5f31088d3a62efa50128",
+      "29eb68bea97bb51ba45f3ec60d35b6d55fc5195c145807670bd5ceca9718f5c0"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "fee",
+    "target": "matlab",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "cc0649116d858f4b21903d82c0660c5f03202ca282eab387a3f20cb4603764d0",
+      "d7a533f8e933aa11be545ba9f4a9408146fa375cd51dfd848a6ce6c324b9048b"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "invocations",
+    "target": "matlab",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "bbb22e6f936d254442d251914e0f5ba895f6a0161ecb5c356240772af6419639",
+      "eab9919eea8231e5332c1d4ef56686055dad79c109f9b2198195b66dadde1e61"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "current",
+    "target": "matlab",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "f14eea4a8dfbf7b3c62ab17ea24c59fe1eb29ddac4b9f12e84ac78bd839975c3",
+      "9a087665091f7c2f96e8166f31de5f03e2f1154f376b4dad1817ceee7119c17a"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "derivative",
+    "target": "matlab",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "f14eea4a8dfbf7b3c62ab17ea24c59fe1eb29ddac4b9f12e84ac78bd839975c3",
+      "9a087665091f7c2f96e8166f31de5f03e2f1154f376b4dad1817ceee7119c17a"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "counter",
+    "target": "matlab",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "45d93d4ed6e8ef11918ee16a11c9f6b283c91612f0a7da47f5a9ba4d2f72b6df",
+      "15433a0e1242307ede662a19182be9b5972ca846d526780474f9a2f3cff234c7"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-matlab",
+    "kind": "bounded-predicate",
+    "target": "matlab",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "4efd9f37c2243b0449645dd6e56756d3aca8361321076596fe5e55170e895348",
+      "4050e1d9c11047cef07e0b4491330badd9e1fe1162598d0163e5f36d62eb74ac"
+    ],
+    "runtime": "GNU Octave, version 8.4.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-cobol",
+    "kind": "predicate",
+    "target": "cobol",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "6ab13bad956bcf19291f6e588033cf16f63ead9b150b4a745ff5123031536635",
+      "0771bfd38828e0e87fe27e586ec80b6ed9ea893a389eaac1cd67cb75a87ed400"
+    ],
+    "runtime": "cobc (GnuCOBOL) 3.1.2.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-nix",
+    "kind": "predicate",
+    "target": "nix",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "4dcf33d3b8a7f5d4526a9551fd7d48e6059845ff766a3e7f12c4bfbf799a588f",
+      "7ec96d6fd6cf4bc230083c4feeb671f78dd8b3658f29e98e6372dcb14af80a83"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "filter-rows",
+    "target": "hcl",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "e365031973cc473267d8a3a23be06f1a60693f711cb344a47b217d62fa6d743c",
+      "fe2ef4a4447dc30ee850a05753bad2a6063f12bf8a29f798c2c91cba8f5ad4b9"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        [],
+        [
+          {
+            "amount": 7,
+            "id": "A"
+          },
+          {
+            "amount": 8,
+            "id": "C"
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "amount": 8,
+            "id": "C"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "select",
+    "target": "hcl",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "5a7392e0073247b53c26b5f2c72e313063d3b1488bfc8dae6d866f7a4605f9a2",
+      "43d42ce08a09d0f30c17903c1320d21545ef6716c11ffbfd92f840bcc09f3b13"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "graph-nodes",
+    "target": "hcl",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "a39ca372645386cb6bd6153f34a25388cedf0fbb11e21160cd20b4c9584f2c0d",
+      "7ae9d4a6e06710ef52d737fe010678a70761df805e15276bc0a51c032d9a6389"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "bindings",
+    "target": "hcl",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "b158af458836d1a5f8e229d5901cd550a0480ab788dd14e646cc77c1d75bc08b",
+      "4f3b81aef09696999823fb307d23f26b6bc956600ac3ad655ed3f053953979a7"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "echo-if",
+    "target": "hcl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "1128249cac50a25065e6db249acf462addadef98f5d1d4b193564e1ca7d51a9a",
+      "8984efa1ba66f3f789262a1aa5c006ce0b98bcdbd67f595d8139420efa554bf3"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "awk",
+    "target": "hcl",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "76c3721ce795f81338dae9b01026d348348ceb65e4e9437ce408e1a3f4e3f4ef",
+      "3f4e7a4f56f8e45cfe0b63c2e1a16a5942b8feb6af9b911b5adac6e800d45418"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-hcl",
+    "kind": "outdated",
+    "target": "hcl",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "3ac26258ade2bbdf6e7b7dd38a57d3be86064f99f8eede492b90e17ff481150f",
+      "f763e303fe38d792824be13639994afc02925d434fcae48373047d9dc390f47e"
+    ],
+    "runtime": "Terraform 1.15.8",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
   }
 ]

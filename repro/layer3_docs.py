@@ -27,7 +27,7 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
     simple = sum(code == "✓" for row in records if row["kind"] == "predicate"
                  for code in base_cells[row["id"]].values())
     gained = {(a, b) for a in cells for b in cells[a] if pattern_cells[a][b] == "✓" and historical[a][b] != "✓"}
-    documents = {(a, b) for a in cells for b in cells[a] if cells[a][b] != pattern_cells[a][b]}
+    additional = {(a, b) for a in cells for b in cells[a] if cells[a][b] != pattern_cells[a][b]}
     simple += sum((r["id"], t) in gained for r in records if r["kind"] == "predicate"
                   for kinds, targets in FAMILIES.values() if "predicate" in kinds for t in targets)
     diagonal = sum(cells[r["id"]][r["id"]] == "✓" for r in rows)
@@ -54,12 +54,27 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
               'python repro/layer3.py --document-evidence literal-table.json', '```', "",
               tr("[Fixtures](../repro/layer3-document-examples.json) · [Native results and artifact hashes](../repro/layer3-document-evidence.json)",
                  "[入力と期待値](../repro/layer3-document-examples.json)・[処理系ごとの実測値と生成物のハッシュ](../repro/layer3-document-evidence.json)"), ""]
+    lines += [tr("## C switch input to PLC Ladder", "## Cで選んだ接点をPLCのラダー図に書き出す"), "",
+              tr("A C17 function follows either Start or Enable. On a scan with Start on and Enable off, the first variant turns Motor on and the second turns it off. The compiled C function, Bled, PLCopen Ladder compiled by Beremiz and MatIEC, Structured Text, Python and JavaScript agreed on all seven scans, including repeated inputs. The fixture covers one contact and one coil.",
+                 "C17の関数がStartとEnableのどちらの接点を読むかを切り替えました。Startだけがオンのとき、Startを読む版ではMotorがオンになり、Enableを読む版ではオフになりました。連続して同じ値を入力する場合を含む7回のスキャンで、コンパイルしたC、Bled、BeremizとMatIECでコンパイルしたラダー図、Structured Text、Python、JavaScriptの結果が一致しました。対象は接点1つとコイル1つです。"), "",
+              '```sh', 'python repro/layer3_examples.py --contacts --out contacts.json',
+              'python repro/layer3.py --contact-evidence contacts.json', '```', "",
+              tr("[Fixtures](../repro/layer3-contact-examples.json) · [Native results and hashes](../repro/layer3-contact-evidence.json)",
+                 "[入力と期待値](../repro/layer3-contact-examples.json)・[処理系ごとの実測値とハッシュ](../repro/layer3-contact-evidence.json)"), ""]
     lines += [tr("## Shared target programs by behavior", "## 同じ処理を共有する変換方向"), "",
               tr(f"The banking baseline at fb4e242 matched 1,592 directions. This expansion adds {len(gained)} distinct matches. A matching pair already covered by an earlier example is counted once.",
                  f"銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、{len(gained)}方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。"), ""]
     details = {
         "conductance-modelica": tr("Verilog-AMS two-terminal current simulated in OpenModelica", "Verilog-AMSの2端子の電流をOpenModelicaでシミュレーション"),
         "scalar-jvm": tr("Primitive integer, Boolean and binary64 methods in Java, Kotlin and Scala", "Java・Kotlin・Scalaの整数、真偽値、倍精度実数のメソッド"),
+        "predicate-cobol": tr("Signed-width integer comparison in GNU COBOL", "GnuCOBOLでの整数比較"),
+        "predicate-nix": tr("An integer-to-Boolean function in Nix", "Nixで整数を真偽値へ変換する関数"),
+        "record-hcl": tr("Ordered and set-valued queries and build conditions in Terraform", "Terraformでの行抽出、集合の問い合わせ、ビルド条件"),
+        "record-perl": tr("Row projection, RDF set semantics and conditional lists in Perl", "Perlでの列の射影、RDFの重複除去、条件付きリスト"),
+        "predicate-hcl": tr("Integer comparisons in a Terraform HCL module", "TerraformのHCLモジュールで整数を比較"),
+        "predicate-windows": tr("SQL Server bit and Power Query logical results", "SQL Serverのbit型とPower Queryのlogical型の比較結果"),
+        "scalar-r-julia": tr("Integer, Boolean and physical quantities in R and Julia", "RとJuliaでの整数、真偽値、物理量の計算"),
+        "scalar-matlab": tr("MATLAB scalar functions executed by GNU Octave", "GNU Octaveで実行したMATLABのスカラー関数"),
         "record-dynamic": tr("Row selection, RDF projections and conditional lists in Ruby and PHP", "Ruby・PHPでの行抽出、RDFの射影、条件付きリスト"),
         "record-sql": tr("Graph query bindings and filtered dataset rows in SQLite", "グラフの検索結果と条件に合うデータ行をSQLiteで取得"),
         "make-variable": tr("CMake variable declarations read by GNU Make", "CMakeの変数宣言をGNU Makeで読み出す"),
@@ -114,7 +129,11 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
               'python repro/layer3_patterns.py --families predicate-graphics --out graphics.json',
               'python repro/layer3_patterns.py --families scalar-jvm --out jvm.json',
               'python repro/layer3_patterns.py --families conductance-modelica --out conductance.json',
-              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json', '```', "",
+              'python repro/layer3_patterns.py --families predicate-hcl predicate-nix record-hcl --out hcl-predicates.json',
+              'python repro/layer3_patterns.py --families predicate-windows --out windows-predicates.json',
+              'python repro/layer3_patterns.py --families scalar-r-julia --out scalar-r-julia.json',
+              'python repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.json',
+              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json', '```', "",
               tr("[Execution records](../repro/layer3-pattern-evidence.json) · [Target tools and CI setup](../.github/workflows/ci.yml)",
                  "[生成先の実測記録](../repro/layer3-pattern-evidence.json)・[各処理系とCIの設定](../.github/workflows/ci.yml)"), ""]
     scientific = {pair for pair in extra if pair[0] in ("r", "julia")}
@@ -325,5 +344,5 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
     for i, dests in enumerate(groups,1):
         lines += [f"## {i}. " + group(i) + tr(" outputs","への出力"), ""]
         table([tr("Input ↓ / Output →","入力 ↓ ／ 出力 →"), *[d["language"] for d in dests]],
-              [[r["language"], *["✓⁴" if (r["id"], d["id"]) in documents else "✓³" if (r["id"], d["id"]) in gained else "✓²" if (r["id"], d["id"]) in extra else "✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
+              [[r["language"], *["✓⁴" if (r["id"], d["id"]) in additional else "✓³" if (r["id"], d["id"]) in gained else "✓²" if (r["id"], d["id"]) in extra else "✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
     return "\n".join(lines)
