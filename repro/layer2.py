@@ -65,7 +65,7 @@ def dump_record(record):
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--suite", choices=("original","extended"), help="run one CI toolchain group")
+    p.add_argument("--suite", choices=("original","extended","apple","industrial"), help="run one CI toolchain group")
     p.add_argument("--case", choices=[r["id"] for r in cases()])
     p.add_argument("--out", type=Path)
     p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
@@ -76,7 +76,13 @@ def main(argv):
         p.error("--check measures the full inventory")
     reports, observations = [], {}
     def selected(key):
-        return not args.suite or (key in layer2_extended.IDS) == (args.suite == "extended")
+        if not args.suite:
+            return True
+        if key == "metal":
+            return args.suite == "apple"
+        if key in ("st", "modelica", "verilogams"):
+            return args.suite == "industrial"
+        return (args.suite == "extended" if key in layer2_extended.IDS else args.suite == "original")
 
     for row in cases():
         if not selected(row["id"]):

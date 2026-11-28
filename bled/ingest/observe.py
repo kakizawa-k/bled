@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import re
 from xml.etree import ElementTree as ET
 
-from . import XSL
+from . import XSL, PLC
 
 
 class Unsupported(ValueError):
@@ -55,6 +55,8 @@ PREDICATES = {
     "prolog": "free ( Amount ) :- Amount ?op ?n .",
 }
 FORMS = {
+    "rpg": ("decimal-fit", "dcl-s amount packed ( ?digits : ?scale ) ;"),
+    "pli": ("decimal-fit", "dcl amount fixed decimal ( ?digits , ?scale ) ;"),
     "alloy": ("bounded-predicate", "pred free [ amount : Int ] { amount ?op ?n }"),
     "cmake": ("lookup", "set ( ?key ?n )"),
     "hcl": ("lookup-lower", "?key = ?n"),
@@ -163,12 +165,59 @@ def _xslt(tree):
     raise Unsupported("expected a root template with one value-of selection")
 
 
+def _ladder(tree):
+    """One normally open contact wired from the left rail to a plain coil."""
+    ns = "{" + PLC + "}"
+    if tree[:2] != [ns+"LD", None] or len(tree[2]) != 3:
+        raise Unsupported("expected a three-element rung")
+    ids, refs, variables = {}, {}, {}
+    for tag, _, fields in tree[2]:
+        if not tag.startswith(ns):
+            raise Unsupported("expected a PLCopen element")
+        role = tag[len(ns):]
+        if role not in ("leftPowerRail", "contact", "coil") or role in ids:
+            raise Unsupported("expected one rail, contact and coil")
+        seen = set()
+        for kind, name, value in fields:
+            if kind in seen:
+                raise Unsupported("duplicate rung field")
+            seen.add(kind)
+            if (kind, name) == ("attribute", "localId"):
+                ids[role] = value
+            elif kind == ns+"position":
+                continue
+            elif kind == ns+"connectionPointOut" and value == [] and role != "coil":
+                continue
+            elif kind == ns+"connectionPointIn" and role != "leftPowerRail":
+                match value:
+                    case [[link, None, [["attribute", "refLocalId", ref]]]] if link == ns+"connection":
+                        refs[role] = ref
+                    case _:
+                        raise Unsupported("expected a single incoming connection")
+            elif kind == ns+"variable" and role != "leftPowerRail":
+                match value:
+                    case [["text", None, str(variable)]]:
+                        variables[role] = variable
+                    case _:
+                        raise Unsupported("expected a named variable")
+            else:
+                raise Unsupported("outside the normally open contact and coil profile")
+        if role not in ids:
+            raise Unsupported("rung element has no ID")
+    if (len(set(ids.values())) != 3 or refs != {"contact": ids["leftPowerRail"], "coil": ids["contact"]}
+            or set(variables) != {"contact", "coil"}):
+        raise Unsupported("expected rail to contact to coil wiring")
+    return Plan("rung", variables)
+
+
 def lower(unit):
     if unit.get("format") != "bled.source/1":
         raise Unsupported("expected bled.source/1")
     lang, tree = unit["language"], unit["tree"]
     if lang == "python":
         return _python(tree)
+    if lang == "ladder":
+        return _ladder(tree)
     if lang == "xslt":
         return _xslt(tree)
     if lang in PREDICATES:
@@ -191,6 +240,8 @@ def lower(unit):
         raise Unsupported("immediate exceeds instruction encoding")
     if kind == "add32":
         args["source"] = {"x86": "eax", "arm": "w1", "riscv": "a1"}[lang]
+    if kind == "decimal-fit" and not (1 <= args["scale"] <= args["digits"] <= 18):
+        raise Unsupported("expected decimal precision 1..18 and a positive scale within it")
     if kind == "rounded" and not (1 <= args["digits"] <= 9 and 1 <= args["scale"] <= 6):
         raise Unsupported("PIC profile covers 1–9 whole and 1–6 fractional digits")
     if kind == "awk" and min(args["fieldno"], args["printno"]) < 1:
@@ -210,6 +261,19 @@ class Plan:
         def above(value):
             return value >= a["n"] if a["op"] == ">=" else value > a["n"]
 
+        if self.kind == "decimal-fit":
+            if not isinstance(data, str) or not re.fullmatch(r"-?[0-9]{1,18}(\.[0-9]{1,6})?", data):
+                raise ValueError("expected a bounded decimal string")
+            scaled = Decimal(data).scaleb(a["scale"])
+            return scaled == scaled.to_integral_value() and abs(scaled) < 10**a["digits"]
+        if self.kind == "rung":
+            scans = []
+            for inputs in data:
+                value = inputs[a["contact"]]
+                if type(value) is not bool:
+                    raise ValueError("expected a Boolean contact input")
+                scans.append({a["coil"]: value})
+            return scans
         if self.kind in ("lookup", "lookup-lower"):
             return str(a["n"]) if data == a["key"] else None
         if self.kind == "fee":

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
@@ -38,10 +39,7 @@ GAPS = {
     "dax": "tabular DAX engine with an Amount measure in filter context",
     "powerquery": "Power Query M evaluation host with an amount binding",
     "cuda": "CUDA driver/device and nvcc for the block-indexed kernel",
-    "metal": "Metal device and command queue to dispatch the compiled kernel",
-    "verilogams": "Verilog-AMS analog solver with electrical disciplines and branch-current readout",
     "ladder": "PLCopen TC6 ladder simulator that executes the wired network scan",
-    "st": "IEC 61131-3 ST compiler/runtime for the function body",
 }
 
 PACKAGES = {"openqasm": "amazon-braket-default-simulator", "cypher": "kuzu",
@@ -49,6 +47,20 @@ PACKAGES = {"openqasm": "amazon-braket-default-simulator", "cypher": "kuzu",
 
 
 def version(lang, work, call, missing):
+    if lang == "metal":
+        if sys.platform != "darwin":
+            raise missing("Metal requires the macOS reference job")
+        driver = Path(__file__).with_name("layer2-metal.swift")
+        out = call(["swift",driver],work,allowed=(0,2))[0].strip()
+        if out == "NO_DEVICE":
+            raise missing("MTLCreateSystemDefaultDevice returned nil on the macOS runner")
+        return "Metal / " + out + " / " + call(["sw_vers","-productVersion"],work)[0].strip()
+    if lang == "st":
+        if not shutil.which("iec2c") or not os.environ.get("BLED_MATIEC_LIB"):
+            raise missing("MatIEC iec2c and C runtime library")
+        return call(["iec2c","-v"],work)[0].strip().splitlines()[0] + " / " + os.environ.get("BLED_MATIEC_REV","local")
+    if lang == "verilogams":
+        return call(["openvaf-r","--version"],work)[0].strip() + " / " + next(x.strip("* ") for x in call(["ngspice","--version"],work)[0].splitlines() if "ngspice-" in x)
     if lang in GAPS:
         raise missing(GAPS[lang])
     if lang in PACKAGES:
@@ -153,6 +165,13 @@ def _pred(lang, source, data, work, call):
 def execute(lang, source, kind, data, call):
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
+        if lang == "metal":
+            (work/"scale.metal").write_text(source)
+            driver = Path(__file__).with_name("layer2-metal.swift")
+            return json.loads(call(["swift",driver,work/"scale.metal"],work,json.dumps(data))[0])
+        if lang in ("modelica","verilogams","st"):
+            from layer2_industrial import run_analog, run_modelica, run_st
+            return {"modelica":run_modelica, "verilogams":run_analog, "st":run_st}[lang](source,data,work,call)
         if lang in ("glsl","hlsl","wgsl"):
             from layer2_gpu import observe
             return observe(lang, source, data, work, call)
@@ -214,17 +233,6 @@ def execute(lang, source, kind, data, call):
                         raise
                     second = "out-of-range"
                 result.append([int(original.measurements[0][0]), second])
-            return result
-        if lang == "modelica":
-            import csv
-            result = []
-            for x in data:
-                (work/"Rate.mo").write_text(f"model Rate\nReal x(start={x},fixed=true);\n"+source+"\nend Rate;")
-                (work/"run.mos").write_text('loadFile("Rate.mo"); simulate(Rate, stopTime=0.01, outputFormat="csv"); getErrorString();')
-                call(["omc","run.mos"],work)
-                with (work/"Rate_res.csv").open() as f:
-                    derivative = float(next(csv.DictReader(f))["der(x)"])
-                result.append(int(derivative) if derivative.is_integer() else derivative)
             return result
         raise ValueError("no reference execution profile: "+lang)
 

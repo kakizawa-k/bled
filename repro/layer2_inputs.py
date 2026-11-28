@@ -10,6 +10,12 @@ WAVE = [dict(clk=clk, d=d, alt=alt) for clk, d, alt in
 
 
 def vectors(kind):
+    if kind == "decimal-fit":
+        return ["0","-99999.99","100000.00","999999.99","1000000","0.001"], [
+            [True,True,False,False,False,False], [True,True,True,True,False,False]]
+    if kind == "rung":
+        return [[{"Start":False,"Enable":True},{"Start":True,"Enable":False},{"Start":True,"Enable":True}]], [
+            [[{"Motor":False},{"Motor":True},{"Motor":True}]], [[{"Motor":True},{"Motor":False},{"Motor":True}]]]
     if kind == "lookup":
         return ["WORKERS", "workers", "missing"], [["7", None, None], ["8", None, None]]
     if kind == "lookup-lower":

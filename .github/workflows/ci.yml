@@ -84,6 +84,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gnat gobjc fp-compiler elixir scala octave basex nix-bin glslang-tools spirv-cross mesa-vulkan-drivers libegl-mesa0
+          if ! command -v kotlinc >/dev/null; then sudo apt-get install -y kotlin; fi
+          sudo apt-get install -y --no-install-recommends elan
+          elan default leanprover/lean4:v4.19.0
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 kuzu==0.11.3 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "numpy<2" "scipy<1.16"
           mkdir -p "$RUNNER_TEMP/bled-tools" "$RUNNER_TEMP/hcl-observer"
           echo "$RUNNER_TEMP/bled-tools" >> "$GITHUB_PATH"
@@ -110,6 +113,65 @@ jobs:
           name: layer2-extended-evidence
           path: extended.json
           if-no-files-found: error
+
+  layer2-metal:
+    name: Metal reference on macOS
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[ingest]"
+      - run: python -X utf8 -B repro/layer2.py --suite apple --out metal.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-metal-evidence
+          path: metal.json
+
+  layer2-industrial:
+    name: Industrial and analog reference executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      BLED_MATIEC_REV: dd35fae5004b5c678a8e31d0afe96fd504f7166b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build MatIEC and install OpenVAF, ngspice and OpenModelica
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends autoconf automake bison flex ngspice
+          python -m pip install ".[ingest]"
+          mkdir -p "$RUNNER_TEMP/industrial/bin"
+          cd "$RUNNER_TEMP/industrial"
+          curl -fsSL --retry 3 "https://github.com/beremiz/matiec/archive/$BLED_MATIEC_REV.tar.gz" | tar xz
+          cd "matiec-$BLED_MATIEC_REV"
+          autoreconf -fi
+          ./configure --prefix="$RUNNER_TEMP/industrial"
+          make -j4
+          cp iec2c "$RUNNER_TEMP/industrial/bin/"
+          echo "BLED_MATIEC_LIB=$PWD/lib" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/industrial"
+          curl -fsSL --retry 3 https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/v24.0.2mob/openvaf-r-v24.0.2mob-linux-x86_64.tar.gz | tar xz
+          install -m 755 "$(find . -type f -name openvaf-r | head -1)" bin/openvaf-r
+          docker pull openmodelica/openmodelica:v1.25.3-minimal
+          cat > bin/omc <<'SCRIPT'
+          #!/bin/sh
+          exec docker run --rm --network=none --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work openmodelica/openmodelica:v1.25.3-minimal omc "$@"
+          SCRIPT
+          chmod +x bin/omc
+          echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
+      - run: python -X utf8 -B repro/layer2.py --suite industrial --out industrial.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-industrial-evidence
+          path: industrial.json
 
   shipping:
     name: Rust and C shipping fees to Python and JavaScript
