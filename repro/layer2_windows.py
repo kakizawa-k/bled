@@ -1,6 +1,8 @@
 """Reference observers for a disposable Windows CI runner."""
 
 import json
+from pathlib import Path
+from importlib.util import find_spec
 import shutil
 import sys
 
@@ -39,6 +41,15 @@ def version(lang, work, call, missing):
             call,
         )
     # Do not change the host's macro security or VB project access setting.
+    if lang == "dax" or find_spec("pyopenvba") is not None:
+        version = powershell("""
+if (-not [Type]::GetTypeFromProgID('Excel.Application')) { 'NO_EXCEL'; exit }
+$x=New-Object -ComObject Excel.Application
+try { $x.Version + '.' + $x.Build } finally { $x.Quit() }
+""", work, call)
+        if version == "NO_EXCEL":
+            raise missing(version)
+        return ("Excel Data Model DAX " if lang == "dax" else "Excel VBA ") + version
     result = powershell(
         r"""
 if (-not [Type]::GetTypeFromProgID('Excel.Application')) { 'NO_EXCEL'; exit }
@@ -84,6 +95,45 @@ try { foreach ($v in @(%s)) { $p.Value=$v; $q.ExecuteScalar() } } finally { $c.D
             % ",".join(map(str, data))
         )
         return [int(x) for x in powershell(script, work, call).splitlines()]
+    if lang == "dax":
+        (work / "fee.dax").write_text(source, encoding="utf-8")
+        (work / "inputs.json").write_text(json.dumps(data))
+        script = Path(__file__).with_name("layer2_dax.ps1").read_text(encoding="utf-8")
+        return [int(x) for x in powershell(script, work, call).splitlines()]
+    if find_spec("pyopenvba") is not None:
+        from pyopenvba import ExcelFile
+        path = work / "fee.xlsm"
+        with ExcelFile.create_new(path) as book:
+            book.set_module("Module1", "Public Function freeFee(amount As Long) As Boolean\r\n"
+                            + source + "\r\nEnd Function\r\n")
+            book.save()
+        with ExcelFile(path) as book:
+            if source not in book.get_module("Module1").splitlines():
+                raise ValueError("packaged VBA module did not retain the fixture")
+        script = """
+$x=New-Object -ComObject Excel.Application
+try {
+    $x.Visible=$false
+    $x.DisplayAlerts=$false
+    $x.AutomationSecurity=2 # apply the Office user's macro policy
+    $b=$x.Workbooks.Open((Join-Path (Get-Location) 'fee.xlsm'),0,$true)
+    if (!$b.HasVBProject) { throw "packaged workbook has no VBA project" }
+    try {
+        foreach ($v in @(%s)) { [int]$x.Run($b.Name + '!freeFee', [int]$v) }
+    } catch {
+        if ($_.Exception.Message -match 'Cannot run the macro|マクロ.*実行できません') { 'INVOCATION_DECLINED' }
+        else { throw }
+    }
+} finally {
+    if ($b) { $b.Close($false) }
+    $x.Quit()
+}
+""" % ",".join(map(str, data))
+        values = powershell(script, work, call).splitlines()
+        if values == ["INVOCATION_DECLINED"]:
+            from layer2_reference import ReferenceDeclined
+            raise ReferenceDeclined("Excel opened the workbook but could not run its macro under current settings")
+        return [bool(int(v)) for v in values]
     (work / "fee.bas").write_text(
         "Public Function freeFee(amount As Long) As Boolean\n" + source + "\nEnd Function"
     )

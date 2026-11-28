@@ -35,6 +35,8 @@ class LayerTwo(unittest.TestCase):
         source = row["source"].replace("~", "Start")
         scan = [{"Start": False, "Enable": True}]
         self.assertEqual(lower(ingest.read("ladder", source)).execute(scan), [{"Motor": False}])
+        with self.assertRaises(Unsupported):
+            lower(ingest.read("ladder", source.replace(' formalParameter="OUT"', "")))
         bypassed = source.replace('refLocalId="2"', 'refLocalId="1"')
         with self.assertRaises(Unsupported):
             lower(ingest.read("ladder", bypassed))

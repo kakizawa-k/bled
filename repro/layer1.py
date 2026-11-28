@@ -48,6 +48,10 @@ def ladder_connections(tree, contact):
 
     wiring = []
     for node in tree[2]:
+        if node[0] == ns + "leftPowerRail":
+            pins = children(node, "connectionPointOut")
+            if len(pins) != 1 or attribute(pins[0], "formalParameter") != ["OUT"]:
+                return False
         ids = attribute(node, "localId")
         variables = [c[2] for var in children(node, "variable") for c in var[2] if c[0] == "text"]
         refs = [ref for point in children(node, "connectionPointIn")

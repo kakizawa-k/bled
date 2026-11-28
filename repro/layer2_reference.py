@@ -17,6 +17,10 @@ class MissingReference(Exception):
     pass
 
 
+class ReferenceDeclined(Exception):
+    """The native application opened the probe but declined to invoke it."""
+
+
 class ReferenceError(Exception):
     pass
 

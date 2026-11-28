@@ -45,8 +45,6 @@ class NoReference(Exception):
 GAPS = {
     "rpg": "IBM i ILE RPG packed-decimal assignment and overflow observer",
     "pli": "Enterprise PL/I FIXED DEC assignment and overflow observer",
-    "apex": "authenticated Salesforce Apex sandbox for the static method",
-    "dax": "tabular DAX engine with an Amount measure in filter context",
 }
 
 PACKAGES = {
@@ -55,6 +53,14 @@ PACKAGES = {
     "glsl": "moderngl",
     "hlsl": "moderngl",
 }
+
+
+def sf_command():
+    path = Path(shutil.which("sf"))
+    entry = path.parent.parent / "@salesforce" / "cli" / "bin" / "run.js"
+    if os.name == "nt" and entry.is_file():
+        return ["node", entry]
+    return [str(path)]
 
 
 def version(lang, work, call, missing):
@@ -67,12 +73,27 @@ def version(lang, work, call, missing):
             raise missing("BaseX")
         return "BaseX " + call(["dpkg-query", "-W", "-f=${Version}", "basex"], work)[0].strip()
     if lang == "cuda":
+        if shutil.which("nvidia-smi") and not shutil.which("nvcc"):
+            try:
+                from layer2_nvrtc import engine_version
+                return engine_version()
+            except (ImportError, metadata.PackageNotFoundError) as exc:
+                raise missing("install the NVRTC reference extras or nvcc") from exc
         if not shutil.which("nvcc") or not shutil.which("nvidia-smi"):
             raise missing("nvcc and an NVIDIA CUDA device are required")
         gpu = call(["nvidia-smi", "-L"], work)[0].strip()
         if not gpu.startswith("GPU "):
             raise missing("no CUDA device reported by nvidia-smi")
         return call(["nvcc", "--version"], work)[0].splitlines()[-1]
+    if lang == "apex":
+        if not shutil.which("sf"):
+            raise missing("Salesforce CLI and an authenticated sandbox (BLED_APEX_ORG)")
+        if not os.environ.get("BLED_APEX_ORG"):
+            out = call([*sf_command(), "org", "list", "auth", "--json"], work)[0]
+            # Disclose only the count. Never publish aliases, identities or credentials.
+            count = len(json.loads(out)["result"])
+            raise missing(f"Salesforce CLI present; {count} authorized org(s); no sandbox selected (BLED_APEX_ORG)")
+        return call([*sf_command(), "version"], work)[0].strip()
     if lang == "sas":
         if not shutil.which("sas"):
             raise missing("SAS batch executable and session")
@@ -83,7 +104,7 @@ def version(lang, work, call, missing):
             raise missing("abaplint transpiler and runtime")
         package = Path(path) / "node_modules/@abaplint/transpiler-cli/package.json"
         return "abaplint transpiler/runtime " + json.loads(package.read_text())["version"]
-    if lang in ("vba", "tsql", "powerquery"):
+    if lang in ("vba", "tsql", "powerquery", "dax"):
         import layer2_windows
 
         return layer2_windows.version(lang, work, call, missing)
@@ -311,7 +332,24 @@ def execute(lang, source, kind, data, call):
                 else:
                     raise ValueError("unexpected ABAP output")
             return values
+        if lang == "apex":
+            import re
+            from layer2_vendor import program
+            (work / "probe.apex").write_text(program(lang, source, data), encoding="utf-8")
+            raw = call([*sf_command(), "apex", "run", "--target-org", os.environ["BLED_APEX_ORG"],
+                        "--file", "probe.apex", "--json"], work, allowed=(0, 1))[0]
+            reply = json.loads(raw)
+            result = reply.get("result", {})
+            if reply["status"] != 0 or not (result.get("compiled") and result.get("success")):
+                raise ValueError("Salesforce anonymous Apex did not compile and execute")
+            hits = re.findall(r"\|USER_DEBUG\|\[\d+\]\|ERROR\|BLED=(\[[^\n]*?\])", result["logs"])
+            if len(hits) != 1:
+                raise ValueError("expected one Apex result in the execution log")
+            return json.loads(hits[0])
         if lang == "cuda":
+            if not shutil.which("nvcc"):
+                from layer2_nvrtc import execute as launch
+                return launch(source, data)
             from layer2_gpu import cuda
 
             return cuda(source, data, work, call)
@@ -333,7 +371,7 @@ def execute(lang, source, kind, data, call):
                     observed.append({"id": name, "amount": None if amount == "." else int(amount)})
                 result.append(observed)
             return result
-        if lang in ("vba", "tsql", "powerquery"):
+        if lang in ("vba", "tsql", "powerquery", "dax"):
             import layer2_windows
 
             return layer2_windows.execute(lang, source, data, work, call)

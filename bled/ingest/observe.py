@@ -187,8 +187,8 @@ def _ladder(tree):
             elif kind == ns+"position":
                 continue
             elif kind == ns+"connectionPointOut" and role != "coil":
-                if value == [] or (role == "leftPowerRail" and len(value) == 1
-                                   and value[0][:2] == ["attribute", "formalParameter"]):
+                if (role == "contact" and value == []) or (role == "leftPowerRail" and len(value) == 1
+                        and value[0][:2] == ["attribute", "formalParameter"] and value[0][2]):
                     continue
                 raise Unsupported("expected a single normally open output pin")
             elif kind == ns+"connectionPointIn" and role != "leftPowerRail":
@@ -205,6 +205,8 @@ def _ladder(tree):
                         raise Unsupported("expected a named variable")
             else:
                 raise Unsupported("outside the normally open contact and coil profile")
+        if role == "leftPowerRail" and ns+"connectionPointOut" not in seen:
+            raise Unsupported("missing left rail output pin")
         if role not in ids:
             raise Unsupported("rung element has no ID")
     if (len(set(ids.values())) != 3 or refs != {"contact": ids["leftPowerRail"], "coil": ids["contact"]}

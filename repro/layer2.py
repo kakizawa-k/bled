@@ -8,12 +8,13 @@ import sys
 
 from layer1 import ROOT, cases
 import layer2_extended
+import layer2_host
 from bled.measure.memcap import run_capped
 from bled.measure.memwatch import under_pressure
 from bled import ingest
 from bled.ingest.observe import lower, Unsupported
 from layer2_inputs import vectors
-from layer2_reference import reference, version, MissingReference, ReferenceError
+from layer2_reference import reference, version, MissingReference, ReferenceDeclined, ReferenceError
 
 
 def same(a, b):
@@ -44,7 +45,17 @@ def measure(row):
     try:
         with TemporaryDirectory() as temp:
             report["version"] = version(key, Path(temp))
-        report["reference"] = [reference(key, src, kind, data) for src in sources]
+        observed, refusals = [], []
+        for source in sources:
+            try:
+                observed.append(reference(key, source, kind, data))
+            except ReferenceDeclined as exc:
+                refusals.append(str(exc))
+        if refusals:
+            if len(refusals) != len(sources):
+                return dict(report, status="ERROR", reason="only one source variant could be invoked")
+            return dict(report, status="REFUSED", reason=refusals[0], refusals=refusals)
+        report["reference"] = observed
     except layer2_extended.NoReference as exc:
         return dict(report, status="NO_REFERENCE", reason=str(exc))
     except MissingReference as exc:
@@ -74,7 +85,7 @@ SUITES = {
 
 
 def suite_for(key):
-    if key in ("vba", "powerquery", "tsql"):
+    if key in ("vba", "powerquery", "tsql", "dax"):
         return "windows"
     if key in ("cypher", "plsql"):
         return "database"
@@ -112,21 +123,26 @@ def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--suite", choices=SUITES, help="run one CI toolchain group")
     p.add_argument("--case", choices=[r["id"] for r in cases()])
+    p.add_argument("--vendor-host", action="store_true", help="measure the seven profiles needing a vendor runtime or GPU")
     p.add_argument("--combine", type=Path, help="combine the six artifacts downloaded from one CI run")
     p.add_argument("--out", type=Path)
     p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
     args = p.parse_args(argv)
     if args.combine:
-        if not args.out or args.case or args.suite or args.check:
+        if not args.out or args.case or args.suite or args.check or args.vendor_host:
             p.error("--combine requires --out and no execution options")
         args.out.write_text(dump_record(combine(args.combine)), encoding="utf-8")
         return 0
+    if args.vendor_host and (args.case or args.suite or args.check):
+        p.error("--vendor-host measures its own group")
     if args.case and args.suite:
         p.error("use either --case or --suite")
     if args.case and args.check:
         p.error("--check measures the full inventory")
     reports, observations = [], {}
     for row in cases():
+        if args.vendor_host and row["id"] not in layer2_host.IDS:
+            continue
         if args.suite and suite_for(row["id"]) != args.suite:
             continue
         if args.case and args.case != row["id"]:
@@ -137,6 +153,8 @@ def main(argv):
             # One broken driver must not hide the other 81 observations.
             report = {"id": row["id"], "status": "ERROR",
                       "reason": f"{type(exc).__name__}: {exc}"[:600]}
+        if args.vendor_host:
+            report["source_sha256"] = layer2_host.source_hashes(row)
         if "kind" in report:
             data, expected = vectors(report["kind"])
             observations[report["kind"]] = {"inputs": data, "expected": expected}
@@ -161,7 +179,7 @@ def main(argv):
         if not same(record, published):
             print("current observations differ from the published matrix")
             ok = False
-    if args.case and reports[0]["status"] in ("ENV", "UNSUPPORTED", "NO_REFERENCE"):
+    if args.case and reports[0]["status"] in ("ENV", "UNSUPPORTED", "NO_REFERENCE", "REFUSED"):
         return 2
     return 0 if ok else 1
 
