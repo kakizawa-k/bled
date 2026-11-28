@@ -112,8 +112,10 @@ def version(lang, work, call, missing):
         if not os.environ.get("BLED_LAYER2_DBS"):
             raise missing("disposable Oracle Free and Neo4j CI services (BLED_LAYER2_DBS)")
         if lang == "plsql":
-            out = _oracle("select banner from v$version where banner like 'Oracle Database%';", work, call)
-            return out.strip()
+            out = _oracle("select banner from v$version where rownum = 1;", work, call).strip()
+            if not out:
+                raise ValueError("Oracle returned no database version")
+            return out
         with _neo4j() as driver:
             return driver.get_server_info().agent
     if lang == "metal":
