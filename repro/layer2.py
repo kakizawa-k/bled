@@ -65,7 +65,7 @@ def dump_record(record):
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--suite", choices=("original","extended","apple","industrial"), help="run one CI toolchain group")
+    p.add_argument("--suite", choices=("original","extended","apple","industrial","database","windows"), help="run one CI toolchain group")
     p.add_argument("--case", choices=[r["id"] for r in cases()])
     p.add_argument("--out", type=Path)
     p.add_argument("--check", type=Path, help="require the published status and observations on the canonical CI runner")
@@ -78,9 +78,13 @@ def main(argv):
     def selected(key):
         if not args.suite:
             return True
+        if key in ("vba","powerquery","tsql"):
+            return args.suite == "windows"
+        if key in ("cypher","plsql"):
+            return args.suite == "database"
         if key == "metal":
             return args.suite == "apple"
-        if key in ("st", "modelica", "verilogams"):
+        if key in ("st", "modelica", "verilogams","ladder"):
             return args.suite == "industrial"
         return (args.suite == "extended" if key in layer2_extended.IDS else args.suite == "original")
 

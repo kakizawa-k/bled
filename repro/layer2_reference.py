@@ -54,7 +54,7 @@ def call(command, work, stdin=None, allowed=(0,), with_status=False):
         env["JAVA_TOOL_OPTIONS"] = "-Xmx128m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=32m -XX:ReservedCodeCacheSize=48m"
     if command[0] == "erlc":
         env["ERL_FLAGS"] = "+S 2"
-    r = run_capped([str(arg) for arg in command], 4, 60, cwd=str(work), env=env,
+    r = run_capped([str(arg) for arg in command], 8 if command[0] == "dotnet" else 4, 60, cwd=str(work), env=env,
                    stdin_bytes=stdin.encode() if stdin is not None else None)
     if r.returncode not in allowed or r.timed_out:
         raise ReferenceError(f"{Path(command[0]).name} exit {r.returncode}: {(r.stderr or r.stdout).strip()[:500]}")

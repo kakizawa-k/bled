@@ -8,10 +8,28 @@ from pathlib import Path
 def run_st(source, data, work, call):
     (work/"fee.st").write_text("FUNCTION freeFee : BOOL\nVAR_INPUT amount : DINT; END_VAR\n" +
                                source + "\nEND_FUNCTION\n")
+    return _compile_st(work,call,[f'printf("%d\\n", (int)FREEFEE(1, NULL, {x}));' for x in data])
+
+
+def run_ladder(source, data, work, call):
+    header = '<project xmlns="http://www.plcopen.org/xml/tc6_0201"><fileHeader companyName="Bled" productName="probe" productVersion="1" creationDateTime="2020-01-01T00:00:00"/><contentHeader name="probe"><coordinateInfo>'
+    header += "".join(f'<{k}><scaling x="1" y="1"/></{k}>' for k in ("fbd","ld","sfc"))
+    header += '</coordinateInfo></contentHeader><types><dataTypes/><pous><pou name="Motor" pouType="function"><interface><returnType><BOOL/></returnType><inputVars>'
+    header += "".join(f'<variable name="{k}"><type><BOOL/></type></variable>' for k in ("Start","Enable"))
+    (work/"rung.xml").write_text(header+'</inputVars></interface><body>'+source+'</body></pou></pous></types><instances><configurations/></instances></project>')
+    call(["xvfb-run","-a","/usr/bin/python3",Path(__file__).with_name("layer2_beremiz.py")],work)
+    result = []
+    for scans in data:
+        lines = [f'printf("%d\\n", (int)MOTOR(1, NULL, {int(s["Start"])}, {int(s["Enable"])}));' for s in scans]
+        result.append([{"Motor":bit} for bit in _compile_st(work,call,lines)])
+    return result
+
+
+def _compile_st(work,call,lines):
     lib = Path(os.environ["BLED_MATIEC_LIB"])
     call(["iec2c","-I",lib,"fee.st"], work)
-    driver = ('#include <stdio.h>\n#include "iec_std_lib.h"\n#include "POUS.c"\nint main(void){\n' +
-              '\n'.join(f'printf("%d\\n", (int)FREEFEE(1, NULL, {x}));' for x in data) +
+    driver = ('#include <stdio.h>\n#include "iec_std_lib.h"\n#include "POUS.h"\n#include "POUS.c"\nint main(void){\n' +
+              '\n'.join(lines) +
               '\nreturn 0;}')
     (work/"probe.c").write_text(driver)
     call(["gcc","-I", lib/"C","probe.c","-lm","-o","probe"],work)
@@ -25,7 +43,7 @@ def run_analog(source, data, work, call):
                                   'inout p,n; electrical p,n;\n'+source+'\nendmodule\n')
     call(["openvaf-r","conduct.va","-o","conduct.osdi"], work)
     circuit = ("Bled conductance observer\nVdrive p 0 DC 0\nN1 p 0 gm\n.model gm conduct\n"
-               ".control\npre_osdi ./conduct.osdi\ndc Vdrive -2 3 1\nset wr_singlescale\n"
+               f".control\npre_osdi {work}/conduct.osdi\ndc Vdrive -2 3 1\nset wr_singlescale\n"
                "wrdata output.dat i(Vdrive)\nquit\n.endc\n.end")
     (work/"conduct.cir").write_text(circuit)
     call(["ngspice","-b","conduct.cir"],work)

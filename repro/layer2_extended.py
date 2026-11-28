@@ -32,21 +32,27 @@ GAPS = {
     "pli": "Enterprise PL/I FIXED DEC assignment and overflow observer",
     "abap": "SAP ABAP application server/session for CHECK inside a procedure",
     "apex": "authenticated Salesforce Apex sandbox for the static method",
-    "vba": "Excel VBA automation host to call the enclosing function",
     "sas": "SAS DATA step session to materialize the filtered dataset",
-    "plsql": "Oracle Database session with PL/SQL input and output binds",
-    "tsql": "SQL Server session to bind @amount and query @net",
     "dax": "tabular DAX engine with an Amount measure in filter context",
-    "powerquery": "Power Query M evaluation host with an amount binding",
     "cuda": "CUDA driver/device and nvcc for the block-indexed kernel",
-    "ladder": "PLCopen TC6 ladder simulator that executes the wired network scan",
 }
 
-PACKAGES = {"openqasm": "amazon-braket-default-simulator", "cypher": "kuzu",
+PACKAGES = {"openqasm": "amazon-braket-default-simulator",
             "wgsl":"wgpu", "glsl":"moderngl", "hlsl":"moderngl"}
 
 
 def version(lang, work, call, missing):
+    if lang in ("vba","tsql","powerquery"):
+        import layer2_windows
+        return layer2_windows.version(lang,work,call,missing)
+    if lang in ("plsql","cypher"):
+        if not os.environ.get("BLED_LAYER2_DBS"):
+            raise missing("disposable Oracle Free and Neo4j CI services (BLED_LAYER2_DBS)")
+        if lang == "plsql":
+            out = _oracle("select banner from v$version where banner like 'Oracle Database%';",work,call)
+            return out.strip()
+        with _neo4j() as driver:
+            return driver.get_server_info().agent
     if lang == "metal":
         if sys.platform != "darwin":
             raise missing("Metal requires the macOS reference job")
@@ -55,6 +61,10 @@ def version(lang, work, call, missing):
         if out == "NO_DEVICE":
             raise missing("MTLCreateSystemDefaultDevice returned nil on the macOS runner")
         return "Metal / " + out + " / " + call(["sw_vers","-productVersion"],work)[0].strip()
+    if lang == "ladder":
+        if not os.environ.get("BLED_BEREMIZ"):
+            raise missing("Beremiz PLCopen import and MatIEC code generator")
+        return "Beremiz 1.5.1 + MatIEC " + os.environ["BLED_MATIEC_REV"][:12]
     if lang == "st":
         if not shutil.which("iec2c") or not os.environ.get("BLED_MATIEC_LIB"):
             raise missing("MatIEC iec2c and C runtime library")
@@ -162,16 +172,32 @@ def _pred(lang, source, data, work, call):
     return [line.strip()=="1" for line in out.splitlines() if line.strip() in ("0","1")]
 
 
+def _oracle(query, work, call):
+    # The CI service is disposable and local; the public CLI cannot enter this driver.
+    script = ("whenever sqlerror exit failure\nset heading off feedback off pages 0 serveroutput on\n"
+              + query + "\nexit\n")
+    return call(["docker","exec","-i",os.environ["BLED_ORACLE_CONTAINER"],"sqlplus","-L","-S",
+                 "bled/bled-ci-only@//localhost/FREEPDB1"],work,script)[0]
+
+
+def _neo4j():
+    from neo4j import GraphDatabase
+    return GraphDatabase.driver("bolt://127.0.0.1:7687",auth=None,connection_timeout=10)
+
+
 def execute(lang, source, kind, data, call):
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
+        if lang in ("vba","tsql","powerquery"):
+            import layer2_windows
+            return layer2_windows.execute(lang,source,data,work,call)
         if lang == "metal":
             (work/"scale.metal").write_text(source)
             driver = Path(__file__).with_name("layer2-metal.swift")
             return json.loads(call(["swift",driver,work/"scale.metal"],work,json.dumps(data))[0])
-        if lang in ("modelica","verilogams","st"):
-            from layer2_industrial import run_analog, run_modelica, run_st
-            return {"modelica":run_modelica, "verilogams":run_analog, "st":run_st}[lang](source,data,work,call)
+        if lang in ("modelica","verilogams","st","ladder"):
+            from layer2_industrial import run_analog, run_modelica, run_st, run_ladder
+            return {"modelica":run_modelica, "verilogams":run_analog, "st":run_st,"ladder":run_ladder}[lang](source,data,work,call)
         if lang in ("glsl","hlsl","wgsl"):
             from layer2_gpu import observe
             return observe(lang, source, data, work, call)
@@ -203,21 +229,18 @@ def execute(lang, source, kind, data, call):
                 out = call(["basex","-idata.xml","query.xq"],work)[0]
                 result.append(["".join(e.itertext()) for e in ET.fromstring("<r>"+out+"</r>")])
             return result
+        if lang == "plsql":
+            blocks = [f"declare amount number := {x}; net number; begin\n" + source +
+                      "\ndbms_output.put_line(net); end;\n/" for x in data]
+            return [int(v) for v in _oracle("\n".join(blocks),work,call).splitlines() if v.strip()]
         if lang == "cypher":
-            import kuzu
-            db = kuzu.Database(":memory:", buffer_pool_size=64<<20, max_num_threads=1, max_db_size=256<<20)
-            conn = kuzu.Connection(db)
-            conn.execute("CREATE NODE TABLE Order(id STRING, amount INT64, PRIMARY KEY(id))")
             result = []
-            for rows in data:
-                conn.execute("MATCH (o:Order) DELETE o")
-                for row in rows:
-                    conn.execute("CREATE (:Order {id:$id, amount:$amount})",row)
-                query = conn.execute(source)
-                ids = []
-                while query.has_next():
-                    ids.append(query.get_next()[0]["id"])
-                result.append(sorted(ids))
+            with _neo4j() as driver, driver.session() as session:
+                for rows in data:
+                    with session.begin_transaction() as tx:
+                        tx.run("UNWIND $rows AS r CREATE (o:Order) SET o = r",rows=rows).consume()
+                        result.append(sorted(record["o"]["id"] for record in tx.run(source)))
+                        tx.rollback()
             return result
         if lang == "openqasm":
             from braket.default_simulator import StateVectorSimulator

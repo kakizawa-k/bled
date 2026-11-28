@@ -70,6 +70,8 @@ jobs:
     env:
       DOTNET_GCHeapHardLimit: "0x10000000"
       DOTNET_NOLOGO: "true"
+      DOTNET_PROCESSOR_COUNT: "2"
+      DOTNET_gcServer: "0"
       ERL_FLAGS: "+S 2"
       JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
       OPENBLAS_NUM_THREADS: "1"
@@ -87,7 +89,7 @@ jobs:
           if ! command -v kotlinc >/dev/null; then sudo apt-get install -y kotlin; fi
           sudo apt-get install -y --no-install-recommends elan
           elan default leanprover/lean4:v4.19.0
-          python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 kuzu==0.11.3 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "numpy<2" "scipy<1.16"
+          python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "numpy<2" "scipy<1.16"
           mkdir -p "$RUNNER_TEMP/bled-tools" "$RUNNER_TEMP/hcl-observer"
           echo "$RUNNER_TEMP/bled-tools" >> "$GITHUB_PATH"
           BLED_TLA_JAR="$RUNNER_TEMP/tla2tools-1.7.4.jar"
@@ -113,6 +115,67 @@ jobs:
           name: layer2-extended-evidence
           path: extended.json
           if-no-files-found: error
+
+  layer2-database:
+    name: Oracle PL/SQL and Neo4j Cypher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: bled-ci-only-A1
+          APP_USER: bled
+          APP_USER_PASSWORD: bled-ci-only
+        options: --health-cmd healthcheck.sh --health-interval 10s --health-timeout 5s --health-retries 24
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: none
+        ports: ["7687:7687"]
+        options: --health-cmd "cypher-shell 'RETURN 1'" --health-interval 10s --health-timeout 5s --health-retries 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[ingest]" neo4j==5.28.2
+      - run: python -X utf8 -B repro/layer2.py --suite database --out database.json
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-database-evidence
+          path: database.json
+
+  layer2-windows:
+    name: Microsoft Windows reference executions
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Power Query SDK and locate LocalDB
+        shell: pwsh
+        run: |
+          python -m pip install ".[ingest]"
+          $folder = Join-Path $env:RUNNER_TEMP "powerquery"
+          $zip = Join-Path $env:RUNNER_TEMP "pqtest.zip"
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/microsoft.powerquery.sdktools/2.160.2/microsoft.powerquery.sdktools.2.160.2.nupkg -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          (Join-Path $folder "tools") >> $env:GITHUB_PATH
+          $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
+      - run: python -X utf8 -B repro/layer2.py --suite windows --out windows.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-windows-evidence
+          path: windows.json
 
   layer2-metal:
     name: Metal reference on macOS
@@ -145,7 +208,7 @@ jobs:
       - name: Build MatIEC and install OpenVAF, ngspice and OpenModelica
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends autoconf automake bison flex ngspice
+          sudo apt-get install -y --no-install-recommends autoconf automake bison flex ngspice python3-wxgtk4.0 python3-lxml python3-numpy xvfb xauth
           python -m pip install ".[ingest]"
           mkdir -p "$RUNNER_TEMP/industrial/bin"
           cd "$RUNNER_TEMP/industrial"
@@ -159,6 +222,8 @@ jobs:
           cd "$RUNNER_TEMP/industrial"
           curl -fsSL --retry 3 https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/v24.0.2mob/openvaf-r-v24.0.2mob-linux-x86_64.tar.gz | tar xz
           install -m 755 "$(find . -type f -name openvaf-r | head -1)" bin/openvaf-r
+          curl -fsSL --retry 3 https://github.com/beremiz/beremiz/archive/7a0551ff132fc568e11357b60260fdf56d29c343.tar.gz | tar xz
+          echo "BLED_BEREMIZ=$PWD/beremiz-7a0551ff132fc568e11357b60260fdf56d29c343" >> "$GITHUB_ENV"
           docker pull openmodelica/openmodelica:v1.25.3-minimal
           cat > bin/omc <<'SCRIPT'
           #!/bin/sh
