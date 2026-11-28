@@ -1,4 +1,6 @@
 """Layer-one input dialects. Fragment rules consume the entire input."""
+from .kernel_flag_inputs import OPENCL_FLAG, METAL_FLAG
+from .gcode_flag import GRAMMAR as GCODE_FLAG_GRAMMAR
 from .analog_comparison import GRAMMAR as ANALOG_COMPARISON_GRAMMAR
 from .gpu_inputs import METAL_SUBTRACTION_GRAMMAR
 from .modelica_inputs import CONDUCTANCE_GRAMMAR
@@ -9,6 +11,8 @@ from .xml_amount_inputs import SUBTRACTION_GRAMMAR as XML_SUBTRACTION_GRAMMAR
 from .shell_predicate_inputs import AWK_PREDICATE_GRAMMAR
 from .query_comparison_inputs import PREDICATE_GRAMMAR as QUERY_PREDICATE_GRAMMAR
 from .openqasm_comparison import PREDICATE_GRAMMAR as QASM_PREDICATE_GRAMMAR
+from .native_comparison_inputs import FRAGMENTS as NATIVE_PREDICATE_GRAMMAR
+from .numeric_comparison_inputs import COBOL_GRAMMAR, MODELICA_GRAMMAR
 
 TREE = {
     name: name for name in """
@@ -25,10 +29,10 @@ TREE.update(systemverilog="verilog")
 FRAGMENTS = {
     "opencl": r'''start: kernel | signed_subtract_kernel
 kernel: "__kernel" "void" NAME "(" "__global" "int" "*" NAME ")" "{" store "}"
-store: NAME "[" "get_global_id" "(" INT ")" "]" "=" INT ";"''' + OPENCL_SUBTRACTION_GRAMMAR,
+store: NAME "[" "get_global_id" "(" INT ")" "]" "=" INT ";"''' + OPENCL_SUBTRACTION_GRAMMAR + OPENCL_FLAG,
     "metal": r'''start: kernel
-kernel: "kernel" "void" NAME "(" "device" "int" "*" NAME "," "uint" NAME "[[" "thread_position_in_grid" "]]" ")" "{" (store | signed_subtract) "}"
-store: NAME "[" NAME "]" "=" INT ";"''' + METAL_SUBTRACTION_GRAMMAR,
+kernel: "kernel" "void" NAME "(" "device" "int" "*" NAME "," "uint" NAME "[[" "thread_position_in_grid" "]]" ")" "{" (store | signed_subtract | flag_kernel) "}"
+store: NAME "[" NAME "]" "=" INT ";"''' + METAL_SUBTRACTION_GRAMMAR + METAL_FLAG,
     "x86": r'''start: add_immediate | sub_immediate | comparison
 add_immediate: "add" dest "," immediate
 dest: /e(ax|bx|cx|dx)/
@@ -45,7 +49,7 @@ dest: REG
 source: REG
 REG: /a[0-7]/
 immediate: SIGNED_INT''' + COMPARISON_GRAMMAR["riscv"],
-    "cobol": r'''start: item | posting | deduction
+    "cobol": r'''start: item | posting | deduction | amount_threshold
 posting: "COMPUTE"i data_name rounding? "=" data_name "*" INT "/" INT "."
 rounding: "ROUNDED"i
 item: level data_name "PIC"i decimal_picture "."
@@ -56,7 +60,7 @@ whole_digits: INT
 fractional_digits: INT
 deduction: wide_item wide_item net_compute
 wide_item: level data_name "USAGE"i "BINARY-DOUBLE"i "SIGNED"i "."
-net_compute: "COMPUTE"i data_name "=" data_name "-" INT "."''',
+net_compute: "COMPUTE"i data_name "=" data_name "-" INT "."''' + COBOL_GRAMMAR,
     "rpg": r'''start: declaration
 declaration: "dcl-s"i NAME packed_type ";"
 packed_type: "packed"i "(" precision ":" scale ")"
@@ -85,25 +89,25 @@ where_clause: "where"i NAME ">=" INT''',
 definition: SYMBOL "[" SYMBOL "_" "]" ":=" comparison
 comparison: SYMBOL ">=" INT
 SYMBOL: /[A-Za-z][A-Za-z0-9]*/''',
-    "plsql": r'''start: "BEGIN"i assignment "END"i ";"
+    "plsql": r'''start: "BEGIN"i assignment "END"i ";" | amount_eligible
 assignment: NAME ":=" subtraction ";"
-subtraction: NAME "-" INT''',
-    "tsql": r'''start: "SET"i variable "=" subtraction ";"
+subtraction: NAME "-" INT''' + NATIVE_PREDICATE_GRAMMAR["plsql"],
+    "tsql": r'''start: "SET"i variable "=" subtraction ";" | amount_eligible
 variable: "@" NAME
-subtraction: variable "-" INT''',
-    "plpgsql": r'''start: "BEGIN"i "RETURN"i subtraction ";" "END"i ";"
-subtraction: NAME "-" INT''',
-    "dax": r'''start: measure
+subtraction: variable "-" INT''' + NATIVE_PREDICATE_GRAMMAR["tsql"],
+    "plpgsql": r'''start: "BEGIN"i "RETURN"i (subtraction | amount_eligible) ";" "END"i ";"
+subtraction: NAME "-" INT''' + NATIVE_PREDICATE_GRAMMAR["plpgsql"],
+    "dax": r'''start: measure | amount_eligible
 measure: NAME "=" "IF"i "(" comparison "," INT "," INT ")"
-comparison: "[" NAME "]" ">=" INT''',
-    "powerquery": r'''start: conditional
+comparison: "[" NAME "]" ">=" INT''' + NATIVE_PREDICATE_GRAMMAR["dax"],
+    "powerquery": r'''start: conditional | amount_eligible
 conditional: "if" comparison "then" INT "else" INT
-comparison: NAME ">=" INT''',
+comparison: NAME ">=" INT''' + NATIVE_PREDICATE_GRAMMAR["powerquery"],
     "cypher": r'''start: "MATCH" "(" NAME ":" NAME ")" where_clause "RETURN" NAME
-     | scalar_subtract
+     | scalar_subtract | amount_eligible
 scalar_subtract: "RETURN" "$" NAME ("-"|"+") INT "AS" NAME
 where_clause: "WHERE" property ">=" INT
-property: NAME "." NAME''',
+property: NAME "." NAME''' + NATIVE_PREDICATE_GRAMMAR["cypher"],
     "verilogams": r'''start: "analog" (contribution | flag_contribution)
 contribution: access "<+" product ";"
 access: "I" "(" NAME "," NAME ")"
@@ -111,16 +115,16 @@ product: INT "*" "V" "(" NAME "," NAME ")"''' + ANALOG_COMPARISON_GRAMMAR,
     "st": r'''start: assignment
 assignment: NAME ":=" comparison ";"
 comparison: NAME ">=" INT''',
-    "gcode": r'''start: linear_move | incremental_mode | incremental_block
+    "gcode": r'''start: linear_move | incremental_mode | incremental_block | flag_assignment
 linear_move: "G1" x_axis feed_rate
 x_axis: "X" SIGNED_NUMBER
 feed_rate: "F" INT
 incremental_mode: "G91"
-incremental_block: incremental_mode linear_move''',
-    "modelica": r'''start: equation_section | static_conductance
+incremental_block: incremental_mode linear_move''' + GCODE_FLAG_GRAMMAR,
+    "modelica": r'''start: equation_section | static_conductance | limit_function
 equation_section: "equation" derivative "=" product ";"
 derivative: "der" "(" NAME ")"
-product: INT "*" NAME''' + CONDUCTANCE_GRAMMAR,
+product: INT "*" NAME''' + CONDUCTANCE_GRAMMAR + MODELICA_GRAMMAR,
     "awk": r'''start: rule | signed_predicate
 rule: comparison "{" "print" field "}"
 comparison: field ">=" INT
@@ -135,9 +139,10 @@ comparison: variable "/" "@" NAME ">=" INT''' + XML_SUBTRACTION_GRAMMAR["xquery"
     "tla": r'''start: definition
 definition: NAME "(" NAME ")" "==" comparison
 comparison: NAME ">=" INT''',
-    "alloy": r'''start: predicate
+    "alloy": r'''start: predicate | scalar_predicate
 predicate: "pred" NAME "[" NAME ":" "Int" "]" "{" comparison "}"
-comparison: NAME ">=" INT''',
+comparison: NAME ">=" INT
+scalar_predicate: "pred" NAME "[" NAME ":" "Int" "]" "{" INT "<=" NAME "}"''',
     "prolog": r'''start: clause
 clause: ATOM "(" VAR ")" ":-" comparison "."
 comparison: VAR ">=" INT

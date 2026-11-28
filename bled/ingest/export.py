@@ -4,7 +4,7 @@ from . import predicate_build, predicate_gpu, predicate_graphics, predicate_hdl,
 from . import conductance_modelica, make_variable, record_dynamic, record_sql, scalar_dynamic, scalar_jvm, scalar_queries, scalar_xslt
 from . import predicate_cobol_nix, predicate_hcl, predicate_windows, record_hcl, record_perl, scalar_science
 from . import nix_observations, predicate_dax, predicate_vendor_gpu, scalar_fortran_csharp, scalar_windows
-from . import openqasm_comparison, analog_comparison, predicate_alloy, gcode_increment, predicate_css, html_number, scalar_swift_ts, scalar_build, scalar_modelica, make_comparison, record_lua, xml_dynamic
+from . import ladder_comparison, gcode_flag, openqasm_comparison, analog_comparison, predicate_alloy, gcode_increment, predicate_css, html_number, scalar_swift_ts, scalar_build, scalar_modelica, make_comparison, record_lua, xml_dynamic
 from . import config_scripts, scalar_hdl, scalar_st
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
@@ -37,7 +37,7 @@ def export_unit(unit, target):
                    predicate_vendor_gpu.emit, scalar_fortran_csharp.emit, nix_observations.emit,
                    scalar_hdl.emit, scalar_st.emit, config_scripts.emit,
                    scalar_swift_ts.emit, scalar_build.emit, scalar_modelica.emit, make_comparison.emit,
-                   record_lua.emit, xml_dynamic.emit, html_number.emit, predicate_css.emit, gcode_increment.emit, predicate_alloy.emit, analog_comparison.emit, openqasm_comparison.emit):
+                   record_lua.emit, xml_dynamic.emit, html_number.emit, predicate_css.emit, gcode_increment.emit, predicate_alloy.emit, analog_comparison.emit, openqasm_comparison.emit, gcode_flag.emit, ladder_comparison.emit):
         output = writer(plan, target)
         if output is not None:
             return output

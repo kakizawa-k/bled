@@ -50,8 +50,8 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
                  for code in base_cells[row["id"]].values())
     gained = {(a, b) for a in cells for b in cells[a] if pattern_cells[a][b] == "✓" and historical[a][b] != "✓"}
     additional = {(a, b) for a in cells for b in cells[a] if cells[a][b] == "✓" and pattern_cells[a][b] != "✓"}
-    simple += sum((r["id"], t) in gained for r in records if r["kind"] == "predicate"
-                  for kinds, targets in FAMILIES.values() if "predicate" in kinds for t in targets)
+    predicate_targets = {target for kinds, targets in FAMILIES.values() if "predicate" in kinds for target in targets}
+    simple += sum((r["id"], t) in gained for r in records if r["kind"] == "predicate" for t in predicate_targets)
     simple += sum(row["new"] for row in alternate_stats if row["kind"] == "predicate")
     diagonal = sum(cells[r["id"]][r["id"]] == "✓" for r in rows)
     lines += [tr(f"All 6,724 ordered pairs were attempted with two source variants each. {counts['✓']:,} directions matched, including {diagonal} same-format directions.",
@@ -63,16 +63,27 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     unresolved = sum(counts.values()) - counts["✓"]
     lines += [tr(f"Of the 6,642 cross-format directions, {len(across):,} matched. {source_count}/82 inputs have a measured route to a different format, and {target_count}/82 outputs have one from a different format. {unresolved:,} of all 6,724 directions still lack an execution match.",
                  f"異なる形式間の6,642方向のうち{len(across):,}方向で一致しました。他形式へ変換して一致した入力は{source_count}/82、他形式から変換して一致した出力は{target_count}/82です。全6,724方向のうち、実行一致を確認できていないのは{unresolved:,}方向です。"), ""]
-    available = [r["id"] for r in records if r["source_status"] == "PASS"]
-    both_scripts = sum(all(cells[key][dest] == "✓" for dest in ("python", "javascript")) for key in available)
-    lines += [tr(f"Of the {len(available)} inputs with native source observations, {both_scripts} have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.",
-                 f"元の処理系で観測できた{len(available)}入力のうち、{both_scripts}入力でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。RPG・PL/I・Apex・VBA・SASは、今回の入力例を元の処理系で照合できていません。"), ""]
     by_id = {row["id"]: row for row in rows}
+    available = {r["id"] for r in records if r["source_status"] == "PASS"}
+    available.update(r["language"] for r in alternate_stats)
+    both_scripts = sum(all(cells[key][dest] == "✓" for dest in ("python", "javascript")) for key in available)
+    lines += [tr(f"Of the {len(available)} formats with native source observations, {both_scripts} have matched examples in both Python and JavaScript. The two targets may use different bounded operations.",
+                 f"元の処理系で観測できた{len(available)}形式のうち、{both_scripts}形式でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。"), ""]
+    native_pairs = len(available) ** 2
+    native_matches = sum(cells[src][dest] == "✓" for src in available for dest in available)
+    outside_native = sum(counts.values()) - native_pairs
+    lines += [tr(f"Among the {len(available)} formats with native source observations, {native_matches:,}/{native_pairs:,} directions matched on at least one bounded example. The other {outside_native:,} ordered pairs involve a format still awaiting a native source observation. That figure counts the pairs by their formats. Each cell retains its measured status.",
+                 f"元の処理系で実測できた{len(available)}形式の間では、{native_matches:,}/{native_pairs:,}方向で少なくとも1つの限定した例が一致しました。残りの{outside_native:,}方向は、元コードの実測を待つ形式が片側または両側にある組み合わせです。これは形式の組み合わせ数であり、個々の判定は各セルに示します。"), ""]
+    missing_sources = [row["language"] for row in rows if row["id"] not in available]
+    if missing_sources:
+        lines += [tr(f"Independent source execution still awaits a suitable environment for {', '.join(missing_sources)}.",
+                     f"{'・'.join(missing_sources)}は、元コードを独立した処理系で実行できる環境を引き続き待っています。"), ""]
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != historical[key][dest]}
     domain_rows = [row for row in alternate_stats if row["kind"] != "subtract"]
-    circuit_rows = [row for row in alternate_stats if row["language"] in ("verilog", "systemverilog", "vhdl")]
-    circuits = {(row["language"], dest) for row in alternate_stats for dest in row["new_targets"]}
+    circuit_rows = [r for r in alternate_stats if r["kind"] == "subtract"
+                    and r["language"] in ("verilog", "systemverilog", "vhdl")]
+    alternate_routes = {(row["language"], dest) for row in alternate_stats for dest in row["new_targets"]}
     lines += [tr("## Signed subtraction from three circuit descriptions", "## 3種類の回路記述言語から符号付きの減算を変換"), "",
               tr("Each combinational circuit subtracts 7 or 8 from its signed input. Inputs −1, 0, 6, 7 and 8 test negative results and the change through zero. For example, an input of 7 produces 0 in the first circuit and −1 in the second. Icarus Verilog and GHDL simulated the source circuits. Each target match requires its own recorded execution over the same inputs and identical generated bytes for both variants.",
                  "符号付きの入力から7または8を引く組み合わせ回路です。−1、0、6、7、8を入力し、負の結果とゼロをまたぐ変化を確認しました。たとえば入力が7のとき、7を引く版では0、8を引く版では−1です。元の回路はIcarus VerilogとGHDLでシミュレーションしました。各生成先について、両方の生成コードが同じ入力で実行済みのコードとバイト単位で一致し、結果も一致した方向を数えました。"), ""]
@@ -109,6 +120,36 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
                  "同じ整数比較でも、GLSL・HLSLでは描画したピクセル、WGSLではバッファに書いた値、HTMLでは数値入力欄の妥当性を観測します。Bash・AWK・CMakeには10進の金額を、Terraform・Nix・Makeには設定値を渡しました。共通の比較範囲は0から2,147,483,647です。"), ""]
     lines += [tr("The signed x86, AArch64 and RV32I comparisons were assembled and executed. OpenQASM uses a classical input to control a one-qubit measurement. Alloy evaluates a closed integer expression at 32 bits; relational instance search is measured separately at five bits. The G-code fixture measures only the final X coordinate of an incremental millimetre move in pygcode, with Y, Z and the programmed feed checked independently. The Verilog-AMS comparator encodes one integer step as 2⁻³⁰ volts and switches halfway between adjacent samples. A switching voltage exactly at a sample misclassified equality in ngspice. Midpoint thresholds preserved the inclusive and strict cases tested.",
                  "x86・AArch64・RV32Iの符号付き比較をアセンブルして実行しました。OpenQASMでは外部整数に応じて1量子ビットを反転して測定します。Alloyの32ビット検証は値を与えた整数式の評価で、関係のモデル探索は別途5ビットで検証しています。Gコードはpygcodeの仮想マシンでミリ単位の相対移動後のX座標を測り、Y・Z・送り速度も検査しました。Verilog-AMSでは整数の1刻みを2⁻³⁰ボルトに対応させました。入力点と切替電圧を重ねるとngspiceで等号を誤判定したため、隣り合う入力点の中間を切替電圧にすると、試した範囲で等号の有無を区別できました。"), ""]
+    lines += [tr("The new comparison fixtures use the same six inputs and thresholds 7 and 8. The input 7 sets the flag with threshold 7 and clears it with threshold 8. The examples use a circuit output bit, a typed database result, an Excel model value, a GPU buffer, a G-code parameter, or a Ladder output. Each native run checks how its own engine exposes that result.",
+                 "新しい比較例でも、同じ6入力としきい値7・8を使います。入力が7なら、しきい値7で真、しきい値8で偽です。回路の出力ビット、型付きのデータベースの結果、Excelデータモデルの値、GPUバッファ、Gコードの変数、ラダー図の出力を、それぞれ元の処理系から取得します。"), ""]
+    source_predicates = {
+        **dict.fromkeys(("verilog", "systemverilog", "vhdl"), tr(
+            "Compare a 31-bit unsigned port and sample the settled output bit.", "符号なし31ビットの入力ポートを比較し、安定後の出力ビットを読み取ります。")),
+        "cobol": tr("Read the external amount and emit a decimal 0 or 1 from the COBOL program.",
+                    "COBOLのプログラムに外部の金額を渡し、出力された10進数の0または1を読み取ります。"),
+        "modelica": tr("Evaluate the integer-input Modelica function and observe its Boolean result.",
+                       "Modelicaの関数に整数を渡し、返された真偽値を読み取ります。"),
+        "latex": tr("Bind an integer macro and read the TeX comparison result.",
+                    "TeXの整数マクロで入力を渡し、比較結果を読み取ります。"),
+        **dict.fromkeys(("plsql", "plpgsql", "tsql", "cypher"), tr(
+            "Bind an integer and read the database Boolean or its exact 0/1 projection.",
+            "データベースに整数を渡し、真偽値または0・1で表した同等の結果を取得します。")),
+        "powerquery": tr("Apply the M function to the supplied integers and require logical results.",
+                         "Mの関数に整数を渡し、logical型の結果を取得します。"),
+        "dax": tr("Read one typed Boolean per input row through the Excel Data Model.",
+                  "Excelデータモデルから入力行ごとに真偽値を取得します。"),
+        "xslt": tr("Bind an external XSLT parameter and require the serialized XPath Boolean.",
+                   "XSLTの外部パラメーターに整数を渡し、文字列化したXPathの真偽値を取得します。"),
+        **dict.fromkeys(("opencl", "cuda", "metal"), tr(
+            "Run the integer kernel on a compute device and verify its output and buffer guards.",
+            "計算デバイスで整数の比較カーネルを実行し、結果とバッファ前後の保護領域を検査します。")),
+        "alloy": tr("Bind an integer and evaluate the closed scalar formula in 32-bit Kodkod.",
+                    "整数を渡し、自由変数のない式をKodkodの32ビット整数演算で評価します。"),
+        "gcode": tr("Read the named 0/1 flag in standalone LinuxCNC rs274.",
+                    "LinuxCNCの単体rs274処理系で、名前付き変数の0または1を読み取ります。"),
+        "ladder": tr("Compile the wired PLCopen DINT comparison and observe the Boolean output.",
+                     "PLCopenのラダー図で配線したDINT型の比較をコンパイルし、真偽値の出力を読み取ります。"),
+    }
     contracts = {
         "current": tr("Two-terminal Modelica component. The measured terminal currents have equal magnitudes and opposite signs.", "Modelicaの2端子素子。両端の電流の大きさが等しく、符号が逆になることを測定。"),
         "predicate": tr("Native integer amount constraints. At the minimum, the inclusive variant accepts the input.", "整数の金額に下限を設定。下限ちょうどの金額を含むかを元の処理系で確認しました。"),
@@ -121,8 +162,24 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
         "bounded-predicate": tr("A signed five-bit C field. An Alloy predicate and the compiled C field agree across the published input batch; C controls cover all 32 representable values.", "Cの符号付き5ビット項目。Alloy述語とコンパイルしたCで共通入力の結果が一致。Cの追加検査では表現可能な32個の値をすべて確認。"),
     }
     table([tr("Input", "入力"), tr("Observation", "比較した振る舞い"), tr("Source runtime", "元の処理系"), tr("Matched", "一致"), tr("New targets", "新たに一致した生成先")],
-          [[by_id[r["language"]]["language"], contracts[r["kind"]], r["source_runtime"], r["matched"],
+          [[by_id[r["language"]]["language"],
+            source_predicates.get(r["language"], contracts["predicate"]) if r["kind"] == "predicate" else contracts[r["kind"]],
+            r["source_runtime"], r["matched"],
             ", ".join(by_id[dest]["language"] for dest in r["new_targets"])] for r in domain_rows])
+    observed_predicates = {r["language"] for r in domain_rows if r["kind"] == "predicate"}
+    pending_predicates = [(language, name) for language, name in (
+        ("plsql", "Oracle PL/SQL"), ("tsql", "SQL Server T-SQL"), ("metal", "Metal Shading Language")
+    ) if language not in observed_predicates]
+    if pending_predicates:
+        pending = [(name, sum(cells[language][dest] != "✓" for dest in available))
+                   for language, name in pending_predicates]
+        en_pending = ", ".join(f"{name} ({n} directions)" for name, n in pending)
+        ja_pending = "・".join(f"{name}（{n}方向）" for name, n in pending)
+        lines += [tr(f"New original comparisons still await native runs on {en_pending}. The counts are the currently unmatched destinations within the {len(available)} formats for those source rows. The commands below produce source receipts on the provisioned hosts.",
+                     f"新しい元コードの比較で実測を待っているのは{ja_pending}です。括弧内は元の処理系で実測できた{len(available)}形式のうち、各入力から一致をまだ確認できていない出力先の数です。下記のコマンドを各処理系がそろったホストで実行すると、元コードの実測記録を作成できます。"), ""]
+    else:
+        lines += [tr("The new Oracle PL/SQL, SQL Server T-SQL and Metal comparisons have independent original-source observations from their provisioned hosts.",
+                     "Oracle PL/SQL・SQL Server T-SQL・Metalの新しい比較例も、それぞれのホストで元コードを独立した処理系で実行しました。"), ""]
     lines += ['```sh', 'python repro/layer3_modelica_inputs.py --out modelica-source.json',
               'python repro/layer3_analog_comparison.py --out analog-source.json',
               'python repro/layer3_isa_comparison_inputs.py --out isa-conditions.json',
@@ -139,9 +196,38 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               'python repro/layer3_style_inputs.py --out html-source.json', 'python repro/layer3_cnc_inputs.py --out rust-cnc.json',
               'python repro/layer3_bitfield_inputs.py --out c-five-bit.json',
               'python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json',
-              'python repro/layer3_quantum_inputs.py --out js-quantum.json',
-              'python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json html-orders.json xml-amounts.json script-orders.json shader-conditions.json shell-conditions.json config-conditions.json css-source.json analog-source.json isa-conditions.json query-conditions.json gcode-source.json openqasm-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json', '```', "",
+              'python repro/layer3_quantum_inputs.py --out js-quantum.json', '```', "",
               tr("[Native source measurements](../repro/layer3-domain-source-evidence.json)", "[元の処理系による測定記録](../repro/layer3-domain-source-evidence.json)"), ""]
+    lines += [tr("### Hosted source runs for the new comparisons", "### 新しい比較例をCIの処理系で再現"),
+              "",
+              tr("Use the toolchains and disposable databases from the corresponding CI jobs. Run the Metal case on the macOS worker, the T-SQL and Power Query cases on Windows, and the other cases on their Linux workers. The commands save separate receipts so each host runs only the sources it supports.",
+                 "各CIジョブで用意する処理系と検証用データベースを使います。MetalはmacOS、T-SQLとPower QueryはWindows、それ以外は対応するLinuxジョブで実行します。ホストごとに対象を選び、別々のファイルに実測値を保存します。"), "",
+              '```sh',
+              'python repro/layer3_circuit_numeric_inputs.py --targets verilog systemverilog vhdl cobol latex --out circuit-numeric.json',
+              'python repro/layer3_circuit_numeric_inputs.py --targets modelica --out modelica-comparison.json',
+              'python repro/layer3_native_comparison_inputs.py --targets plsql cypher --out oracle-neo4j-source.json',
+              'python repro/layer3_native_comparison_inputs.py --targets plpgsql --out postgres-source.json',
+              'python repro/layer3_native_comparison_inputs.py --targets tsql powerquery --out windows-source.json',
+              'python repro/layer3_native_comparison_inputs.py --targets xslt --out xslt-comparison.json',
+              'python repro/layer3_kernel_flag_inputs.py --targets opencl --out opencl-comparison.json',
+              'python repro/layer3_kernel_flag_inputs.py --targets metal --out metal-comparison.json',
+              'python repro/layer3_alloy_scalar_input.py --out alloy-source.json',
+              'python repro/layer3_gcode_flag.py --out rs274-source.json',
+              'python repro/layer3_ladder_comparison.py --out ladder-comparison-source.json',
+              '```', "",
+              tr("Pass the complete set of hosted domain source receipts, including the earlier examples above, as files to layer3.py --domain-source-evidence. Running layer3.py without options replays the published receipts.",
+                 "上の既存例も含めたホスト実測ファイル一式を、layer3.py --domain-source-evidenceに渡します。オプションを指定せずにlayer3.pyを実行すると、公開済みの実測記録を再照合します。"), "",
+              tr("### Workstation source runs for CUDA and DAX", "### CUDAとDAXの元コードを実機で再現"),
+              "",
+              tr("Run CUDA on an NVIDIA workstation with the CUDA runtime and run DAX on a Windows workstation with Excel Data Model. The hosted aggregate checks the saved source hashes and observed values against the current fixtures.",
+                 "CUDAはCUDA実行環境のあるNVIDIA搭載機、DAXはExcelデータモデルを使えるWindows実機で実行します。CIの集約ジョブで、保存した元コードのハッシュと実測値を現在の例に照合します。"), "",
+              '```sh',
+              'python repro/layer3_kernel_flag_inputs.py --targets cuda --out cuda-comparison.json',
+              'python repro/layer3_native_comparison_inputs.py --targets dax --out dax-comparison.json',
+              'python repro/layer3.py --workstation-source-evidence cuda-comparison.json dax-comparison.json',
+              '```', "",
+              tr("[Workstation source measurements](../repro/layer3-workstation-source-evidence.json) · [Hosted job setup](../.github/workflows/ci.yml)",
+                 "[実機での元コードの測定記録](../repro/layer3-workstation-source-evidence.json)・[各CIジョブの設定](../.github/workflows/ci.yml)"), ""]
     lines += [tr("## Literal table from an XSLT stylesheet", "## XSLTの表をHTMLに書き出す"), "",
               tr("A root template produces a one-cell table. For colspan 7 and 8, libxslt, Bled and the standalone HTML document observed through jsdom all returned the corresponding span and the text Total at row 0, column 0. An absent row or cell returned no value. Python and JavaScript outputs matched on the same coordinates. XSLT to HTML is a new direction (✓⁴). The other two directions already had a measured example.",
                  "ルートテンプレートが1行1セルの表を生成する例です。セルがまたぐ列数を7から8に変えると、libxslt・Bled・生成したHTMLを読み込んだjsdomで、先頭セルの列数が7から8に変わり、文字列はいずれもTotalでした。存在しない行や列の結果も一致しました。Python・JavaScriptでも同じ座標を確認しました。XSLT→HTMLが新規の1方向（✓⁴）で、ほかの2方向は以前の例と重複します。"), "",
@@ -157,13 +243,17 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               tr("[Fixtures](../repro/layer3-contact-examples.json) · [Native results and hashes](../repro/layer3-contact-evidence.json)",
                  "[入力と期待値](../repro/layer3-contact-examples.json)・[処理系ごとの実測値とハッシュ](../repro/layer3-contact-evidence.json)"), ""]
     lines += [tr("## Shared target programs by behavior", "## 同じ処理を共有する変換方向"), "",
-              tr(f"The banking baseline at fb4e242 matched 1,592 directions. This expansion adds {len(gained)} distinct matches. A matching pair already covered by an earlier example is counted once.",
-                 f"銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、{len(gained)}方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。"), ""]
+              tr(f"The banking baseline at fb4e242 matched 1,592 directions. The shared target programs add {len(gained)} distinct matches before the later source examples are applied. Each direction is counted once.",
+                 f"銀行・基幹業務の追加時点（fb4e242）は1,592方向で一致していました。共通の生成コードにより、その後の元コード例の追加分に先立って{len(gained)}方向で一致しました。各方向は1回だけ数えます。"), ""]
     details = {
         "conductance-modelica": tr("Verilog-AMS two-terminal current simulated in OpenModelica", "Verilog-AMSの2端子の電流をOpenModelicaでシミュレーション"),
         "scalar-jvm": tr("Primitive integer, Boolean and binary64 methods in Java, Kotlin and Scala", "Java・Kotlin・Scalaの整数、真偽値、倍精度実数のメソッド"),
         "scalar-swift-ts": tr("Swift and TypeScript integer, Boolean and floating-point results", "SwiftとTypeScriptでの整数・真偽値・浮動小数点の結果"),
         "gcode-travel": tr("Resulting virtual X coordinate after an incremental move in millimetres", "相対移動後の仮想X座標をミリ単位で観測"),
+        "predicate-gcode": tr("Integer comparisons observed in the standalone LinuxCNC rs274 interpreter",
+                              "LinuxCNCの単体rs274処理系で整数比較のフラグを観測"),
+        "ladder-comparison": tr("PLCopen DINT comparisons compiled through Beremiz and MatIEC",
+                                "BeremizとMatIECでコンパイルしたPLCopenラダー図でDINT型の整数を比較"),
         "predicate-analog": tr("OpenVAF and ngspice electrical comparator output at adjacent encoded voltages", "隣り合う整数を表す電圧を与え、OpenVAFとngspiceで比較器の出力電圧を測定"),
         "predicate-alloy": tr("Closed scalar Alloy predicates translated by Alloy Analyzer and evaluated in 32-bit Kodkod", "具体的な整数を渡した述語をAlloy Analyzerで変換し、Kodkodの32ビット演算で評価"),
         "predicate-openqasm": tr("One measured qubit controlled by an external classical integer in OpenQASM 3", "OpenQASM 3で外部の整数に応じて1量子ビットを反転し、測定"),
@@ -240,6 +330,8 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
                  "OpenCLとWGSLは8要素単位のワークグループで整数バッファを比較し、各結果が0または1で、前後の保護領域が書き換わらないことを調べました。実測環境はPoCLのCPUデバイスとVulkanのソフトウェア実装です。Oracle・PostgreSQL・Neo4jでは一時的な検証環境で生成コードを実行しました。Bashには10進整数の引数、CMakeには変数、pdfTeXには10進整数のマクロを渡し、厳密な不等号と等号を含む不等号を2,147,483,647でも検証しました。"), "",
               tr("The HDL simulations sample a one-bit result after settling a 31-bit unsigned input. Unknown and high-impedance results fail the check. Graphics targets pass the integer through a flat attribute and read the result from an unsigned integer pixel. The XML scripts traverse a parsed tree and preserve document order, empty strings and descendant text. Node uses jsdom to supply the XML DOM.",
                  "回路の試験では符号なし31ビットの入力を与え、信号が安定した時点の1ビットの結果を読みます。不定値やハイインピーダンスは不合格です。描画用シェーダーには補間しない整数属性を渡し、符号なし整数の画素から判定結果を読みます。XMLのスクリプトでは文書順、空文字、子孫を含むテキストを保持し、Nodeでの実行にはjsdomのXML DOMを使います。"), "",
+              tr("The G-code comparison runs in standalone LinuxCNC rs274 and writes a named 0/1 parameter. The PLCopen comparison runs as a Beremiz and MatIEC compiled DINT block with a Boolean output. Both generated targets exercise inclusive and strict comparisons on nonnegative int32 and signed five-bit inputs.",
+                 "Gコードの比較はLinuxCNCの単体rs274処理系で実行し、名前付き変数に0または1を書き込みます。PLCopenの比較はBeremizとMatIECでコンパイルしたDINTブロックから真偽値を取得します。両方の生成先で、非負32ビット整数と符号付き5ビット整数について、等号の有無を変えて確認します。"), "",
               '```sh', 'python repro/layer3_patterns.py --portable --out portable.json',
               'python repro/layer3_patterns.py --families predicate-postgres --out postgres.json',
               'python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json',
@@ -258,7 +350,9 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               'python repro/layer3_patterns.py --families predicate-alloy predicate-openqasm --out formal-patterns.json',
               'python repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json',
               'python repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html gcode-travel --out scripts.json',
-              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json formal-patterns.json', '```', "",
+              'python repro/layer3_patterns.py --families predicate-gcode --out rs274-patterns.json',
+              'python repro/layer3_patterns.py --families ladder-comparison --out ladder-comparison-patterns.json',
+              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json swift-ts.json scripts.json formal-patterns.json rs274-patterns.json ladder-comparison-patterns.json', '```', "",
               tr("CUDA and Excel DAX were measured on a workstation with an NVIDIA RTX 4090 and Excel Data Model. Hosted CI verifies those saved target results and program hashes against each applicable source and Bled. Metal, SQL Server, Power Query, GNU Octave and the other hosted target families run again on their provisioned CI jobs.",
                  "CUDAとExcel DAXはRTX 4090とExcelデータモデルのある実機で測定しました。ホストCIではその実測値と生成コードのハッシュを各入力・Bledと再照合します。Metal、SQL Server、Power Query、GNU Octaveなどホストに処理系がある生成先では、CIで生成コードも再実行します。"), "",
               '```sh', 'python repro/layer3_patterns.py --families predicate-cuda predicate-dax --out workstation.json',
@@ -392,8 +486,8 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     lines += [tr("## What each comparison covers","## 比較の範囲"), "",
         tr("Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R, Julia, COBOL and ABAP also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
            "各形式で表に記載した方言の基本例を使い、C・C++・Rust・JavaScript・Swift・OCaml・R・Julia・COBOL・ABAPでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
-        tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
-           "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
+        tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. The clocked circuit fixture samples q at each clock/data change. The primary SQL, XPath and XSLT fixtures respectively observe sorted IDs with duplicates, strings in document order and the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
+           "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。クロック付き回路ではクロックやデータが変化するたびにqを観測します。基本例では、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
         tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
            "各出力は固定したフィールドと可変オペランド1つを扱います。整数リテラルは1～9、シェーダー定数は1.0～9.0、信号名や依存先の名前は各例にある候補に限定しました。実測した2値は下表に示します。生成物が言語の断片である場合、テストベンチ・テーブル・クエリホストなどはレイヤー2と同じものを用意します。生成部分はBledなしで動作します。Makeは更新要否の問い合わせに限定しました。速度、実アプリ全体の移行、例の外の振る舞いは今回の測定範囲外です。"), "",
         tr("The matrix checks the digest of both generated artifacts for each eligible pair, the observation kind and the runtime input digest. Calls with identical target code, target runtime and inputs share an execution. Native output is compared with both Bled variants and the independent boundary oracle. Exchanging the variants must change at least one observation. Results are developer measurements on public fixtures.",
@@ -475,7 +569,7 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     def cell_label(source, target):
         status = cells[source][target]
         if status == "✓":
-            for matches, mark in ((circuits, "✓⁵"), (additional, "✓⁴"), (gained, "✓³"),
+            for matches, mark in ((alternate_routes, "✓⁵"), (additional, "✓⁴"), (gained, "✓³"),
                                   (extra, "✓²"), (new_routes, "✓+")):
                 if (source, target) in matches:
                     return mark

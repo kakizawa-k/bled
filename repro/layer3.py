@@ -20,6 +20,12 @@ from layer3_isa_inputs import examples as isa_examples
 from layer3_cobol_inputs import examples as cobol_examples
 from layer3_modelica_inputs import examples as modelica_examples
 from layer3_openqasm_comparison import examples as openqasm_comparison_examples
+from layer3_alloy_scalar_input import examples as alloy_scalar_examples
+from layer3_circuit_numeric_inputs import examples as circuit_numeric_examples
+from layer3_native_comparison_inputs import examples as native_comparison_examples
+from layer3_kernel_flag_inputs import examples as kernel_flag_examples
+from layer3_gcode_flag import examples as gcode_flag_examples
+from layer3_ladder_comparison import examples as ladder_comparison_examples
 from layer3_analog_comparison import examples as analog_comparison_examples
 from layer3_isa_comparison_inputs import examples as isa_comparison_examples
 from layer3_gcode_increment import examples as travel_examples
@@ -51,6 +57,12 @@ COMPUTE_INPUTS = HERE / "layer3-compute-input-evidence.json"
 ISA_INPUTS = HERE / "layer3-isa-input-evidence.json"
 COBOL_INPUT = HERE / "layer3-cobol-input-evidence.json"
 DOMAIN_SOURCES = HERE / "layer3-domain-source-evidence.json"
+WORKSTATION_SOURCES = HERE / "layer3-workstation-source-evidence.json"
+
+
+def workstation_source_examples():
+    return ([r for r in kernel_flag_examples() if r["language"] == "cuda"]
+            + [r for r in native_comparison_examples() if r["language"] == "dax"])
 
 
 
@@ -58,7 +70,10 @@ def domain_source_examples():
     return (modelica_examples() + style_examples() + cnc_examples() + bitfield_examples() + quantum_examples()
             + openqasm_comparison_examples() + analog_comparison_examples() + isa_comparison_examples() + travel_examples() + query_comparison_examples()
             + css_comparison_examples() + config_comparison_examples() + shader_comparison_examples() + shell_comparison_examples()
-            + script_record_examples() + html_query_examples() + xml_amount_examples() + [r for r in gpu_examples() if r["language"] == "metal"])
+            + script_record_examples() + html_query_examples() + xml_amount_examples() + [r for r in gpu_examples() if r["language"] == "metal"]
+            + alloy_scalar_examples() + circuit_numeric_examples() + gcode_flag_examples() + ladder_comparison_examples()
+            + [r for r in native_comparison_examples() if r["language"] in ("plpgsql", "cypher", "powerquery", "xslt")]
+            + [r for r in kernel_flag_examples() if r["language"] == "opencl"])
 
 
 def collect(directory, supplements):
@@ -185,6 +200,7 @@ def main():
     p.add_argument("--compute-input-evidence", nargs="+", type=Path, default=[COMPUTE_INPUTS])
     p.add_argument("--isa-input-evidence", type=Path, default=ISA_INPUTS)
     p.add_argument("--cobol-input-evidence", type=Path, default=COBOL_INPUT)
+    p.add_argument("--workstation-source-evidence", type=Path, nargs="+", default=[WORKSTATION_SOURCES])
     p.add_argument("--domain-source-evidence", type=Path, nargs="+", default=[DOMAIN_SOURCES])
     p.add_argument("--query-input-evidence", nargs="+", type=Path, default=[QUERY_INPUTS], help="native SQL, Cypher and SPARQL net amounts")
     p.add_argument("--cuda-input-evidence", type=Path, default=CUDA_INPUT, help="CUDA kernel native source execution on an NVIDIA workstation")
@@ -225,6 +241,7 @@ def main():
     alternate_inputs = [(hdl_examples(), [args.hdl_input_evidence], HDL_INPUTS),
                         (query_examples(), args.query_input_evidence, QUERY_INPUTS),
                         (domain_source_examples(), args.domain_source_evidence, DOMAIN_SOURCES),
+                        (workstation_source_examples(), args.workstation_source_evidence, WORKSTATION_SOURCES),
                         (compute_examples(), args.compute_input_evidence, COMPUTE_INPUTS),
                         (isa_examples(), [args.isa_input_evidence], ISA_INPUTS),
                         (cobol_examples(), [args.cobol_input_evidence], COBOL_INPUT),

@@ -1134,5 +1134,453 @@
         true
       ]
     ]
+  },
+  {
+    "language": "gcode",
+    "kind": "predicate",
+    "source_sha256": [
+      "3aeb66fc340054dbbef321ad1160dd7e234d883679e1b81999cf92fa67f948de",
+      "b57d79a5bab01632e010df901865db7ddc59061fda9e0669ca4f868f3095c6fc"
+    ],
+    "unit_sha256": [
+      "a3f45c091118853572b11f85c20e808b85d160260f76885911c680ee02d9b636",
+      "284a2233fb3c35e528543c7ccf98af2b23d0861f11f62ae308aadc6e4b1234b2"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_runtime": "LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone)",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "ladder",
+    "kind": "predicate",
+    "source_runtime": "Beremiz 1.5.1 + MatIEC dd35fae5004b",
+    "source_sha256": [
+      "be27f6298c7addf4c0e95da3027a20c513861ababec6159e2ceb973ffb92c3b5",
+      "8041c360f2d9fe2fc1ebb9483bef278fe4c6b3759bed9c183abd365cd3e7d6f1"
+    ],
+    "unit_sha256": [
+      "5317351b6da05e5a04829ca4e4f790e419408dcf0a5379e21a8ecf3e6844da81",
+      "1de3c0340080db95740070b18c2731a13f7ee0c0c14f25ca4496e21d39a373ee"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "verilog",
+    "kind": "predicate",
+    "source_runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "source_sha256": [
+      "1387b3cac4824d65345412ef7e1050b479ad3a101d63fe94a7a6e31bb6762ad6",
+      "60822ed209008764bb393b2115e796977b07af5d52bad5e16b6e34c93967eee5"
+    ],
+    "unit_sha256": [
+      "df6d604f24fc1d7695ac5e743352a6eeb7a517a32bfcd9290bbb89d1a5693b15",
+      "6d6f6051f6453f0ce801f4dbb7aac71e4010e5f4f994ecc0aacfcb6363265823"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "systemverilog",
+    "kind": "predicate",
+    "source_runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "source_sha256": [
+      "8959f1f1f6a1e39350f5bc3fa04719b0dac6dc18ffaa8a3f3c73ed0f5f7f8b50",
+      "3206aaba22e11f946e5da75906f00eec0de8b219145ef6c6449dc79d40148c9d"
+    ],
+    "unit_sha256": [
+      "fa741dd9068f2f6295b55b4e65f91e4018a36322dda1e766c5f3e024a8b8775e",
+      "6ee2431250cd1456c25840546ebaba5a9a1b71b914197b7bf59434a97fdc16d1"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "vhdl",
+    "kind": "predicate",
+    "source_runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "source_sha256": [
+      "d84f0395500534ee897bbbc6db54210fe12c12cbeb473f3fd831091b2fd1b76f",
+      "aa19774d70b6f26b4c6d9f74b0fc35f3fba0f4012e716fce138e1b75d7fd1cd4"
+    ],
+    "unit_sha256": [
+      "bc3933b79aaa596fb5a9da910c50b6291a5e4ac26c8275a0bf5b4e6954701eed",
+      "6fe1534fc0a41d82a50c5993572fd7f3a5e60125667e91f10fc6bf40b0457071"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "cobol",
+    "kind": "predicate",
+    "source_runtime": "cobc (GnuCOBOL) 3.1.2.0",
+    "source_sha256": [
+      "0cac553a23f260b9352dd3a49e2b7394a6bcd542fdadbf6da6a734301ae6d60b",
+      "3517b367b5358e36dfdb2d117d39e22a9e879fb03ac072acbbcb7005ad8283ed"
+    ],
+    "unit_sha256": [
+      "2d4b3ff2be864d47ab7fd41b87faf18099dcc7100089a4b99c0a67e483876c9c",
+      "1d689703432b8b0eb3d05338b38058fa040ea72bbd6a5447678fb54ed8d59e8a"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "modelica",
+    "kind": "predicate",
+    "source_runtime": "OpenModelica 1.27.2",
+    "source_sha256": [
+      "19232cb3585bac0769ae4c4294edf2663362337412890be2200d30d5fccc383c",
+      "331fcf38de23a179deaede713a078bcc6bbed9a27d3fb45de896af1920a2639f"
+    ],
+    "unit_sha256": [
+      "e459bd39c3689c62771ba3e09fa637571b8fce0d90a7c53e09f19660a42ef00c",
+      "c7ca545a8f350037ebd3d01efa211dc52b4a4f7eb709cc3818e0ac8467132e96"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "latex",
+    "kind": "predicate",
+    "source_runtime": "pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)",
+    "source_sha256": [
+      "00bc2865436b8b43c1ce353269502f37c6acc52d25c0e4013ceb4233359a3478",
+      "623c6ecd6b307ba48be1b03b4c76f119e2d6a126440a6481ea7cb4438e49a760"
+    ],
+    "unit_sha256": [
+      "8fe909f49b5c79b40a3966fb2a507e99b261d4a82559522d68c2b39a40848cdf",
+      "a671acc19bed3e062e0e4717522137441a5249452a8972a93120ce9d56c885e1"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "alloy",
+    "kind": "predicate",
+    "source_runtime": "alloy-6.2.0.jar sha256 6037cbeee0e8423c / Kodkod 32-bit closed integer evaluator",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ],
+    "source_sha256": [
+      "9004c49f40599a93cdac8b079bee4e3629f2d50bfb7e553f3b4c71d9ce4ed5e1",
+      "78a4556db890cc0d1016d59d098221687bb0978a3ea815f8e36379356164e34a"
+    ],
+    "unit_sha256": [
+      "573006ea6d2af07546ef6b6cbc727d5955edcd27c24cb5480001629520b77a11",
+      "960f68ea3a6e6ccb486f41f63dcf3a1baa40c5712d6bdd149864f695573f938b"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641"
+  },
+  {
+    "language": "opencl",
+    "kind": "predicate",
+    "source_runtime": "Portable Computing Language 5.0+debian (CPU)",
+    "source_sha256": [
+      "1748322695ba832cf37ebaff7d98112c5edd0fb3e239077ae88df05f5ae2f3a8",
+      "ad932c28c702ca4dd46115f683af2ae0720e3cdc767a3fea292de35ea0286d84"
+    ],
+    "unit_sha256": [
+      "e8bbe2899cc6956f8739a67020147570e9fba7314601d8ed2fdaf37d65377471",
+      "a1492aa66d4ff919a32a785907d055ab3f8516f0a3f451ccd11905f700852606"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xslt",
+    "kind": "predicate",
+    "source_runtime": "libxslt 1.1.39",
+    "source_sha256": [
+      "30562d21b90021f3fd216d2c8180a5c00ff7713842fb2302014d983b809ddfc5",
+      "91da72e772355d354fa0996ad996af38d30a34d47829c0b3e1c3eea8868308e2"
+    ],
+    "unit_sha256": [
+      "191989eab5d0694e8291daa8941e4cbd9020f046ca2bdbd56ed7fa7c80db166c",
+      "97ae6db8f6a1815771ba246bd28740a86fed341342840fb630a68e1ee93e2cb4"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "plpgsql",
+    "kind": "predicate",
+    "source_runtime": "PostgreSQL 16.13",
+    "source_sha256": [
+      "674578a2d7839e706112c0473ba0a37b6e043adfe73339819ab00938875a52da",
+      "a4185cbdbf682d4712e526d799897ffc032b14fdb3791a48cfb1f042bedd5a6c"
+    ],
+    "unit_sha256": [
+      "025f203be98788f7e21893e03b1703539d9c26d77192524c3fe1b6f305880d01",
+      "7e02ee11e51d607010c025b8674f95750067357a94203c1dcea2d4d6033a445e"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "cypher",
+    "kind": "predicate",
+    "source_runtime": "Neo4j/5.26.0",
+    "source_sha256": [
+      "bde492a1a52941e5692ffc2d0d8d9b069189059dc4ff7a8079594c6b2b2a4c8f",
+      "44598529fe18603e20dce3d1d23779464733681622366ba7fd7938565aadf64d"
+    ],
+    "unit_sha256": [
+      "40a6abd698fd19443f418dc404cdb8da01c0b2f49c6bed24ba518d522ea7015d",
+      "9cc78cf35caeb311c983ba3f5b59e679b164d0aab5dcc04e27e7a848107c2888"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "powerquery",
+    "kind": "predicate",
+    "source_runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "source_sha256": [
+      "0a99366e1034514957267e298540ade211e13ebb89a543da7d4bf8d795ddb423",
+      "baa26138404c6de41b0a43a84e5d5e0d616afab4f39cb51cd214ade277086fcb"
+    ],
+    "unit_sha256": [
+      "a4c678316108eccc797c7453f4d8a0f804b942d398be3998a8385fd3fb9f5878",
+      "d548a4da4cd4a5955ab649782a072125830aa646ab04963726c07184e1c16d14"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
   }
 ]

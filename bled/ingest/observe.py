@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import re
 from xml.etree import ElementTree as ET
 
+from . import alloy_scalar_input, kernel_flag_inputs, gcode_flag, native_comparison_inputs, numeric_comparison_inputs, hdl_comparison_inputs
 from . import openqasm_comparison, analog_comparison, gcode_increment, query_comparison_inputs, isa_comparison_inputs
 from . import css_comparison_inputs, config_predicate_inputs, shader_comparison_inputs, shell_predicate_inputs
 from . import html_number, html_query_inputs, xml_amount_inputs, script_record_inputs
@@ -180,8 +181,14 @@ def _xslt(tree):
 
 
 def _ladder(tree):
-    """One normally open contact wired from the left rail to a plain coil."""
+    """A typed comparison project or one contact wired from a rail to a coil."""
     ns = "{" + PLC + "}"
+    if tree[:2] == [ns + "project", None]:
+        from .ladder_comparison import operands
+        captured = operands("ladder", tree)
+        if captured is None:
+            raise Unsupported("outside the DINT comparison project profile")
+        return Plan(*captured)
     if tree[:2] != [ns+"LD", None] or len(tree[2]) != 3:
         raise Unsupported("expected a three-element rung")
     ids, refs, variables = {}, {}, {}
@@ -233,7 +240,8 @@ ALTERNATE_READERS = (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inp
                      cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs,
                      html_number, html_query_inputs, xml_amount_inputs, script_record_inputs,
                      shader_comparison_inputs, shell_predicate_inputs, config_predicate_inputs, css_comparison_inputs,
-                     analog_comparison, gcode_increment, query_comparison_inputs, isa_comparison_inputs, openqasm_comparison)
+                     analog_comparison, gcode_increment, query_comparison_inputs, isa_comparison_inputs, openqasm_comparison,
+                     native_comparison_inputs, numeric_comparison_inputs, hdl_comparison_inputs, gcode_flag, kernel_flag_inputs, alloy_scalar_input)
 
 
 def lower(unit):

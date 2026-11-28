@@ -17,6 +17,8 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "ladder-comparison": (("predicate", "bounded-predicate"), ("ladder",)),
+    "predicate-gcode": (("predicate", "bounded-predicate"), ("gcode",)),
     "predicate-openqasm": (("predicate",), ("openqasm",)),
     "predicate-analog": (("predicate", "bounded-predicate"), ("verilogams",)),
     "predicate-alloy": (("predicate",), ("alloy",)),
@@ -101,6 +103,12 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family == "ladder-comparison":
+        import layer3_ladder_comparison as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "predicate-gcode":
+        import layer3_gcode_flag as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
     if family == "predicate-openqasm":
         import layer3_openqasm_comparison as adapter
         return adapter.execute, adapter.runtime, adapter.controls
@@ -338,7 +346,7 @@ def main():
     args = parser.parse_args()
     families = args.families or list(FAMILIES)
     if args.portable:
-        separately_provisioned = {"predicate-openqasm", "predicate-analog", "predicate-alloy", "gcode-travel", "predicate-css", "predicate-html", "scalar-modelica", "scalar-swift-ts", "scalar-build", "make-comparison", "record-lua", "xml-dynamic",
+        separately_provisioned = {"ladder-comparison", "predicate-gcode", "predicate-openqasm", "predicate-analog", "predicate-alloy", "gcode-travel", "predicate-css", "predicate-html", "scalar-modelica", "scalar-swift-ts", "scalar-build", "make-comparison", "record-lua", "xml-dynamic",
                                   "predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics",
                                   "scalar-jvm", "conductance-modelica", "predicate-windows", "predicate-hcl",
                                   "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl",

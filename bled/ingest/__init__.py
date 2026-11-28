@@ -96,7 +96,7 @@ def _xml(language, source):
     except ET.ParseError as exc:
         raise ValueError(str(exc)) from exc
     expected = {"ladder": f"{{{PLC}}}LD", "xslt": f"{{{XSL}}}stylesheet"}[language]
-    if root.tag != expected:
+    if root.tag != expected and not (language == "ladder" and root.tag == f"{{{PLC}}}project"):
         raise ValueError(f"expected XML root {expected}")
 
     def convert(element):

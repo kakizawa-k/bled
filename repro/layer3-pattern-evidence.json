@@ -9447,5 +9447,117 @@
         true
       ]
     ]
+  },
+  {
+    "family": "predicate-gcode",
+    "kind": "predicate",
+    "target": "gcode",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "3561d10fa5b2310e90b4dac20f26128d6d6b76fb8081960fd32747fd464b7358",
+      "bc166cc1577d4f7c1837b0f0ddc93c4a082ae8b1932a1d693538e4c1e5f20b82"
+    ],
+    "runtime": "LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-gcode",
+    "kind": "bounded-predicate",
+    "target": "gcode",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "3561d10fa5b2310e90b4dac20f26128d6d6b76fb8081960fd32747fd464b7358",
+      "bc166cc1577d4f7c1837b0f0ddc93c4a082ae8b1932a1d693538e4c1e5f20b82"
+    ],
+    "runtime": "LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "ladder-comparison",
+    "kind": "predicate",
+    "target": "ladder",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "d9d460db78880a7255f9d98dd124e218f9954677d10a640ef49d226791b8be7a",
+      "9715e7302130170fcaf978ab90396707ca4e75bb14f752c149274e0fa96f5511"
+    ],
+    "runtime": "Beremiz 1.5.1 + MatIEC dd35fae5004b",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "ladder-comparison",
+    "kind": "bounded-predicate",
+    "target": "ladder",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "d9d460db78880a7255f9d98dd124e218f9954677d10a640ef49d226791b8be7a",
+      "9715e7302130170fcaf978ab90396707ca4e75bb14f752c149274e0fa96f5511"
+    ],
+    "runtime": "Beremiz 1.5.1 + MatIEC dd35fae5004b",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
   }
 ]

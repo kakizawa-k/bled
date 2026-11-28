@@ -2,13 +2,17 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 5,094 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 5,823 directions matched, including 77 same-format directions.
 
-Counting each direction at its first matching example, the shared integer threshold accounts for 4,086 matched directions. The remaining 1,008 matched directions cover all other tested observations combined.
+Counting each direction at its first matching example, the shared integer threshold accounts for 4,938 matched directions. The remaining 885 matched directions cover all other tested observations combined.
 
-Of the 6,642 cross-format directions, 5,017 matched. 77/82 inputs have a measured route to a different format, and 77/82 outputs have one from a different format. 1,630 of all 6,724 directions still lack an execution match.
+Of the 6,642 cross-format directions, 5,746 matched. 77/82 inputs have a measured route to a different format, and 77/82 outputs have one from a different format. 901 of all 6,724 directions still lack an execution match.
 
-Of the 77 inputs with native source observations, 77 have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.
+Of the 77 formats with native source observations, 77 have matched examples in both Python and JavaScript. The two targets may use different bounded operations.
+
+Among the 77 formats with native source observations, 5,823/5,929 directions matched on at least one bounded example. The other 795 ordered pairs involve a format still awaiting a native source observation. That figure counts the pairs by their formats. Each cell retains its measured status.
+
+Independent source execution still awaits a suitable environment for RPG, PL/I, Apex, VBA, SAS.
 
 ## Signed subtraction from three circuit descriptions
 
@@ -43,18 +47,18 @@ A CSS fixture subtracts a keyframe offset from an element’s stacking order. Ch
 | Cypher | 41 | 34 |
 | SPARQL | 41 | 34 |
 | G-code | 41 | 38 |
-| CSS | 41 | 1 |
-| XPath | 41 | 1 |
-| XQuery | 41 | 1 |
+| CSS | 41 | 0 |
+| XPath | 41 | 0 |
+| XQuery | 41 | 0 |
 | XSLT | 41 | 35 |
 | Metal Shading Language | 41 | 39 |
-| OpenCL C | 41 | 39 |
-| WGSL | 41 | 1 |
-| x86 assembly | 41 | 1 |
-| Arm assembly | 41 | 1 |
-| RISC-V assembly | 41 | 1 |
-| COBOL | 41 | 38 |
-| CUDA C++ | 41 | 39 |
+| OpenCL C | 41 | 0 |
+| WGSL | 41 | 0 |
+| x86 assembly | 41 | 0 |
+| Arm assembly | 41 | 0 |
+| RISC-V assembly | 41 | 0 |
+| COBOL | 41 | 0 |
+| CUDA C++ | 41 | 0 |
 
 ```sh
 python repro/layer3_query_inputs.py --targets sql sparql --out queries.json
@@ -75,38 +79,58 @@ For integer comparisons, GLSL and HLSL return a flag in a rendered pixel; WGSL w
 
 The signed x86, AArch64 and RV32I comparisons were assembled and executed. OpenQASM uses a classical input to control a one-qubit measurement. Alloy evaluates a closed integer expression at 32 bits; relational instance search is measured separately at five bits. The G-code fixture measures only the final X coordinate of an incremental millimetre move in pygcode, with Y, Z and the programmed feed checked independently. The Verilog-AMS comparator encodes one integer step as 2⁻³⁰ volts and switches halfway between adjacent samples. A switching voltage exactly at a sample misclassified equality in ngspice. Midpoint thresholds preserved the inclusive and strict cases tested.
 
+The new comparison fixtures use the same six inputs and thresholds 7 and 8. The input 7 sets the flag with threshold 7 and clears it with threshold 8. The examples use a circuit output bit, a typed database result, an Excel model value, a GPU buffer, a G-code parameter, or a Ladder output. Each native run checks how its own engine exposes that result.
+
 | Input | Observation | Source runtime | Matched | New targets |
 | --- | --- | --- | --- | --- |
 | Modelica | Two-terminal Modelica component. The measured terminal currents have equal magnitudes and opposite signs. | OpenModelica 1.27.2 | 28 | Verilog-AMS |
 | HTML | HTML page with an embedded style. A matching class applies the declared margin, while an inline declaration overrides it. | jsdom 26.1.0 | 3 | CSS |
-| Rust | Rust CNC move. At X = −7 a relative move of 7 reaches 0. An absolute move of 7 reaches 7, with Y and feed preserved. | rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball) | 3 | G-code |
-| C | A signed five-bit C field. An Alloy predicate and the compiled C field agree across the published input batch; C controls cover all 32 representable values. | x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0 | 40 |  |
+| Rust | Rust CNC move. At X = −7 a relative move of 7 reaches 0. An absolute move of 7 reaches 7, with Y and feed preserved. | rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball) | 3 |  |
+| C | A signed five-bit C field. An Alloy predicate and the compiled C field agree across the published input batch; C controls cover all 32 representable values. | x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0 | 42 |  |
 | JavaScript | A JavaScript circuit initializes 7 or 8 qubits in the zero state. Measuring index 7 is out of range for 7 qubits and returns 0 for 8. The target uses a separate OpenQASM simulator. | Node v24.18.0 / quantum-circuit 0.9.252 | 3 |  |
-| OpenQASM | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | amazon-braket-default-simulator 1.32.0 (local state vector) | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean |
-| Verilog-AMS | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program | 75 | Ada, x86 assembly, Arm assembly, RISC-V assembly, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Structured Text, Bash, PowerShell, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| x86 assembly | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4 | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| Arm assembly | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4 | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| RISC-V assembly | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4 | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| OpenQASM | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | amazon-braket-default-simulator 1.32.0 (local state vector) | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean |
+| Verilog-AMS | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program | 77 | Ada, x86 assembly, Arm assembly, RISC-V assembly, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Ladder diagram, Structured Text, G-code, Bash, PowerShell, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| x86 assembly | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Arm assembly | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| RISC-V assembly | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | G-code | Positive incremental X travel in a virtual G-code machine, with unchanged Y and Z. | pygcode 0.2.1 | 40 | LaTeX |
-| SQL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | SQLite 3.50.4 | 75 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| SPARQL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | rdflib 7.1.4 | 75 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| XPath | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | libxml2 2.11.9 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| XQuery | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | BaseX 9.7.2 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| CSS | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Chromium 158.0.8127.36 (headless) | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| HCL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Terraform 1.15.8 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, AWK, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| Nix | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | nix-instantiate (Nix) 2.18.1 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, AWK, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| Make | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | GNU Make 4.3 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, AWK, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| GLSL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| HLSL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 / Glslang Version: 11:15.1.0 | 75 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| WGSL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits) | 75 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| Bash | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu) | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, PowerShell, AWK, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| AWK | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | GNU Awk 5.2.1, API 3.2, PMA Avon 8-g1, (GNU MPFR 4.2.1, GNU MP 6.3.0) | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
-| CMake | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | cmake version 3.28.3 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, AWK, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| SQL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | SQLite 3.50.4 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| SPARQL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | rdflib 7.1.4 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| XPath | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | libxml2 2.11.9 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| XQuery | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | BaseX 9.7.2 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| CSS | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Chromium 158.0.8127.36 (headless) | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| HCL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | Terraform 1.15.8 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, AWK, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Nix | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | nix-instantiate (Nix) 2.18.1 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, AWK, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Make | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | GNU Make 4.3 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, AWK, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| GLSL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| HLSL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 / Glslang Version: 11:15.1.0 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| WGSL | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits) | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Bash | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu) | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, PowerShell, AWK, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| AWK | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | GNU Awk 5.2.1, API 3.2, PMA Avon 8-g1, (GNU MPFR 4.2.1, GNU MP 6.3.0) | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Make, CMake, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| CMake | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | cmake version 3.28.3 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, AWK, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
 | Lua | Select order identifiers by amount and sort the identifiers, preserving repeated matches. | Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio | 10 |  |
 | Ruby | Select order identifiers by amount and sort the identifiers, preserving repeated matches. | ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu] | 10 |  |
 | PHP | Select order identifiers by amount and sort the identifiers, preserving repeated matches. | PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS) | 10 |  |
 | HTML | An HTML list renders matching orders from external XML in document order. jsdom reads the resulting list items. | jsdom 26.1.0 | 7 | PHP, Ruby, XSLT, XPath, XQuery |
-| HTML | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | jsdom 26.1.0 | 75 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Structured Text, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, LaTeX, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| HTML | Native integer amount constraints. At the minimum, the inclusive variant accepts the input. | jsdom 26.1.0 | 77 | TypeScript, Java, C#, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, LaTeX, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Alloy | Bind an integer and evaluate the closed scalar formula in 32-bit Kodkod. | alloy-6.2.0.jar sha256 6037cbeee0e8423c / Kodkod 32-bit closed integer evaluator | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, PowerShell, Make, HCL, LaTeX, XQuery, TLA+, Prolog, Lean, OpenQASM |
+| Verilog | Compare a 31-bit unsigned port and sample the settled output bit. | Icarus Verilog version 12.0 (stable) () | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| SystemVerilog | Compare a 31-bit unsigned port and sample the settled output bit. | Icarus Verilog version 12.0 (stable) () | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| VHDL | Compare a 31-bit unsigned port and sample the settled output bit. | GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition] | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| COBOL | Read the external amount and emit a decimal 0 or 1 from the COBOL program. | cobc (GnuCOBOL) 3.1.2.0 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Modelica | Evaluate the integer-input Modelica function and observe its Boolean result. | OpenModelica 1.27.2 | 77 | Ada, x86 assembly, Arm assembly, RISC-V assembly, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Ladder diagram, Structured Text, G-code, Bash, PowerShell, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| LaTeX | Bind an integer macro and read the TeX comparison result. | pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, PL/SQL, PL/pgSQL, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| G-code | Read the named 0/1 flag in standalone LinuxCNC rs274. | LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone) | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Ladder diagram | Compile the wired PLCopen DINT comparison and observe the Boolean output. | Beremiz 1.5.1 + MatIEC dd35fae5004b | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| PL/pgSQL | Bind an integer and read the database Boolean or its exact 0/1 projection. | PostgreSQL 16.13 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Cypher | Bind an integer and read the database Boolean or its exact 0/1 projection. | Neo4j/5.26.0 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| Power Query M | Apply the M function to the supplied integers and require logical results. | Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| XSLT | Bind an external XSLT parameter and require the serialized XPath Boolean. | libxslt 1.1.39 | 77 | Ada, Objective-C, Dart, COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, Wolfram Language, DAX, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, PowerShell, Make, HCL, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| OpenCL C | Run the integer kernel on a compute device and verify its output and buffer guards. | Portable Computing Language 5.0+debian (CPU) | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, CUDA C++, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| CUDA C++ | Run the integer kernel on a compute device and verify its output and buffer guards. | NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0 | 77 | TypeScript, Java, C#, PHP, Ruby, Go, C, C++, Rust, Ada, x86 assembly, Arm assembly, RISC-V assembly, Swift, Kotlin, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Scala, Clojure, Haskell, F#, OCaml, Fortran, R, Julia, MATLAB, Wolfram Language, SQL, PL/SQL, T-SQL, PL/pgSQL, DAX, Power Query M, Cypher, SPARQL, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog, SystemVerilog, VHDL, Verilog-AMS, Ladder diagram, Structured Text, G-code, Modelica, Bash, PowerShell, Perl, AWK, Make, CMake, HCL, Nix, HTML, CSS, LaTeX, XSLT, XPath, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+| DAX | Read one typed Boolean per input row through the Excel Data Model. | Excel Data Model DAX 16.0.20625 | 77 | Ada, Objective-C, Dart, Object Pascal (Delphi), COBOL, ABAP, Erlang, Elixir, Clojure, Haskell, F#, OCaml, Wolfram Language, PL/SQL, PL/pgSQL, Cypher, SPARQL, CUDA C++, OpenCL C, GLSL, HLSL, WGSL, Metal Shading Language, Lua, GDScript, Verilog-AMS, Ladder diagram, G-code, PowerShell, HCL, HTML, CSS, LaTeX, XQuery, TLA+, Alloy, Prolog, Lean, OpenQASM |
+
+New original comparisons still await native runs on Oracle PL/SQL (36 directions), SQL Server T-SQL (36 directions), Metal Shading Language (34 directions). The counts are the currently unmatched destinations within the 77 formats for those source rows. The commands below produce source receipts on the provisioned hosts.
 
 ```sh
 python repro/layer3_modelica_inputs.py --out modelica-source.json
@@ -156,10 +180,12 @@ python repro/layer3.py --contact-evidence contacts.json
 
 ## Shared target programs by behavior
 
-The banking baseline at fb4e242 matched 1,592 directions. This expansion adds 1789 distinct matches. A matching pair already covered by an earlier example is counted once.
+The banking baseline at fb4e242 matched 1,592 directions. The shared target programs add 1867 distinct matches before the later source examples are applied. Each direction is counted once.
 
 | Behavior and targets | Emitted | Matched | New matches | Source unavailable |
 | --- | --- | --- | --- | --- |
+| PLCopen DINT comparisons compiled through Beremiz and MatIEC | 41 | 39 | 39 | 2 |
+| Integer comparisons observed in the standalone LinuxCNC rs274 interpreter | 41 | 39 | 39 | 2 |
 | One measured qubit controlled by an external classical integer in OpenQASM 3 | 40 | 38 | 38 | 2 |
 | OpenVAF and ngspice electrical comparator output at adjacent encoded voltages | 41 | 39 | 39 | 2 |
 | Closed scalar Alloy predicates translated by Alloy Analyzer and evaluated in 32-bit Kodkod | 40 | 38 | 38 | 2 |
@@ -394,19 +420,19 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 5094 | Emitted bytes executed and source, Bled, output and oracle agreed |
-| S | 163 | Emitted; source reference unavailable |
-| T | 116 | Emitted; target reference unavailable |
+| ✓ | 5823 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| S | 167 | Emitted; source reference unavailable |
+| T | 148 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 1342 | Outside the target observation or fixed operand profile |
+| – | 577 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 442 are within one discipline and 4652 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 489 are within one discipline and 5334 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
 Each format contributes a primary program, declaration or expression. C, C++, Rust, JavaScript, Swift, OCaml, R, Julia, COBOL and ABAP also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
 
-The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.
+The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. The clocked circuit fixture samples q at each clock/data change. The primary SQL, XPath and XSLT fixtures respectively observe sorted IDs with duplicates, strings in document order and the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.
 
 Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.
 
@@ -446,19 +472,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input / output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Web and servers | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 16/32 | 64/64 | 48/48 | 40/40 |
-| 2 OS and embedded | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 28/28 | 19/28 | 56/56 | 42/42 | 35/35 |
-| 3 Mobile and desktop | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 20/20 | 10/20 | 40/40 | 30/30 | 25/25 |
-| 4 Enterprise | 16/48 | 13/42 | 8/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 7/24 | 5/24 | 13/48 | 8/36 | 5/30 |
-| 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 28/28 | 14/28 | 56/56 | 42/42 | 35/35 |
-| 6 Science and statistics | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 20/24 | 10/24 | 40/48 | 30/36 | 25/30 |
-| 7 Databases and analytics | 64/64 | 50/56 | 26/40 | 4/48 | 24/56 | 34/48 | 45/64 | 17/64 | 26/32 | 22/32 | 49/64 | 24/48 | 10/40 |
-| 8 GPU and games | 64/64 | 53/56 | 34/40 | 10/48 | 41/56 | 37/48 | 55/64 | 45/64 | 29/32 | 20/32 | 55/64 | 36/48 | 25/40 |
-| 9 Electronics | 32/32 | 25/28 | 14/20 | 2/24 | 13/28 | 17/24 | 23/32 | 8/32 | 13/16 | 11/16 | 23/32 | 12/24 | 5/20 |
-| 10 Industrial | 26/32 | 16/28 | 11/20 | 2/24 | 11/28 | 13/24 | 16/32 | 8/32 | 8/16 | 8/16 | 15/32 | 10/24 | 5/20 |
-| 11 Operations and build | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 16/32 | 64/64 | 48/48 | 40/40 |
-| 12 Documents and transformation | 48/48 | 40/42 | 26/30 | 8/36 | 32/42 | 28/36 | 40/48 | 32/48 | 22/24 | 17/24 | 42/48 | 30/36 | 20/30 |
-| 13 Verification, logic and quantum | 40/40 | 34/35 | 22/25 | 8/30 | 29/35 | 24/30 | 35/40 | 32/40 | 20/20 | 10/20 | 37/40 | 28/30 | 21/25 |
+| 1 Web and servers | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
+| 2 OS and embedded | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 28/28 | 28/28 | 56/56 | 42/42 | 35/35 |
+| 3 Mobile and desktop | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 20/20 | 20/20 | 40/40 | 30/30 | 25/25 |
+| 4 Enterprise | 16/48 | 14/42 | 10/30 | 4/36 | 14/42 | 10/36 | 16/48 | 16/48 | 8/24 | 8/24 | 16/48 | 12/36 | 10/30 |
+| 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 28/28 | 28/28 | 56/56 | 42/42 | 35/35 |
+| 6 Science and statistics | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 20/24 | 20/24 | 40/48 | 30/36 | 25/30 |
+| 7 Databases and analytics | 64/64 | 54/56 | 36/40 | 12/48 | 46/56 | 38/48 | 58/64 | 48/64 | 30/32 | 30/32 | 58/64 | 40/48 | 30/40 |
+| 8 GPU and games | 64/64 | 55/56 | 38/40 | 14/48 | 51/56 | 39/48 | 61/64 | 58/64 | 31/32 | 31/32 | 61/64 | 44/48 | 35/40 |
+| 9 Electronics | 32/32 | 28/28 | 20/20 | 8/24 | 28/28 | 20/24 | 32/32 | 32/32 | 16/16 | 16/16 | 32/32 | 24/24 | 20/20 |
+| 10 Industrial | 32/32 | 28/28 | 20/20 | 8/24 | 28/28 | 20/24 | 32/32 | 32/32 | 16/16 | 16/16 | 32/32 | 24/24 | 20/20 |
+| 11 Operations and build | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 32/32 | 32/32 | 64/64 | 48/48 | 40/40 |
+| 12 Documents and transformation | 48/48 | 42/42 | 30/30 | 12/36 | 42/42 | 30/36 | 48/48 | 48/48 | 24/24 | 24/24 | 48/48 | 36/36 | 30/30 |
+| 13 Verification, logic and quantum | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 20/20 | 20/20 | 40/40 | 30/30 | 25/25 |
 
 ## Assumptions by discipline
 
@@ -628,7 +654,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SystemVerilog | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | VHDL | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Ladder diagram | ✓+ | – | ✓+ | – | – | – | – | – |
+| Ladder diagram | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | G-code | ✓+ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Modelica | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -676,7 +702,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
@@ -698,27 +724,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | T-SQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| PL/pgSQL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| DAX | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Power Query M | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| PL/pgSQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| DAX | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| Power Query M | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Ladder diagram | – | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| G-code | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| Modelica | ✓³ | ✓³ | ✓³ | – | – | – | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
@@ -729,12 +755,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| LaTeX | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| Alloy | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
+| Alloy | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Lean | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -763,7 +789,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – |
 | PL/I | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -785,27 +811,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | – | – | ✓+ |
 | T-SQL | ✓³ | ✓³ | – | – | ✓+ |
-| PL/pgSQL | ✓³ | ✓³ | – | – | ✓+ |
-| DAX | ✓³ | ✓³ | – | – | – |
-| Power Query M | ✓³ | ✓³ | – | – | – |
-| Cypher | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| PL/pgSQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
+| DAX | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Power Query M | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
-| OpenCL C | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Verilog | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
-| SystemVerilog | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
-| VHDL | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
-| Ladder diagram | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓ |
-| G-code | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
-| Modelica | ✓³ | ✓³ | – | – | ✓+ |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -816,12 +842,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | ✓³ | ✓³ | – | – | ✓+ |
-| XSLT | ✓⁵ | ✓⁵ | – | – | ✓⁵ |
+| LaTeX | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Alloy | ✓³ | ✓³ | – | – | – |
+| Alloy | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lean | ✓ | ✓ | ✓ | ✓ | ✓ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -850,7 +876,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓³ | – | – | ✓ | T | T |
 | Dart | ✓³ | – | – | ✓ | T | T |
 | Object Pascal (Delphi) | ✓³ | – | – | ✓ | T | T |
-| COBOL | ✓ | – | – | ✓² | – | – |
+| COBOL | ✓ | – | – | ✓² | T | T |
 | RPG | – | B | B | – | – | – |
 | PL/I | – | B | B | – | – | – |
 | ABAP | ✓² | – | – | ✓ | T | T |
@@ -872,27 +898,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | – | – | ✓⁵ | T | T |
 | PL/SQL | – | – | – | – | – | – |
 | T-SQL | – | – | – | – | – | – |
-| PL/pgSQL | – | – | – | – | – | – |
-| DAX | – | – | – | – | – | – |
-| Power Query M | – | – | – | – | – | – |
-| Cypher | – | – | – | – | – | – |
+| PL/pgSQL | ✓⁵ | – | – | ✓⁵ | T | T |
+| DAX | ✓⁵ | – | – | ✓⁵ | T | T |
+| Power Query M | ✓⁵ | – | – | ✓⁵ | T | T |
+| Cypher | ✓⁵ | – | – | ✓⁵ | T | T |
 | SPARQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| CUDA C++ | – | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – | – |
+| CUDA C++ | ✓⁵ | – | – | ✓⁵ | T | T |
+| OpenCL C | ✓⁵ | – | – | ✓⁵ | T | T |
 | GLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | HLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | WGSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | Metal Shading Language | – | – | – | – | – | – |
 | Lua | ✓³ | – | – | ✓ | T | T |
 | GDScript | ✓³ | – | – | ✓ | T | T |
-| Verilog | – | – | – | – | – | – |
-| SystemVerilog | – | – | – | – | – | – |
-| VHDL | – | – | – | – | – | – |
+| Verilog | ✓⁵ | – | – | ✓⁵ | T | T |
+| SystemVerilog | ✓⁵ | – | – | ✓⁵ | T | T |
+| VHDL | ✓⁵ | – | – | ✓⁵ | T | T |
 | Verilog-AMS | ✓⁵ | – | – | ✓⁵ | T | T |
-| Ladder diagram | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | – | – | ✓⁵ | T | T |
 | Structured Text | ✓³ | – | – | ✓ | T | T |
-| G-code | – | – | – | – | – | – |
-| Modelica | – | – | – | – | – | – |
+| G-code | ✓⁵ | – | – | ✓⁵ | T | T |
+| Modelica | ✓⁵ | – | – | ✓⁵ | T | T |
 | Bash | ✓⁵ | – | – | ✓⁵ | T | T |
 | PowerShell | ✓³ | – | – | ✓ | T | T |
 | Perl | ✓³ | – | – | ✓ | T | T |
@@ -903,12 +929,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | – | – | ✓⁵ | T | T |
 | HTML | ✓⁵ | – | – | ✓⁵ | T | T |
 | CSS | ✓⁵ | – | – | ✓⁵ | T | T |
-| LaTeX | – | – | – | – | – | – |
-| XSLT | – | – | – | – | – | – |
+| LaTeX | ✓⁵ | – | – | ✓⁵ | T | T |
+| XSLT | ✓⁵ | – | – | ✓⁵ | T | T |
 | XPath | ✓⁵ | – | – | ✓⁵ | T | T |
 | XQuery | ✓⁵ | – | – | ✓⁵ | T | T |
 | TLA+ | ✓³ | – | – | ✓ | T | T |
-| Alloy | – | – | – | – | – | – |
+| Alloy | ✓⁵ | – | – | ✓⁵ | T | T |
 | Prolog | ✓³ | – | – | ✓ | T | T |
 | Lean | ✓³ | – | – | ✓ | T | T |
 | OpenQASM | ✓⁵ | – | – | ✓⁵ | T | T |
@@ -937,7 +963,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -959,27 +985,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | – | – | ✓³ | – | – | – | ✓+ |
 | T-SQL | – | – | ✓³ | – | – | – | ✓+ |
-| PL/pgSQL | – | – | ✓³ | – | – | – | ✓+ |
-| DAX | – | – | ✓³ | – | – | – | – |
-| Power Query M | – | – | ✓³ | – | – | – | – |
-| Cypher | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| PL/pgSQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
+| DAX | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Power Query M | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | – | – | ✓⁵ | – | – | – | ✓⁵ |
-| OpenCL C | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Verilog | – | – | ✓⁵ | – | – | – | ✓⁵ |
-| SystemVerilog | – | – | ✓⁵ | – | – | – | ✓⁵ |
-| VHDL | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
-| Ladder diagram | – | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| G-code | – | – | ✓⁵ | – | – | – | ✓⁵ |
-| Modelica | – | – | ✓³ | – | – | – | ✓+ |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -990,12 +1016,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | – | – | ✓³ | – | – | – | ✓+ |
-| XSLT | – | – | ✓⁵ | – | – | – | ✓⁵ |
+| LaTeX | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Alloy | – | – | ✓³ | – | – | – | – |
+| Alloy | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lean | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1024,7 +1050,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -1046,27 +1072,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
 | T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
-| Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
-| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
-| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
-| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
-| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | Verilog-AMS | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| Ladder diagram | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
-| Modelica | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| Modelica | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Perl | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -1077,12 +1103,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| LaTeX | ✓+ | ✓³ | ✓³ | ✓³ | – | – |
-| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
+| LaTeX | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| Alloy | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
+| Alloy | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Lean | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
@@ -1111,7 +1137,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | ✓² | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| COBOL | ✓² | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1133,27 +1159,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
 | T-SQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
-| PL/pgSQL | ✓+ | ✓ | ✓ | ✓ | – | ✓³ | – | – |
-| DAX | ✓³ | – | ✓³ | – | ✓ | ✓ | – | – |
-| Power Query M | ✓³ | – | ✓³ | – | ✓ | ✓ | – | – |
-| Cypher | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓ | – |
+| PL/pgSQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
+| DAX | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓ | ✓⁵ | ✓⁵ |
+| Power Query M | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓ | ✓ | ✓⁵ | ✓⁵ |
+| Cypher | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ |
 | SPARQL | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ |
-| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
-| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
-| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
-| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓+ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
-| Ladder diagram | – | – | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
-| Modelica | ✓+ | – | ✓³ | – | – | ✓³ | – | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓+ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1164,12 +1190,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | ✓+ | – | ✓³ | – | – | ✓³ | – | – |
-| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
+| LaTeX | ✓+ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Alloy | ✓³ | – | ✓³ | – | – | ✓³ | – | – |
+| Alloy | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
 | Prolog | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Lean | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1198,7 +1224,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| COBOL | – | – | – | – | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
@@ -1220,27 +1246,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
 | PL/SQL | – | – | – | – | – | – | – | – |
 | T-SQL | – | – | – | – | – | – | – | – |
-| PL/pgSQL | – | – | – | – | – | – | – | – |
-| DAX | – | – | – | – | – | – | – | – |
-| Power Query M | – | – | – | – | – | – | – | – |
-| Cypher | – | – | – | – | – | – | ✓³ | – |
+| PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
-| CUDA C++ | ✓ | ✓+ | – | – | – | – | – | – |
-| OpenCL C | – | ✓ | – | – | – | – | – | – |
+| CUDA C++ | ✓ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | – | ✓+ | – | – | – | ✓ | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| Verilog | – | – | – | – | – | – | – | – |
-| SystemVerilog | – | – | – | – | – | – | – | – |
-| VHDL | – | – | – | – | – | – | – | – |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Ladder diagram | – | – | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| G-code | – | – | – | – | – | – | – | – |
-| Modelica | – | – | – | – | – | – | – | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
 | PowerShell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Perl | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
@@ -1251,12 +1277,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | – | – | – | – | – | – | – | – |
-| XSLT | – | – | – | – | – | – | – | – |
+| LaTeX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
-| Alloy | – | – | – | – | – | – | – | – |
+| Alloy | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Prolog | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | Lean | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓ | ✓ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1285,7 +1311,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
 | ABAP | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1307,27 +1333,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓³ | – |
 | T-SQL | ✓³ | ✓³ | ✓³ | – |
-| PL/pgSQL | ✓³ | ✓³ | ✓³ | – |
-| DAX | ✓³ | ✓³ | ✓³ | – |
-| Power Query M | ✓³ | ✓³ | ✓³ | – |
-| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| PL/pgSQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
+| DAX | ✓³ | ✓³ | ✓³ | ✓⁵ |
+| Power Query M | ✓³ | ✓³ | ✓³ | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | – |
-| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓⁵ |
 | Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ |
-| Verilog | ✓ | ✓ | ✓ | – |
-| SystemVerilog | ✓ | ✓ | ✓ | – |
-| VHDL | ✓ | ✓ | ✓ | – |
+| Verilog | ✓ | ✓ | ✓ | ✓⁵ |
+| SystemVerilog | ✓ | ✓ | ✓ | ✓⁵ |
+| VHDL | ✓ | ✓ | ✓ | ✓⁵ |
 | Verilog-AMS | ✓⁵ | ✓⁵ | ✓⁵ | ✓ |
-| Ladder diagram | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓³ | ✓³ | ✓³ | ✓³ |
-| G-code | ✓⁵ | ✓⁵ | ✓⁵ | – |
-| Modelica | – | – | – | ✓⁵ |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓³ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1338,8 +1364,8 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | ✓³ | ✓³ | ✓³ | – |
-| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | – |
+| LaTeX | ✓³ | ✓³ | ✓³ | ✓⁵ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1352,88 +1378,88 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input ↓ / Output → | Ladder diagram | Structured Text | G-code | Modelica |
 | --- | --- | --- | --- | --- |
-| JavaScript | – | ✓ | – | ✓³ |
-| TypeScript | – | ✓ | – | ✓³ |
-| Python | – | ✓ | – | ✓³ |
-| Java | – | ✓ | – | ✓³ |
-| C# | – | ✓ | – | ✓³ |
-| PHP | – | ✓ | – | ✓³ |
-| Ruby | – | ✓ | – | ✓³ |
-| Go | – | ✓ | – | ✓³ |
-| C | ✓⁴ | ✓ | – | ✓³ |
-| C++ | – | ✓ | – | ✓³ |
-| Rust | – | ✓ | ✓⁵ | ✓³ |
-| Ada | – | ✓ | – | ✓³ |
-| x86 assembly | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| Arm assembly | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| RISC-V assembly | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| Swift | – | ✓ | – | ✓³ |
-| Kotlin | – | ✓ | – | ✓³ |
-| Objective-C | – | ✓ | – | ✓³ |
-| Dart | – | ✓ | – | ✓³ |
-| Object Pascal (Delphi) | – | ✓ | – | ✓³ |
-| COBOL | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| JavaScript | ✓³ | ✓ | ✓³ | ✓³ |
+| TypeScript | ✓³ | ✓ | ✓³ | ✓³ |
+| Python | ✓³ | ✓ | ✓³ | ✓³ |
+| Java | ✓³ | ✓ | ✓³ | ✓³ |
+| C# | ✓³ | ✓ | ✓³ | ✓³ |
+| PHP | ✓³ | ✓ | ✓³ | ✓³ |
+| Ruby | ✓³ | ✓ | ✓³ | ✓³ |
+| Go | ✓³ | ✓ | ✓³ | ✓³ |
+| C | ✓³ | ✓ | ✓³ | ✓³ |
+| C++ | ✓³ | ✓ | ✓³ | ✓³ |
+| Rust | ✓³ | ✓ | ✓³ | ✓³ |
+| Ada | ✓³ | ✓ | ✓³ | ✓³ |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Swift | ✓³ | ✓ | ✓³ | ✓³ |
+| Kotlin | ✓³ | ✓ | ✓³ | ✓³ |
+| Objective-C | ✓³ | ✓ | ✓³ | ✓³ |
+| Dart | ✓³ | ✓ | ✓³ | ✓³ |
+| Object Pascal (Delphi) | ✓³ | ✓ | ✓³ | ✓³ |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
-| ABAP | – | ✓ | – | ✓³ |
-| Apex | – | S | – | S |
-| VBA | – | S | – | S |
-| Erlang | – | ✓ | – | ✓³ |
-| Elixir | – | ✓ | – | ✓³ |
-| Scala | – | ✓ | – | ✓³ |
-| Clojure | – | ✓ | – | ✓³ |
-| Haskell | – | ✓ | – | ✓³ |
-| F# | – | ✓ | – | ✓³ |
-| OCaml | – | ✓ | – | ✓³ |
-| Fortran | – | ✓ | – | ✓³ |
-| R | – | ✓ | – | ✓³ |
-| Julia | – | ✓ | – | ✓³ |
-| MATLAB | – | ✓ | – | ✓³ |
+| ABAP | ✓³ | ✓ | ✓³ | ✓³ |
+| Apex | S | S | S | S |
+| VBA | S | S | S | S |
+| Erlang | ✓³ | ✓ | ✓³ | ✓³ |
+| Elixir | ✓³ | ✓ | ✓³ | ✓³ |
+| Scala | ✓³ | ✓ | ✓³ | ✓³ |
+| Clojure | ✓³ | ✓ | ✓³ | ✓³ |
+| Haskell | ✓³ | ✓ | ✓³ | ✓³ |
+| F# | ✓³ | ✓ | ✓³ | ✓³ |
+| OCaml | ✓³ | ✓ | ✓³ | ✓³ |
+| Fortran | ✓³ | ✓ | ✓³ | ✓³ |
+| R | ✓³ | ✓ | ✓³ | ✓³ |
+| Julia | ✓³ | ✓ | ✓³ | ✓³ |
+| MATLAB | ✓³ | ✓ | ✓³ | ✓³ |
 | SAS | – | – | – | – |
-| Wolfram Language | – | ✓ | – | ✓³ |
-| SQL | – | ✓⁵ | ✓⁵ | ✓⁵ |
+| Wolfram Language | ✓³ | ✓ | ✓³ | ✓³ |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | – | ✓³ | ✓³ | ✓³ |
 | T-SQL | – | ✓³ | ✓³ | ✓³ |
-| PL/pgSQL | – | ✓³ | ✓³ | ✓³ |
-| DAX | – | ✓³ | – | ✓³ |
-| Power Query M | – | ✓³ | – | ✓³ |
-| Cypher | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| SPARQL | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| OpenCL C | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| GLSL | – | ✓⁵ | – | ✓⁵ |
-| HLSL | – | ✓⁵ | – | ✓⁵ |
-| WGSL | – | ✓³ | ✓⁵ | ✓³ |
+| PL/pgSQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| DAX | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| Power Query M | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| WGSL | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | Metal Shading Language | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| Lua | – | ✓ | – | ✓³ |
-| GDScript | – | ✓ | – | ✓³ |
-| Verilog | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| SystemVerilog | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| VHDL | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| Verilog-AMS | – | ✓⁵ | – | ✓³ |
-| Ladder diagram | ✓ | ✓+ | – | – |
-| Structured Text | – | ✓ | – | ✓³ |
-| G-code | – | ✓⁵ | ✓ | ✓⁵ |
-| Modelica | – | – | – | ✓ |
-| Bash | – | ✓⁵ | – | ✓⁵ |
-| PowerShell | – | ✓ | – | ✓³ |
-| Perl | – | ✓ | – | ✓³ |
-| AWK | – | ✓⁵ | – | ✓⁵ |
-| Make | – | ✓⁵ | – | ✓⁵ |
-| CMake | – | ✓⁵ | – | ✓⁵ |
-| HCL | – | ✓⁵ | – | ✓⁵ |
-| Nix | – | ✓⁵ | – | ✓⁵ |
-| HTML | – | ✓⁵ | – | ✓⁵ |
-| CSS | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | – | ✓³ | ✓³ | ✓³ |
-| XSLT | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| XPath | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| XQuery | – | ✓⁵ | ✓⁵ | ✓⁵ |
-| TLA+ | – | ✓ | – | ✓³ |
-| Alloy | – | ✓³ | – | ✓³ |
-| Prolog | – | ✓ | – | ✓³ |
-| Lean | – | ✓ | – | ✓³ |
-| OpenQASM | – | ✓⁵ | – | ✓⁵ |
+| Lua | ✓³ | ✓ | ✓³ | ✓³ |
+| GDScript | ✓³ | ✓ | ✓³ | ✓³ |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Verilog-AMS | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ |
+| Ladder diagram | ✓ | ✓+ | ✓⁵ | ✓⁵ |
+| Structured Text | ✓³ | ✓ | ✓³ | ✓³ |
+| G-code | ✓⁵ | ✓⁵ | ✓ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓⁵ | ✓ |
+| Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| PowerShell | ✓³ | ✓ | ✓³ | ✓³ |
+| Perl | ✓³ | ✓ | ✓³ | ✓³ |
+| AWK | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Make | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CMake | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| LaTeX | ✓⁵ | ✓³ | ✓³ | ✓³ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| TLA+ | ✓³ | ✓ | ✓³ | ✓³ |
+| Alloy | ✓³ | ✓³ | ✓³ | ✓³ |
+| Prolog | ✓³ | ✓ | ✓³ | ✓³ |
+| Lean | ✓³ | ✓ | ✓³ | ✓³ |
+| OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 
 ## 11. Operations and build outputs
 
@@ -1459,7 +1485,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
 | ABAP | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1481,27 +1507,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
 | PL/SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
 | T-SQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
-| PL/pgSQL | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
-| DAX | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓³ |
-| Power Query M | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓³ |
-| Cypher | ✓⁵ | – | ✓³ | ✓⁵ | – | ✓⁵ | ✓³ | ✓³ |
+| PL/pgSQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| DAX | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ |
+| Power Query M | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ |
+| Cypher | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
-| CUDA C++ | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
-| OpenCL C | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | Metal Shading Language | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Verilog | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
-| SystemVerilog | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
-| VHDL | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Ladder diagram | – | – | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| G-code | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
-| Modelica | – | – | ✓³ | ✓³ | – | – | – | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Bash | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ | ✓³ |
 | PowerShell | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1512,12 +1538,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ | ✓ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
-| XSLT | ✓⁵ | – | ✓⁵ | ✓⁵ | – | ✓⁵ | – | ✓⁵ |
+| LaTeX | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Alloy | ✓³ | – | ✓³ | ✓³ | – | ✓³ | – | ✓³ |
+| Alloy | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
 | Prolog | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Lean | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1546,7 +1572,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| COBOL | – | – | – | ✓⁵ | ✓⁵ | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – |
 | ABAP | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1568,27 +1594,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | – | – | – | ✓³ | ✓³ | – |
 | T-SQL | – | – | – | ✓³ | ✓³ | – |
-| PL/pgSQL | – | – | – | ✓³ | ✓³ | – |
-| DAX | – | – | – | ✓³ | ✓³ | – |
-| Power Query M | – | – | – | ✓³ | ✓³ | – |
-| Cypher | – | – | – | ✓⁵ | ✓⁵ | – |
+| PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | – | – | – | ✓⁵ | ✓⁵ | – |
-| OpenCL C | – | – | – | ✓⁵ | ✓⁵ | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | Metal Shading Language | – | – | – | ✓⁵ | ✓⁵ | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Verilog | – | – | – | ✓⁵ | ✓⁵ | – |
-| SystemVerilog | – | – | – | ✓⁵ | ✓⁵ | – |
-| VHDL | – | – | – | ✓⁵ | ✓⁵ | – |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
-| Ladder diagram | – | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| G-code | – | – | ✓⁵ | ✓⁵ | ✓⁵ | – |
-| Modelica | – | – | – | – | ✓³ | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Perl | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -1599,12 +1625,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | – | – | ✓ | ✓³ | ✓³ | – |
-| XSLT | ✓⁴ | – | – | ✓ | ✓+ | – |
+| LaTeX | ✓⁵ | ✓⁵ | ✓ | ✓³ | ✓³ | ✓⁵ |
+| XSLT | ✓⁴ | ✓⁵ | ✓⁵ | ✓ | ✓+ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ | ✓ | ✓ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ | ✓ | ✓ |
 | TLA+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Alloy | ✓³ | ✓³ | – | ✓³ | ✓³ | – |
+| Alloy | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | Prolog | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Lean | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -1633,7 +1659,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | Dart | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | Object Pascal (Delphi) | ✓ | ✓³ | ✓ | ✓ | ✓³ |
-| COBOL | – | – | – | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | RPG | – | – | – | – | – |
 | PL/I | – | – | – | – | – |
 | ABAP | ✓ | ✓³ | ✓ | ✓ | ✓³ |
@@ -1655,27 +1681,27 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | – | – | – | – | – |
 | T-SQL | – | – | – | – | – |
-| PL/pgSQL | – | – | – | – | – |
-| DAX | – | – | – | – | – |
-| Power Query M | – | – | – | – | – |
-| Cypher | – | – | – | – | – |
+| PL/pgSQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| DAX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Power Query M | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| CUDA C++ | – | – | – | – | – |
-| OpenCL C | – | – | – | – | – |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | WGSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Metal Shading Language | – | – | – | – | – |
 | Lua | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | GDScript | ✓ | ✓³ | ✓ | ✓ | ✓³ |
-| Verilog | – | – | – | – | – |
-| SystemVerilog | – | – | – | – | – |
-| VHDL | – | – | – | – | – |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Verilog-AMS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| Ladder diagram | – | – | – | – | – |
+| Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Structured Text | ✓ | ✓³ | ✓ | ✓ | ✓³ |
-| G-code | – | – | – | – | – |
-| Modelica | – | – | – | – | – |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| Modelica | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PowerShell | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | Perl | ✓ | ✓³ | ✓ | ✓ | ✓³ |
@@ -1686,12 +1712,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| LaTeX | – | – | – | – | – |
-| XSLT | – | – | – | – | – |
+| LaTeX | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | TLA+ | ✓ | ✓³ | ✓ | ✓ | ✓³ |
-| Alloy | – | ✓ | – | – | – |
+| Alloy | ✓⁵ | ✓ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Prolog | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | Lean | ✓ | ✓³ | ✓ | ✓ | ✓³ |
 | OpenQASM | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓ |

@@ -5,7 +5,7 @@ import re
 
 # This branch leaves the original OpenCL store kernel's tree untouched.
 OPENCL_SUBTRACTION_GRAMMAR = r'''
-signed_subtract_kernel: "__attribute__" "(" "(" "reqd_work_group_size" "(" INT "," INT "," INT ")" ")" ")" "__kernel" "void" NAME "(" "__global" "const" "int" "*" NAME "," "__global" "uint" "*" NAME "," "uint" NAME ")" "{" index_declaration guarded_subtract "}"
+signed_subtract_kernel: "__attribute__" "(" "(" "reqd_work_group_size" "(" INT "," INT "," INT ")" ")" ")" "__kernel" "void" NAME "(" "__global" "const" "int" "*" NAME "," "__global" "uint" "*" NAME "," "uint" NAME ")" "{" index_declaration (guarded_subtract | guarded_flag) "}"
 index_declaration: "size_t" NAME "=" "get_global_id" "(" INT ")" ";"
 guarded_subtract: "if" "(" NAME ("<" | "<=") NAME ")" "{" NAME "[" NAME "+" UINT_LITERAL "]" "=" "as_uint" "(" NAME "[" NAME "]" ("-" | "+") INT ")" ";" "}"
 UINT_LITERAL: /(?:0|[1-9][0-9]*)u/
