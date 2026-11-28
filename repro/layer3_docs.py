@@ -7,7 +7,7 @@ from layer3_domains import ADDITIONS
 from layer3_patterns import FAMILIES
 
 
-def render(rows, records, base_cells, historical, cells, ja):
+def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
     def tr(en, jp):
         return jp if ja else en
 
@@ -26,7 +26,8 @@ def render(rows, records, base_cells, historical, cells, ja):
     counts = Counter(code for targets in cells.values() for code in targets.values())
     simple = sum(code == "✓" for row in records if row["kind"] == "predicate"
                  for code in base_cells[row["id"]].values())
-    gained = {(a, b) for a in cells for b in cells[a] if cells[a][b] == "✓" and historical[a][b] != "✓"}
+    gained = {(a, b) for a in cells for b in cells[a] if pattern_cells[a][b] == "✓" and historical[a][b] != "✓"}
+    documents = {(a, b) for a in cells for b in cells[a] if cells[a][b] != pattern_cells[a][b]}
     simple += sum((r["id"], t) in gained for r in records if r["kind"] == "predicate"
                   for kinds, targets in FAMILIES.values() if "predicate" in kinds for t in targets)
     diagonal = sum(cells[r["id"]][r["id"]] == "✓" for r in rows)
@@ -46,10 +47,23 @@ def render(rows, records, base_cells, historical, cells, ja):
     by_id = {row["id"]: row for row in rows}
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != historical[key][dest]}
+    lines += [tr("## Literal table from an XSLT stylesheet", "## XSLTの表をHTMLに書き出す"), "",
+              tr("A root template produces a one-cell table. For colspan 7 and 8, libxslt, Bled and the standalone HTML document observed through jsdom all returned the corresponding span and the text Total at row 0, column 0. An absent row or cell returned no value. Python and JavaScript outputs matched on the same coordinates. XSLT to HTML is a new direction (✓⁴). The other two directions already had a measured example.",
+                 "ルートテンプレートが1行1セルの表を生成する例です。セルがまたぐ列数を7から8に変えると、libxslt・Bled・生成したHTMLを読み込んだjsdomで、先頭セルの列数が7から8に変わり、文字列はいずれもTotalでした。存在しない行や列の結果も一致しました。Python・JavaScriptでも同じ座標を確認しました。XSLT→HTMLが新規の1方向（✓⁴）で、ほかの2方向は以前の例と重複します。"), "",
+              '```sh', 'python repro/layer3_examples.py --documents --out literal-table.json',
+              'python repro/layer3.py --document-evidence literal-table.json', '```', "",
+              tr("[Fixtures](../repro/layer3-document-examples.json) · [Native results and artifact hashes](../repro/layer3-document-evidence.json)",
+                 "[入力と期待値](../repro/layer3-document-examples.json)・[処理系ごとの実測値と生成物のハッシュ](../repro/layer3-document-evidence.json)"), ""]
     lines += [tr("## Shared target programs by behavior", "## 同じ処理を共有する変換方向"), "",
               tr(f"The banking baseline at fb4e242 matched 1,592 directions. This expansion adds {len(gained)} distinct matches. A matching pair already covered by an earlier example is counted once.",
                  f"銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、{len(gained)}方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。"), ""]
     details = {
+        "record-sql": tr("Graph query bindings and filtered dataset rows in SQLite", "グラフの検索結果と条件に合うデータ行をSQLiteで取得"),
+        "make-variable": tr("CMake variable declarations read by GNU Make", "CMakeの変数宣言をGNU Makeで読み出す"),
+        "scalar-xslt": tr("Integer amounts, dispatch counts and Boolean comparisons in XSLT 1.0", "整数金額、実行数、真偽値をXSLT 1.0で計算"),
+        "scalar-dynamic": tr("Integer, Boolean and floating-point functions in Ruby, PHP and Perl", "Ruby・PHP・Perlの関数で整数、真偽値、浮動小数点数を計算"),
+        "scalar-query-arithmetic": tr("Signed and floating-point arithmetic in XPath and GNU awk", "XPathとGNU awkで符号付き整数と浮動小数点数の演算を実行"),
+        "scalar-query-values": tr("Fees, dispatch counts and five-bit comparisons in SQLite, XPath and GNU awk", "SQLite、XPath、GNU awkで料金、実行数、5ビット整数の比較を実行"),
         "predicate-queries": tr("Nonnegative integer comparison in SQLite, XPath and GNU awk", "非負整数の比較をSQLite、XPath、GNU awkで実行"),
         "predicate-xml-rdf": tr("Externally bound integer in XQuery and SPARQL ASK", "外部から渡した整数をXQueryとSPARQLのASKで判定"),
         "predicate-postgres": tr("Integer parameter passed to a session-local PL/pgSQL Boolean function", "整数をセッション内のPL/pgSQL関数に渡して真偽値を取得"),
@@ -306,5 +320,5 @@ def render(rows, records, base_cells, historical, cells, ja):
     for i, dests in enumerate(groups,1):
         lines += [f"## {i}. " + group(i) + tr(" outputs","への出力"), ""]
         table([tr("Input ↓ / Output →","入力 ↓ ／ 出力 →"), *[d["language"] for d in dests]],
-              [[r["language"], *["✓³" if (r["id"], d["id"]) in gained else "✓²" if (r["id"], d["id"]) in extra else "✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
+              [[r["language"], *["✓⁴" if (r["id"], d["id"]) in documents else "✓³" if (r["id"], d["id"]) in gained else "✓²" if (r["id"], d["id"]) in extra else "✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
     return "\n".join(lines)

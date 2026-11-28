@@ -35,7 +35,7 @@ DOMAIN_RECORD = Path(__file__).with_name("layer3-domain-evidence.json")
 def runtime(dest):
     if dest == "python":
         return "CPython " + sys.version.split()[0]
-    if dest in ("opencl", "st", "x86", "arm", "riscv", "cobol", "abap"):
+    if dest in ("opencl", "st", "x86", "arm", "riscv", "cobol", "abap", "html"):
         with TemporaryDirectory() as temp:
             return version(dest, Path(temp))
     if dest == "sql":

@@ -10,7 +10,7 @@ from layer3 import RECEIPTS, matrix
 import layer3_patterns
 from layer3_evidence import run_output
 from layer3_domains import DOMAIN_RECORD
-from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, apply_examples
+from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, DOCUMENT_EVIDENCE, apply_examples
 from bled import ingest
 from bled.ingest.export import export_unit
 from bled.ingest.observe import Unsupported
@@ -132,12 +132,25 @@ def evidence_faults():
             continue
         raise ValueError(f"mutated {field} in a shared target receipt escaped detection")
 
+    current = layer3_patterns.apply(rows, original, earlier, patterns)
+    docs = json.loads(DOCUMENT_EVIDENCE.read_text(encoding="utf8"))
+    for destination in (None, "html"):
+        changed = deepcopy(docs)
+        rec = changed[0]
+        values = rec["source_values"] if destination is None else rec["targets"][destination]["values"]
+        values.reverse()
+        try:
+            apply_examples(current, changed, suite="documents")
+        except ValueError:
+            continue
+        raise ValueError("swapped literal table observations escaped detection")
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and thirty receipt faults checked")
+        print("Strict comparison, profile refusals and thirty-two receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

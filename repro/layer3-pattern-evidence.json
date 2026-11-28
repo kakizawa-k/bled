@@ -3032,5 +3032,1225 @@
         ]
       ]
     ]
+  },
+  {
+    "family": "make-variable",
+    "kind": "variable",
+    "target": "make",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "87d2049a69038ec3ed5687af9add77b868ba7741db13c9eb4c5cc938d011c413",
+      "947398bf92d097b53a652a3652c489e60d569e4aa9399562170d9250351779ea"
+    ],
+    "runtime": "GNU Make 4.3",
+    "values": [
+      [
+        "7",
+        null,
+        null
+      ],
+      [
+        "8",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "scalar-xslt",
+    "kind": "predicate",
+    "target": "xslt",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "3e9f99243e8541fe6dcca7ad4fa790a08c3ad9ed4e4c15d7b1a28f319bf64b88",
+      "09d5a2f91af5856117986bad33ad739f902f47b2200d92b047f712637d20cf82"
+    ],
+    "runtime": "libxslt 1.1.39",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-xslt",
+    "kind": "subtract",
+    "target": "xslt",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "fc2062265b9970001551ba285fc070f4f8e6eee3f875dac5b2e413b7ad2e73b7",
+      "ef0a52790b8444a16324dc3f8cdbb710a2b19af4fc665c0423d345bedd93f36d"
+    ],
+    "runtime": "libxslt 1.1.39",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-xslt",
+    "kind": "fee",
+    "target": "xslt",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "cb09043ff67d30658adaa8d00be206cd81b02c9adbcc8d5958c638402e7e608d",
+      "c80d8ea6c0b9d3d8357532a9c782cbde986a9843fe7fdf9510ca5ae798318f22"
+    ],
+    "runtime": "libxslt 1.1.39",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-xslt",
+    "kind": "invocations",
+    "target": "xslt",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "abba402ae12c5907283a4623aa2dd88c6de8029df3470083ad8d3a09432aa906",
+      "31ef171a7f342a9933e7ebb1a0891dca15732393a5943527ac48b30540fb24ea"
+    ],
+    "runtime": "libxslt 1.1.39",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-xslt",
+    "kind": "counter",
+    "target": "xslt",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "1f229a87eecb42cd99d3cc5ca598753a2ffd519557cf65a2deac30be46afc3bf",
+      "aba0484999928d6166689febcc7d3f8904becca3e0a6e06a70376bbdfd799442"
+    ],
+    "runtime": "libxslt 1.1.39",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-xslt",
+    "kind": "bounded-predicate",
+    "target": "xslt",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "3e9f99243e8541fe6dcca7ad4fa790a08c3ad9ed4e4c15d7b1a28f319bf64b88",
+      "09d5a2f91af5856117986bad33ad739f902f47b2200d92b047f712637d20cf82"
+    ],
+    "runtime": "libxslt 1.1.39",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "subtract",
+    "target": "xpath",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "d81fc4a2fdf8730026047d8028c58a95c604108377864161d237e52fdbaef581",
+      "1482066007461315c3e275b70ad5c40b2ffed33aaa1a6fca1ff74f107a8a53d0"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "subtract",
+    "target": "awk",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "bb57a8250f31af52591ba21f4d47a547923e5b76412653821441c8ca95b25f52",
+      "b880ae05391abedd34486e476902d1edf958b91f806e68929d198a1fd159341b"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "fee",
+    "target": "sql",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "cba4085937bf10d6aa250834eeab059cd7721ee6af8686001a6799e6381e6cd6",
+      "95c5ff2a2596ee67fc0af5ffb4604488345ab49251c38f4158c70dae4a37dc51"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "fee",
+    "target": "xpath",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "8d34cd02c431e5b29de1b86b4244736ed26736a5fa5b0e71d6895fde1609dbb8",
+      "da0d4013359198c739650bdb176f99ec16dc69a138349489df015be4816b5f4c"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "fee",
+    "target": "awk",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "501bd7b53b58272e43b1e8485c4f47916e81ec892b0037a18adf8af13ac25afd",
+      "2edfe3dfa618f667599280b597a4a70b47fe37e4c4f8d1fe07cad727e99ef7be"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "invocations",
+    "target": "sql",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "d46e9fa7407e9473ac6698e0adfb4199201dabb3637580d74795d7742be148e2",
+      "a2982fcd8241b600bb98e3a5234fcfcafea7df081b538424112c796dc4d61ae1"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "invocations",
+    "target": "xpath",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "1ebf622b7c69acce5806e0a82206360e7823bb2565f7f9479da3335d46841090",
+      "91cb9a77834252c12a409d1d3d73278b0e4c83df559fb93db05791a8c7790c46"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "invocations",
+    "target": "awk",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "e9ffc975f98c4c1077c0c64538624291a50c84fa954235b3b4d16cb19cb30205",
+      "dfcd820de0d865ea69fd9df8e5344ee9d7479b03ff04240b225910689dac0452"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "current",
+    "target": "xpath",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "de3b46762f161c02538e3b0406a17285af02e5fab91c9535ca5541006cf1f29a",
+      "0b2a51eb415d55a48415587ef6d5434e4bf59d6372f5bf12eb89a9060b87ae82"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "current",
+    "target": "awk",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "cc2de155a0dd2d4413d77eb7908c7c1bca8f53f2d4946d622fd31f1b391a5825",
+      "96862c5fbfb3e2ef2b4a8de7150af82eee0f389ef7a97c889b93a7fa30b0ee15"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "derivative",
+    "target": "xpath",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "de3b46762f161c02538e3b0406a17285af02e5fab91c9535ca5541006cf1f29a",
+      "0b2a51eb415d55a48415587ef6d5434e4bf59d6372f5bf12eb89a9060b87ae82"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "derivative",
+    "target": "awk",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "cc2de155a0dd2d4413d77eb7908c7c1bca8f53f2d4946d622fd31f1b391a5825",
+      "96862c5fbfb3e2ef2b4a8de7150af82eee0f389ef7a97c889b93a7fa30b0ee15"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "counter",
+    "target": "xpath",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "48ff2e569b49abe836e8fdd0cdb8d45248b58ddb120a1011dc4e2c0e730c2781",
+      "11402e1ccfa159c8e668d8a347ef554d69d0c7f64524acc7b0e68b0646a803aa"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-arithmetic",
+    "kind": "counter",
+    "target": "awk",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "8a6dcab32b41d4922f136808b3d36faa1aff91b95e3827ee2b815abf8e3fbe09",
+      "67e400f573a403a108b339f090d84e910b8c5acbf69082b16aa8152d04ec4809"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "bounded-predicate",
+    "target": "sql",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "66fbf6820b1d424a691b443ddab1d17bdc34cb89a968d9995d6de9e629c30cfc",
+      "ea9be98b61d8324245808d9f7e265d5a52a8f1ee345832970db619b4ab4cbacb"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "bounded-predicate",
+    "target": "xpath",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "a67647c685da2d48cc20f6c6770669513fd0cbc9265aa694221b542597d534db",
+      "af99f33434d925a921e4f3ae510859e9f8dd63fc5f7615da733993b5a2adee71"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-query-values",
+    "kind": "bounded-predicate",
+    "target": "awk",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "350ea48acd0dafa9b64912117a0a13161588c1065e8bae622d0fa794986bedf4",
+      "5e857fc65f6bdbd60b90e3a4cb8fe44cc4b584dc62d782a43fa069758a1d32ed"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "subtract",
+    "target": "ruby",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "b0f569302b7e72c044904cb537bcbc55608007c274c7232d4ec45ef82dac5922",
+      "11181fd1f25060e5746ab1b9f6973f42584d35541c69669ec7c0e3ca9701cb69"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "subtract",
+    "target": "php",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "bc9e1e413f5597d0d86742489f80b37d17155f799d315e5e940cc7115d1691fa",
+      "594dc1ac758f46872ca9b0c8296fdfa6b5fedb7a2a20b2369e90fe418374f823"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "subtract",
+    "target": "perl",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "e1771b1cf48b0b87f9dd655580a14983b52c48def2ed40d3155aa3315b57daf8",
+      "7ab249389dad2d2d4746d9a0c70a07a7949dc80b96bd1f9f678d32e5e186c26a"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "fee",
+    "target": "ruby",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "63a8fa472ae66ebbea9dae54a1afb6a789c39e4cf2d9411c965b9e62b95aad2b",
+      "3441f852bd990449e3cb22de8b8d624d40b5ad3b5d3054e7e177af5faca9f1bd"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "fee",
+    "target": "php",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "57fef2f58f2d0bbd6e929bdb7ca516fbd2817ab5df2e4608fd174cbf03fc5761",
+      "076a283444ce4da0a0225cde8dc2006324983b03462aabd42343e9f22505c457"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "fee",
+    "target": "perl",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "55b4b45042748fb9ce129d3238fe81a6990d0928cfbe16a198cf18060b65a271",
+      "5490ca73e58c805009b760942fa2f25e93a71c3dd2252b710a1e98be8f7deb47"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "invocations",
+    "target": "ruby",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "cf3b86c13e26e17e469848ffe17af5636a778916526e337d1e21c44d4989c873",
+      "a6a961edfa141d6dcc4b64b9ab73537f7dd32841410f69abd7f7a720e1ff8f6a"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "invocations",
+    "target": "php",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "6aae62b95e80c4eca90e5711da0b3b106d95767f3a7257963989778c2e838659",
+      "345697ab6bfa0d3b4eed31fa8e6b9985efc4e8b12a4a15f4266e75405f1d971b"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "invocations",
+    "target": "perl",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "85b061348de43b43f1b52248e84553508478abb78e935325f78f0becdc11f5be",
+      "4ba0671c364ed84cc2484d7cbd9bcdbb3974e6b31ca85b800b54ede7a19499a5"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "current",
+    "target": "ruby",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "3903134e5b0f6c4b5ebab54b7e95f548aa76f921fbf065680ae05beca3fd1698",
+      "612b1e35056c32346f4490f91ec62540c7390dca5f19d40dde4ad0c6de182207"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "current",
+    "target": "php",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "ddc5275a874acd4b4ec80457e7abf24f716dce8536e5f77392ce67aa2a0d214a",
+      "8e8cdcc6688741b6f8798a2147428d9babe9cc4d8403d043e32ae528f49515e3"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "current",
+    "target": "perl",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "eba933e047b08d5de79532340555fcb2b4239111796be7595796bb18b7015ddc",
+      "8dfa84ca47bca664ca4b84ca1113495185ee084507a1412abecf68d7d9a16a01"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "derivative",
+    "target": "ruby",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "3903134e5b0f6c4b5ebab54b7e95f548aa76f921fbf065680ae05beca3fd1698",
+      "612b1e35056c32346f4490f91ec62540c7390dca5f19d40dde4ad0c6de182207"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "derivative",
+    "target": "php",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "ddc5275a874acd4b4ec80457e7abf24f716dce8536e5f77392ce67aa2a0d214a",
+      "8e8cdcc6688741b6f8798a2147428d9babe9cc4d8403d043e32ae528f49515e3"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "derivative",
+    "target": "perl",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "eba933e047b08d5de79532340555fcb2b4239111796be7595796bb18b7015ddc",
+      "8dfa84ca47bca664ca4b84ca1113495185ee084507a1412abecf68d7d9a16a01"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "counter",
+    "target": "ruby",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "c5812998536854853c96c991407f8528e2f26fa5d5f5038671e9f487ad3c9b82",
+      "2650b7e39a49154b39c894f7b8f5e27cffb75caeda2a88f6a1f0a16eaf2b6419"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "counter",
+    "target": "php",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "4b327d292ea208cd6d151da11585589f5fb2e1338299ca42444afa9333125e50",
+      "a063bd0d8496a8d1df68d4ecb0545ebe37c3f808db9515f2f0be0a0cbf4c6223"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "counter",
+    "target": "perl",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "7f90e58aa35108f585e598785d316ddba96b6676eb4de980eac2f02428ba03b8",
+      "a307fb87ed65f553e5412409425d56077f2e173ba786e93a8bcb2d29030a161a"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "bounded-predicate",
+    "target": "ruby",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "3c509b8eac9824e89ab43353142ae5865673153c7d853a609a7c2d6d9cbc216f",
+      "81686e7d237642a3a4a64ed7b3e128c64638e458926531d0203a4285c451ea35"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "bounded-predicate",
+    "target": "php",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "3e0d11e872c7a563859fc8307eca22cd2bbe9f50123e3282f979413e90291a5f",
+      "cfd5b3cdcf6f84a7fb4133ec77446014b49219a6a44c0bec33f69c751404d309"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-dynamic",
+    "kind": "bounded-predicate",
+    "target": "perl",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "e01a290775b5179150a084b7e2be33e4ff8dc45454173cf3933f8413505d2d27",
+      "01ce662d72838f6638645d0f0db5a4eba6109dc0d484a5ef02bd1960edccc5e3"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "record-sql",
+    "kind": "filter-rows",
+    "target": "sql",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "0c4b52cf79f12ee237a7fdbefe628dc02d391d4e306a4f6aff4627c8d076ac65",
+      "6a716cfc8aade4e422ee46b9aeca2317fb02ad24e54e240c6653d8c878cceeb6"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-sql",
+    "kind": "graph-nodes",
+    "target": "sql",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "22dc7f088d95f9e1d540cf81edf4c154f99f3b269680f5ed6cb808d29156cd57",
+      "2f468c6eaff3d88e9abf5dc3da82a5e78522a2074e08d58e99f707961b57f656"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-sql",
+    "kind": "bindings",
+    "target": "sql",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "9cc496c2f98a678a9df2a739bd5352375bf1bf9e5808c4d42ca2843c67f9a1f8",
+      "bdc82f6ecc1dc2eaec0e26af13c70f17a7be117b4cf5d9f01cefcf5c9b5f0b78"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
   }
 ]

@@ -30,7 +30,9 @@ SCIENCE_EVIDENCE = HERE / "layer3-science-evidence.json"
 
 EMBEDDED_EVIDENCE = HERE / "layer3-embedded-evidence.json"
 BANKING_EVIDENCE = HERE / "layer3-banking-evidence.json"
+DOCUMENT_EVIDENCE = HERE / "layer3-document-evidence.json"
 SUITES = {
+    "documents": (HERE / "layer3-document-examples.json", None),
     "banking": (HERE / "layer3-banking-examples.json", "a8891b3998ad213af72f4e4f6bfbc1715fea4f07defcc17e77efe1b140667960"),
     "inputs": (EXAMPLES, "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687"),
     "science": (SCIENCE_EXAMPLES, "53dd4d448fa7425e0a60149d89d623eb997fb0d2f632892fda19bfce29710e53"),
@@ -47,6 +49,9 @@ def sources(case):
 
 
 def native(lang, source, data):
+    if lang == "xslt":
+        from layer3_literal_table import native as table
+        return table(source, data)
     if lang in ("cobol", "abap"):
         kind = "posting-round" if lang == "cobol" else "currency-total"
         return layer3_banking.run(lang, kind, source, data)
@@ -79,6 +84,13 @@ def native(lang, source, data):
 
 
 def target_run(target, kind, source, inputs):
+    if kind == "cell":
+        if target in ("python", "javascript"):
+            from layer3_domains import execute
+            return execute(target, source, kind, inputs)
+        if target == "html":
+            from layer2_reference import reference
+            return reference(target, source, kind, inputs)
     if target in ("cobol", "abap"):
         return layer3_banking.run(target, kind, source, inputs)
     if target in ("x86", "arm", "riscv"):
@@ -145,7 +157,7 @@ def measure(suite="inputs"):
         lang, kind, data = case["language"], case["kind"], case["inputs"]
         original = sources(case)
         units = [ingest.read(lang, src) for src in original]
-        if lang in ("cobol", "abap"):
+        if lang in ("cobol", "abap", "xslt"):
             source_version = runtime(lang)
         else:
             with TemporaryDirectory() as tmp:
@@ -176,9 +188,11 @@ def measure(suite="inputs"):
 
 
 def apply_examples(cells, records, suite="inputs"):
-    """Check both source variants against every destination before counting new pairs."""
+    """Check both source variants against every destination. Historical suites pin the
+    original matrix. New suites can add evidence for previously matched pairs.
+    """
     baseline = SUITES[suite][1]
-    if input_digest(cells) != baseline:
+    if baseline is not None and input_digest(cells) != baseline:
         raise ValueError("earlier observations differ from the published baseline")
     fixtures = examples(suite)
     if [r["language"] for r in records] != [case["language"] for case in fixtures]:
@@ -208,7 +222,7 @@ def apply_examples(cells, records, suite="inputs"):
                     raise ValueError(f"{lang} -> {dest}: additional output lacks observations")
                 continue
             target = rec["targets"][dest]
-            if (cells[lang][dest] != "–" or None in output or output[0] == output[1]
+            if ((baseline is not None and cells[lang][dest] != "–") or None in output or output[0] == output[1]
                     or not target["runtime"] or target["output"] != list(map(digest, output))
                     or not same(target["values"], actual)):
                 raise ValueError(f"{lang} -> {dest}: extra route duplicated or inconsistent")
@@ -221,6 +235,7 @@ def controls(suite="inputs"):
         lang = case["language"]
         # Operand/input sensitivity and a source change outside the supported structure.
         operand, data, want, before, after = {
+            "xslt": ("9", [[0, 0], [1, 1], [0, 1]], [[9, "Total"], None, None], "colspan=", "rowspan="),
             "cobol": ("25", [-2, 0, 2], [-1, 0, 1], " ROUNDED", ""),
             "abap": ("GBP", [[["USD", 10]], [["GBP", -4], ["GBP", -4]], [["GBP", 10_000_000]] * 128],
                      [0, -8, 1_280_000_000], "total +", "other +"),
@@ -305,7 +320,7 @@ def controls(suite="inputs"):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     group = p.add_mutually_exclusive_group()
-    for name in ("science", "embedded", "banking"):
+    for name in ("science", "embedded", "banking", "documents"):
         group.add_argument("--" + name, dest="suite", action="store_const", const=name,
                            help=f"measure the {name} fixtures")
     p.set_defaults(suite="inputs")

@@ -54,6 +54,12 @@ jobs:
           python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
+      - name: Compare literal table structure across XSLT, HTML and scripts
+        run: python -X utf8 -B repro/layer3_examples.py --documents --out document-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-document-examples
+          path: document-receipts.json
       - name: Compare standalone query, machine and scripting targets
         env:
           JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
@@ -339,6 +345,12 @@ jobs:
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
+      - name: Measure the two-terminal conductance in OpenModelica and ngspice
+        run: python -X utf8 -B repro/layer3_conductance_modelica.py --verify-source --out conductance-modelica.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-conductance-modelica
+          path: conductance-modelica.json
       - name: Execute the generated st observation
         run: python -X utf8 -B repro/layer3_domains.py --targets st --out domain-st.json
       - uses: actions/upload-artifact@v4
@@ -419,6 +431,10 @@ jobs:
           path: evidence/banking
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-document-examples
+          path: evidence/documents
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-patterns
           path: evidence/patterns
       - uses: actions/download-artifact@v4
@@ -441,6 +457,7 @@ jobs:
           --science-evidence evidence/science/science-receipts.json
           --embedded-evidence evidence/embedded/embedded-receipts.json
           --banking-evidence evidence/banking/banking-receipts.json
+          --document-evidence evidence/documents/document-receipts.json
           --pattern-evidence evidence/patterns/pattern-receipts.json
           evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
           evidence/wgsl-patterns/wgsl-patterns.json evidence/wgsl-patterns/graphics-patterns.json

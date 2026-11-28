@@ -17,6 +17,12 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "record-sql": (("graph-nodes", "bindings", "filter-rows"), ("sql",)),
+    "make-variable": (("variable",), ("make",)),
+    "scalar-xslt": (("predicate", "bounded-predicate", "fee", "subtract", "counter", "invocations"), ("xslt",)),
+    "scalar-dynamic": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("ruby", "php", "perl")),
+    "scalar-query-arithmetic": (("subtract", "counter", "current", "derivative"), ("xpath", "awk")),
+    "scalar-query-values": (("fee", "bounded-predicate", "invocations"), ("sql", "xpath", "awk")),
     "predicate-postgres": (("predicate",), ("plpgsql",)),
     "predicate-database": (("predicate",), ("plsql", "cypher")),
     "predicate-opencl": (("predicate",), ("opencl",)),
@@ -48,6 +54,21 @@ def scheduled_pairs():
 
 def adapters(family):
     from layer3_domains import execute, runtime
+    if family in ("scalar-query-values", "scalar-query-arithmetic"):
+        import layer3_scalar_queries as queries
+        return queries.execute, queries.runtime, queries.controls
+    if family == "scalar-dynamic":
+        import layer3_scalar_dynamic as dynamic
+        return dynamic.execute, dynamic.runtime, dynamic.controls
+    if family == "scalar-xslt":
+        import layer3_scalar_xslt as xslt
+        return xslt.execute, xslt.runtime, xslt.controls
+    if family == "record-sql":
+        import layer3_record_sql as records
+        return records.execute, records.runtime, records.controls
+    if family == "make-variable":
+        import layer3_make_variable as make
+        return make.execute, make.runtime, make.controls
     if family in ("predicate-opencl", "predicate-wgsl"):
         import layer3_predicate_gpu as gpu
         return (lambda dest, code, kind, values: gpu.run(dest, code, values),

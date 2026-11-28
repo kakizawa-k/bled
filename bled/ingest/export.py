@@ -1,6 +1,7 @@
 """Emit a target-language fragment from the operands of a bounded Bled unit."""
 from . import collection_profiles, predicate_database, predicate_machine, predicate_queries, predicate_xml_rdf
 from . import predicate_build, predicate_gpu, predicate_graphics, predicate_hdl, remaining_scripts, scalar_compiled, scalar_machine
+from . import make_variable, record_sql, scalar_dynamic, scalar_queries, scalar_xslt
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -17,12 +18,18 @@ def export_unit(unit, target):
             raise Unsupported(f"{target} has no output for {plan.kind}")
         return output
     for writer in (predicate_queries.emit, predicate_machine.emit, predicate_xml_rdf.emit,
-                   predicate_database.emit, predicate_build.emit, predicate_gpu.emit, predicate_graphics.emit, predicate_hdl.emit, remaining_scripts.emit, scalar_machine.emit, scalar_compiled.emit):
+                   predicate_database.emit, predicate_build.emit, predicate_gpu.emit,
+                   predicate_graphics.emit, predicate_hdl.emit, remaining_scripts.emit,
+                   scalar_machine.emit, scalar_compiled.emit, scalar_dynamic.emit,
+                   scalar_queries.emit, scalar_xslt.emit, make_variable.emit, record_sql.emit):
         output = writer(plan, target)
         if output is not None:
             return output
     native_kind = TARGETS[target][0]
     profile = target if native_kind == plan.kind else unit["language"]
+    if plan.kind == "cell":
+        # A literal result table in XSLT shares the existing HTML cell contract.
+        profile = "html"
     _, operand, fixed, syntax = TARGETS[profile]
     args = dict(plan.args)
     value = args.pop(operand)

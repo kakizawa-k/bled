@@ -159,10 +159,20 @@ def _xslt(tree):
     tag = "{" + XSL + "}"
     match tree:
         case [stylesheet, None, [["attribute", "version", "1.0"], [template, None, [
-            ["attribute", "match", "/"], [value_of, None, [["xpath", "select", [path]]]]
-        ]]]] if (stylesheet, template, value_of) == tuple(tag + n for n in ("stylesheet", "template", "value-of")):
+            ["attribute", "match", "/"], content
+        ]]]] if stylesheet == tag + "stylesheet" and template == tag + "template":
+            pass
+        case _:
+            raise Unsupported("expected one XSLT 1.0 root template")
+    match content:
+        case [value_of, None, [["xpath", "select", [path]]]] if value_of == tag + "value-of":
             return Plan("first-text", _match(path, FORMS["xpath"][1]))
-    raise Unsupported("expected a root template with one value-of selection")
+        case ["table", None, [["tr", None, [cell]]]]:
+            match cell:
+                case ["td", None, [["attribute", "colspan", span], ["text", None, "Total"]]]:
+                    if isinstance(span, str) and re.fullmatch(r"[1-9]", span):
+                        return Plan("cell", {"span": int(span), "text": "Total"})
+    raise Unsupported("expected a value-of selection or a single literal table cell")
 
 
 def _ladder(tree):
