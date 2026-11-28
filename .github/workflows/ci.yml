@@ -410,6 +410,13 @@ jobs:
         with:
           name: layer3-conductance-modelica
           path: conductance-modelica.json
+      - name: Compile signed scalar functions in MatIEC
+        run: python -X utf8 -B repro/layer3_scalar_st.py --out scalar-st.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-scalar-st
+          path: scalar-st.json
+          if-no-files-found: error
       - name: Compare a C contact with PLCopen Ladder, Structured Text and scripts
         run: python -X utf8 -B repro/layer3_examples.py --contacts --out contact-receipts.json
       - uses: actions/upload-artifact@v4

@@ -131,8 +131,10 @@ def controls(targets=TARGETS):
         physical = emit(Plan("current", {"n": 0}), target)
         if target == "fortran":
             wrong_real = (physical.replace("only: real64", "only: real64, int64")
-                          .replace("pure real(real64)", "pure integer(int64)")
+                          .replace("real(real64) :: y", "integer(int64) :: y")
                           .replace("y = x * 0.0_real64", "y = 0_int64"))
+            if "integer(int64) :: y" not in wrong_real:
+                raise ValueError("could not change the Fortran result declaration")
         else:
             wrong_real = physical.replace("double Observe", "long Observe").replace("return x * 0.0", "return 0L")
         for text, kind in ((integer, "bounded-predicate"), (boolean, "counter"), (wrong_real, "current")):
