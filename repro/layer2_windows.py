@@ -81,4 +81,3 @@ try {
 }
 """ % ",".join(map(str,data))
     return [bool(int(v)) for v in powershell(script,work,call).splitlines()]
-

@@ -7,7 +7,7 @@ from pathlib import Path
 def run_st(source, data, work, call):
     (work/"fee.st").write_text("FUNCTION freeFee : BOOL\nVAR_INPUT amount : DINT; END_VAR\n" +
                                source + "\nEND_FUNCTION\n")
-    return _compile_st(work,call,[f'printf("%d\\n", (int)FREEFEE(1, NULL, {x}));' for x in data])
+    return _compile_st(work,call,[f'printf("%d\\n", (int)___FREEFEE(1, NULL, {x}));' for x in data])
 
 
 def run_ladder(source, data, work, call):
@@ -23,7 +23,7 @@ def run_ladder(source, data, work, call):
         raise RejectedFixture("PLCopen TC6: leftPowerRail.connectionPointOut requires formalParameter")
     result = []
     for scans in data:
-        lines = [f'printf("%d\\n", (int)MOTOR(1, NULL, {int(s["Start"])}, {int(s["Enable"])}));' for s in scans]
+        lines = [f'printf("%d\\n", (int)___MOTOR(1, NULL, {int(s["Start"])}, {int(s["Enable"])}));' for s in scans]
         result.append([{"Motor":bit} for bit in _compile_st(work,call,lines)])
     return result
 
@@ -35,7 +35,7 @@ def _compile_st(work,call,lines):
               '\n'.join(lines) +
               '\nreturn 0;}')
     (work/"probe.c").write_text(driver)
-    call(["gcc", "-O2", "-I", lib/"C","probe.c","-lm","-o","probe"],work)
+    call(["gcc", "-O2", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-I", lib/"C","probe.c","-lm","-o","probe"],work)
     lines = call([work/"probe"],work)[0].splitlines()
     if any(x not in ("0", "1") for x in lines):
         raise ValueError("invalid BOOL output")
@@ -69,4 +69,3 @@ def run_modelica(source, data, work, call):
             derivative = float(next(csv.DictReader(f))["der(x)"])
         result.append(int(derivative) if derivative.is_integer() else derivative)
     return result
-

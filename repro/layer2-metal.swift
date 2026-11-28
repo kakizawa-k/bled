@@ -40,4 +40,3 @@ for launch in launches {
     result.append(Array(UnsafeBufferPointer(start: words, count: count)))
 }
 FileHandle.standardOutput.write(try JSONEncoder().encode(result))
-

@@ -39,4 +39,3 @@ class Probe {
     (work/"fee.als").write_text(source)
     out=call([*java,"Probe.java",*map(str,data)],work)[0]
     return [line=="SAT=true" for line in out.splitlines() if line.startswith("SAT=")]
-

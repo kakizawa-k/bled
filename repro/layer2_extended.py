@@ -332,4 +332,3 @@ def execute(lang, source, kind, data, call):
                 result.append([int(original.measurements[0][0]), second])
             return result
         raise ValueError("no reference execution profile: "+lang)
-

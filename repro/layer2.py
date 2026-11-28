@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 
 from layer1 import ROOT, cases
@@ -41,7 +42,8 @@ def measure(row):
     if not same(actual, expected):
         return dict(report, status="MISMATCH", reason="Bled differs from the boundary oracle")
     try:
-        report["version"] = version(key, ROOT)
+        with TemporaryDirectory() as temp:
+            report["version"] = version(key, Path(temp))
         if key == "ladder":
             rejected = []
             for src in sources:

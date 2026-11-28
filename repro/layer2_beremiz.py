@@ -20,4 +20,3 @@ program, errors, _ = controller.GenerateProgram(noconfig=True)
 if errors:
     raise ValueError(str(errors))
 Path("fee.st").write_text(program, encoding="utf-8")
-
