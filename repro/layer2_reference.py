@@ -343,11 +343,10 @@ def reference(lang, source, kind, data):
                 transform = etree.XSLT(etree.parse(str(work / "observe.xsl")))
             xpath = etree.XPath(source) if kind == "nodes" else None
             for doc in data:
-                root = etree.fromstring(doc.encode())
                 if kind == "nodes":
-                    results.append(observe(lambda: ["".join(n.itertext()) for n in xpath(root)]))
+                    results.append(observe(lambda: ["".join(n.itertext()) for n in xpath(etree.fromstring(doc.encode()))]))
                 else:
-                    results.append(observe(lambda: str(transform(root))))
+                    results.append(observe(lambda: str(transform(etree.fromstring(doc.encode())))))
             return results
         if kind == "awk":
             return observe(lambda: [call(["gawk", source], work, "\n".join(rows) + ("\n" if rows else ""))[0].splitlines()

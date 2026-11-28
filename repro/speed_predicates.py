@@ -4,7 +4,7 @@ import random
 import re
 import sys
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns
+from time import perf_counter_ns, process_time_ns
 
 from layer2_reference import call
 
@@ -19,7 +19,7 @@ PROGRAMS = {
     "javascript": ("fee.js", "", "node --disable-wasm-trap-handler fee.js"),
     "typescript": ("fee.ts", "", "node --disable-wasm-trap-handler fee.ts"),
     "python": ("fee.py", "", "PYTHON -I fee.py"),
-    "java": ("Main.java", "javac Main.java", "java -Xmx128m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 Main"),
+    "java": ("Main.java", "javac -J-Xmx128m -J-XX:+UseSerialGC -J-XX:ActiveProcessorCount=2 -J-XX:CompressedClassSpaceSize=32m -J-XX:ReservedCodeCacheSize=48m Main.java", "java -Xmx128m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:CompressedClassSpaceSize=32m -XX:ReservedCodeCacheSize=48m Main"),
     "csharp": ("Fee.cs", "mcs -optimize+ Fee.cs", "mono Fee.exe"),
     "go": ("fee_test.go", "go test -c fee.go fee_test.go -o probe", "./probe -test.v"),
     "ruby": ("fee.rb", "", "ruby fee.rb"),
@@ -97,14 +97,15 @@ def bulk(key, source, plan):
     rows = re.findall(r"^B\s+(\d+)\s+(\d+)\s*$", out, re.MULTILINE)
     if len(rows) != 10 or any(int(total) != expected or int(ns) <= 0 for ns, total in rows):
         raise ValueError(f"{key}: invalid prepared samples: {rows!r}")
+    clock = process_time_ns if key == "lua" else perf_counter_ns
     bled = []
     for r in range(10):
         total = 0
-        start = perf_counter_ns()
+        start = clock()
         for i, x in enumerate(xs):
             if plan.execute(x):
                 total += 1 + i % 127
-        elapsed = perf_counter_ns() - start
+        elapsed = clock() - start
         if total != expected:
             raise ValueError("invalid Bled checksum")
         if r >= 5:

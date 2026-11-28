@@ -37,12 +37,14 @@ console.log(JSON.stringify(values));
 
 def move(source, data):
     from pygcode import Machine, Line
+    blocks = [[Line(cmd).block for cmd in ("G90 G21 G94", f"G0 X{row['x']} Y{row['y']}", row["mode"], source)]
+              for row in data]
     def reset_and_move():
         result = []
-        for row in data:
+        for program in blocks:
             machine = Machine()
-            for cmd in ("G90 G21 G94", f"G0 X{row['x']} Y{row['y']}", row["mode"], source):
-                machine.process_block(Line(cmd).block)
+            for block in program:
+                machine.process_block(block)
             coords = [machine.pos.X, machine.pos.Y, machine.mode.feed_rate.word.value]
             result.append([int(v) if v == int(v) else v for v in coords])
         return result
