@@ -82,7 +82,9 @@ jobs:
           name: layer3-query-inputs
           path: query-inputs.json
           if-no-files-found: error
-      - name: Run the HTML style, Rust CNC, C field and JavaScript circuit sources
+      - name: Run original document, script and compiled examples
+        env:
+          JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
         run: |
           python -X utf8 -B repro/layer3_shell_predicate_inputs.py --out shell-conditions.json
           python -X utf8 -B repro/layer3_script_record_inputs.py --out script-orders.json
