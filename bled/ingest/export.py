@@ -15,6 +15,12 @@ def export_unit(unit, target):
         if output is None:
             raise Unsupported(f"{target} has no output for {plan.kind}")
         return output
+    if plan.kind == "predicate":
+        from . import predicate_machine, predicate_queries, predicate_xml_rdf
+        for writer in (predicate_queries.emit, predicate_machine.emit, predicate_xml_rdf.emit):
+            output = writer(plan, target)
+            if output is not None:
+                return output
     native_kind = TARGETS[target][0]
     profile = target if native_kind == plan.kind else unit["language"]
     _, operand, fixed, syntax = TARGETS[profile]

@@ -50,10 +50,16 @@ jobs:
       - name: Install reference interpreters, compilers and simulators
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd erlang-base mono-mcs clojure texlive-latex-base
+          sudo apt-get install -y --no-install-recommends basex gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd erlang-base mono-mcs clojure texlive-latex-base
           python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
+      - name: Compare standalone query, machine and scripting targets
+        run: python -X utf8 -B repro/layer3_patterns.py --out pattern-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-patterns
+          path: pattern-receipts.json
       - name: Compile embedded sources and execute the assembled target instructions
         run: python -X utf8 -B repro/layer3_examples.py --embedded --out embedded-receipts.json
       - uses: actions/upload-artifact@v4
@@ -378,6 +384,10 @@ jobs:
         with:
           name: layer3-banking-examples
           path: evidence/banking
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-patterns
+          path: evidence/patterns
       - run: >-
           python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
           evidence/new/domain-receipts.json evidence/original/domain-opencl.json
@@ -386,6 +396,7 @@ jobs:
           --science-evidence evidence/science/science-receipts.json
           --embedded-evidence evidence/embedded/embedded-receipts.json
           --banking-evidence evidence/banking/banking-receipts.json
+          --pattern-evidence evidence/patterns/pattern-receipts.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

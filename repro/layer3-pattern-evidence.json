@@ -1,0 +1,814 @@
+[
+  {
+    "family": "predicate-queries",
+    "kind": "predicate",
+    "target": "sql",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "e99e3dc3361a115bdacb5ee50a2cac6f0cca4e00075269e4cda164f782409c30",
+      "6c2a9d22ea7915aa8d308555e4707cf6e4decfd755052b8914733d0a5631258f"
+    ],
+    "runtime": "SQLite 3.50.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-queries",
+    "kind": "predicate",
+    "target": "xpath",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "568287fc435a61b67aa7d060f110f96ffa26f5a3d4a4f47b9107c8cdc228dac1",
+      "f28e0d8d4cfa792bfea78790d5fdc5039c03f576d8ca8b6db973439ae4ec46a1"
+    ],
+    "runtime": "libxml2 2.11.9",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-queries",
+    "kind": "predicate",
+    "target": "awk",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "454ec16845275d07cc08d2728f2d34ed05e6b576ec5308e7a9a4eee2682985c2",
+      "db1e8ce4b6a81c826e73aa1bfafbf521c6b5d1df39998407c287df6f0cb4c0fd"
+    ],
+    "runtime": "GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-xml-rdf",
+    "kind": "predicate",
+    "target": "xquery",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "b08b071074ee0e8e8f2fca34151d375ea52b2bf16fbbda84f87befb6fce6e545",
+      "a0fc32ab5ab2b6ccfcadb2120dba0c8abe492d82e9029a6c2c56bea367018183"
+    ],
+    "runtime": "BaseX 9.7.2",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-xml-rdf",
+    "kind": "predicate",
+    "target": "sparql",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "d87f7e03b5e65c544544714601976c04ba2639cdc94d02d8bb64c2d7a39ab6e7",
+      "e0e61c9aeda237acc2e289747e6bd02594d7e904e6f39ea70f2c987ccd16b34e"
+    ],
+    "runtime": "rdflib 7.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-machine",
+    "kind": "predicate",
+    "target": "x86",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "762b15569335151ebf4b581290c21712ff3708ab1ded276d8a47ca49502911cd",
+      "9f25995d99923e20ea16e1771f10ee84ea6a2c50046ed1451686138096a1ed86"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-machine",
+    "kind": "predicate",
+    "target": "arm",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "69b5b8696b0afcf647497fe2c006a0d5e737d2fc44d9571924218f1150626559",
+      "cb7689c9df67929a344c4f76ed555ca8f1c3ecb23107cef1b12c29d63999eb79"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-machine",
+    "kind": "predicate",
+    "target": "riscv",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "61ddb66212ca600043d439ce6500f3db83a9512055f430fef7e99af38179d91a",
+      "5b83899437efd85af9d94f0e9cc691f52936ea8335ec877159a33b330e0c8367"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "filter-rows",
+    "target": "python",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "edf32bd82ec8e55f50ece24c078690b70d2c5d4e8bd781cca72d18e0bd5a394d",
+      "7dbcdf5af5f23916b6bee1552e78fab77a547689ddab699b7d6d2bfeda4c2a1b"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "filter-rows",
+    "target": "javascript",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "b71c4f50f2dd695bd2811dadbf2ab266f10fb3ae73113a71631fb2f03b8d1eb4",
+      "8d11ad1a4a3d4fc0b3ba385e786fed0421847c7e04465ae337f73b4ca822d6ae"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "select",
+    "target": "python",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "c392093475fcadd989ebd26ec82b6e4b37f204200a1a65b990997511bf8dcacc",
+      "0f5d9313b23da88b453009a347952547600ec56ff4090609663634b2b3b32b32"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "select",
+    "target": "javascript",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "31fd9bbb449827c7f4ec39fbf68ecf8a0b55edeaf1108579e62ec38624b32689",
+      "19040540d1597e692d4db6d7ca46c60b81d5f63a06f32b3516f6cc17a4093c14"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "graph-nodes",
+    "target": "python",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "bd87f594a2b0aa9e1d67ccaf5afb3454d2f35743b785b59d392a0b175dc2eb28",
+      "647c995590ddb206878d21e30cce32805a21b7b622491109b7ba2ecee57c51c1"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "graph-nodes",
+    "target": "javascript",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "1cf9d9072be4c06eab8f92653b0b3a271a7d504aac55ca576f07760e6910996d",
+      "baaca5e60ad29e1c50b74faaaadb44773ab71ba11f3d5a5973cbcba8b1a49b28"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "bindings",
+    "target": "python",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "9e6efb9f07f8d3838706d095346292babab0e97f8308979ce3a47eb336d789df",
+      "c4aa309c33307fcc1ec5d521ad4615c13aa23a78b5e5e0e96e39c3ad5de978e9"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "query-scripts",
+    "kind": "bindings",
+    "target": "javascript",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "60b141e6b3948ecc4df6eef74649abda03b1cf5c152acefcb790bd7cd24cd71e",
+      "147588abbc3200dee0866f4f5f1028da0c58fd903c9382ef2ed5e307076bb446"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "echo-if",
+    "target": "python",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "71566e5e70c893b6d4f79bd865ca8ddb0352b55f2346ab036b7096b581f9ceab",
+      "8bf8cd06f1f3fddaecef7523e2f3212b90ca69853150b6d1cfcab7313bc19ea6"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "echo-if",
+    "target": "javascript",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "9163409b2f6dda88fa322986032d3453da3be6f5b875617056c47136ba9709c8",
+      "6c558a39a7ee3013c3aa0b52f56d32aa404e88bb70bea0a16b1d958c8cdea5a6"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "awk",
+    "target": "python",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "78d6546fdb654e7b206a593c8822d13910ec03a7b06c1215bd7776283ffbaf61",
+      "5f860a5da58f5294719f4ac119849d90a7a6f0be71654508b1ac450702b49b65"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "awk",
+    "target": "javascript",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "0a62d09649e3c84f627657067ea192c69cebd4aa3152e4086732e2b001906e91",
+      "8d564f13d486c3c844e4e6c700453e1ae8d55cf0f815943ffd69608642595ee1"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "outdated",
+    "target": "python",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "d17a9875dbf3b8c309af197ea7021693c36aab907ae32baa1ea185916f4fbb4b",
+      "f62fa59f97fb48cac7a615080e0df4d9e9a499425561e3d8fb176a7f28976e62"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "outdated",
+    "target": "javascript",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "97a5cff81b2993817ef7b407a7b98f7ce8915e2d9782c2e93c309e18d6ba5082",
+      "ea56eb3bcd9103ff90d6a3aa15d71d91e2a5c56e303449fcd2f246e1f9cf906a"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "cell",
+    "target": "python",
+    "inputs_sha256": "0c273d661a8d05353a9f29b7970aaf18c528ff435ed31fbcfbdb7685d505741f",
+    "outputs": [
+      "a26a1b8007317a96bd7956e654d9be71fc72f31a8d25817084ba5f414e635f61",
+      "fb150a603bf58e634ae694b0be29158c1429d55a04eb36266dfa389123f02f05"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [
+          7,
+          "Total"
+        ],
+        null,
+        null
+      ],
+      [
+        [
+          8,
+          "Total"
+        ],
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "cell",
+    "target": "javascript",
+    "inputs_sha256": "0c273d661a8d05353a9f29b7970aaf18c528ff435ed31fbcfbdb7685d505741f",
+    "outputs": [
+      "d9fd7f805386d20ca28a92d382656823479a87e7279f38b3dc025782bea74c2f",
+      "88d932360e2a9e3a1520adedbadb6d5b8f2edb4ee370cdef923aa6ac2e283213"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [
+          7,
+          "Total"
+        ],
+        null,
+        null
+      ],
+      [
+        [
+          8,
+          "Total"
+        ],
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "margin",
+    "target": "python",
+    "inputs_sha256": "59c334488c1c348dbc860cd9a5264597b0e216d945d3d53abb7ff9b10f496ce5",
+    "outputs": [
+      "d5d5cdf4f2fd208db8db4bf72bc7c3c1e813c421a8efc55fc61af24beac63daa",
+      "de0a8b8d3e9370f38519074584f42b075b52435eb12d3f2017c7751c7cfaaf53"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        2,
+        7,
+        11
+      ],
+      [
+        2,
+        8,
+        11
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "margin",
+    "target": "javascript",
+    "inputs_sha256": "59c334488c1c348dbc860cd9a5264597b0e216d945d3d53abb7ff9b10f496ce5",
+    "outputs": [
+      "2d493b51b02ace93bedf017e23b022c1c6bdfd71e54d2871f9a264d2e9f8dd31",
+      "71507e190532b92ff3669c128ee1abd5cb4890ce3a257c9bd3df261500b0d2fc"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        2,
+        7,
+        11
+      ],
+      [
+        2,
+        8,
+        11
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "bounded-predicate",
+    "target": "python",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "4d5a74a660409489fa5be26dbf0cefe68e09b72ca48c469ebf37beab14b21bca",
+      "b90a3fcaa8f23dbe814e94430c83bcdd01ff1000fac0841c8fc68601874d87b0"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "host-scripts",
+    "kind": "bounded-predicate",
+    "target": "javascript",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "ce6297358d580a33198969d81f43342f6c8b9464af83cca53aeb9eb33333e4a2",
+      "bdc201060d8fe89e3254c9f598ef1fa5e01d6416e915ffeae7dbb5b6143e4b7e"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  }
+]

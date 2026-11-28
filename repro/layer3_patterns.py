@@ -1,0 +1,134 @@
+"""Measure shared target programs once and validate each source direction separately."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from bled import ingest
+from bled.ingest.export import export_unit
+from bled.ingest.observe import lower
+from bled.measure.memcap import run_capped
+from bled.measure.memwatch import under_pressure
+from layer1 import cases
+from layer2 import same
+from layer2_inputs import vectors
+from layer3_evidence import digest, input_digest, variants
+
+
+# Independent of the writer dispatch. Different source units may emit identical programs.
+FAMILIES = {
+    "predicate-queries": (("predicate",), ("sql", "xpath", "awk")),
+    "predicate-xml-rdf": (("predicate",), ("xquery", "sparql")),
+    "predicate-machine": (("predicate",), ("x86", "arm", "riscv")),
+    "host-scripts": (("echo-if", "awk", "outdated", "cell", "margin", "bounded-predicate"), ("python", "javascript")),
+    "query-scripts": (("select", "graph-nodes", "bindings", "filter-rows"), ("python", "javascript")),
+}
+EVIDENCE = Path(__file__).with_name("layer3-pattern-evidence.json")
+
+
+def adapters(family):
+    from layer3_domains import execute, runtime
+    if family == "host-scripts":
+        from layer3_host_scripts import controls
+        return execute, runtime, controls
+    if family == "query-scripts":
+        from layer3_query_scripts import controls
+        return execute, runtime, controls
+    if family == "predicate-queries":
+        import layer3_predicate_queries as adapter
+    elif family == "predicate-xml-rdf":
+        import layer3_predicate_xml_rdf as adapter
+    elif family == "predicate-machine":
+        import layer3_predicate_machine as adapter
+    else:
+        raise ValueError(f"unknown family {family}")
+    return lambda dest, code, kind, inputs: adapter.run(dest, code, inputs), adapter.runtime, adapter.controls
+
+
+def routes(rows, families):
+    for row in rows:
+        units = [ingest.read(row["id"], src) for src in variants(row)]
+        plans = [lower(unit) for unit in units]
+        kind = plans[0].kind
+        for family in families:
+            kinds, targets = FAMILIES[family]
+            if kind not in kinds:
+                continue
+            inputs, oracle = vectors(kind)
+            values = [[p.execute(x) for x in inputs] for p in plans]
+            if plans[1].kind != kind or not same(values, oracle) or same(*values):
+                raise ValueError(f"{row['id']}: Bled or variant-sensitivity check failed")
+            for dest in targets:
+                code = [export_unit(unit, dest) for unit in units]
+                key = (family, kind, dest, input_digest(inputs), *map(digest, code))
+                yield row["id"], key, inputs, code, values
+
+
+def evidence_key(record):
+    return (record["family"], record["kind"], record["target"], record["inputs_sha256"], *record["outputs"])
+
+
+def measure(families, rows=None):
+    receipts = {}
+    for _, key, inputs, code, expected in routes(cases() if rows is None else rows, families):
+        if key in receipts:
+            continue
+        family, kind, dest, input_hash, *outputs = key
+        execute, version, _ = adapters(family)
+        actual = [execute(dest, text, kind, inputs) for text in code]
+        if not same(actual, expected):
+            raise ValueError(f"{family}/{kind} -> {dest}: expected {expected!r}, observed {actual!r}")
+        receipts[key] = dict(family=family, kind=kind, target=dest, inputs_sha256=input_hash,
+                             outputs=outputs, runtime=version(dest), values=actual)
+    for family in families:
+        adapters(family)[2]()
+    return list(receipts.values())
+
+
+def apply(rows, sources, earlier, receipts):
+    evidence = {evidence_key(r): r for r in receipts}
+    if len(evidence) != len(receipts):
+        raise ValueError("duplicate pattern execution receipt")
+    by_source = {r["id"]: r for r in sources}
+    used = set()
+    cells = {key: dict(record) for key, record in earlier.items()}
+    for source, key, _, _, wanted in routes(rows, FAMILIES):
+        rec = evidence.get(key)
+        target = key[2]
+        if rec is None or not rec.get("runtime") or not same(rec["values"], wanted):
+            raise ValueError(f"{source} -> {target}: missing or inconsistent execution evidence")
+        original = by_source[source]
+        if original["source_status"] == "PASS":
+            if not same(original["source_values"], wanted):
+                raise ValueError(f"{source} -> {target}: native source differs from Bled or target")
+            cells[source][target] = "✓"
+        elif cells[source][target] == "–":
+            cells[source][target] = "S"
+        used.add(key)
+    if used != evidence.keys():
+        raise ValueError("unreferenced pattern execution receipt")
+    return cells
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--families", nargs="+", choices=FAMILIES, default=list(FAMILIES))
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    records = measure(args.families)
+    args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    print(f"{len(records)} distinct pairs of standalone target programs matched")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--worker"]:
+        del sys.argv[1]
+        main()
+    else:
+        if under_pressure():
+            sys.exit("memory pressure flag is set")
+        r = run_capped([sys.executable, "-X", "utf8", "-B", __file__, "--worker", *sys.argv[1:]],
+                       4, 240, cwd=str(Path.cwd()))
+        print(r.stdout, end="")
+        print(r.stderr, end="", file=sys.stderr)
+        sys.exit(r.returncode)

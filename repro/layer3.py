@@ -10,6 +10,7 @@ from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
 from layer3_domains import ADDITIONS, DOMAIN_RECORD
 from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, apply_examples
+import layer3_patterns
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.export import export_unit
@@ -76,6 +77,10 @@ def matrix(rows, receipts, domain_records=None):
                 raise ValueError(f"{key}: independent source or target observation mismatch")
         elif rec["source_status"] not in ("ENV", "NO_REFERENCE", "REFUSED") or not rec["reason"]:
             raise ValueError(f"{key}: missing reference diagnostic")
+    # Replay the historical matrix first. Later source examples are pinned to its
+    # digest. Shared target programs are verified separately after those examples.
+    later = {(kind, target) for kinds, targets in layer3_patterns.FAMILIES.values()
+             for kind in kinds for target in targets}
     cells = {}
     for source in receipts:
         key = source["id"]
@@ -88,6 +93,11 @@ def matrix(rows, receipts, domain_records=None):
                     emitted.append(export_unit(unit, dest))
                 except Unsupported:
                     emitted.append(None)
+            if (source["kind"], dest) in later:
+                if None in emitted or emitted[0] == emitted[1]:
+                    raise ValueError(f"{key} -> {dest}: missing distinct pattern outputs")
+                cells[key][dest] = "–"
+                continue
             if (key, dest) in selected:
                 extra = domain[key, dest]
                 if (source["kind"] == target["kind"] or None in emitted or not extra.get("runtime")
@@ -131,6 +141,8 @@ def main():
     p.add_argument("--domain-evidence", type=Path, nargs="+", default=[DOMAIN_RECORD], help="fresh or published additional target runs")
     p.add_argument("--input-evidence", type=Path, default=INPUT_EVIDENCE, help="additional native source and target receipts")
     p.add_argument("--science-evidence", type=Path, default=SCIENCE_EVIDENCE, help="R and Julia source and target receipts")
+    p.add_argument("--pattern-evidence", nargs="+", type=Path, default=[layer3_patterns.EVIDENCE],
+                   help="execution receipts for shared target programs")
     p.add_argument("--banking-evidence", type=Path, default=BANKING_EVIDENCE, help="COBOL and ABAP source and target receipts")
     p.add_argument("--embedded-evidence", type=Path, default=EMBEDDED_EVIDENCE, help="compiled C, C++ and Rust and target ISA receipts")
     p.add_argument("--json", type=Path, help="also write a machine-readable ordered-pair matrix")
@@ -151,6 +163,11 @@ def main():
     cells = base_cells
     for suite, fresh, _ in batches:
         cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
+    historical = cells
+    pattern_records = [r for path in args.pattern_evidence for r in json.loads(path.read_text(encoding="utf8"))]
+    cells = layer3_patterns.apply(rows, records, historical, pattern_records)
+    if args.write and args.pattern_evidence != [layer3_patterns.EVIDENCE]:
+        layer3_patterns.EVIDENCE.write_text(json.dumps(pattern_records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     if args.json:
         args.json.write_text(json.dumps(cells, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     if args.write:
@@ -170,6 +187,8 @@ def main():
         previous = matrix(rows, published)
         for suite, _, frozen in batches:
             previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
+        frozen_patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
+        previous = layer3_patterns.apply(rows, published, previous, frozen_patterns)
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
         # Tool patch versions can change. Render the checked-in edition with its
@@ -177,7 +196,7 @@ def main():
         records = published
     for ja in (False, True):
         path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
-        body = render(rows, records, base_cells, cells, ja)
+        body = render(rows, records, base_cells, historical, cells, ja)
         if args.write:
             path.write_text(body, encoding="utf8")
         elif path.read_text(encoding="utf8") != body:

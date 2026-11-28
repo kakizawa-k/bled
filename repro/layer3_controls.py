@@ -7,6 +7,7 @@ import sys
 from layer1 import cases
 from layer2 import same
 from layer3 import RECEIPTS, matrix
+import layer3_patterns
 from layer3_evidence import run_output
 from layer3_domains import DOMAIN_RECORD
 from layer3_examples import EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, apply_examples
@@ -113,12 +114,26 @@ def evidence_faults():
                 continue
             raise ValueError(f"{row['language']} / {destination}: swapped banking observations escaped detection")
 
+    earlier = apply_examples(earlier, banking, suite="banking")
+    patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
+    for field in ("values", "outputs", "inputs_sha256"):
+        changed = deepcopy(patterns)
+        if field == "inputs_sha256":
+            changed[0][field] = "0" * 64
+        else:
+            changed[0][field].reverse()
+        try:
+            layer3_patterns.apply(rows, original, earlier, changed)
+        except ValueError:
+            continue
+        raise ValueError(f"mutated {field} in a shared target receipt escaped detection")
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and twenty-four receipt faults checked")
+        print("Strict comparison, profile refusals and twenty-seven receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")
