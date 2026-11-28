@@ -41,7 +41,7 @@ def run_output(lang, text, kind, data):
         return json.loads(out)
 
 
-def measure(record, only=None, force=False):
+def measure(record, only=None):
     fixtures = {r["id"]: r for r in cases()}
     receipts = []
     for sample in record["cases"]:
@@ -64,13 +64,12 @@ def measure(record, only=None, force=False):
         else:
             if not same(sample["reference"], expected):
                 raise ValueError(f"{key}: unexpected source results")
-            share = output == sources and not force
             with TemporaryDirectory() as temp:
-                output_runtime = sample["version"] if share else version(key, Path(temp))
-            actual = sample["reference"] if share else [run_output(key, s, kind, data) for s in output]
+                output_runtime = version(key, Path(temp))
+            actual = [run_output(key, s, kind, data) for s in output]
             if not same(actual, expected) or same(actual[0], actual[1]):
                 raise ValueError(f"{key}: generated output failed the independent oracle")
-            receipt.update(method="same-bytes" if share else "separate-run",
+            receipt.update(method="separate-run",
                            source_runtime=sample["version"], output_runtime=output_runtime,
                            source_values=sample["reference"],
                            output_values=actual)
@@ -83,9 +82,8 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--only", nargs="+", choices=[r["id"] for r in cases()])
-    parser.add_argument("--force-output-run", action="store_true")
     args = parser.parse_args()
-    rows = measure(json.loads(args.reference.read_text(encoding="utf8")), args.only, args.force_output_run)
+    rows = measure(json.loads(args.reference.read_text(encoding="utf8")), args.only)
     args.out.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     print(f"{len(rows)} output profiles, {sum('output_values' in r for r in rows)} observed")
 

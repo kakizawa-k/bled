@@ -1,0 +1,66 @@
+"""Negative controls for profile selection, native generation and receipt validation."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+
+from layer1 import cases
+from layer2 import same
+from layer3 import RECEIPTS, matrix
+from layer3_evidence import run_output
+from bled import ingest
+from bled.ingest.export import export_unit
+from bled.ingest.observe import Unsupported
+from bled.measure.memcap import run_capped
+from bled.measure.memwatch import under_pressure
+
+
+def refusals():
+    unit = ingest.read("rust", "pub fn free(amount: u32) -> bool { amount > 9 }")
+    data = [8, 9, 10]
+    output = export_unit(unit, "python")
+    actual = run_output("python", output, "predicate", data)
+    if not same(actual, [False, False, True]):
+        raise ValueError("changed operator or third threshold was lost")
+    if same(run_output("python", output.replace(" > ", " >= "), "predicate", data), actual):
+        raise ValueError("strict-to-inclusive mutation escaped detection")
+    for target, source in [
+            ("vhdl", unit),
+            ("sql", ingest.read("sql", "SELECT amount FROM orders WHERE amount >= 7;")),
+            ("x86", ingest.read("arm", "add w0, w1, #7"))]:
+        try:
+            export_unit(source, target)
+        except Unsupported:
+            continue
+        raise ValueError(f"{target}: exported an incompatible profile")
+
+
+def evidence_faults():
+    rows = cases()
+    original = json.loads(RECEIPTS.read_text(encoding="utf8"))
+    for field in ("source", "output", "inputs_sha256", "source_values", "output_values"):
+        records = deepcopy(original)
+        r = next(r for r in records if r["id"] == "javascript")
+        if field == "inputs_sha256":
+            r[field] = "0" * 64
+        else:
+            r[field].reverse()
+        try:
+            matrix(rows, records)
+        except ValueError:
+            continue
+        raise ValueError(f"mutated {field} escaped detection")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--worker"]:
+        refusals()
+        evidence_faults()
+        print("Strict comparison, profile refusals and five receipt faults checked")
+    else:
+        if under_pressure():
+            sys.exit("memory pressure flag is set")
+        r = run_capped([sys.executable, "-B", __file__, "--worker"], 4, 120, cwd=str(Path.cwd()))
+        print(r.stdout, end="")
+        print(r.stderr, file=sys.stderr, end="")
+        sys.exit(r.returncode)

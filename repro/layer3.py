@@ -1,0 +1,151 @@
+"""Exercise all ordered pairs of the 82 bounded source and output profiles."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+from layer1 import cases, ROOT
+from layer2 import same, suite_for, SUITES
+from layer2_inputs import vectors
+from layer3_evidence import digest, input_digest, variants
+from bled import ingest
+from bled.ingest.export import export_unit
+from bled.ingest.observe import lower, Unsupported
+from bled.measure.memcap import run_capped
+from bled.measure.memwatch import under_pressure
+
+HERE = Path(__file__).resolve().parent
+RECEIPTS = HERE / "layer3-evidence.json"
+
+
+def collect(directory, supplements):
+    """Require one complete runtime suite per file and retain source provenance."""
+    by_id = {}
+    fixtures = cases()
+    for suite, filename in SUITES.items():
+        paths = list(directory.rglob("layer3-" + filename))
+        if len(paths) != 1:
+            raise ValueError(f"expected one output evidence file for {suite}")
+        items = json.loads(paths[0].read_text(encoding="utf8"))
+        if [r["id"] for r in items] != [r["id"] for r in fixtures if suite_for(r["id"]) == suite]:
+            raise ValueError(f"incomplete or unexpected evidence in {suite}")
+        by_id.update((r["id"], r) for r in items)
+    if supplements:
+        for r in supplements:
+            key = r["id"]
+            if (key not in ("cuda", "dax") or by_id[key]["source_status"] == "PASS"
+                    or r["source_status"] != "PASS" or r["source"] != by_id[key]["source"]):
+                raise ValueError(f"inconsistent vendor supplement: {key}")
+            by_id[key] = r
+    return [by_id[r["id"]] for r in fixtures]
+
+
+def matrix(rows, receipts):
+    if [r["id"] for r in rows] != [r["id"] for r in receipts]:
+        raise ValueError("runtime receipts must cover every profile once in inventory order")
+    units, observed = {}, {}
+    for row, rec in zip(rows, receipts, strict=True):
+        key = row["id"]
+        src = variants(row)
+        if list(map(digest, src)) != rec["source"]:
+            raise ValueError(f"{key}: source changed since reference execution")
+        units[key] = [ingest.read(key, text) for text in src]
+        plans = [lower(u) for u in units[key]]
+        kind = rec["kind"]
+        if any(p.kind != kind for p in plans):
+            raise ValueError(f"{key}: changed observation")
+        data, expected = vectors(kind)
+        if rec["inputs_sha256"] != input_digest(data):
+            raise ValueError(f"{key}: runtime inputs changed")
+        actual = [[p.execute(v) for v in data] for p in plans]
+        if not same(actual, expected) or same(actual[0], actual[1]):
+            raise ValueError(f"{key}: Bled or swapped-variant control failed")
+        observed[key] = actual
+        if rec["source_status"] == "PASS":
+            if (not same(rec["source_values"], actual) or not same(rec["output_values"], actual)
+                    or rec["method"] != "separate-run"):
+                raise ValueError(f"{key}: independent source or target observation mismatch")
+        elif rec["source_status"] not in ("ENV", "NO_REFERENCE", "REFUSED") or not rec["reason"]:
+            raise ValueError(f"{key}: missing reference diagnostic")
+    cells = {}
+    for source in receipts:
+        key = source["id"]
+        cells[key] = {}
+        for target in receipts:
+            dest = target["id"]
+            emitted = []
+            for unit in units[key]:
+                try:
+                    emitted.append(export_unit(unit, dest))
+                except Unsupported:
+                    emitted.append(None)
+            if emitted == [None, None]:
+                if key == dest:
+                    raise ValueError(f"{key}: identity output missing")
+                status = "–"
+            elif None in emitted or list(map(digest, emitted)) != target["output"]:
+                raise ValueError(f"{key} -> {dest}: missing execution evidence for emitted bytes")
+            elif source["kind"] != target["kind"]:
+                raise ValueError(f"{key} -> {dest}: incompatible observation or inputs")
+            elif source["source_status"] != "PASS":
+                status = "B" if target["source_status"] != "PASS" else "S"
+            elif target["source_status"] != "PASS":
+                status = "T"
+            elif not same(observed[key], target["output_values"]):
+                raise ValueError(f"{key} -> {dest}: generated program disagrees with Bled")
+            else:
+                status = "✓"
+            cells[key][dest] = status
+    return cells
+
+
+def main():
+    from layer3_docs import render
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--collect", type=Path, help="directory containing six CI output receipts")
+    p.add_argument("--vendor", type=Path, help="optional supplemental DAX/CUDA receipts")
+    p.add_argument("--write", action="store_true", help="publish evidence and both tables")
+    p.add_argument("--json", type=Path, help="also write a machine-readable ordered-pair matrix")
+    args = p.parse_args()
+    if args.vendor and not args.collect:
+        p.error("--vendor requires --collect")
+    rows = cases()
+    published = json.loads(RECEIPTS.read_text(encoding="utf8")) if RECEIPTS.exists() else []
+    supplements = (json.loads(args.vendor.read_text(encoding="utf8")) if args.vendor else
+                   [r for r in published if r["id"] in ("cuda", "dax")])
+    records = collect(args.collect, supplements) if args.collect else published
+    cells = matrix(rows, records)
+    if args.json:
+        args.json.write_text(json.dumps(cells, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    if args.write and args.collect:
+        RECEIPTS.write_text("[\n" + ",\n".join("  " + json.dumps(r, ensure_ascii=False)
+                            for r in records) + "\n]\n", encoding="utf8")
+    if args.collect and not args.write:
+        if matrix(rows, published) != cells:
+            raise ValueError("fresh runtime results differ from the published matrix")
+        # Tool patch versions can change. Render the checked-in edition with its
+        # measured versions, after comparing every freshly observed direction.
+        records = published
+    for ja in (False, True):
+        path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
+        body = render(rows, records, cells, ja)
+        if args.write:
+            path.write_text(body, encoding="utf8")
+        elif path.read_text(encoding="utf8") != body:
+            raise ValueError(f"{path.name} differs from the measured matrix")
+    print(dict(Counter(status for values in cells.values() for status in values.values())))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--worker"]:
+        del sys.argv[1]
+        main()
+    else:
+        if under_pressure():
+            sys.exit("memory pressure flag is set")
+        result = run_capped([sys.executable, "-X", "utf8", "-B", __file__, "--worker", *sys.argv[1:]],
+                            4, 120, cwd=str(Path.cwd()))
+        print(result.stdout, end="")
+        print(result.stderr, end="", file=sys.stderr)
+        sys.exit(result.returncode)

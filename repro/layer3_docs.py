@@ -1,0 +1,120 @@
+"""Render both language editions from one ordered-pair measurement."""
+from collections import Counter
+
+from layer1_docs import GROUPS
+from layer2_docs import PURPOSE
+
+
+def render(rows, records, cells, ja):
+    def tr(en, jp):
+        return jp if ja else en
+
+    def table(headers, body):
+        def escape(value):
+            return str(value).replace("|", "\\|").replace("\n", " ")
+        lines.extend(["| " + " | ".join(map(escape, header)) + " |"
+                      for header in (headers, ["---"] * len(headers), *body)])
+        lines.append("")
+
+    def group(i):
+        return GROUPS[i-1][ja]
+
+    lines = [tr("# Layer 3 across 82 input and 82 output formats", "# レイヤー3の82入力×82出力の検証"), "",
+             tr("[日本語](layer3-matrix.ja.md)", "[English](layer3-matrix.md)"), ""]
+    counts = Counter(code for targets in cells.values() for code in targets.values())
+    simple = sum(code == "✓" for row in records if row["kind"] == "predicate"
+                 for code in cells[row["id"]].values())
+    diagonal = sum(cells[r["id"]][r["id"]] == "✓" for r in rows)
+    lines += [tr(f"All 6,724 ordered pairs were attempted with two source variants each. {counts['✓']:,} directions matched, including {diagonal} same-format directions.",
+                 f"6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。{counts['✓']:,}方向で結果が一致し、そのうち{diagonal}方向は同一形式への書き戻しです。"), ""]
+    lines += [tr(f"The shared integer threshold accounts for {simple:,} matched directions. The remaining {counts['✓'] - simple} matched directions cover all other tested observations combined.",
+                 f"一致のうち{simple:,}方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計{counts['✓'] - simple}方向です。"), ""]
+    meanings = {
+        "✓": tr("Emitted bytes executed and source, Bled, output and oracle agreed", "生成コードを実行し、元の処理系・Bled・生成先・期待値が一致"),
+        "S": tr("Emitted; source reference unavailable", "生成済み。元の処理系で観測できず"),
+        "T": tr("Emitted; target reference unavailable", "生成済み。出力先の処理系で観測できず"),
+        "B": tr("Emitted; both references unavailable", "生成済み。元と出力先の両方で観測できず"),
+        "–": tr("Outside the target observation or fixed operand profile", "出力先に実装した観測範囲または固定オペランド条件の対象外"),
+    }
+    table([tr("Code","記号"),tr("Directions","方向数"),tr("Outcome","判定")],
+          [[code, counts[code], text] for code, text in meanings.items()])
+    same_group = sum(cells[x["id"]][y["id"]] == "✓" for x in rows for y in rows if x["group"] == y["group"])
+    lines += [tr(f"Of the matched directions, {same_group} are within one discipline and {counts['✓'] - same_group} cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.",
+                 f"一致した方向のうち、同一分野内は{same_group}方向、分野をまたぐものは{counts['✓'] - same_group}方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。"), ""]
+    lines += [tr("## What each comparison covers","## 比較の範囲"), "",
+        tr("Each language contributes one small program, declaration or expression in its listed dialect. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target supports one bounded observation. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
+           "各言語・記法につき、表に記載した方言の短い例を1つ使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに観測する振る舞いを1つに限定し、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
+        tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
+           "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
+        tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
+           "各出力は固定したフィールドと可変オペランド1つを扱います。整数リテラルは1～9、シェーダー定数は1.0～9.0、信号名や依存先の名前は各例にある候補に限定しました。実測した2値は下表に示します。生成物が言語の断片である場合、テストベンチ・テーブル・クエリホストなどはレイヤー2と同じものを用意します。生成部分はBledなしで動作します。Makeは更新要否の問い合わせに限定しました。速度、実アプリ全体の移行、例の外の振る舞いは今回の測定範囲外です。"), "",
+        tr("The matrix checks the digest of both generated artifacts for each eligible pair, the observation kind and the runtime input digest. Calls with identical target code, target runtime and inputs share an execution. Native output is compared with both Bled variants and the independent boundary oracle. Exchanging the variants must change at least one observation. Results are developer measurements on public fixtures.",
+           "生成できた各方向で2種類の生成コードのハッシュ、観測の種類、実行入力のハッシュを照合します。同じ出力コード・同じ処理系・同じ入力なら実行結果を共有します。生成先で得た出力をBledと境界値の期待結果の両方に照合し、変更前後を交換すると少なくとも1つの観測値が異なることも確認します。公開例を使った開発者による測定です。"), "",
+        tr("## Reproduce","## 再現手順"), "",
+        tr("Install CPython 3.12 and the ingest extra. From the repository root, the first check regenerates all directions in memory and compares both documents with the published native receipts. The last four commands run a small JavaScript-to-Python example.",
+           "CPython 3.12を使用します。リポジトリ直下で次を実行すると、全方向のコードを再生成し、保存した実測記録と日英の表に照合できます。最後の4コマンドはJavaScriptの例をPythonに変換し、実行する手順です。"), "",
+        '```sh', 'python -m pip install ".[ingest]"', 'python repro/layer3.py',
+        '''python -c "from pathlib import Path; Path('fee.js').write_text('function free(amount) { return amount >= 7; }')"''',
+        'python -m bled ingest read javascript fee.js -o unit.json',
+        'python -m bled ingest export unit.json --to python -o generated.py',
+        '''python -I -S -c "import runpy; f = runpy.run_path('generated.py')['free']; print([f(i) for i in (6,7,8)])"''', '```', "",
+        tr("For a fresh native run, provision the toolchains in the CI workflow, run the corresponding layer2.py suite and pass its JSON to layer3_evidence.py. Collect the six layer3-*.json artifacts with layer3.py --collect DIR. The published receipts also include CUDA and DAX target runs on the vendor workstation with the recorded layer-two source observations. The CI jobs cover the hosted profiles. See the receipts for runtime versions, input and code hashes and actual outputs.",
+           "処理系から再測定する場合はCIと同じ環境でlayer2.pyの対象スイートを実行し、そのJSONをlayer3_evidence.pyに渡します。6組のCI成果物layer3-*.jsonをlayer3.py --collect DIRで集約できます。公開記録には手元のCUDA・DAXでの生成コード実行と、以前同じソースで記録した元の処理系の観測値も含みます。CIはホスト上で利用可能な処理系を担当します。バージョン、入力とコードのハッシュ、実際の出力は実測記録に収録しています。"), "",
+        "[CI](../.github/workflows/ci.yml) · [JSON](../repro/layer3-evidence.json) · [Inputs](../repro/layer2_inputs.py) · " + tr("[Level 1/2](layer1-inputs.md)", "[レイヤー1・2](layer1-inputs.ja.md)"), "",
+        tr("## Matched directions by discipline","## 分野ごとの一致方向数"), "",
+        tr("Rows are input disciplines; columns are output disciplines. Cells show matched / attempted.", "縦が入力分野、横が出力分野です。各セルは一致した方向数／試した方向数です。"), ""]
+    groups = [[r for r in rows if r["group"] == i] for i in range(1, 14)]
+    def tally(a, b):
+        return f"{sum(cells[x['id']][y['id']] == '✓' for x in a for y in b)}/{len(a)*len(b)}"
+    table([tr("Input / output", "入力／出力"), *range(1, 14)],
+          [[str(i) + " " + group(i), *[tally(a,b) for b in groups]] for i,a in enumerate(groups,1)])
+    lines += [tr("## Assumptions by discipline", "## 分野ごとに置いた前提"), ""]
+    scope = [
+        ("A request amount enters a pure predicate. HTTP, I/O and exceptions are outside it.",
+         "注文額を受け取る純粋な条件式。HTTPの応答、入出力、例外は別途検証が必要。"),
+        ("C-family predicates share an integer domain. Instructions observe the destination word after addition, including wraparound; flags and other registers are outside the observation.",
+         "C系の条件式は整数の範囲を共有。CPU命令は桁あふれを含む加算後のワードを観測し、フラグや他レジスタは範囲外。"),
+        ("Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop.",
+         "メソッドや関数を直接呼び出す。アプリのライフサイクルと画面のイベント処理は範囲外。"),
+        ("COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type.",
+         "COBOLは代入時の丸めと桁あふれ、RPG・PL/Iは指定桁数で表現できるかを扱う。真偽を返す条件式とも区別。"),
+        ("The functions are applied to individual values. Message order, lazy evaluation of streams and distributed failure are outside the fixtures.",
+         "値ごとに関数を適用する。メッセージ順序、ストリームの遅延評価、分散処理の障害は範囲外。"),
+        ("Scalar predicates and a SAS table filter have separate outputs. A scalar observation cannot establish vector, missing-value or statistical-model equivalence.",
+         "スカラーの真偽とSASの抽出後の行を別の出力として扱う。ベクトル演算、欠損値処理一般、統計モデルは範囲外。"),
+        ("Each query has a fixed schema and observation: projected IDs, scalar fees, graph matches or RDF bindings. Order and duplicates follow the per-query oracle.",
+         "スキーマを固定。行ID、金額、グラフの一致、RDFの変数束縛を個別に扱い、順序・重複はクエリごとの期待値に従う。"),
+        ("Kernel stores distinguish block and grid indexing. Vertex outputs, RGBA pixels and invocation counts are separate observations. Game-script predicates do not run a frame.",
+         "カーネルのブロック内添字とグリッド全体の添字を区別。頂点・画素・起動数を個別に観測し、ゲームスクリプトの条件式はフレーム全体を扱わない。"),
+        ("Digital circuits use binary, settled clock samples; the analog example uses static current at applied voltages. Delay, X/Z propagation and transients are outside these probes.",
+         "デジタル回路は安定後の2値クロック波形、アナログ回路は印加電圧での静的な電流。遅延、X/Zの伝播、過渡応答は範囲外。"),
+        ("PLC scans, absolute/relative machine moves and initial derivatives each preserve a different observable. No physical machine is driven.",
+         "PLCのスキャン、工作機械の絶対・相対移動、初期状態での時間微分は別々の観測。実機の駆動は範囲外。"),
+        ("Boolean results, emitted lines, timestamp-based rebuild decisions and configuration lookups are separate. The Make recipe itself is outside query mode.",
+         "真偽値・出力行・タイムスタンプによる更新判定・設定値の取得を区別。Makeのレシピ本体の実行は範囲外。"),
+        ("DOM cell state, computed CSS margin, TeX counter values and XML result sequences are observed through their own hosts. Page appearance as a whole is outside scope.",
+         "表セルの状態、CSSの計算後の余白、TeXカウンター、XMLの結果列をそれぞれの処理系で観測。ページ全体の見た目は範囲外。"),
+        ("Predicates use their stated domains, including Alloy's signed five-bit integers. OpenQASM probes zero-initialized qubits and register bounds. These cases do not establish a general proof or circuit equivalence.",
+         "述語ごとの値域を使用し、Alloyは符号付き5ビット整数。OpenQASMはゼロ初期化した量子ビットと添字の境界を確認。一般的な定理や量子回路の等価性は範囲外。"),
+    ]
+    table([tr("Discipline", "分野"), tr("Observation boundary", "観測の範囲")],
+          [[group(i), entry[ja]] for i, entry in enumerate(scope, 1)])
+    lines += [tr("## Observations and native availability","## 各例の観測内容と実行環境"), ""]
+    limits = {
+        "rpg": tr("IBM i ILE RPG packed-decimal reference required", "IBM iのILE RPGでパック十進数の代入と桁あふれを観測する環境が必要"),
+        "pli": tr("Enterprise PL/I fixed-decimal reference required", "Enterprise PL/Iで固定小数点の代入と桁あふれを観測する環境が必要"),
+        "apex": tr("Authenticated Salesforce sandbox required", "認証済みSalesforceサンドボックスが必要"),
+        "sas": tr("SAS batch executable and session required", "SASのバッチ処理系と実行セッションが必要"),
+        "vba": tr("No Excel on the hosted runner; earlier desktop Excel declined both macro calls",
+                  "CIにExcelがなく、手元の過去の試験でも両方のマクロ呼び出しをExcelが拒否"),
+    }
+    table([tr("Format","形式"),tr("Dialect","方言"),tr("Operand change","変更前→変更後"),
+           tr("Observation","観測内容"),tr("Native runtime or limitation","処理系または制限")],
+          [[r["language"], r["dialect"], r["old"] + " → " + r["changed"],
+            PURPOSE[e["kind"]][ja], e.get("output_runtime") or limits.get(r["id"], e.get("reason"))]
+           for r,e in zip(rows, records, strict=True)])
+    for i, dests in enumerate(groups,1):
+        lines += [f"## {i}. " + group(i) + tr(" outputs","への出力"), ""]
+        table([tr("Input ↓ / Output →","入力 ↓ ／ 出力 →"), *[d["language"] for d in dests]],
+              [[r["language"], *[cells[r["id"]][d["id"]] for d in dests]] for r in rows])
+    return "\n".join(lines)
