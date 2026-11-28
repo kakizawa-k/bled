@@ -50,6 +50,8 @@ def target_run(dest, kind, source, data):
         code = assemble(dest, source, count, Path(tmp), call)
     start, page = 0x10000, 0x30000
     machine = uc.Uc(arch, mode)
+    # Each instance translates one block of at most eight instructions.
+    machine.ctl_set_tcg_buffer_size(2 * 1024 * 1024)
     machine.mem_map(start, 4096, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
     machine.mem_write(start, code)
     machine.mem_map(page, 4096, uc.UC_PROT_READ)
@@ -59,7 +61,8 @@ def target_run(dest, kind, source, data):
         if ptr is None or not ptr <= address < address + size <= ptr + 2:
             raise ValueError(f"{dest}: unexpected data read")
 
-    machine.hook_add(uc.UC_HOOK_MEM_READ, check_read)
+    read_hook = machine.hook_add(uc.UC_HOOK_MEM_READ, check_read)
+
     def run(arg):
         machine.reg_write(reg, arg)
         machine.emu_start(start, start + len(code), timeout=100000, count=count)
@@ -67,16 +70,19 @@ def target_run(dest, kind, source, data):
             raise ValueError(f"{dest}: basic block did not reach its end")
         return machine.reg_read(reg)
 
-    values = []
-    for item in data:
-        if kind != "decode-u16":
-            values.append(run(item))
-            continue
-        observations = []
-        for ptr in (page + 1, page + 4094):
-            machine.mem_write(ptr, bytes(item))
-            observations.append(run(ptr))
-        if observations[0] != observations[1]:
-            raise ValueError(f"{dest}: byte decoding depends on alignment")
-        values.append(observations[0])
-    return values
+    try:
+        values = []
+        for item in data:
+            if kind != "decode-u16":
+                values.append(run(item))
+                continue
+            observations = []
+            for ptr in (page + 1, page + 4094):
+                machine.mem_write(ptr, bytes(item))
+                observations.append(run(ptr))
+            if observations[0] != observations[1]:
+                raise ValueError(f"{dest}: byte decoding depends on alignment")
+            values.append(observations[0])
+        return values
+    finally:
+        machine.hook_del(read_hook)

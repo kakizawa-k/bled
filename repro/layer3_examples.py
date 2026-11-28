@@ -249,6 +249,17 @@ def controls(suite="inputs"):
                     continue
                 raise ValueError(f"{lang}: accepted an input outside the science profile")
         faults = [src.replace(before, after)]
+        if suite == "embedded":
+            invalid = ([[], [0], [0, 0, 0], [0, 256], [-1, 0], [True, 0]]
+                       if lang == "rust" else [-1, 2**32, 1.5, True])
+            for value in invalid:
+                try:
+                    lower(unit).execute(value)
+                except ValueError:
+                    continue
+                raise ValueError(f"{lang}: accepted an invalid register or byte input")
+            rejected = {"c": ("28", "012"), "cpp": ("10", "017"), "rust": ("from_ne_bytes",)}
+            faults.extend(case["source"].replace("~", token) for token in rejected[lang])
         if lang == "javascript":
             faults.append(src.replace("return new", "return\nnew"))
         for changed in faults:
