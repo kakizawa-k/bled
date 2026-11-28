@@ -143,7 +143,11 @@ def measure(row, old, folder, exe):
         chk = sum(1+i%127 for i,x in enumerate(xs) if x>=7)
         require([chk],[old["checksum"]])
         def interpreted():
-            return sum(1+i%127 for i,x in enumerate(xs) if plan.execute(x))
+            total = 0
+            for i,x in enumerate(xs):
+                if plan.execute(x):
+                    total += 1+i%127
+            return total
         result["plan_here_ns"] = samples(interpreted,chk,5,process_time_ns if key=="lua" else perf_counter_ns)
         times, repeat, spans = native_samples(original_exe,plan,xs,[chk],w,n,1)
         result.update(native_ns=times,repeat=repeat,spans_ns=spans,checksum=chk)

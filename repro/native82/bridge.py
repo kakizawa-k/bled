@@ -318,8 +318,12 @@ def aot_body(binary, width, outputs):
         raise ValueError("unsupported BLEX adapter")
     names = {"ADD":"i32.add", "SUB":"i32.sub", "MUL":"i32.mul", "OR":"i32.or", "AND":"i32.and",
              "DIVU":"i32.div_u", "REMU":"i32.rem_u", "XOR":"i32.xor", "EQ":"i32.eq", "EQZ":"i32.eqz", "LTU":"i32.lt_u"}
-    code = []
-    for _, op, args in program.ins[marker+3:-1]:
+    body = program.ins[marker+3:-1]
+    highest = max([1]+[args[0] for _,op,args in body if op in {"LGET","LSET"}])
+    code = ["(local i32)" for _ in range(highest - 1)]
+    if any(op=="DUP" for _,op,_ in body):
+        code.append("(local $scratch i32)")
+    for _, op, args in body:
         if op in names:
             code.append(names[op])
         elif op in {"LGET","LSET"}:

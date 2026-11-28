@@ -4,7 +4,7 @@
   (import "wasi_snapshot_preview1" "clock_time_get" (func $clock (param i32 i64 i32) (result i32)))
   (memory (export "memory") 4 4)
   (global $cursor (mut i32) (i32.const 180000))
-  (func $eval (param i32 i32) (local i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (local $scratch i32)
+  (func $eval (param i32 i32)
     ;;@procedure
   )
   (func $read_exact (param $p i32) (param $n i32) (local $got i32)
