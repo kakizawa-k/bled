@@ -1487,5 +1487,937 @@
         24
       ]
     ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "subtract",
+    "target": "c",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "425923e7366968f1eaf5f1b03ab3b0289d2a823b106b1621b1046c85b9a54754",
+      "87a72abe69b67142a9995e238e99ecd83baec5f3bc8ecf289be4acce3823beaa"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "subtract",
+    "target": "cpp",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "38d99cb610b8cc3bbf9a8e1ee8f9f104cb9566fbe4139099ee7b084cf3ef121f",
+      "b03d3a2f44a28736804de81cc103acae61ef81ae8ba029eaaadb3fa0da74c631"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "subtract",
+    "target": "rust",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "c06c3e21118bef943ba3bf8a5b4f43cdb3eb93b84efd779487d0f54b58f4af75",
+      "248e2a0b6e36fbd6dba2d073a33057f23f3bbf6f37c0ee65d2ade83cdcf11d28"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "subtract",
+    "target": "go",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "f2eb07cf4baec4f57df58b255f4141096e2cb553e37796cacdd1033cd38a3c74",
+      "d82f29f753e07bfe1c82f3342de561bae468e2895e20c32a28e411263c0305f7"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "fee",
+    "target": "c",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "e899def9c010cf0800208c2b229d6e22d3b77eff52a05f61b0f04702a3315512",
+      "b3d5dc6c1169ce96d2b9242202e3b14c16b523f3d3f7b300a3caced8abe393e4"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "fee",
+    "target": "cpp",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "88211fb4f0425da944e70d84065b16c88a5d3d2798151ac6cf1ef1e576e304d9",
+      "e5f1aa681ba209b0a388481cf69f85c732ef2b65202bd8e5ad1b580b9668f1f4"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "fee",
+    "target": "rust",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "ea972851b4b9e6c9addc97cde560b673e82f6e3c113374757fdc18ae1953ad8b",
+      "d8e3d681b64f555e44cf06498731966c4b1a6bc9043f8104c4039a92e0bbae68"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "fee",
+    "target": "go",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "d5009f02b9ed87a2b7945e5cca08161b71ca97e2e553d00f7fb60d71d140a46f",
+      "943298accddf6feda5f1f2b61747edef80c44ac9d127d55b766df07cdd74fdbe"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "invocations",
+    "target": "c",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "b540ca7f3bb5370b1e0ac917d405ba322f086e1390ee4b80e0351269eec64755",
+      "160fac45e63db979efa14129a6d741a85ec446cee4f3d209337ae63fbb18004e"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "invocations",
+    "target": "cpp",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "580378c1c08a8f3b93e4c98bd0836cf6f83aa2806da44bfae5d73a87ad2bbd88",
+      "7b650183d15141ccd6efa82ebb8b82741d8d14a72b4008379ed4a8493accb28d"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "invocations",
+    "target": "rust",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "09687ac5b92d1a102a61924da0e02c8b401b0c2b632a29d1aa88ed61b6b42b3f",
+      "31c91df7d818c76d95d36e21bc9813d189722d9a39a68058da159ceb4afa8b48"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "invocations",
+    "target": "go",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "399d070643c084d26873873054beaa5a3e609e9d1145f265e371fccb34f96145",
+      "70be3d7b88dcf8d7f686ea071e344cd68e46b0817e25a4d76c79b0b091c045c5"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "current",
+    "target": "c",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "5fa39bc343421373e760a0c29ee70af7026626bced9f44741f23868779b0caa4",
+      "69bc867b432f2fc99b341ec7f2a6804365c9bedb7e1e3d7911a80b280419d86f"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "current",
+    "target": "cpp",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "4a29a6cbb4ee0031a3fea3445c25467d3444a37a515c89ce6e5ac5ec1d3c34fa",
+      "85588eb9d587edb8a2f9293fb5c2f3f9d23988bb769fbe8536d9b372371ca686"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "current",
+    "target": "rust",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "825c2de45ae80c45c860564cb16afe2855c5c51e75ad9a52bf5039a78cbb451f",
+      "aa76241242244c7fb92b3d124e4306c46954c68a9e129e2b4984d1d3f7367006"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "current",
+    "target": "go",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "1da4ee232e869cd1c3ce96210c9f021445267d303376ddd93e2f0862ffbb7105",
+      "ea2d733a7ffebd6a15f028b7a05976c2f68b6d0290858ac3cc01610e66f8e992"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "derivative",
+    "target": "c",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "5fa39bc343421373e760a0c29ee70af7026626bced9f44741f23868779b0caa4",
+      "69bc867b432f2fc99b341ec7f2a6804365c9bedb7e1e3d7911a80b280419d86f"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "derivative",
+    "target": "cpp",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "4a29a6cbb4ee0031a3fea3445c25467d3444a37a515c89ce6e5ac5ec1d3c34fa",
+      "85588eb9d587edb8a2f9293fb5c2f3f9d23988bb769fbe8536d9b372371ca686"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "derivative",
+    "target": "rust",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "825c2de45ae80c45c860564cb16afe2855c5c51e75ad9a52bf5039a78cbb451f",
+      "aa76241242244c7fb92b3d124e4306c46954c68a9e129e2b4984d1d3f7367006"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "derivative",
+    "target": "go",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "1da4ee232e869cd1c3ce96210c9f021445267d303376ddd93e2f0862ffbb7105",
+      "ea2d733a7ffebd6a15f028b7a05976c2f68b6d0290858ac3cc01610e66f8e992"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "counter",
+    "target": "c",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "3fa9fe3286ab01f2715b24b2f99f0681c2c3aab5c0e24ff18cea46c5f2c139bf",
+      "067a685e93d2b76327792b3a5610fc0ee41a59420091782787b0ac10eb0b019d"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "counter",
+    "target": "cpp",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "2eb82c1be86421251632539fbbe988eaf5f64b5faf19bccd5a64b10e7c663ac0",
+      "fa075cb720aa640a3276b973627738a914c3dd5f187899268c4fdf7d45a0f008"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "counter",
+    "target": "rust",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "a693cc712348a302ce4bfe5cf463fc4167a20ffda650d0530703d653179edcc7",
+      "1db2b06b9275a251848474da42359510f1701020718330024db73aa4e1551733"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "counter",
+    "target": "go",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "be5621624f431c7042084f6a0fa13a4892def0b8c8de5bffe8add59b304ad5c9",
+      "84a08b1d97b8eb42953fc3d63aecfa2d880826f06240092c06b88951d8c327f6"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "bounded-predicate",
+    "target": "c",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "da2937a80944d32687a88182ada412f121c6b2d84ef1b1169474d77ae6c109d0",
+      "680aaab813ba41378f70c8ae403e2ffd6f09323a5eb674654c98aa71cc4f0390"
+    ],
+    "runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "bounded-predicate",
+    "target": "cpp",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "994ef8d2590cd34c8f8ff106decb7fad2a136e1a42c58809e236e105a8412342",
+      "94e6eb83217b6b154f7665a935af0b921948c2e0b2dc9ab8c34463b17a0c9a93"
+    ],
+    "runtime": "x86_64-linux-gnu-g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "bounded-predicate",
+    "target": "rust",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "18b30003d32dd5ba70e1f5b3684456d9c4e5b912249d99995584a30aeb0f749c",
+      "90e6496f8d813c6178f1583688af6ad38c64590796f61e9373530b880cb664ce"
+    ],
+    "runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-compiled",
+    "kind": "bounded-predicate",
+    "target": "go",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "52fa9859c0908f352fd5b00a97e5bba6ab24ffd6d9eab6e2aa6e0809e64e99d7",
+      "932b5274c8e9f4f4180bb4387f617bc2a38b7bf6702cd377c9595b360375ce08"
+    ],
+    "runtime": "go version go1.22.2 linux/amd64",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-build",
+    "kind": "predicate",
+    "target": "bash",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "c50b18fd63c1017de0d5bd7cc7ed70e752d0d3d9cdf8477c861ce2b5f4d19054",
+      "4cbb034319a8f494e4ac56682c70904a92a1c8e77d98b9576e13ad22ce0363df"
+    ],
+    "runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-build",
+    "kind": "predicate",
+    "target": "cmake",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "4973bdb37d19ef806144687faf3bf4e0d6afa8bb1729606401581815c8717cd9",
+      "4dfdced9e05ff966ddcc3e206f51688050a0a089347d640432cb1915b71968f4"
+    ],
+    "runtime": "cmake version 3.28.3",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-build",
+    "kind": "predicate",
+    "target": "latex",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "6bf1bfb8bdb15f352c243958eb2020cfaba5fe7bcb7ce66a5d67404fff2bc13f",
+      "c2e95b8b50c1440be03bbfe0003d58d067d0afced302e1afb2b1958e009c0ec3"
+    ],
+    "runtime": "pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-wgsl",
+    "kind": "predicate",
+    "target": "wgsl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "b8b72c61aea37bfc67f1ceff0a0e8d50d644cacc7cafd08618f9e733d1cb67a9",
+      "203aed4e910d7eab21d5ad1cb561638c72787b00640e6cf3415c42beb859d3dd"
+    ],
+    "runtime": "wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-opencl",
+    "kind": "predicate",
+    "target": "opencl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "a3a2479d50a573d0ab697805e2a0d40b9637a5df8ea404e6d15240b97cc2ea4b",
+      "fc12fa6fcfde689ff791bfe5d2328acbf334cbb2f7732ee50fc8d70c541cc190"
+    ],
+    "runtime": "Portable Computing Language 5.0+debian (CPU)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-database",
+    "kind": "predicate",
+    "target": "plsql",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "40944efadfbd71cb91c5e365a527834cacd84f918e86ce2f4e9ae87580dc0dc1",
+      "32ef6e77aee1426b5b78d4205f2bc920afc278d87042e344ada471141f0db109"
+    ],
+    "runtime": "Oracle AI Database 26ai Free Release 23.26.4.0.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-database",
+    "kind": "predicate",
+    "target": "cypher",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "8dff366dffb825fcb2f6c71eaac47e331ffc693f8d5f8be3dec4ff54a32f9abf",
+      "963dfed59cfdc40a44efee65488797a5240471079a319fae942ab47899f31f2a"
+    ],
+    "runtime": "Neo4j/5.26.34",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-postgres",
+    "kind": "predicate",
+    "target": "plpgsql",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "f3bc0530bcf8d482109cb3b0c7b7ee82ffbdfcf4f72203fc82a6dee2cbcbc935",
+      "2a0efea5281c5a56f1675f1b6077bae7ed2eeef255029de2ef757bd170e2be08"
+    ],
+    "runtime": "PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
   }
 ]

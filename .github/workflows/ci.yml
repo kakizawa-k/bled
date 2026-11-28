@@ -57,13 +57,13 @@ jobs:
       - name: Compare standalone query, machine and scripting targets
         env:
           JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
-        run: python -X utf8 -B repro/layer3_patterns.py --out pattern-receipts.json
+        run: python -X utf8 -B repro/layer3_patterns.py --portable --out pattern-receipts.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-patterns
           path: pattern-receipts.json
       - name: Measure standalone PL/pgSQL predicates
-        run: python -X utf8 -B repro/layer3_predicate_database.py --targets plpgsql --out postgres-patterns.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-postgres --out postgres-patterns.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-postgres-patterns
@@ -127,6 +127,12 @@ jobs:
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
+      - name: Compare standalone WGSL integer predicates
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-wgsl --out wgsl-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-wgsl-patterns
+          path: wgsl-patterns.json
       - name: Compare native banking sources, Bled and standalone outputs
         run: python -X utf8 -B repro/layer3_examples.py --banking --out banking-receipts.json
       - uses: actions/upload-artifact@v4
@@ -200,7 +206,7 @@ jobs:
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
-        run: python -X utf8 -B repro/layer3_predicate_database.py --targets plsql cypher --out database-patterns.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-database --out database-patterns.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-database-patterns
@@ -405,6 +411,18 @@ jobs:
         with:
           name: layer3-patterns
           path: evidence/patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-database-patterns
+          path: evidence/database-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-postgres-patterns
+          path: evidence/postgres-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-wgsl-patterns
+          path: evidence/wgsl-patterns
       - run: >-
           python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
           evidence/new/domain-receipts.json evidence/original/domain-opencl.json
@@ -414,6 +432,8 @@ jobs:
           --embedded-evidence evidence/embedded/embedded-receipts.json
           --banking-evidence evidence/banking/banking-receipts.json
           --pattern-evidence evidence/patterns/pattern-receipts.json
+          evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
+          evidence/wgsl-patterns/wgsl-patterns.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

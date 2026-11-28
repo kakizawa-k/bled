@@ -17,19 +17,46 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "predicate-postgres": (("predicate",), ("plpgsql",)),
+    "predicate-database": (("predicate",), ("plsql", "cypher")),
+    "predicate-opencl": (("predicate",), ("opencl",)),
+    "predicate-wgsl": (("predicate",), ("wgsl",)),
+    "predicate-build": (("predicate",), ("bash", "cmake", "latex")),
     "predicate-queries": (("predicate",), ("sql", "xpath", "awk")),
     "predicate-xml-rdf": (("predicate",), ("xquery", "sparql")),
     "predicate-machine": (("predicate",), ("x86", "arm", "riscv")),
     "host-scripts": (("echo-if", "awk", "outdated", "cell", "margin", "bounded-predicate"), ("python", "javascript")),
     "scalar-machine": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("x86", "arm", "riscv")),
     "shader-scripts": (("position", "pixel", "invocations"), ("python", "javascript")),
+    "scalar-compiled": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("c", "cpp", "rust", "go")),
     "query-scripts": (("select", "graph-nodes", "bindings", "filter-rows"), ("python", "javascript")),
 }
 EVIDENCE = Path(__file__).with_name("layer3-pattern-evidence.json")
 
 
+def scheduled_pairs():
+    pairs = [(kind, dest) for kinds, targets in FAMILIES.values() for kind in kinds for dest in targets]
+    if len(set(pairs)) != len(pairs):
+        raise ValueError("a behavior and target are assigned to multiple execution families")
+    return set(pairs)
+
+
 def adapters(family):
     from layer3_domains import execute, runtime
+    if family in ("predicate-opencl", "predicate-wgsl"):
+        import layer3_predicate_gpu as gpu
+        return (lambda dest, code, kind, values: gpu.run(dest, code, values),
+                gpu.runtime, lambda: gpu.controls(FAMILIES[family][1]))
+    if family == "predicate-build":
+        import layer3_predicate_build as build
+        return lambda dest, code, kind, values: build.run(dest, code, values), build.runtime, build.controls
+    if family in ("predicate-postgres", "predicate-database"):
+        import layer3_predicate_database as db
+        return (lambda dest, code, kind, values: db.run(dest, code, values),
+                db.runtime, lambda: db.controls(FAMILIES[family][1]))
+    if family == "scalar-compiled":
+        import layer3_scalar_compiled as compiler
+        return compiler.execute, compiler.runtime, compiler.controls
     if family == "shader-scripts":
         import layer3_shader_scripts as shader
         return shader.execute, shader.runtime, shader.controls
@@ -120,10 +147,15 @@ def apply(rows, sources, earlier, receipts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--families", nargs="+", choices=FAMILIES, default=list(FAMILIES))
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--families", nargs="+", choices=FAMILIES)
+    group.add_argument("--portable", action="store_true", help="run families provisioned on the main Linux reference job")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    records = measure(args.families)
+    families = args.families or list(FAMILIES)
+    if args.portable:
+        families = [family for family in families if family not in ("predicate-postgres", "predicate-database", "predicate-wgsl")]
+    records = measure(families)
     args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print(f"{len(records)} distinct pairs of standalone target programs matched")
 

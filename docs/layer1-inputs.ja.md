@@ -152,7 +152,7 @@ python -m bled ingest observe sql evidence/sql/original.src orders.json
 | 言語・方言 | 試した箇所 | 確認した構造・変更 | 読み取り方法 | L1 | L2・観測・参照処理系 | 再現用ID |
 |---|---|---|---|---|---|---|
 | SQL (SQL SELECT) | `SELECT id FROM orders WHERE amount >= 7;` | `where` · `WHERE amount >= 7` · `7 → 8` | Tree-sitter | 合格 | 一致 · [`select`](#select) · SQLite 3.45.1 | `sql` |
-| PL/SQL (Oracle PL/SQL block body) | `BEGIN net := amount - 7; END;` | `assignment` · `net := amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) ·  | `plsql` |
+| PL/SQL (Oracle PL/SQL block body) | `BEGIN net := amount - 7; END;` | `assignment` · `net := amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) · Oracle AI Database 26ai Free Release 23.26.4.0.0 | `plsql` |
 | T-SQL (Transact-SQL batch statement) | `SET @net = @amount - 7;` | `subtraction` · `@ amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) · Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64) | `tsql` |
 | PL/pgSQL (PostgreSQL PL/pgSQL function body) | `BEGIN RETURN amount - 7; END;` | `subtraction` · `amount - 7` · `7 → 8` | Lark | 合格 | 一致 · [`subtract`](#subtract) · PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) | `plpgsql` |
 | DAX (Power BI DAX measure) | `Fee = IF([Amount] >= 7, 0, 6)` | `comparison` · `Amount >= 7` · `7 → 8` | Lark | 合格 | 手元で一致 · [`fee`](#fee) · Excel Data Model DAX 16.0.20625 · 標準CIは環境不足 | `dax` |

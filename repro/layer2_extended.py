@@ -115,7 +115,7 @@ def version(lang, work, call, missing):
             out = _oracle("select banner from v$version where rownum = 1;", work, call).strip()
             if not out:
                 raise ValueError("Oracle returned no database version")
-            return out
+            return out.partition(" - ")[0]
         with _neo4j() as driver:
             return driver.get_server_info().agent
     if lang == "metal":

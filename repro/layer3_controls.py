@@ -41,11 +41,13 @@ def refusals():
 def evidence_faults():
     rows = cases()
     original = json.loads(RECEIPTS.read_text(encoding="utf8"))
-    for field in ("source", "output", "inputs_sha256", "source_values", "output_values"):
+    for field in ("source", "output", "inputs_sha256", "source_values", "output_values", "source_runtime", "output_runtime"):
         records = deepcopy(original)
         r = next(r for r in records if r["id"] == "javascript")
         if field == "inputs_sha256":
             r[field] = "0" * 64
+        elif field.endswith("_runtime"):
+            r[field] = ""
         else:
             r[field].reverse()
         try:
@@ -133,7 +135,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and twenty-seven receipt faults checked")
+        print("Strict comparison, profile refusals and twenty-nine receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

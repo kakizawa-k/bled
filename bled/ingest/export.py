@@ -1,5 +1,6 @@
 """Emit a target-language fragment from the operands of a bounded Bled unit."""
-from . import collection_profiles
+from . import collection_profiles, predicate_database, predicate_machine, predicate_queries, predicate_xml_rdf
+from . import predicate_build, predicate_gpu, scalar_compiled, scalar_machine
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -15,15 +16,9 @@ def export_unit(unit, target):
         if output is None:
             raise Unsupported(f"{target} has no output for {plan.kind}")
         return output
-    if plan.kind == "predicate":
-        from . import predicate_machine, predicate_queries, predicate_xml_rdf
-        for writer in (predicate_queries.emit, predicate_machine.emit, predicate_xml_rdf.emit):
-            output = writer(plan, target)
-            if output is not None:
-                return output
-    if target in ("x86", "arm", "riscv") and plan.kind in ("subtract", "counter", "fee", "bounded-predicate", "invocations"):
-        from .scalar_machine import emit
-        output = emit(plan, target)
+    for writer in (predicate_queries.emit, predicate_machine.emit, predicate_xml_rdf.emit,
+                   predicate_database.emit, predicate_build.emit, predicate_gpu.emit, scalar_machine.emit, scalar_compiled.emit):
+        output = writer(plan, target)
         if output is not None:
             return output
     native_kind = TARGETS[target][0]

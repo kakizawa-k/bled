@@ -73,14 +73,14 @@ def matrix(rows, receipts, domain_records=None):
         observed[key] = actual
         if rec["source_status"] == "PASS":
             if (not same(rec["source_values"], actual) or not same(rec["output_values"], actual)
+                    or not rec.get("source_runtime") or not rec.get("output_runtime")
                     or rec["method"] != "separate-run"):
                 raise ValueError(f"{key}: independent source or target observation mismatch")
         elif rec["source_status"] not in ("ENV", "NO_REFERENCE", "REFUSED") or not rec["reason"]:
             raise ValueError(f"{key}: missing reference diagnostic")
     # Replay the historical matrix first. Later source examples are pinned to its
     # digest. Shared target programs are verified separately after those examples.
-    later = {(kind, target) for kinds, targets in layer3_patterns.FAMILIES.values()
-             for kind in kinds for target in targets}
+    later = layer3_patterns.scheduled_pairs()
     cells = {}
     for source in receipts:
         key = source["id"]

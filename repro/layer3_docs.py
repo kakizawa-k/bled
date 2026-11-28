@@ -48,6 +48,11 @@ def render(rows, records, base_cells, historical, cells, ja):
     details = {
         "predicate-queries": tr("Nonnegative integer comparison in SQLite, XPath and GNU awk", "非負整数の比較をSQLite、XPath、GNU awkで実行"),
         "predicate-xml-rdf": tr("Externally bound integer in XQuery and SPARQL ASK", "外部から渡した整数をXQueryとSPARQLのASKで判定"),
+        "predicate-postgres": tr("Integer parameter passed to a session-local PL/pgSQL Boolean function", "整数をセッション内のPL/pgSQL関数に渡して真偽値を取得"),
+        "predicate-database": tr("Bound integer in an Oracle PL/SQL block and a Neo4j Cypher query", "整数をOracleのPL/SQLブロックとNeo4jのCypherクエリに渡して判定"),
+        "predicate-build": tr("Integer tests in Bash, CMake script mode and LaTeX", "Bash、CMakeスクリプト、LaTeXで整数を判定"),
+        "predicate-opencl": tr("Integer buffer comparison in an OpenCL C compute kernel", "OpenCL Cのカーネルで整数バッファを比較"),
+        "predicate-wgsl": tr("Integer buffer comparison in a WGSL compute shader", "WGSLの計算シェーダーで整数バッファを比較"),
         "predicate-machine": tr("Nonnegative integer comparison in x86-32, AArch64 and RV32I machine code", "非負整数の比較をx86-32、AArch64、RV32Iの機械語で実行"),
         "host-scripts": tr("Shell output, AWK fields, make freshness, DOM cells, CSS margins and signed five-bit predicates in Python and JavaScript",
                            "シェル出力、AWKのフィールド、Makeの更新要否、DOMセル、CSS余白、符号付き5ビットの判定をPythonとJavaScriptで実行"),
@@ -55,6 +60,8 @@ def render(rows, records, base_cells, historical, cells, ja):
                              "符号付き整数の加減算、料金、ワークグループの実行数、5ビット整数の判定を3命令セットで実行"),
         "shader-scripts": tr("Vertex positions, RGBA fragment values and invocation counts in Python and JavaScript",
                              "頂点位置、RGBA色、シェーダーの実行数をPythonとJavaScriptで観測"),
+        "scalar-compiled": tr("Typed integer, Boolean and binary64 functions in C17, C++17, Rust and Go",
+                              "整数・真偽値・倍精度実数の関数をC17、C++17、Rust、Goでコンパイル"),
         "query-scripts": tr("Row selection, projection or RDF solutions in standalone Python and JavaScript", "行の抽出・列の選択・RDFの検索結果をPythonとJavaScriptで単独実行"),
     }
     summary = []
@@ -70,8 +77,13 @@ def render(rows, records, base_cells, historical, cells, ja):
                  "条件判定では整数1つを渡し、真偽値を比較します。機械語では結果レジスタ全体が0または1かを検査します。問い合わせの例では空の結果、重複、RDFグラフで同一トリプルを1件と数える規則を含めて照合します。SASから生成したコードは動作し、元のSASでの実行にはライセンス付き環境が必要です。"), "",
               tr("Integer machine outputs use a 32-bit word in EAX, X0 or A0. Signed amounts use two’s complement and the upper 32 bits of X0 are zero. GLSL and HLSL script outputs reproduce the observed four-component vectors for exactly representable float32 constants. WGSL script outputs count invocations for a bounded dispatch. These script checks measure outputs of the original shaders on fixed inputs.",
                  "機械語ではEAX・X0・A0に32ビット値を渡し、符号付き金額は2の補数で表現し、X0の上位32ビットは0とします。GLSL・HLSLのスクリプト出力は、float32で正確に表せる定数を持つシェーダーの4成分ベクトルを再現します。WGSLでは指定範囲のディスパッチでの実行数を比較します。"), "",
-              '```sh', 'python repro/layer3_patterns.py --out fresh-patterns.json',
-              'python repro/layer3.py --pattern-evidence fresh-patterns.json', '```', "",
+              tr("The OpenCL and WGSL kernels compare integer buffers in groups of eight. The host checks every 0/1 result and the untouched guard words. The recorded devices are a PoCL CPU and a Vulkan software adapter. Oracle, PostgreSQL and Neo4j run their generated code on disposable services. Bash takes a decimal argument, CMake takes a variable, and pdfTeX reads a decimal macro. The strict and inclusive tests include 2,147,483,647.",
+                 "OpenCLとWGSLは8要素単位のワークグループで整数バッファを比較し、各結果が0または1で、前後の保護領域が書き換わらないことを調べました。実測環境はPoCLのCPUデバイスとVulkanのソフトウェア実装です。Oracle・PostgreSQL・Neo4jでは一時的な検証環境で生成コードを実行しました。Bashには10進整数の引数、CMakeには変数、pdfTeXには10進整数のマクロを渡し、厳密な不等号と等号を含む不等号を2,147,483,647でも検証しました。"), "",
+              '```sh', 'python repro/layer3_patterns.py --portable --out portable.json',
+              'python repro/layer3_patterns.py --families predicate-postgres --out postgres.json',
+              'python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json',
+              'python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json',
+              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json', '```', "",
               tr("[Execution records](../repro/layer3-pattern-evidence.json) · [Target tools and CI setup](../.github/workflows/ci.yml)",
                  "[生成先の実測記録](../repro/layer3-pattern-evidence.json)・[各処理系とCIの設定](../.github/workflows/ci.yml)"), ""]
     scientific = {pair for pair in extra if pair[0] in ("r", "julia")}
