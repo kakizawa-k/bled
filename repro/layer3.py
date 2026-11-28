@@ -8,6 +8,7 @@ import sys
 from layer1 import cases, ROOT
 from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
+from layer3_domains import ADDITIONS, DOMAIN_RECORD
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.export import export_unit
@@ -41,7 +42,13 @@ def collect(directory, supplements):
     return [by_id[r["id"]] for r in fixtures]
 
 
-def matrix(rows, receipts):
+def matrix(rows, receipts, domain_records=None):
+    if domain_records is None:
+        domain_records = json.loads(DOMAIN_RECORD.read_text(encoding="utf8"))
+    selected = {(r["id"], dest) for r in receipts for dest in ADDITIONS.get(r["kind"], ())}
+    domain = {(r["source"], r["target"]): r for r in domain_records}
+    if len(domain) != len(domain_records) or domain.keys() != selected:
+        raise ValueError("new output receipts are incomplete, duplicated or unexpected")
     if [r["id"] for r in rows] != [r["id"] for r in receipts]:
         raise ValueError("runtime receipts must cover every profile once in inventory order")
     units, observed = {}, {}
@@ -80,7 +87,16 @@ def matrix(rows, receipts):
                     emitted.append(export_unit(unit, dest))
                 except Unsupported:
                     emitted.append(None)
-            if emitted == [None, None]:
+            if (key, dest) in selected:
+                extra = domain[key, dest]
+                if (source["kind"] == target["kind"] or None in emitted or not extra.get("runtime")
+                        or extra["kind"] != source["kind"] or extra["source_sha256"] != source["source"]
+                        or extra["inputs_sha256"] != source["inputs_sha256"]
+                        or extra["output"] != list(map(digest, emitted))
+                        or not same(extra["values"], observed[key])):
+                    raise ValueError(f"{key} -> {dest}: domain output evidence mismatch")
+                status = "✓" if source["source_status"] == "PASS" else "S"
+            elif emitted == [None, None]:
                 if key == dest:
                     raise ValueError(f"{key}: identity output missing")
                 status = "–"
@@ -97,6 +113,11 @@ def matrix(rows, receipts):
             else:
                 status = "✓"
             cells[key][dest] = status
+    # Pin every previous pair, including the 5,062 outside the original profiles.
+    baseline = {key: {dest: "–" if (key, dest) in selected else code
+                      for dest, code in targets.items()} for key, targets in cells.items()}
+    if input_digest(baseline) != "7251940c3bdf0fb5ef1990d75d494499d8e03470432034ae1cc9aca652b30bc8":
+        raise ValueError("directions outside the selected expansion differ from baseline 316a61f")
     return cells
 
 
@@ -106,6 +127,7 @@ def main():
     p.add_argument("--collect", type=Path, help="directory containing six CI output receipts")
     p.add_argument("--vendor", type=Path, help="optional supplemental DAX/CUDA receipts")
     p.add_argument("--write", action="store_true", help="publish evidence and both tables")
+    p.add_argument("--domain-evidence", type=Path, nargs="+", default=[DOMAIN_RECORD], help="fresh or published additional target runs")
     p.add_argument("--json", type=Path, help="also write a machine-readable ordered-pair matrix")
     args = p.parse_args()
     if args.vendor and not args.collect:
@@ -115,9 +137,15 @@ def main():
     supplements = (json.loads(args.vendor.read_text(encoding="utf8")) if args.vendor else
                    [r for r in published if r["id"] in ("cuda", "dax")])
     records = collect(args.collect, supplements) if args.collect else published
-    cells = matrix(rows, records)
+    domain_records = [r for path in args.domain_evidence for r in json.loads(path.read_text(encoding="utf8"))]
+    cells = matrix(rows, records, domain_records)
     if args.json:
         args.json.write_text(json.dumps(cells, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    if args.write and args.domain_evidence != [DOMAIN_RECORD]:
+        by_pair = {(r["source"], r["target"]): r for r in domain_records}
+        ordered = [by_pair[r["id"], dest] for r in records for dest in ADDITIONS.get(r["kind"], ())]
+        DOMAIN_RECORD.write_text("[\n" + ",\n".join("  " + json.dumps(r, ensure_ascii=False)
+                                 for r in ordered) + "\n]\n", encoding="utf8")
     if args.write and args.collect:
         RECEIPTS.write_text("[\n" + ",\n".join("  " + json.dumps(r, ensure_ascii=False)
                             for r in records) + "\n]\n", encoding="utf8")

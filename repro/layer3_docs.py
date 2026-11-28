@@ -3,6 +3,7 @@ from collections import Counter
 
 from layer1_docs import GROUPS
 from layer2_docs import PURPOSE
+from layer3_domains import ADDITIONS
 
 
 def render(rows, records, cells, ja):
@@ -29,6 +30,31 @@ def render(rows, records, cells, ja):
                  f"6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。{counts['✓']:,}方向で結果が一致し、そのうち{diagonal}方向は同一形式への書き戻しです。"), ""]
     lines += [tr(f"The shared integer threshold accounts for {simple:,} matched directions. The remaining {counts['✓'] - simple} matched directions cover all other tested observations combined.",
                  f"一致のうち{simple:,}方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計{counts['✓'] - simple}方向です。"), ""]
+    by_id = {row["id"]: row for row in rows}
+    new_routes = {(e["id"], dest) for e in records for dest in ADDITIONS.get(e["kind"], ())
+                  if cells[e["id"]][dest] == "✓"}
+    lines += [tr("## New directions beyond the integer threshold", "## しきい値判定以外で新しく一致した方向"), "",
+              tr(f"Of the 5,062 directions outside the previous output profiles, {len(new_routes)} now match. Every earlier cell is checked against the matrix at commit 316a61f. New matches are marked ✓+ in the full tables.",
+                 f"前版の範囲外5,062方向のうち、{len(new_routes)}方向で新たに結果が一致しました。以前の全セルの判定をコミット316a61fと照合しています。全対応表では新規一致に✓+を付けました。"), ""]
+    table([tr("Discipline", "分野"), tr("New as input", "入力として新規"), tr("New as output", "出力として新規")],
+          [[group(i), sum(by_id[a]["group"] == i for a,b in new_routes),
+            sum(by_id[b]["group"] == i for a,b in new_routes)] for i in range(1, 14)])
+    detail = []
+    for i in range(1, 14):
+        for kind, targets in ADDITIONS.items():
+            srcs = [e["id"] for e in records if e["kind"] == kind and by_id[e["id"]]["group"] == i]
+            if srcs:
+                detail.append([group(i), ", ".join(by_id[k]["language"] for k in srcs), PURPOSE[kind][ja],
+                               ", ".join(by_id[k]["language"] for k in targets),
+                               sum((a,b) in new_routes for a in srcs for b in targets)])
+    table([tr("Input discipline", "入力分野"), tr("Source", "元の形式"), tr("What is compared", "比較した振る舞い"),
+           tr("New targets", "新しい出力先"), tr("Matches", "一致方向数")], detail)
+    lines += [tr("Web, mobile and functional source examples in this inventory only exercise the threshold. Their new coverage is on the output side. The science group gains Fortran output; the SAS source still lacks a native reference.",
+                 "Web・モバイル・関数型分野の既存の入力例はしきい値判定に限られ、今回増えたのは出力側です。科学計算ではFortranへの出力が増えました。SASの入力は参照処理系を確保できていません。"), "",
+              tr("CUDA uses a single race-free block with local indexing. Metal uses grid-wide indexing across workgroups. The generated OpenCL C kernels run on a CPU OpenCL device with explicit group sizes. The ladder output is a Structured Text function compiled by MatIEC. Both use the same domain inputs as the source. Scalar current and derivative are compared at −2, 0 and 3, independently of a time-domain simulation. OpenQASM covers a zero-initialized register and a measurement-index probe.",
+                 "CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の添字を使います。生成したOpenCL CはCPUのOpenCL処理系でグループサイズを指定して実行しました。ラダー図から生成したStructured TextはMatIECでコンパイルし、同じ入力を各スキャンで比較しました。電流と初期微分は−2・0・3での観測です。OpenQASMはゼロ初期化したレジスタの測定と添字の境界を扱います。"), "",
+              tr("Python and JavaScript expose observe(x) for the additional directions. Scalar SQL uses a bound :x parameter. Free Pascal, OCaml and GNU Fortran execute the generated scalar routines. The generated XSLT returns one item element per selected node, preserving empty strings, order and multiplicity. The reverse first-text operation is a scalar XPath string.",
+                 "追加分のPython・JavaScriptはobserve(x)を呼び出します。SQLは:xに値を渡し、スカラー関数の出力はFree Pascal・OCaml・GNU Fortranで実行しました。生成したXSLTは選択したノードごとにitem要素を作り、空文字・順序・重複を保持します。先頭の文字列を取り出す逆向きの変換はXPathで文字列を返します。"), ""]
     meanings = {
         "✓": tr("Emitted bytes executed and source, Bled, output and oracle agreed", "生成コードを実行し、元の処理系・Bled・生成先・期待値が一致"),
         "S": tr("Emitted; source reference unavailable", "生成済み。元の処理系で観測できず"),
@@ -42,8 +68,8 @@ def render(rows, records, cells, ja):
     lines += [tr(f"Of the matched directions, {same_group} are within one discipline and {counts['✓'] - same_group} cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.",
                  f"一致した方向のうち、同一分野内は{same_group}方向、分野をまたぐものは{counts['✓'] - same_group}方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。"), ""]
     lines += [tr("## What each comparison covers","## 比較の範囲"), "",
-        tr("Each language contributes one small program, declaration or expression in its listed dialect. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target supports one bounded observation. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
-           "各言語・記法につき、表に記載した方言の短い例を1つ使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに観測する振る舞いを1つに限定し、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
+        tr("Each language contributes one small program, declaration or expression in its listed dialect. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
+           "各言語・記法につき、表に記載した方言の短い例を1つ使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
         tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
            "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
         tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
@@ -58,8 +84,19 @@ def render(rows, records, cells, ja):
         'python -m bled ingest read javascript fee.js -o unit.json',
         'python -m bled ingest export unit.json --to python -o generated.py',
         '''python -I -S -c "import runpy; f = runpy.run_path('generated.py')['free']; print([f(i) for i in (6,7,8)])"''', '```', "",
+        tr("For a non-predicate example, export the COBOL decimal field to Python. The probe applies the same rounded assignment used by the COBOL source observer. The three results are 0.00, 0.01 and overflow.",
+           "しきい値判定以外では、次の例でCOBOLの十進数フィールドをPythonに書き出せます。COBOL側の観測と同じ丸めを伴う代入を行い、結果は順に0.00、0.01、overflowになります。"), "",
+        '```sh',
+        """python -c "from pathlib import Path; Path('amount.cob').write_text('01 AMOUNT PIC 9(7)V9(2).', encoding='ascii')" """.strip(),
+        'python -m bled ingest read cobol amount.cob -o amount.json',
+        'python -m bled ingest export amount.json --to python -o amount.py',
+        """python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print([f(x) for x in ('0.004','0.005','9999999.995')])" """.strip(),
+        '```', "",
         tr("For a fresh native run, provision the toolchains in the CI workflow, run the corresponding layer2.py suite and pass its JSON to layer3_evidence.py. Collect the six layer3-*.json artifacts with layer3.py --collect DIR. The published receipts also include CUDA and DAX target runs on the vendor workstation with the recorded layer-two source observations. The CI jobs cover the hosted profiles. See the receipts for runtime versions, input and code hashes and actual outputs.",
            "処理系から再測定する場合はCIと同じ環境でlayer2.pyの対象スイートを実行し、そのJSONをlayer3_evidence.pyに渡します。6組のCI成果物layer3-*.jsonをlayer3.py --collect DIRで集約できます。公開記録には手元のCUDA・DAXでの生成コード実行と、以前同じソースで記録した元の処理系の観測値も含みます。CIはホスト上で利用可能な処理系を担当します。バージョン、入力とコードのハッシュ、実際の出力は実測記録に収録しています。"), "",
+        tr("For the additional targets run repro/layer3_domains.py --out extra.json in a host with the listed target tools. CI measures the portable targets, OpenCL and Structured Text in three jobs. Pass their three JSON files to repro/layer3.py --domain-evidence FILE1 FILE2 FILE3. That checker regenerates every selected output, checks both code hashes and the input digest, and compares the target observations to Bled, the source receipts and the boundary oracle.",
+           "追加分は対象の処理系を用意し、repro/layer3_domains.py --out extra.jsonで再実行できます。CIは共通の出力先・OpenCL・Structured Textの3組に分けて実行します。3件のJSONをrepro/layer3.py --domain-evidence FILE1 FILE2 FILE3に渡すと、対象コードを再生成し、変更前後のコード・入力のハッシュと、生成先・Bled・元の処理系・期待値を照合します。"), "",
+        "[Domain receipts](../repro/layer3-domain-evidence.json) · " +
         "[CI](../.github/workflows/ci.yml) · [JSON](../repro/layer3-evidence.json) · [Inputs](../repro/layer2_inputs.py) · " + tr("[Level 1/2](layer1-inputs.md)", "[レイヤー1・2](layer1-inputs.ja.md)"), "",
         tr("## Matched directions by discipline","## 分野ごとの一致方向数"), "",
         tr("Rows are input disciplines; columns are output disciplines. Cells show matched / attempted.", "縦が入力分野、横が出力分野です。各セルは一致した方向数／試した方向数です。"), ""]
@@ -116,5 +153,5 @@ def render(rows, records, cells, ja):
     for i, dests in enumerate(groups,1):
         lines += [f"## {i}. " + group(i) + tr(" outputs","への出力"), ""]
         table([tr("Input ↓ / Output →","入力 ↓ ／ 出力 →"), *[d["language"] for d in dests]],
-              [[r["language"], *[cells[r["id"]][d["id"]] for d in dests]] for r in rows])
+              [[r["language"], *["✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
     return "\n".join(lines)

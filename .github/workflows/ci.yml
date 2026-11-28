@@ -314,7 +314,7 @@ jobs:
 
   layer3:
     name: Layer 3 ordered pairs and bilingual tables
-    needs: [layer2, layer2-extended, layer2-database, layer2-windows, layer2-metal, layer2-industrial]
+    needs: [layer2, layer2-extended, layer2-database, layer2-windows, layer2-metal, layer2-industrial, layer3-domains]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -331,7 +331,14 @@ jobs:
         with:
           name: layer2-evidence
           path: evidence/original
-      - run: python -X utf8 -B repro/layer3.py --collect evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-domain-evidence
+          path: evidence/new
+      - run: >-
+          python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
+          evidence/new/domain-receipts.json evidence/original/domain-opencl.json
+          evidence/layer2-industrial-evidence/domain-st.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

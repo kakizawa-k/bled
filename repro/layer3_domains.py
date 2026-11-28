@@ -13,7 +13,7 @@ from layer2_inputs import vectors
 from layer2_reference import call, version
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
-from bled.ingest.domain_export import emit_observation
+from bled.ingest.export import export_unit
 from bled.ingest.observe import lower
 from bled.measure.memcap import run_capped
 from bled.measure.memwatch import under_pressure
@@ -125,6 +125,37 @@ def execute(dest, source, kind, data):
         return [int(line.strip()) for line in text.splitlines()]
 
 
+def controls(targets):
+    if "opencl" in targets:
+        row = next(r for r in cases() if r["id"] == "metal")
+        unit = ingest.read("metal", variants(row)[0])
+        code = export_unit(unit, "opencl")
+        data, expected = vectors("grid-store")
+        changed = code.replace("get_global_id", "get_local_id")
+        if same(execute("opencl", changed, "grid-store", data), expected[0]):
+            raise ValueError("workgroup-local indexing escaped the grid-store check")
+    if "xslt" in targets:
+        unit = ingest.read("xpath", "/orders/order[@amount >= 9]")
+        xml = ["<orders><order amount='8'>skip</order><order amount='10'/>"
+               "<order amount='11'>A<b>B</b></order><order amount='12'>AB</order></orders>"]
+        code = export_unit(unit, "xslt")
+        observed = execute("xslt", code, "nodes", xml)
+        if observed != [["", "AB", "AB"]] or observed != [lower(unit).execute(xml[0])]:
+            raise ValueError("XML lost an empty node, nested text, order or a duplicate")
+    data = [{"eax": 10, "w1": 100, "a1": 1000}]
+    for target in set(SCRIPTS).intersection(targets):
+        for lang, source, want in (("x86", "add eax, 9", 19), ("arm", "add w0, w1, #9", 109),
+                                   ("riscv", "addi a0, a1, 9", 1009)):
+            code = export_unit(ingest.read(lang, source), target)
+            if execute(target, code, "add32", data) != [want]:
+                raise ValueError(f"{lang} -> {target}: wrong input register")
+    unit = ingest.read("modelica", "equation der(x) = 9 * x;")
+    for target in set(SCALARS).intersection(targets):
+        code = export_unit(unit, target)
+        if not same(execute(target, code, "derivative", [-0.5, 0.5]), [-4.5, 4.5]):
+            raise ValueError(f"{target}: lost fractional input or changed coefficient")
+
+
 def measure(targets=None):
     evidence, cache = [], {}
     for row in cases():
@@ -136,7 +167,7 @@ def measure(targets=None):
         for dest in ADDITIONS.get(kind, ()):
             if targets and dest not in targets:
                 continue
-            generated = [emit_observation(lower(unit), dest) for unit in units]
+            generated = [export_unit(unit, dest) for unit in units]
             outputs = []
             for code in generated:
                 token = (dest, kind, code, input_digest(data))
@@ -148,6 +179,7 @@ def measure(targets=None):
             evidence.append(dict(source=key, target=dest, kind=kind, runtime=runtime(dest),
                                  source_sha256=list(map(digest, sources)), output=list(map(digest, generated)),
                                  inputs_sha256=input_digest(data), values=outputs))
+    controls({r["target"] for r in evidence})
     return evidence
 
 

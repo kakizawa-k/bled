@@ -8,6 +8,7 @@ from layer1 import cases
 from layer2 import same
 from layer3 import RECEIPTS, matrix
 from layer3_evidence import run_output
+from layer3_domains import DOMAIN_RECORD
 from bled import ingest
 from bled.ingest.export import export_unit
 from bled.ingest.observe import Unsupported
@@ -50,13 +51,26 @@ def evidence_faults():
         except ValueError:
             continue
         raise ValueError(f"mutated {field} escaped detection")
+    new = json.loads(DOMAIN_RECORD.read_text(encoding="utf8"))
+    for field in ("source_sha256", "output", "inputs_sha256", "values"):
+        records = deepcopy(new)
+        r = next(row for row in records if row["source"] == "ladder" and row["target"] == "st")
+        if field == "inputs_sha256":
+            r[field] = "0" * 64
+        else:
+            r[field].reverse()
+        try:
+            matrix(rows, original, records)
+        except ValueError:
+            continue
+        raise ValueError(f"mutated domain receipt {field} escaped detection")
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and five receipt faults checked")
+        print("Strict comparison, profile refusals and nine receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")
