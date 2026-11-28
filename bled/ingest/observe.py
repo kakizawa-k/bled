@@ -236,6 +236,10 @@ def lower(unit):
         return Plan("predicate", args)
     if lang not in FORMS:
         raise Unsupported(f"no behavioral lowering for {lang}")
+    if lang == "cobol":
+        captured = collection_profiles.operands(lang, tree)
+        if captured is not None:
+            return Plan(*captured)
     kind, form = FORMS[lang]
     if lang == "make":
         # The recipe is a single opaque shell token. Treat it only as a rule

@@ -294,34 +294,38 @@ def _neo4j():
     return GraphDatabase.driver("bolt://127.0.0.1:7687", auth=None, connection_timeout=10)
 
 
+def run_abap(program, work, call):
+    (work / "src").mkdir()
+    (work / "src/zfee.prog.abap").write_text(program)
+    (work / "abap_transpile.json").write_text(
+        json.dumps(
+            {
+                "input_folder": "src",
+                "output_folder": "output",
+                "libs": [],
+                "write_unit_tests": False,
+                "options": {"ignoreSyntaxCheck": False},
+            }
+        )
+    )
+    tool = (
+        Path(os.environ["BLED_ABAP_TOOLS"]) / "node_modules/@abaplint/transpiler-cli/abap_transpile"
+    )
+    call(["node", tool], work)
+    return call(["node", "output/project/zfee.prog.mjs"], work)[0].splitlines()
+
+
 def execute(lang, source, kind, data, call):
     with TemporaryDirectory(dir=os.environ.get("BLED_ABAP_TOOLS") if lang == "abap" else None) as tmp:
         work = Path(tmp)
         if lang == "abap":
-            (work / "src").mkdir()
             program = (
                 "REPORT zfee.\nFORM test USING amount TYPE i.\n"
                 + source
                 + "\nWRITE / 'hit'.\nENDFORM.\nSTART-OF-SELECTION.\n"
             )
             program += "\n".join(f"PERFORM test USING {n}.\nWRITE / 'end'." for n in data)
-            (work / "src/zfee.prog.abap").write_text(program)
-            (work / "abap_transpile.json").write_text(
-                json.dumps(
-                    {
-                        "input_folder": "src",
-                        "output_folder": "output",
-                        "libs": [],
-                        "write_unit_tests": False,
-                        "options": {"ignoreSyntaxCheck": False},
-                    }
-                )
-            )
-            tool = (
-                Path(os.environ["BLED_ABAP_TOOLS"]) / "node_modules/@abaplint/transpiler-cli/abap_transpile"
-            )
-            call(["node", tool], work)
-            lines = call(["node", "output/project/zfee.prog.mjs"], work)[0].splitlines()
+            lines = run_abap(program, work, call)
             values, hit = [], False
             for line in lines:
                 if line == "hit":

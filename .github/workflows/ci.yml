@@ -106,13 +106,19 @@ jobs:
       - name: Install reference compilers, interpreters and Mesa
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gnat gobjc fp-compiler elixir scala octave basex nix-bin glslang-tools spirv-cross mesa-vulkan-drivers libegl-mesa0
+          sudo apt-get install -y --no-install-recommends gnucobol gnat gobjc fp-compiler elixir scala octave basex nix-bin glslang-tools spirv-cross mesa-vulkan-drivers libegl-mesa0
           if ! command -v kotlinc >/dev/null; then sudo apt-get install -y kotlin; fi
           sudo apt-get install -y --no-install-recommends elan
           elan default leanprover/lean4:v4.19.0
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
+      - name: Compare native banking sources, Bled and standalone outputs
+        run: python -X utf8 -B repro/layer3_examples.py --banking --out banking-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-banking-examples
+          path: banking-receipts.json
       - name: Fetch pinned reference artifacts
         env:
           GH_TOKEN: ${{ github.token }}

@@ -6,6 +6,7 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
+import layer3_banking
 import layer3_embedded
 import layer3_science
 from layer2 import same
@@ -28,7 +29,9 @@ SCIENCE_EVIDENCE = HERE / "layer3-science-evidence.json"
 
 
 EMBEDDED_EVIDENCE = HERE / "layer3-embedded-evidence.json"
+BANKING_EVIDENCE = HERE / "layer3-banking-evidence.json"
 SUITES = {
+    "banking": (HERE / "layer3-banking-examples.json", "a8891b3998ad213af72f4e4f6bfbc1715fea4f07defcc17e77efe1b140667960"),
     "inputs": (EXAMPLES, "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687"),
     "science": (SCIENCE_EXAMPLES, "53dd4d448fa7425e0a60149d89d623eb997fb0d2f632892fda19bfce29710e53"),
     "embedded": (HERE / "layer3-embedded-examples.json", "c807f70954b6aa32e297c8f744d6bbf3ae5742b096ba964a7ee715a5464f390c"),
@@ -44,6 +47,9 @@ def sources(case):
 
 
 def native(lang, source, data):
+    if lang in ("cobol", "abap"):
+        kind = "posting-round" if lang == "cobol" else "currency-total"
+        return layer3_banking.run(lang, kind, source, data)
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
         if lang in ("c", "cpp", "rust"):
@@ -73,6 +79,8 @@ def native(lang, source, data):
 
 
 def target_run(target, kind, source, inputs):
+    if target in ("cobol", "abap"):
+        return layer3_banking.run(target, kind, source, inputs)
     if target in ("x86", "arm", "riscv"):
         return layer3_embedded.target_run(target, kind, source, inputs)
     if target == "awk":
@@ -84,6 +92,8 @@ def target_run(target, kind, source, inputs):
             out = []
             for data in inputs:
                 params = ({"samples": json.dumps(data)} if kind in ("sample-quantile", "grid-curvature") else
+                          {"amount": data} if kind == "posting-round" else
+                          {"postings": json.dumps(data)} if kind == "currency-total" else
                           {"entries": json.dumps(data)} if kind == "query-values" else
                           {"digits": json.dumps(data)} if kind == "checksum-fold" else {"offset": data})
                 rows = db.execute(source, params).fetchall()
@@ -135,13 +145,16 @@ def measure(suite="inputs"):
         lang, kind, data = case["language"], case["kind"], case["inputs"]
         original = sources(case)
         units = [ingest.read(lang, src) for src in original]
-        with TemporaryDirectory() as tmp:
-            cmd = {"c": ["cc", "--version"], "cpp": ["c++", "--version"], "rust": ["rustc", "--version"],
-                   "r": ["Rscript", "--version"], "julia": ["julia", "--version"],
-                   "javascript": ["node", "--version"], "swift": ["swift", "--version"],
-                   "ocaml": ["ocaml", "-version"]}[lang]
-            out, err = call(cmd, Path(tmp))
-            source_version = (out.strip() or err.strip()).splitlines()[0]
+        if lang in ("cobol", "abap"):
+            source_version = runtime(lang)
+        else:
+            with TemporaryDirectory() as tmp:
+                cmd = {"c": ["cc", "--version"], "cpp": ["c++", "--version"], "rust": ["rustc", "--version"],
+                       "r": ["Rscript", "--version"], "julia": ["julia", "--version"],
+                       "javascript": ["node", "--version"], "swift": ["swift", "--version"],
+                       "ocaml": ["ocaml", "-version"]}[lang]
+                out, err = call(cmd, Path(tmp))
+                source_version = (out.strip() or err.strip()).splitlines()[0]
         plans = [lower(unit) for unit in units]
         bled_values = [[plan.execute(value) for value in data] for plan in plans]
         if any(plan.kind != kind for plan in plans) or not same(bled_values, case["expected"]):
@@ -208,6 +221,8 @@ def controls(suite="inputs"):
         lang = case["language"]
         # Operand/input sensitivity and a source change outside the supported structure.
         operand, data, want, before, after = {
+            "cobol": ("25", [-2, 0, 2], [-1, 0, 1], " ROUNDED", ""),
+            "abap": ("GBP", [[["USD", 10]], [["GBP", -4], ["GBP", -4]]], [0, -8], "total +", "other +"),
             "c": ("27", [0, 2**31, 31 << 27], [0, 16, 31], "& 31u", "& 15u"),
             "cpp": ("3", [2, 3, 2**32 - 1, 0], [3, 0, 0, 1], "head +", "head -"),
             "rust": ("from_be_bytes", [[171, 205], [0, 255]], [43981, 255], "(bytes)", "([bytes[1], bytes[0]])"),
@@ -249,6 +264,15 @@ def controls(suite="inputs"):
                     continue
                 raise ValueError(f"{lang}: accepted an input outside the science profile")
         faults = [src.replace(before, after)]
+        if suite == "banking":
+            invalid = ([True, 1.5, 10_000_001, -10_000_001] if lang == "cobol" else
+                       [[["USD", 1]] * 129, [["usd", 1]], [["GBP", True]], [["USD", -10_000_001]]])
+            for value in invalid:
+                try:
+                    lower(unit).execute(value)
+                except ValueError:
+                    continue
+                raise ValueError(f"{lang}: accepted an invalid monetary input")
         if suite == "embedded":
             invalid = ([[], [0], [0, 0, 0], [0, 256], [-1, 0], [True, 0]]
                        if lang == "rust" else [-1, 2**32, 1.5, True])
@@ -273,7 +297,7 @@ def controls(suite="inputs"):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     group = p.add_mutually_exclusive_group()
-    for name in ("science", "embedded"):
+    for name in ("science", "embedded", "banking"):
         group.add_argument("--" + name, dest="suite", action="store_const", const=name,
                            help=f"measure the {name} fixtures")
     p.set_defaults(suite="inputs")

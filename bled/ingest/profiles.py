@@ -34,7 +34,9 @@ dest: REG
 source: REG
 REG: /a[0-7]/
 immediate: SIGNED_INT''',
-    "cobol": r'''start: item
+    "cobol": r'''start: item | posting
+posting: "COMPUTE"i data_name rounding? "=" data_name "*" INT "/" INT "."
+rounding: "ROUNDED"i
 item: level data_name "PIC"i decimal_picture "."
 level: "01"
 data_name: /[a-zA-Z][a-zA-Z0-9-]*/
@@ -51,7 +53,9 @@ declaration: "dcl"i NAME fixed_decimal ";"
 fixed_decimal: "fixed"i "decimal"i "(" precision "," scale ")"
 precision: INT
 scale: INT''',
-    "abap": r'''start: check
+    "abap": r'''start: check | ledger
+ledger: "CLEAR"i NAME "." "LOOP"i "AT"i NAME "INTO"i NAME "WHERE"i NAME "=" CURRENCY "." NAME "=" NAME "+" NAME "-" NAME "." "ENDLOOP"i "."
+CURRENCY: /'[A-Z]{3}'/
 check: "CHECK"i comparison "."
 comparison: NAME ">=" INT''',
     "vba": r'''start: assignment

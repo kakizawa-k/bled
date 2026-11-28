@@ -2,12 +2,16 @@
 from functools import lru_cache
 import re
 
-from . import read, embedded_profiles, science_profiles
+from . import read, banking_profiles, embedded_profiles, science_profiles
 
 
 # Capture one terminal of a complete syntax tree. A JavaScript line break
 # after 'return', for instance, changes the tree even when the tokens match.
 SOURCES = {
+    "cobol": ("posting-round", "4711",
+              'COMPUTE posted-cents ROUNDED = amount-cents * 4711 / 100.'),
+    "abap": ("currency-total", "'ZZZ'",
+             "CLEAR total.\nLOOP AT postings INTO posting WHERE currency = 'ZZZ'.\n  total = total + posting-cents.\nENDLOOP."),
     "c": ("register-field", "4711",
           "#include <stdint.h>\nuint32_t field(uint32_t word) { return (word >> 4711) & 31u; }"),
     "cpp": ("ring-next", "4711",
@@ -56,6 +60,9 @@ def operands(language, tree):
     if not isinstance(tree, str):
         return None
     kind = SOURCES[language][0]
+    if kind in banking_profiles.KINDS:
+        args = banking_profiles.operands(kind, tree)
+        return (kind, args) if args is not None else None
     if kind in embedded_profiles.KINDS:
         args = embedded_profiles.operands(kind, tree)
         return (kind, args) if args is not None else None
@@ -74,6 +81,8 @@ def operands(language, tree):
 
 
 def execute(kind, args, value):
+    if kind in banking_profiles.KINDS:
+        return banking_profiles.execute(kind, args, value)
     if kind in embedded_profiles.KINDS:
         return embedded_profiles.execute(kind, args, value)
     if kind in science_profiles.KINDS:
@@ -100,6 +109,8 @@ def execute(kind, args, value):
 
 
 def emit(kind, args, target):
+    if kind in banking_profiles.KINDS:
+        return banking_profiles.emit(kind, args, target)
     if kind in embedded_profiles.KINDS:
         return embedded_profiles.emit(kind, args, target)
     if kind in science_profiles.KINDS:

@@ -1,0 +1,20 @@
+[
+  {
+    "language": "cobol",
+    "kind": "posting-round",
+    "targets": ["abap", "sql"],
+    "source": "COMPUTE posted-cents ROUNDED = amount-cents * ~ / 100.",
+    "operands": ["5", "15"],
+    "inputs": [-10000000, -30, -11, -10, -9, 0, 9, 10, 11, 30, 10000000],
+    "expected": [[-500000, -2, -1, -1, 0, 0, 0, 1, 1, 2, 500000], [-1500000, -5, -2, -2, -1, 0, 1, 2, 2, 5, 1500000]]
+  },
+  {
+    "language": "abap",
+    "kind": "currency-total",
+    "targets": ["cobol", "sql"],
+    "source": "CLEAR total.\nLOOP AT postings INTO posting WHERE currency = '~'.\n  total = total + posting-cents.\nENDLOOP.",
+    "operands": ["USD", "EUR"],
+    "inputs": [[], [["GBP", 91]], [["USD", 125], ["EUR", 90], ["USD", -30]], [["USD", 20], ["USD", -20]], [["EUR", -7], ["EUR", -7], ["USD", 3]], [["USD", 10000000], ["USD", 10000000], ["EUR", -10000000]]],
+    "expected": [[0, 0, 95, 0, 3, 20000000], [0, 0, 90, 0, -14, -10000000]]
+  }
+]
