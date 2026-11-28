@@ -58,6 +58,9 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
               tr(f"The banking baseline at fb4e242 matched 1,592 directions. This expansion adds {len(gained)} distinct matches. A matching pair already covered by an earlier example is counted once.",
                  f"銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、{len(gained)}方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。"), ""]
     details = {
+        "conductance-modelica": tr("Verilog-AMS two-terminal current simulated in OpenModelica", "Verilog-AMSの2端子の電流をOpenModelicaでシミュレーション"),
+        "scalar-jvm": tr("Primitive integer, Boolean and binary64 methods in Java, Kotlin and Scala", "Java・Kotlin・Scalaの整数、真偽値、倍精度実数のメソッド"),
+        "record-dynamic": tr("Row selection, RDF projections and conditional lists in Ruby and PHP", "Ruby・PHPでの行抽出、RDFの射影、条件付きリスト"),
         "record-sql": tr("Graph query bindings and filtered dataset rows in SQLite", "グラフの検索結果と条件に合うデータ行をSQLiteで取得"),
         "make-variable": tr("CMake variable declarations read by GNU Make", "CMakeの変数宣言をGNU Makeで読み出す"),
         "scalar-xslt": tr("Integer amounts, dispatch counts and Boolean comparisons in XSLT 1.0", "整数金額、実行数、真偽値をXSLT 1.0で計算"),
@@ -109,7 +112,9 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, ja):
               'python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json',
               'python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json',
               'python repro/layer3_patterns.py --families predicate-graphics --out graphics.json',
-              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json', '```', "",
+              'python repro/layer3_patterns.py --families scalar-jvm --out jvm.json',
+              'python repro/layer3_patterns.py --families conductance-modelica --out conductance.json',
+              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json', '```', "",
               tr("[Execution records](../repro/layer3-pattern-evidence.json) · [Target tools and CI setup](../.github/workflows/ci.yml)",
                  "[生成先の実測記録](../repro/layer3-pattern-evidence.json)・[各処理系とCIの設定](../.github/workflows/ci.yml)"), ""]
     scientific = {pair for pair in extra if pair[0] in ("r", "julia")}

@@ -32,6 +32,7 @@ EMBEDDED_EVIDENCE = HERE / "layer3-embedded-evidence.json"
 BANKING_EVIDENCE = HERE / "layer3-banking-evidence.json"
 DOCUMENT_EVIDENCE = HERE / "layer3-document-evidence.json"
 SUITES = {
+    "contacts": (HERE / "layer3-contact-examples.json", None),
     "documents": (HERE / "layer3-document-examples.json", None),
     "banking": (HERE / "layer3-banking-examples.json", "a8891b3998ad213af72f4e4f6bfbc1715fea4f07defcc17e77efe1b140667960"),
     "inputs": (EXAMPLES, "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687"),
@@ -48,7 +49,10 @@ def sources(case):
     return [case["source"].replace("~", operand) for operand in case["operands"]]
 
 
-def native(lang, source, data):
+def native(lang, source, data, kind=None):
+    if lang == "c" and kind == "rung":
+        from layer3_contact import native as motor
+        return motor(source, data)
     if lang == "xslt":
         from layer3_literal_table import native as table
         return table(source, data)
@@ -84,6 +88,12 @@ def native(lang, source, data):
 
 
 def target_run(target, kind, source, inputs):
+    if kind == "rung":
+        if target == "ladder":
+            from layer2_reference import reference
+            return reference(target, source, kind, inputs)
+        from layer3_domains import execute
+        return execute(target, source, kind, inputs)
     if kind == "cell":
         if target in ("python", "javascript"):
             from layer3_domains import execute
@@ -171,7 +181,7 @@ def measure(suite="inputs"):
         bled_values = [[plan.execute(value) for value in data] for plan in plans]
         if any(plan.kind != kind for plan in plans) or not same(bled_values, case["expected"]):
             raise ValueError(f"{lang}: Bled disagrees with the boundary oracle")
-        src_values = [native(lang, src, data) for src in original]
+        src_values = [native(lang, src, data, kind) for src in original]
         if not same(src_values, bled_values):
             raise ValueError(f"{lang}: unexpected source values {src_values!r}")
         targets = {}
@@ -249,9 +259,13 @@ def controls(suite="inputs"):
             "swift": ("3", [-1,2,3,4], [0,0,1,1], "max(0,", "min(0,"),
             "ocaml": ("3", [[1,2,3],[3,2,1]], [18,34], "acc *", "acc +"),
         }[lang]
+        if case["kind"] == "rung":
+            data = [[{"Start": False, "Enable": True}, {"Start": True, "Enable": False}]]
+            operand, want = "Enable", [[{"Motor": True}, {"Motor": False}]]
+            before, after = "return Enable", "return !Enable"
         src = case["source"].replace("~", operand)
         unit = ingest.read(lang, src)
-        if not same(native(lang, src, data), want) or not same([lower(unit).execute(x) for x in data], want):
+        if not same(native(lang, src, data, case["kind"]), want) or not same([lower(unit).execute(x) for x in data], want):
             raise ValueError(f"{lang}: additional native probe disagrees")
         for dest in case["targets"]:
             if not same(target_run(dest, case["kind"], export_unit(unit, dest), data), want):
@@ -320,7 +334,7 @@ def controls(suite="inputs"):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     group = p.add_mutually_exclusive_group()
-    for name in ("science", "embedded", "banking", "documents"):
+    for name in ("science", "embedded", "banking", "documents", "contacts"):
         group.add_argument("--" + name, dest="suite", action="store_const", const=name,
                            help=f"measure the {name} fixtures")
     p.set_defaults(suite="inputs")

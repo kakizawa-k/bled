@@ -17,6 +17,9 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "conductance-modelica": (("current",), ("modelica",)),
+    "scalar-jvm": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("java", "kotlin", "scala")),
+    "record-dynamic": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("ruby", "php")),
     "record-sql": (("graph-nodes", "bindings", "filter-rows"), ("sql",)),
     "make-variable": (("variable",), ("make",)),
     "scalar-xslt": (("predicate", "bounded-predicate", "fee", "subtract", "counter", "invocations"), ("xslt",)),
@@ -57,12 +60,21 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family == "conductance-modelica":
+        import layer3_conductance_modelica as modelica
+        return modelica.execute, modelica.runtime, modelica.controls
+    if family == "scalar-jvm":
+        import layer3_scalar_jvm as jvm
+        return jvm.execute, jvm.runtime, jvm.controls
     if family == "scalar-dynamic":
         import layer3_scalar_dynamic as dynamic
         return dynamic.execute, dynamic.runtime, dynamic.controls
     if family == "scalar-xslt":
         import layer3_scalar_xslt as xslt
         return xslt.execute, xslt.runtime, xslt.controls
+    if family == "record-dynamic":
+        import layer3_record_dynamic as records
+        return records.execute, records.runtime, records.controls
     if family == "record-sql":
         import layer3_record_sql as records
         return records.execute, records.runtime, records.controls
@@ -118,13 +130,13 @@ def adapters(family):
     return lambda dest, code, kind, inputs: adapter.run(dest, code, inputs), adapter.runtime, adapter.controls
 
 
-def routes(rows, families):
+def routes(rows, families, registry=FAMILIES, export=export_unit):
     for row in rows:
         units = [ingest.read(row["id"], src) for src in variants(row)]
         plans = [lower(unit) for unit in units]
         kind = plans[0].kind
         for family in families:
-            kinds, targets = FAMILIES[family]
+            kinds, targets = registry[family]
             if kind not in kinds:
                 continue
             inputs, oracle = vectors(kind)
@@ -132,7 +144,7 @@ def routes(rows, families):
             if plans[1].kind != kind or not same(values, oracle) or same(*values):
                 raise ValueError(f"{row['id']}: Bled or variant-sensitivity check failed")
             for dest in targets:
-                code = [export_unit(unit, dest) for unit in units]
+                code = [export(unit, dest) for unit in units]
                 key = (family, kind, dest, input_digest(inputs), *map(digest, code))
                 yield row["id"], key, inputs, code, values
 
@@ -142,19 +154,33 @@ def evidence_key(record):
 
 
 def measure(families, rows=None):
+    jobs = routes(cases() if rows is None else rows, families)
+    return _measure(jobs, {family: adapters(family) for family in families})
+
+
+def seed(family, kinds, targets, writer, execute, version, controls):
+    """Obtain first native receipts before publishing a family in the matrix.
+    The aggregate subsequently verifies every digest through export_unit.
+    """
+    registry = {family: (kinds, targets)}
+    jobs = routes(cases(), [family], registry, lambda unit, dest: writer(lower(unit), dest))
+    return _measure(jobs, {family: (execute, version, controls)})
+
+
+def _measure(jobs, engines):
     receipts = {}
-    for _, key, inputs, code, expected in routes(cases() if rows is None else rows, families):
+    for _, key, inputs, code, expected in jobs:
         if key in receipts:
             continue
         family, kind, dest, input_hash, *outputs = key
-        execute, version, _ = adapters(family)
+        execute, version, _ = engines[family]
         actual = [execute(dest, text, kind, inputs) for text in code]
         if not same(actual, expected):
             raise ValueError(f"{family}/{kind} -> {dest}: expected {expected!r}, observed {actual!r}")
         receipts[key] = dict(family=family, kind=kind, target=dest, inputs_sha256=input_hash,
                              outputs=outputs, runtime=version(dest), values=actual)
-    for family in families:
-        adapters(family)[2]()
+    for _, _, check in engines.values():
+        check()
     return list(receipts.values())
 
 
@@ -193,7 +219,7 @@ def main():
     args = parser.parse_args()
     families = args.families or list(FAMILIES)
     if args.portable:
-        families = [family for family in families if family not in ("predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics")]
+        families = [family for family in families if family not in ("predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics", "scalar-jvm", "conductance-modelica")]
     records = measure(families)
     args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print(f"{len(records)} distinct pairs of standalone target programs matched")

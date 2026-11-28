@@ -31,9 +31,13 @@ SOURCES = {
 KINDS = {kind for kind, _, _ in SOURCES.values()}
 
 
-@lru_cache(maxsize=len(SOURCES))
-def _shape(language):
-    _, marker, source = SOURCES[language]
+# Additional syntax can lower to an existing Bled operation. Its execution
+# and output contract remain owned by the original operation.
+C_CONTACT = ("selected_contact", "#include <stdbool.h>\nbool motor(bool Start, bool Enable) { return selected_contact; }")
+
+
+@lru_cache(maxsize=None)
+def _shape(language, marker, source):
     tree = read(language, source)["tree"]
 
     def paths(node):
@@ -48,18 +52,27 @@ def _shape(language):
     return tree, path
 
 
-def operands(language, tree):
-    if language not in SOURCES:
-        return None
-    ref, path = _shape(language)
+def _capture(language, marker, source, tree):
+    ref, path = _shape(language, marker, source)
     for i in path:
         if (not isinstance(tree, list) or len(tree) != len(ref)
                 or tree[:i] != ref[:i] or tree[i + 1:] != ref[i + 1:]):
             return None
         tree, ref = tree[i], ref[i]
-    if not isinstance(tree, str):
+    return tree if isinstance(tree, str) else None
+
+
+def operands(language, tree):
+    if language == "c":
+        contact = _capture(language, *C_CONTACT, tree)
+        if contact in ("Start", "Enable"):
+            return "rung", {"contact": contact, "coil": "Motor"}
+    if language not in SOURCES:
         return None
-    kind = SOURCES[language][0]
+    kind, marker, source = SOURCES[language]
+    tree = _capture(language, marker, source, tree)
+    if tree is None:
+        return None
     if kind in banking_profiles.KINDS:
         args = banking_profiles.operands(kind, tree)
         return (kind, args) if args is not None else None

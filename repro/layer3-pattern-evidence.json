@@ -4252,5 +4252,975 @@
         ]
       ]
     ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "subtract",
+    "target": "java",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "8d8547258aacf315221c83aa1b6835de48427026a264dd2123483812a02c9abb",
+      "02ea5ec6bdbcb88f7e3a2c000b43fa2ede008c96d43625cbf20269ce80caaf96"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "subtract",
+    "target": "kotlin",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "6aed1e86fa9a63e21a155abde76dbfa4fc5f54b0867b86c62529c5aa5e2a5afe",
+      "ea2bf3dc5fe4046ffaa1fcb1924b0954061ea82b6e14412e60e739414438e59b"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "subtract",
+    "target": "scala",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "6e7e08be73b7ff4cfa86f9ff4d459e4e7a073f0dabac083f743359d5557135d0",
+      "7289f3535edfe789d3c1b6c827a8ffa5a590c8a4149890764067b1d3d1e38127"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "fee",
+    "target": "java",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "570ba5ef0d99fddbc00e09e7c450fb86bd59c630f4a71e0547490d2aba82d7a7",
+      "2b0769d2ac8cd2d08526cd64a19b2d48bf098379975e6633d1caf31286582717"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "fee",
+    "target": "kotlin",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "a46959f33c809c1ca2e443e04b2bd8bfb6513b13312da403a2705522c60f0934",
+      "525b5a1a069df8bf0bf0008e9d32d9a72e25920990508fee22b9750b4255c021"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "fee",
+    "target": "scala",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "fec090eaf4c87250a0d625d951499980b838f6321867bc9691d604692abebc65",
+      "d4b912b3dab437754ae44c6bb45aef49d1689a16aa3b5bba2fa6e2320ff4e941"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "invocations",
+    "target": "java",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "65a3294039f09bec303c0956983e2466eb1602ab7fb11ad9b629b6f47ff0c2eb",
+      "32718f09f52f583a4195ccd57134fe783e9737044616e7128a3da86d2122c771"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "invocations",
+    "target": "kotlin",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "2b42c0016528ffe39dbf0ab76625013f287f5db755a88fbe075d40cfc9e0b290",
+      "d0b01f542abd5aa757b2e39f21101e373b5cf013fef2014115c8ca3a9959f5da"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "invocations",
+    "target": "scala",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "ecde5c03ca4a2224346ab03b1c613b47e50357594c0f12c6285a4cb82330c6f2",
+      "9f4f6c33b09908488f51d62c06664c7d0b630b06690a136a04b7e6a93c42fa82"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "current",
+    "target": "java",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "fbc144b78eab0c84a35c068879ab25a1e625a6d27e8427c230c6b759518d471e",
+      "9924e9a49c41aea66d444e0ee210baaf84b292db67fedfeb95c31c0c7fb0bc94"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "current",
+    "target": "kotlin",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "49b6348227a79da3a22e9541015f06b356b94b64da90a8327da5bc1bd26a9e6f",
+      "bc85949c10b1acbb4038a75375f6c4c507559d6282325c35a61fc999712d9557"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "current",
+    "target": "scala",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "2c535b7102234a736ab7e8dc107bf0b8e08fd2f1ebefce0513278deef831ba9e",
+      "f468627fc119337f0a493d2c3438f4c6031202caa3277696448d0824c95a1417"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "derivative",
+    "target": "java",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "fbc144b78eab0c84a35c068879ab25a1e625a6d27e8427c230c6b759518d471e",
+      "9924e9a49c41aea66d444e0ee210baaf84b292db67fedfeb95c31c0c7fb0bc94"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "derivative",
+    "target": "kotlin",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "49b6348227a79da3a22e9541015f06b356b94b64da90a8327da5bc1bd26a9e6f",
+      "bc85949c10b1acbb4038a75375f6c4c507559d6282325c35a61fc999712d9557"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "derivative",
+    "target": "scala",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "2c535b7102234a736ab7e8dc107bf0b8e08fd2f1ebefce0513278deef831ba9e",
+      "f468627fc119337f0a493d2c3438f4c6031202caa3277696448d0824c95a1417"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "counter",
+    "target": "java",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "135fb917206054ccdcea0326045fdc5990348d2eb77eff4e10cc162a85422e25",
+      "8b98ab7399e2ea243532e34ee3eee0eed2e6dd408194e2417092ccd591204595"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "counter",
+    "target": "kotlin",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "ab64672c0430c1b4e68e6596678f6f0ad36cf7b96cd43eb90715a6268d4efc85",
+      "3a5e20298d2e656c1575c66eb61881c7d82430cb7e881dc43f9cd2e658765aa7"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "counter",
+    "target": "scala",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "9e8bf123973539f9a887e9c4f6e2e2d8e8e3c16bf2e556339868f28c17b3e066",
+      "9bcf2afd6baf5d7abf3f04a6eeac202558e714545c2a0dcc64456cead521c22a"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "bounded-predicate",
+    "target": "java",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "79a4bb43a2fd35c12a8e9a06bfcf2a4bf479878a2e4c3721693403c60c72965d",
+      "9318102e84c4b07bfd0cdfdb3335ac83a5193ffe111ed7d470b53146dffe896c"
+    ],
+    "runtime": "openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "bounded-predicate",
+    "target": "kotlin",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "193ef2c9ff04459d901df9686cd4f01185c9649c7f94f4ccdf8be345af07f90c",
+      "01aecb5fc95b0e1bf9d044ca13e5da911d33be75207f52fa33f85377ef556348"
+    ],
+    "runtime": "info: kotlinc-jvm 2.1.21 (JRE 17.0.11+9-Ubuntu-1) / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-jvm",
+    "kind": "bounded-predicate",
+    "target": "scala",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "06a34cc78b202111a3233f811172bcc46b3def880b708ddb09c001da3554da78",
+      "4f457e022c73988a05422da0b3fcd656162c8c8e0683fe9528baedf047d94273"
+    ],
+    "runtime": "Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL / openjdk 17.0.11 2024-04-16",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "conductance-modelica",
+    "kind": "current",
+    "target": "modelica",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "55a9dcf8ec19de1388f9611ff7da9245d70025ef1a90fe416067159167f082a5",
+      "fe621945c8ed6ae222b2295a9ca6b17d866586e62070085274996b4a038a7004"
+    ],
+    "runtime": "OpenModelica 1.25.3",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "filter-rows",
+    "target": "ruby",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "c1dff9dd09edcb03b9406d8484ccfa5b173665c28207b3897a5bebe106e0d549",
+      "1583b13daf00134cdd5f194afeda57b2f2519f0c2a421b5fa843dcb6c829fbce"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "filter-rows",
+    "target": "php",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "c2aefb29160688ac4553a2c10d8198429f62a20e98b8134a7b12bfb943d77d94",
+      "0b907c61b0a9d1d34cb39b3ce0c8f34ce2788db1190c3096ac324c650bc88f6d"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "select",
+    "target": "ruby",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "c2aee8b8976b261cf5f9e6eb65a875713f844e5bf0f205e9f60a7a66a94ebe08",
+      "f37432f0a05020513794768f77e499c26e7b44807eac15614fb545ef95e103b8"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "select",
+    "target": "php",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "d301fffc42e0b4d25677c45f26861467706b4f495b4f6c067bca67363223874b",
+      "2c46f2e040875922595c1a9cae5158cc32cc71a2296213b621f00ae4376181be"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "graph-nodes",
+    "target": "ruby",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "9a4fd3cdb49b33d1dc5b881e18453183af70d2adfcb16f91d6f4f201232a4a33",
+      "483fa496a3681780628afa93547b39fe976dab58042b6723a31395b331704eb6"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "graph-nodes",
+    "target": "php",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "b6c4344bee51f22a414e9775785bc5ff926e0fd81798ab722c310b5549fcedf1",
+      "9c39911482f2b839b269b2212be342763e587c2de04bca1dd54a9771a551e460"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "bindings",
+    "target": "ruby",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "2c631a7ffd611e60d2a6ab9f22e9b3d21b75e45b4d0d52c6f49f5fcaf6c8fa7c",
+      "edbb6ccc1a62eac5edeffc99bc6d5db372df6abe4884e646bda2d0f572baff1a"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "bindings",
+    "target": "php",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "69e9f597189757a113453966df2e4aa50dac6fe029404996595898ca8739d6be",
+      "095998590664ec77abdc6aa512a531fca6fd924ca60cffcc64d216e51a3e3081"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "echo-if",
+    "target": "ruby",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "f19516c15a7d7fff633fcfd620b7e2c9091424beadb7022b371d12b0631b162c",
+      "4c63ee9fdc65d712eeb2a5ab2bc99d9be423173f4b1c82f6ec8775f6d89b479e"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "echo-if",
+    "target": "php",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "3e31aef51ac453824a5912c91a9af280c226200a11a11a5865e122e0b48751cb",
+      "1f0d8643d13431264084707b957cc6e4885076cb01346106a9c208edae7328bb"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "awk",
+    "target": "ruby",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "94d036598cea212a8d78c52428f3dea840d5f49598bf97e9f901a3a80a09d461",
+      "827167016866cadc7bf9075f094adcbbb59b9cf5c51edf3ff21ac6f122652f96"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "awk",
+    "target": "php",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "4a0bc9528611e3a54766ecbdebb5e8455721a7bb14656aa163b638f86d645000",
+      "4e0f5d23fb7be7b2c7fce10a3ad5de2a110c8e9a231aa0c2910cc15a1733e3a6"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "outdated",
+    "target": "ruby",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "da1bca11563c54a5ad7d752c5b69b71633d0441b4d76082dcc412741b715f9b9",
+      "4646b03425e740bb9a82fabd8461113444164ac6850aa5ffb7fe0ebad908ce7a"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "record-dynamic",
+    "kind": "outdated",
+    "target": "php",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "325abd67206e07fa7aa4fe6f56c1ab0f30c93351e867e2d4c7f6c3b613c25a68",
+      "38d0da4ad3379e2cd2d60bd4b7df7070e14f96cf7f2dfe6d3236a6397320d587"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
   }
 ]

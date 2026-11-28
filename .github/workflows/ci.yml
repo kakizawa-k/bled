@@ -81,6 +81,13 @@ jobs:
           name: layer3-embedded-examples
           path: embedded-receipts.json
           if-no-files-found: error
+      - name: Run generated scalar functions in R and Julia
+        run: python -X utf8 -B repro/layer3_scalar_science.py --targets r julia --out scalar-r-julia.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-r-julia
+          path: scalar-r-julia.json
+          if-no-files-found: error
       - name: Compare R and Julia science inputs with Bled, SQLite and GNU awk
         run: python -X utf8 -B repro/layer3_examples.py --science --out science-receipts.json
       - uses: actions/upload-artifact@v4
@@ -133,6 +140,19 @@ jobs:
           python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
           npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
           echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
+      - name: Run generated MATLAB scalar functions in GNU Octave
+        run: python -X utf8 -B repro/layer3_scalar_science.py --targets matlab --out scalar-matlab.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-scalar-matlab
+          path: scalar-matlab.json
+          if-no-files-found: error
+      - name: Compile and run scalar methods in Java, Kotlin and Scala
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-jvm --out jvm-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-jvm-patterns
+          path: jvm-patterns.json
       - name: Compare standalone WGSL compute predicates
         env:
           PYTHONFAULTHANDLER: "1"
@@ -264,6 +284,13 @@ jobs:
           (Join-Path $folder "tools") >> $env:GITHUB_PATH
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
+      - name: Run generated predicates in SQL Server and Power Query
+        run: python -X utf8 -B repro/layer3_predicate_windows.py --out windows-predicates.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-windows-predicates
+          path: windows-predicates.json
+          if-no-files-found: error
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py windows.json --out layer3-windows.json
@@ -346,11 +373,17 @@ jobs:
       - name: Execute emitted target fragments in the native reference tools
         run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
       - name: Measure the two-terminal conductance in OpenModelica and ngspice
-        run: python -X utf8 -B repro/layer3_conductance_modelica.py --verify-source --out conductance-modelica.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families conductance-modelica --out conductance-modelica.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-conductance-modelica
           path: conductance-modelica.json
+      - name: Compare a C contact with PLCopen Ladder, Structured Text and scripts
+        run: python -X utf8 -B repro/layer3_examples.py --contacts --out contact-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-contact-examples
+          path: contact-receipts.json
       - name: Execute the generated st observation
         run: python -X utf8 -B repro/layer3_domains.py --targets st --out domain-st.json
       - uses: actions/upload-artifact@v4
@@ -449,6 +482,14 @@ jobs:
         with:
           name: layer3-wgsl-patterns
           path: evidence/wgsl-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-jvm-patterns
+          path: evidence/jvm
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-conductance-modelica
+          path: evidence/conductance
       - run: >-
           python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
           evidence/new/domain-receipts.json evidence/original/domain-opencl.json
@@ -461,6 +502,7 @@ jobs:
           --pattern-evidence evidence/patterns/pattern-receipts.json
           evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
           evidence/wgsl-patterns/wgsl-patterns.json evidence/wgsl-patterns/graphics-patterns.json
+          evidence/jvm/jvm-patterns.json evidence/conductance/conductance-modelica.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:
