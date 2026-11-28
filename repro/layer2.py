@@ -42,7 +42,28 @@ def measure(row):
         return dict(report, status="MISMATCH", reason="Bled differs from the boundary oracle")
     try:
         report["version"] = version(key, ROOT)
+        if key == "ladder":
+            rejected = []
+            for src in sources:
+                try:
+                    reference(key, src, kind, data)
+                except layer2_extended.RejectedFixture as exc:
+                    rejected.append(str(exc))
+            if len(rejected) != 2:
+                raise ValueError("expected the published rung pair to fail PLCopen schema validation")
+            repaired = [s.replace("<connectionPointOut/>", '<connectionPointOut formalParameter="OUT"/>', 1)
+                        for s in sources]
+            corrected = [lower(ingest.read(key, s)) for s in repaired]
+            reference_values = [reference(key, s, kind, data) for s in repaired]
+            bled_values = [[plan.execute(v) for v in data] for plan in corrected]
+            if not (same(bled_values, expected) and same(reference_values, expected)
+                    and not same(reference_values[0], bled_values[1]) and not same(reference_values[1], bled_values[0])):
+                return dict(report, status="MISMATCH", reason="corrected PLCopen rung disagrees")
+            return dict(report, status="REPAIRED", reason=rejected[0], original_rejections=rejected,
+                        corrected={"sources":repaired,"reference":reference_values,"bled":bled_values})
         report["reference"] = [reference(key, src, kind, data) for src in sources]
+    except layer2_extended.NoReference as exc:
+        return dict(report, status="NO_REFERENCE", reason=str(exc))
     except MissingReference as exc:
         return dict(report, status="ENV", reason=str(exc))
     except ReferenceError as exc:
@@ -123,7 +144,7 @@ def main(argv):
         if not same(record, published):
             print("current observations differ from the published matrix")
             ok = False
-    if args.case and reports[0]["status"] in ("ENV", "UNSUPPORTED"):
+    if args.case and reports[0]["status"] in ("ENV", "UNSUPPORTED", "NO_REFERENCE"):
         return 2
     return 0 if ok else 1
 

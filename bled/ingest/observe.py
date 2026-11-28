@@ -186,8 +186,11 @@ def _ladder(tree):
                 ids[role] = value
             elif kind == ns+"position":
                 continue
-            elif kind == ns+"connectionPointOut" and value == [] and role != "coil":
-                continue
+            elif kind == ns+"connectionPointOut" and role != "coil":
+                if value == [] or (role == "leftPowerRail" and len(value) == 1
+                                   and value[0][:2] == ["attribute", "formalParameter"]):
+                    continue
+                raise Unsupported("expected a single normally open output pin")
             elif kind == ns+"connectionPointIn" and role != "leftPowerRail":
                 match value:
                     case [[link, None, [["attribute", "refLocalId", ref]]]] if link == ns+"connection":
@@ -289,6 +292,8 @@ class Plan:
             return a["n"] * data
         if self.kind in ("block-store", "grid-store"):
             buf = list(data["buffer"])
+            if self.kind == "block-store" and data["groups"] != 1:
+                raise ValueError("multiple blocks would write the same output positions")
             count = data["lanes"] if self.kind == "block-store" else data["lanes"] * data["groups"]
             if not (0 < count <= len(buf) and data["groups"] > 0):
                 raise ValueError("invalid launch range")

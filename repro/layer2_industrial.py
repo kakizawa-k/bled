@@ -1,6 +1,5 @@
 """Execute the original industrial fragments with the external compilers and solvers."""
 import csv
-import json
 import os
 from pathlib import Path
 
@@ -17,7 +16,11 @@ def run_ladder(source, data, work, call):
     header += '</coordinateInfo></contentHeader><types><dataTypes/><pous><pou name="Motor" pouType="function"><interface><returnType><BOOL/></returnType><inputVars>'
     header += "".join(f'<variable name="{k}"><type><BOOL/></type></variable>' for k in ("Start","Enable"))
     (work/"rung.xml").write_text(header+'</inputVars></interface><body>'+source+'</body></pou></pous></types><instances><configurations/></instances></project>')
-    call(["xvfb-run","-a","/usr/bin/python3",Path(__file__).with_name("layer2_beremiz.py")],work)
+    out, _ = call(["xvfb-run","-a","/usr/bin/python3",Path(__file__).with_name("layer2_beremiz.py")],
+                  work, allowed=(0,3))
+    if out.strip() == "PLCOPEN_MISSING_FORMAL_PARAMETER":
+        from layer2_extended import RejectedFixture
+        raise RejectedFixture("PLCopen TC6: leftPowerRail.connectionPointOut requires formalParameter")
     result = []
     for scans in data:
         lines = [f'printf("%d\\n", (int)MOTOR(1, NULL, {int(s["Start"])}, {int(s["Enable"])}));' for s in scans]
@@ -28,7 +31,7 @@ def run_ladder(source, data, work, call):
 def _compile_st(work,call,lines):
     lib = Path(os.environ["BLED_MATIEC_LIB"])
     call(["iec2c","-I",lib,"fee.st"], work)
-    driver = ('#include <stdio.h>\n#include "iec_std_lib.h"\n#include "POUS.h"\n#include "POUS.c"\nint main(void){\n' +
+    driver = ('#include <stdio.h>\n#include "iec_std_lib.h"\n#include "accessor.h"\n#include "POUS.h"\n#include "POUS.c"\nint main(void){\n' +
               '\n'.join(lines) +
               '\nreturn 0;}')
     (work/"probe.c").write_text(driver)

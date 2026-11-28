@@ -33,6 +33,7 @@ def vectors(kind):
     if kind in ("block-store","grid-store"):
         data = [dict(buffer=[1,2,3,4],lanes=1,groups=1), dict(buffer=[9,3,-1,4,2],lanes=2,groups=2)]
         if kind == "block-store":
+            data[1]["groups"] = 1
             return data, [[[7,2,3,4],[7,7,-1,4,2]], [[8,2,3,4],[8,8,-1,4,2]]]
         return data, [[[7,2,3,4],[7,7,7,7,2]], [[8,2,3,4],[8,8,8,8,2]]]
     if kind == "position":

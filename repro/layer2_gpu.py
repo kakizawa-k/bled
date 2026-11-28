@@ -1,5 +1,4 @@
 """Observe compiled shaders on the CI runner's Mesa software device."""
-import array
 import struct
 
 
@@ -63,3 +62,22 @@ def observe(lang, source, data, work, call):
     ctx.release()
     return result
 
+
+
+def cuda(source, data, work, call):
+    # This kernel uses threadIdx, so only a single block is race-free.
+    result = []
+    for row in data:
+        if row["groups"] != 1:
+            raise ValueError("expected one CUDA block")
+        buf = row["buffer"]
+        code = '#include <cuda_runtime.h>\n#include <stdio.h>\n' + source
+        code += '\nint main(){int h[]={' + ','.join(map(str,buf)) + '}, *p;'
+        code += 'if(cudaMalloc(&p,sizeof h) || cudaMemcpy(p,h,sizeof h,cudaMemcpyHostToDevice))return 1;'
+        code += f'scale<<<1,{row["lanes"]}>>>(p);'
+        code += 'if(cudaDeviceSynchronize() || cudaMemcpy(h,p,sizeof h,cudaMemcpyDeviceToHost))return 2;'
+        code += 'for(int x:h)printf("%d\\n",x);cudaFree(p);}'
+        (work/"scale.cu").write_text(code)
+        call(["nvcc","scale.cu","-o","probe"],work)
+        result.append([int(s) for s in call([work/"probe"],work)[0].splitlines()])
+    return result

@@ -27,14 +27,19 @@ PROBES = {
 
 # A missing service cannot be inferred from a license or from the source language.
 # Describe the exact integration the canonical runner does not provision.
+class RejectedFixture(ValueError):
+    """The reference processor rejected the published source."""
+
+
+class NoReference(Exception):
+    """No independent reference integration has been established for this row."""
+
+
 GAPS = {
     "rpg": "IBM i ILE RPG packed-decimal assignment and overflow observer",
     "pli": "Enterprise PL/I FIXED DEC assignment and overflow observer",
-    "abap": "SAP ABAP application server/session for CHECK inside a procedure",
     "apex": "authenticated Salesforce Apex sandbox for the static method",
-    "sas": "SAS DATA step session to materialize the filtered dataset",
     "dax": "tabular DAX engine with an Amount measure in filter context",
-    "cuda": "CUDA driver/device and nvcc for the block-indexed kernel",
 }
 
 PACKAGES = {"openqasm": "amazon-braket-default-simulator",
@@ -42,6 +47,23 @@ PACKAGES = {"openqasm": "amazon-braket-default-simulator",
 
 
 def version(lang, work, call, missing):
+    if lang == "cuda":
+        if not shutil.which("nvcc") or not shutil.which("nvidia-smi"):
+            raise missing("nvcc and an NVIDIA CUDA device are required")
+        gpu = call(["nvidia-smi","-L"],work)[0].strip()
+        if not gpu.startswith("GPU "):
+            raise missing("no CUDA device reported by nvidia-smi")
+        return call(["nvcc","--version"],work)[0].splitlines()[-1]
+    if lang == "sas":
+        if not shutil.which("sas"):
+            raise missing("SAS batch executable and session")
+        return call(["sas","-version"],work)[0].strip()
+    if lang == "abap":
+        path = os.environ.get("BLED_ABAP_TOOLS")
+        if not path:
+            raise missing("abaplint transpiler and runtime")
+        package = Path(path)/"node_modules/@abaplint/transpiler-cli/package.json"
+        return "abaplint transpiler/runtime " + json.loads(package.read_text())["version"]
     if lang in ("vba","tsql","powerquery"):
         import layer2_windows
         return layer2_windows.version(lang,work,call,missing)
@@ -72,7 +94,7 @@ def version(lang, work, call, missing):
     if lang == "verilogams":
         return call(["openvaf-r","--version"],work)[0].strip() + " / " + next(x.strip("* ") for x in call(["ngspice","--version"],work)[0].splitlines() if "ngspice-" in x)
     if lang in GAPS:
-        raise missing(GAPS[lang])
+        raise NoReference(GAPS[lang])
     if lang in PACKAGES:
         pkg = PACKAGES[lang]
         try:
@@ -162,6 +184,7 @@ def _pred(lang, source, data, work, call):
         program = "extends SceneTree\n"+source+'\nfunc _init():\n\tfor x in ['+csv+']:\n\t\tprint(int(free_fee(x)))\n\tquit()'
     elif lang == "lean":
         file, cmd = "Fee.lean", ["lean","--run","Fee.lean"]
+        program += 'instance (x : Nat) : Decidable (free x) := by unfold free; infer_instance\n'
         program += 'def main : IO Unit := do\n  for x in (['+csv+'] : List Nat) do\n    IO.println (if free x then 1 else 0)'
     else:
         raise ValueError("no predicate reference for "+lang)
@@ -186,8 +209,47 @@ def _neo4j():
 
 
 def execute(lang, source, kind, data, call):
-    with TemporaryDirectory() as tmp:
+    with TemporaryDirectory(dir=os.environ.get("BLED_ABAP_TOOLS") if lang == "abap" else None) as tmp:
         work = Path(tmp)
+        if lang == "abap":
+            (work/"src").mkdir()
+            program = ("REPORT zfee.\nFORM test USING amount TYPE i.\n"+source+
+                       "\nWRITE / 'hit'.\nENDFORM.\nSTART-OF-SELECTION.\n")
+            program += "\n".join(f"PERFORM test USING {n}.\nWRITE / 'end'." for n in data)
+            (work/"src/zfee.prog.abap").write_text(program)
+            (work/"abap_transpile.json").write_text(json.dumps({"input_folder":"src","output_folder":"output",
+                    "libs":[], "write_unit_tests":False,"options":{"ignoreSyntaxCheck":False}}))
+            tool = Path(os.environ["BLED_ABAP_TOOLS"])/"node_modules/@abaplint/transpiler-cli/abap_transpile"
+            call(["node",tool],work)
+            lines = call(["node","output/project/zfee.prog.mjs"],work)[0].splitlines()
+            values, hit = [], False
+            for line in lines:
+                if line == "hit":
+                    hit = True
+                elif line == "end":
+                    values.append(hit)
+                    hit = False
+                else:
+                    raise ValueError("unexpected ABAP output")
+            return values
+        if lang == "cuda":
+            from layer2_gpu import cuda
+            return cuda(source,data,work,call)
+        if lang == "sas":
+            result = []
+            for rows in data:
+                setup = "data orders; length id $10 amount 8;\n"
+                for row in rows:
+                    amount = "." if row["amount"] is None else str(row["amount"])
+                    setup += f"id='{row['id']}'; amount={amount}; output;\n"
+                setup += "stop;run;\n"
+                output = "data _null_; set big; file 'rows.txt'; put id; run;"
+                (work/"fee.sas").write_text(setup + source + "\n" + output)
+                (work/"rows.txt").write_text("")
+                call(["sas","-sysin","fee.sas","-log","run.log","-print","out.lst"],work)
+                by_id = {r["id"]:r for r in rows}
+                result.append([by_id[line.strip()] for line in (work/"rows.txt").read_text().splitlines()])
+            return result
         if lang in ("vba","tsql","powerquery"):
             import layer2_windows
             return layer2_windows.execute(lang,source,data,work,call)

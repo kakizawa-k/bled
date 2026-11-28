@@ -12,6 +12,9 @@ from PLCControler import PLCControler
 controller = PLCControler()
 error = controller.OpenXMLFile(str(Path("rung.xml").resolve()))
 if error:
+    if "formalParameter" in str(error) and "required" in str(error):
+        print("PLCOPEN_MISSING_FORMAL_PARAMETER")
+        sys.exit(3)
     raise ValueError(error)
 program, errors, _ = controller.GenerateProgram(noconfig=True)
 if errors:
