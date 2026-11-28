@@ -6,7 +6,7 @@ import sys
 
 from layer1 import cases
 from layer2 import same
-from layer3 import COBOL_INPUT, COMPUTE_INPUTS, CUDA_INPUT, HDL_INPUTS, ISA_INPUTS, QUERY_INPUTS, RECEIPTS, matrix
+from layer3 import DOMAIN_SOURCES, domain_source_examples, COBOL_INPUT, COMPUTE_INPUTS, CUDA_INPUT, HDL_INPUTS, ISA_INPUTS, QUERY_INPUTS, RECEIPTS, matrix
 import layer3_alternate_sources
 from layer3_hdl_inputs import examples as hdl_examples
 from layer3_query_inputs import examples as query_examples
@@ -176,6 +176,19 @@ def evidence_faults():
         except ValueError:
             continue
         raise ValueError(f"swapped {path.name} results escaped detection")
+    fresh = json.loads(DOMAIN_SOURCES.read_text(encoding="utf8"))
+    required = {"modelica": "verilogams", "html": "css", "rust": "gcode", "c": "alloy", "javascript": "openqasm"}
+    for example in domain_source_examples():
+        lang = example["language"]
+        if lang not in required:
+            continue
+        receipt = next(r for r in fresh if r["language"] == lang)
+        fewer_originals = [r for r in original if r["id"] != required[lang]]
+        try:
+            layer3_alternate_sources.apply(current, [example], [receipt], fewer_originals, domain, patterns)
+        except ValueError:
+            continue
+        raise ValueError(f"{lang}: credited a domain target without its native result")
     fewer = [r for r in patterns if (r["kind"], r["target"]) != ("subtract", "java")]
     try:
         layer3_alternate_sources.apply(current, fixtures, circuits, original, domain, fewer)
@@ -190,7 +203,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and forty-three receipt faults checked")
+        print("Strict comparison, profile refusals and forty-eight receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

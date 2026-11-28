@@ -2,11 +2,11 @@
 
 [English](layer3-matrix.md)
 
-6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,423方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
+6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,461方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
 
-一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計860方向です。
+一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計898方向です。
 
-異なる形式間の6,642方向のうち3,346方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は72/82です。全6,724方向のうち、実行一致を確認できていないのは3,301方向です。
+異なる形式間の6,642方向のうち3,384方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は77/82です。全6,724方向のうち、実行一致を確認できていないのは3,263方向です。
 
 元の処理系で観測できた77入力のうち、77入力でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。RPG・PL/I・Apex・VBA・SASは、今回の入力例を元の処理系で照合できていません。
 
@@ -29,7 +29,7 @@ python repro/layer3.py --hdl-input-evidence hdl-inputs.json
 
 ## 基幹業務・問い合わせ・CPU命令・GPUでの減算
 
-SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額を求めました。CUDAでは同じ減算をバッファの各要素に適用してRTX 4090で実行しました。入力が−1なら、7を引く版が−8、8を引く版が−9になります。GPUでは複数ブロックでの実行とバッファ前後の保護領域を、データベースでは各入力に対して整数が1件返ることを確認しました。
+SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額を求めました。CUDAとMetalでは同じ減算をバッファの各要素に適用し、RTX 4090とmacOSのMetalデバイスで実行しました。入力が−1なら、7を引く版が−8、8を引く版が−9になります。GPUでは複数ブロックでの実行とバッファ前後の保護領域を、データベースでは各入力に対して整数が1件返ることを確認しました。
 
 COBOLでは符号付きのバイナリ項目に差引額を格納しました。x86-32、AArch64、RV32Iの元命令をLLVM MCでアセンブルし、Unicornで実行して結果レジスタを読みました。OpenCL CとWGSLはPoCLとWebGPUで実行し、空入力・複数ワークグループ・バッファ前後の保護領域も検証しました。各行で同じ符号付き入力と2通りのソースを使っています。
 
@@ -38,6 +38,7 @@ COBOLでは符号付きのバイナリ項目に差引額を格納しました。
 | SQL | 35 | 28 |
 | Cypher | 35 | 28 |
 | SPARQL | 35 | 28 |
+| Metal Shading Language | 35 | 33 |
 | OpenCL C | 35 | 33 |
 | WGSL | 35 | 4 |
 | x86 assembly | 35 | 32 |
@@ -58,6 +59,28 @@ python repro/layer3.py --query-input-evidence queries.json cypher.json --cuda-in
 ```
 
 [データベースの元処理系の実測値](../repro/layer3-query-input-evidence.json)・[CUDA入力の実測値](../repro/layer3-cuda-input-evidence.json)
+
+## 分野ごとの追加の入力例
+
+| 入力 | 比較した振る舞い | 一致 | 新たに一致した生成先 |
+| --- | --- | --- | --- |
+| Modelica | Modelicaの2端子素子。両端の電流の大きさが等しく、符号が逆になることを測定。 | 26 | Verilog-AMS |
+| HTML | スタイルを含むHTML文書。クラスに合う要素の余白と、インライン指定による上書きを観測。 | 3 | CSS |
+| Rust | Rustの水平移動。Xが−7のとき相対指定7なら0、絶対指定7なら7。Y座標と送り速度も保持。 | 3 | G-code |
+| C | Cの符号付き5ビット項目。Alloy述語とコンパイルしたCで共通入力の結果が一致。Cの追加検査では表現可能な32個の値をすべて確認。 | 32 | Alloy |
+| JavaScript | JavaScriptの回路が7個または8個の量子ビットをゼロ状態で準備します。添字7の測定は7個のときは範囲外、8個のときは0です。生成先は別のOpenQASMシミュレーターで照合しました。 | 3 | OpenQASM |
+
+```sh
+python repro/layer3_modelica_inputs.py --out modelica-source.json
+python repro/layer3_style_inputs.py --out html-source.json
+python repro/layer3_cnc_inputs.py --out rust-cnc.json
+python repro/layer3_bitfield_inputs.py --out c-five-bit.json
+python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
+python repro/layer3_quantum_inputs.py --out js-quantum.json
+python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json
+```
+
+[元の処理系による測定記録](../repro/layer3-domain-source-evidence.json)
 
 ## XSLTの表をHTMLに書き出す
 
@@ -306,13 +329,13 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
-| ✓ | 3423 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
+| ✓ | 3461 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
 | S | 148 | 生成済み。元の処理系で観測できず |
 | T | 76 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 3068 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 3030 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
-一致した方向のうち、同一分野内は352方向、分野をまたぐものは3071方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
+一致した方向のうち、同一分野内は353方向、分野をまたぐものは3108方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
 ## 比較の範囲
 
@@ -358,18 +381,18 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 
 | 入力／出力 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Web・サーバー | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 24/40 |
-| 2 OS・組み込み・低レベル | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 8/28 | 37/56 | 22/42 | 12/35 |
+| 1 Web・サーバー | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 25/40 |
+| 2 OS・組み込み・低レベル | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 9/28 | 37/56 | 22/42 | 13/35 |
 | 3 スマホ・デスクトップ | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 15/20 | 5/20 | 35/40 | 20/30 | 15/25 |
 | 4 銀行・基幹業務・企業システム | 15/48 | 13/42 | 7/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 6/24 | 2/24 | 10/48 | 6/36 | 3/30 |
 | 5 通信・分散処理・関数型 | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
 | 6 科学計算・統計 | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
 | 7 データベース・データ分析 | 56/64 | 48/56 | 14/40 | 0/48 | 14/56 | 32/48 | 40/64 | 0/64 | 24/32 | 8/32 | 27/64 | 16/48 | 0/40 |
-| 8 GPU・映像・ゲーム | 43/64 | 32/56 | 16/40 | 4/48 | 20/56 | 22/48 | 31/64 | 24/64 | 15/32 | 5/32 | 23/64 | 14/48 | 6/40 |
+| 8 GPU・映像・ゲーム | 48/64 | 38/56 | 18/40 | 4/48 | 22/56 | 26/48 | 36/64 | 24/64 | 18/32 | 6/32 | 26/64 | 16/48 | 6/40 |
 | 9 半導体・電子回路 | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
-| 10 工場・工作機械・物理シミュレーション | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 3/16 | 5/16 | 9/32 | 5/24 | 3/20 |
+| 10 工場・工作機械・物理シミュレーション | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 4/16 | 5/16 | 9/32 | 5/24 | 3/20 |
 | 11 運用・自動化・ビルド | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
-| 12 文書・画面・データ変換 | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 14/36 | 0/30 |
+| 12 文書・画面・データ変換 | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 15/36 | 0/30 |
 | 13 設計検証・論理・量子計算 | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 4/20 | 24/40 | 14/30 | 11/25 |
 
 ## 分野ごとに置いた前提
@@ -533,7 +556,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | HLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | WGSL | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | ✓³ | – | ✓³ | – | – | – | – | – |
+| Metal Shading Language | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -620,7 +643,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | – | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -707,7 +730,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – |
 | HLSL | – | – | – | – | – |
 | WGSL | – | ✓³ | – | – | ✓⁵ |
-| Metal Shading Language | – | – | – | – | – |
+| Metal Shading Language | – | ✓⁵ | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | – | ✓⁵ | – | – | ✓⁵ |
@@ -881,7 +904,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
 | WGSL | – | – | ✓³ | – | – | – | ✓⁵ |
-| Metal Shading Language | – | – | – | – | – | – | – |
+| Metal Shading Language | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | – | – | ✓⁵ | – | – | – | ✓⁵ |
@@ -968,7 +991,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
-| Metal Shading Language | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
@@ -1055,7 +1078,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | – | ✓³ | – | – |
-| Metal Shading Language | – | – | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
@@ -1229,7 +1252,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – |
-| Metal Shading Language | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | Lua | ✓³ | ✓³ | ✓³ | – |
 | GDScript | ✓³ | ✓³ | ✓³ | – |
 | Verilog | ✓ | ✓ | ✓ | – |
@@ -1239,7 +1262,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Ladder diagram | – | – | – | – |
 | Structured Text | ✓³ | ✓³ | ✓³ | – |
 | G-code | – | – | – | – |
-| Modelica | – | – | – | – |
+| Modelica | – | – | – | ✓⁵ |
 | Bash | – | – | – | – |
 | PowerShell | ✓³ | ✓³ | ✓³ | – |
 | Perl | ✓³ | ✓³ | ✓³ | – |
@@ -1274,7 +1297,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Go | – | ✓ | – | – |
 | C | ✓⁴ | ✓ | – | – |
 | C++ | – | ✓ | – | – |
-| Rust | – | ✓ | – | – |
+| Rust | – | ✓ | ✓⁵ | – |
 | Ada | – | ✓ | – | – |
 | x86 assembly | – | ✓⁵ | – | – |
 | Arm assembly | – | ✓⁵ | – | – |
@@ -1316,7 +1339,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | – | ✓³ | – | – |
-| Metal Shading Language | – | – | – | – |
+| Metal Shading Language | – | ✓⁵ | – | – |
 | Lua | – | ✓ | – | – |
 | GDScript | – | ✓ | – | – |
 | Verilog | – | ✓⁵ | – | – |
@@ -1403,7 +1426,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
 | WGSL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Metal Shading Language | – | – | – | – | – | – | – | – |
+| Metal Shading Language | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Verilog | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
@@ -1490,7 +1513,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | – | – | – | ✓³ | ✓³ | – |
-| Metal Shading Language | – | – | – | – | – | – |
+| Metal Shading Language | – | – | – | ✓⁵ | ✓⁵ | – |
 | Lua | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | – | – | – | ✓⁵ | ✓⁵ | – |
@@ -1509,7 +1532,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | CMake | – | – | – | – | – | – |
 | HCL | – | – | – | – | – | – |
 | Nix | – | – | – | – | – | – |
-| HTML | ✓ | – | – | – | – | – |
+| HTML | ✓ | ✓⁵ | – | – | – | – |
 | CSS | – | ✓ | – | – | – | – |
 | LaTeX | – | – | ✓ | ✓³ | ✓³ | – |
 | XSLT | ✓⁴ | – | – | ✓ | ✓+ | – |
@@ -1525,7 +1548,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 
 | 入力 ↓ ／ 出力 → | TLA+ | Alloy | Prolog | Lean | OpenQASM |
 | --- | --- | --- | --- | --- | --- |
-| JavaScript | ✓ | – | ✓ | ✓ | – |
+| JavaScript | ✓ | – | ✓ | ✓ | ✓⁵ |
 | TypeScript | ✓ | – | ✓ | ✓ | – |
 | Python | ✓ | – | ✓ | ✓ | – |
 | Java | ✓ | – | ✓ | ✓ | – |
@@ -1533,7 +1556,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | PHP | ✓ | – | ✓ | ✓ | – |
 | Ruby | ✓ | – | ✓ | ✓ | – |
 | Go | ✓ | – | ✓ | ✓ | – |
-| C | ✓ | – | ✓ | ✓ | – |
+| C | ✓ | ✓⁵ | ✓ | ✓ | – |
 | C++ | ✓ | – | ✓ | ✓ | – |
 | Rust | ✓ | – | ✓ | ✓ | – |
 | Ada | ✓ | – | ✓ | ✓ | – |

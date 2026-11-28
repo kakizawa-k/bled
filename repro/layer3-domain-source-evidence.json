@@ -1,0 +1,198 @@
+[
+  {
+    "language": "modelica",
+    "kind": "current",
+    "source_runtime": "OpenModelica 1.27.2",
+    "source_sha256": [
+      "a5dbd4b369d8c02b01788d4492da22ba96db425444090f81c52b0f02ff14460d",
+      "2b00e8a5120b2b3bb7fc701f76ba7991eb05b35106a8de511e619f4d4b5f6cc9"
+    ],
+    "unit_sha256": [
+      "3e1fa97e2cb938c7c2846d27c09a447449dc4a7b5147113d12473708f8d2162e",
+      "221a194facb013e05fa9beece80827c702a573d9c0a0975bd3e7e26e57de1c03"
+    ],
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "source_values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "language": "html",
+    "kind": "margin",
+    "source_runtime": "jsdom 26.1.0",
+    "source_sha256": [
+      "735f45b0e28d1f8eb2ebb558b7110583383168bd89c425a307cf7ce39a18eb50",
+      "9222050e4cb16a0970ad0c8970c5378c32d0ea37fe9e0c578de048b9b52a2344"
+    ],
+    "unit_sha256": [
+      "dea5454fff54381e0402ef14e5bef8365191a3f431fbdc06bb4e4df7b62446e3",
+      "79b318dad3e479fa76b23d26fba657668e11fc1cfe9f25d23a6e63e5889cab89"
+    ],
+    "inputs_sha256": "59c334488c1c348dbc860cd9a5264597b0e216d945d3d53abb7ff9b10f496ce5",
+    "source_values": [
+      [
+        2,
+        7,
+        11
+      ],
+      [
+        2,
+        8,
+        11
+      ]
+    ]
+  },
+  {
+    "language": "rust",
+    "kind": "move",
+    "source_runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "source_sha256": [
+      "b9002565bf02b45c2a682eb3cced441b88a3b82df04288307d0573f7ca889038",
+      "b85dd6b354a93bb87cb26e8614ec801c92a008f6c0292a502a41dac7f44d3f0c"
+    ],
+    "unit_sha256": [
+      "2d52baeddd22a68e184909d17e8d8d566fa0bec19a6404bd8e2a4b371d8dab73",
+      "2d17ebe6016171eeae60c2c7fe7479b632e3c602c44962b612caf62276ca21f0"
+    ],
+    "inputs_sha256": "5927199e4b52deab4d7c87ae2332ad9bf7b722c81b6f2b9ae29cda073d5fd732",
+    "source_values": [
+      [
+        [
+          7,
+          -2,
+          120
+        ],
+        [
+          0,
+          3,
+          120
+        ]
+      ],
+      [
+        [
+          8,
+          -2,
+          120
+        ],
+        [
+          1,
+          3,
+          120
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "c",
+    "kind": "bounded-predicate",
+    "source_runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "source_sha256": [
+      "4c9dae08a7c8c71e402ac5c1587d3a605ba91f18c15ac36961016b233a11ce52",
+      "63645632f185793d0c684736a83f68ca6c0129fe16b1f4026e8bb504f6e5933a"
+    ],
+    "unit_sha256": [
+      "62aa7d9310f4c7f16fdbab72f4b6a9001e96329cafb6fb7e53a7a125013639b4",
+      "18307be613b66b8d12c344490a680d9363144d31678b9cbd18090a8a2c992c94"
+    ],
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "javascript",
+    "kind": "quantum",
+    "source_runtime": "Node v24.18.0 / quantum-circuit 0.9.252",
+    "source_sha256": [
+      "ec6f7816c7b72656dea34c992993fb0facf707d50eb2094501069dcf750e6907",
+      "9db6a11068d3ecefe2060e4caa3f28446129f407f992d08394d0f083efffa104"
+    ],
+    "unit_sha256": [
+      "deaa33ff0a6d37441182fd9387e5fc21e22385ed93100c4892360e2a907640b6",
+      "2c0c15fa11819dbf17facf89d13b1ae303e233630b943fb60e055debb1f905d3"
+    ],
+    "inputs_sha256": "1a98b65e0a633c88274d1d3cb9c90fbc634fa223bb74c7e08d9e2c28132965ca",
+    "source_values": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          "out-of-range"
+        ],
+        [
+          0,
+          "out-of-range"
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          "out-of-range"
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "metal",
+    "kind": "subtract",
+    "source_runtime": "Metal / Apple Paravirtual device / 26.7.2",
+    "source_sha256": [
+      "bd5a997bbf53fc417852339a776e24cc535ee79e57d1177f3257ed2ff6df2c9a",
+      "80f14b8b493286c68ce49478bbf00640f186c7697e188f8794dbfa1e98091a42"
+    ],
+    "unit_sha256": [
+      "ef87bb21a3776d8b42947855998787fd60ecb9ff4a1b9bfd1a9809c63bb503e3",
+      "454fda5e656b008990e2e5a0f8c6f5572ddb16fdb828591a4686e88fa2033639"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  }
+]

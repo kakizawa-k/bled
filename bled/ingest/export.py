@@ -42,7 +42,8 @@ def export_unit(unit, target):
     profile = target if native_kind == plan.kind else unit["language"]
     # Alternate input examples can lower to an existing host or scan contract.
     if native_kind != plan.kind:
-        profile = {"cell": "html", "rung": "ladder", "subtract": "plsql"}.get(plan.kind, profile)
+        profile = {"cell": "html", "rung": "ladder", "subtract": "plsql", "move": "gcode",
+                   "margin": "css", "current": "verilogams", "bounded-predicate": "alloy", "quantum": "openqasm"}.get(plan.kind, profile)
     _, operand, fixed, syntax = TARGETS[profile]
     args = dict(plan.args)
     value = args.pop(operand)

@@ -2,11 +2,11 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 3,423 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 3,461 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 2,563 matched directions. The remaining 860 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 2,563 matched directions. The remaining 898 matched directions cover all other tested observations combined.
 
-Of the 6,642 cross-format directions, 3,346 matched. 77/82 inputs have a measured route to a different format, and 72/82 outputs have one from a different format. 3,301 of all 6,724 directions still lack an execution match.
+Of the 6,642 cross-format directions, 3,384 matched. 77/82 inputs have a measured route to a different format, and 77/82 outputs have one from a different format. 3,263 of all 6,724 directions still lack an execution match.
 
 Of the 77 inputs with native source observations, 77 have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.
 
@@ -29,7 +29,7 @@ python repro/layer3.py --hdl-input-evidence hdl-inputs.json
 
 ## Net amounts and subtraction in queries, native instructions and GPU kernels
 
-SQLite, Neo4j and RDFLib evaluated parameterized expressions for a net amount. A separate CUDA kernel subtracted the same deduction from buffer elements on an RTX 4090. An input of −1 returned −8 for a deduction of 7 and −9 for a deduction of 8. The GPU probe also checked multiple blocks and the guard words around the buffer. The database probes required one integer result per bound input.
+SQLite, Neo4j and RDFLib evaluated parameterized expressions for a net amount. Separate CUDA and Metal kernels applied the same deduction to buffer elements on an RTX 4090 and a macOS Metal device. An input of −1 returned −8 for a deduction of 7 and −9 for a deduction of 8. The GPU probe also checked multiple blocks and the guard words around the buffer. The database probes required one integer result per bound input.
 
 A COBOL receiving field uses signed binary storage. The three assembly fixtures use the result register of the selected x86-32, AArch64 or RV32I instruction. LLVM MC and Unicorn assembled and executed the original instructions. OpenCL C and WGSL kernels ran on PoCL and WebGPU, including empty and multi-workgroup inputs and guard-word checks. The same signed result batch and source variants determine matches for all rows.
 
@@ -38,6 +38,7 @@ A COBOL receiving field uses signed binary storage. The three assembly fixtures 
 | SQL | 35 | 28 |
 | Cypher | 35 | 28 |
 | SPARQL | 35 | 28 |
+| Metal Shading Language | 35 | 33 |
 | OpenCL C | 35 | 33 |
 | WGSL | 35 | 4 |
 | x86 assembly | 35 | 32 |
@@ -58,6 +59,28 @@ python repro/layer3.py --query-input-evidence queries.json cypher.json --cuda-in
 ```
 
 [Database source measurements](../repro/layer3-query-input-evidence.json) · [CUDA source measurement](../repro/layer3-cuda-input-evidence.json)
+
+## Additional domain-specific source fixtures
+
+| Input | Observation | Matched | New targets |
+| --- | --- | --- | --- |
+| Modelica | Two-terminal Modelica component. The measured terminal currents have equal magnitudes and opposite signs. | 26 | Verilog-AMS |
+| HTML | HTML page with an embedded style. A matching class applies the declared margin, while an inline declaration overrides it. | 3 | CSS |
+| Rust | Rust CNC move. At X = −7 a relative move of 7 reaches 0. An absolute move of 7 reaches 7, with Y and feed preserved. | 3 | G-code |
+| C | A signed five-bit C field. An Alloy predicate and the compiled C field agree across the published input batch; C controls cover all 32 representable values. | 32 | Alloy |
+| JavaScript | A JavaScript circuit initializes 7 or 8 qubits in the zero state. Measuring index 7 is out of range for 7 qubits and returns 0 for 8. The target uses a separate OpenQASM simulator. | 3 | OpenQASM |
+
+```sh
+python repro/layer3_modelica_inputs.py --out modelica-source.json
+python repro/layer3_style_inputs.py --out html-source.json
+python repro/layer3_cnc_inputs.py --out rust-cnc.json
+python repro/layer3_bitfield_inputs.py --out c-five-bit.json
+python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
+python repro/layer3_quantum_inputs.py --out js-quantum.json
+python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json
+```
+
+[Native source measurements](../repro/layer3-domain-source-evidence.json)
 
 ## Literal table from an XSLT stylesheet
 
@@ -306,13 +329,13 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 3423 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 3461 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 148 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 3068 | Outside the target observation or fixed operand profile |
+| – | 3030 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 352 are within one discipline and 3071 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 353 are within one discipline and 3108 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
@@ -358,18 +381,18 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input / output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Web and servers | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 24/40 |
-| 2 OS and embedded | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 8/28 | 37/56 | 22/42 | 12/35 |
+| 1 Web and servers | 64/64 | 56/56 | 40/40 | 16/48 | 56/56 | 40/48 | 64/64 | 64/64 | 24/32 | 8/32 | 56/64 | 32/48 | 25/40 |
+| 2 OS and embedded | 53/56 | 46/49 | 26/35 | 8/42 | 34/49 | 32/42 | 47/56 | 32/56 | 21/28 | 9/28 | 37/56 | 22/42 | 13/35 |
 | 3 Mobile and desktop | 40/40 | 35/35 | 25/25 | 10/30 | 35/35 | 25/30 | 40/40 | 40/40 | 15/20 | 5/20 | 35/40 | 20/30 | 15/25 |
 | 4 Enterprise | 15/48 | 13/42 | 7/30 | 4/36 | 9/42 | 9/36 | 13/48 | 8/48 | 6/24 | 2/24 | 10/48 | 6/36 | 3/30 |
 | 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
 | 6 Science and statistics | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
 | 7 Databases and analytics | 56/64 | 48/56 | 14/40 | 0/48 | 14/56 | 32/48 | 40/64 | 0/64 | 24/32 | 8/32 | 27/64 | 16/48 | 0/40 |
-| 8 GPU and games | 43/64 | 32/56 | 16/40 | 4/48 | 20/56 | 22/48 | 31/64 | 24/64 | 15/32 | 5/32 | 23/64 | 14/48 | 6/40 |
+| 8 GPU and games | 48/64 | 38/56 | 18/40 | 4/48 | 22/56 | 26/48 | 36/64 | 24/64 | 18/32 | 6/32 | 26/64 | 16/48 | 6/40 |
 | 9 Electronics | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
-| 10 Industrial | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 3/16 | 5/16 | 9/32 | 5/24 | 3/20 |
+| 10 Industrial | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 4/16 | 5/16 | 9/32 | 5/24 | 3/20 |
 | 11 Operations and build | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
-| 12 Documents and transformation | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 14/36 | 0/30 |
+| 12 Documents and transformation | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 15/36 | 0/30 |
 | 13 Verification, logic and quantum | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 4/20 | 24/40 | 14/30 | 11/25 |
 
 ## Assumptions by discipline
@@ -533,7 +556,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | HLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | WGSL | ✓³ | – | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | ✓³ | – | ✓³ | – | – | – | – | – |
+| Metal Shading Language | ✓³ | – | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓+ | – | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -620,7 +643,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – | ✓³ | ✓³ | ✓³ |
-| Metal Shading Language | – | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | ✓⁵ | ✓⁵ |
@@ -707,7 +730,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – |
 | HLSL | – | – | – | – | – |
 | WGSL | – | ✓³ | – | – | ✓⁵ |
-| Metal Shading Language | – | – | – | – | – |
+| Metal Shading Language | – | ✓⁵ | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | – | ✓⁵ | – | – | ✓⁵ |
@@ -881,7 +904,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – |
 | WGSL | – | – | ✓³ | – | – | – | ✓⁵ |
-| Metal Shading Language | – | – | – | – | – | – | – |
+| Metal Shading Language | – | – | ✓⁵ | – | – | – | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | – | – | ✓⁵ | – | – | – | ✓⁵ |
@@ -968,7 +991,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | – |
-| Metal Shading Language | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | – |
@@ -1055,7 +1078,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
 | WGSL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | – | ✓³ | – | – |
-| Metal Shading Language | – | – | – | – | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
 | Lua | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ | – | – |
@@ -1229,7 +1252,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | ✓³ | ✓³ | ✓³ | – |
-| Metal Shading Language | – | – | – | – |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | – |
 | Lua | ✓³ | ✓³ | ✓³ | – |
 | GDScript | ✓³ | ✓³ | ✓³ | – |
 | Verilog | ✓ | ✓ | ✓ | – |
@@ -1239,7 +1262,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Ladder diagram | – | – | – | – |
 | Structured Text | ✓³ | ✓³ | ✓³ | – |
 | G-code | – | – | – | – |
-| Modelica | – | – | – | – |
+| Modelica | – | – | – | ✓⁵ |
 | Bash | – | – | – | – |
 | PowerShell | ✓³ | ✓³ | ✓³ | – |
 | Perl | ✓³ | ✓³ | ✓³ | – |
@@ -1274,7 +1297,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Go | – | ✓ | – | – |
 | C | ✓⁴ | ✓ | – | – |
 | C++ | – | ✓ | – | – |
-| Rust | – | ✓ | – | – |
+| Rust | – | ✓ | ✓⁵ | – |
 | Ada | – | ✓ | – | – |
 | x86 assembly | – | ✓⁵ | – | – |
 | Arm assembly | – | ✓⁵ | – | – |
@@ -1316,7 +1339,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
 | WGSL | – | ✓³ | – | – |
-| Metal Shading Language | – | – | – | – |
+| Metal Shading Language | – | ✓⁵ | – | – |
 | Lua | – | ✓ | – | – |
 | GDScript | – | ✓ | – | – |
 | Verilog | – | ✓⁵ | – | – |
@@ -1403,7 +1426,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – | – | – |
 | WGSL | – | – | ✓³ | ✓³ | – | – | – | ✓³ |
-| Metal Shading Language | – | – | – | – | – | – | – | – |
+| Metal Shading Language | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
 | Lua | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | GDScript | ✓³ | ✓ | ✓ | ✓³ | – | ✓³ | ✓³ | ✓³ |
 | Verilog | – | – | ✓⁵ | ✓⁵ | – | – | – | ✓⁵ |
@@ -1490,7 +1513,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | GLSL | – | – | – | – | – | – |
 | HLSL | – | – | – | – | – | – |
 | WGSL | – | – | – | ✓³ | ✓³ | – |
-| Metal Shading Language | – | – | – | – | – | – |
+| Metal Shading Language | – | – | – | ✓⁵ | ✓⁵ | – |
 | Lua | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | GDScript | – | – | ✓³ | ✓³ | ✓³ | ✓³ |
 | Verilog | – | – | – | ✓⁵ | ✓⁵ | – |
@@ -1509,7 +1532,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | CMake | – | – | – | – | – | – |
 | HCL | – | – | – | – | – | – |
 | Nix | – | – | – | – | – | – |
-| HTML | ✓ | – | – | – | – | – |
+| HTML | ✓ | ✓⁵ | – | – | – | – |
 | CSS | – | ✓ | – | – | – | – |
 | LaTeX | – | – | ✓ | ✓³ | ✓³ | – |
 | XSLT | ✓⁴ | – | – | ✓ | ✓+ | – |
@@ -1525,7 +1548,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input ↓ / Output → | TLA+ | Alloy | Prolog | Lean | OpenQASM |
 | --- | --- | --- | --- | --- | --- |
-| JavaScript | ✓ | – | ✓ | ✓ | – |
+| JavaScript | ✓ | – | ✓ | ✓ | ✓⁵ |
 | TypeScript | ✓ | – | ✓ | ✓ | – |
 | Python | ✓ | – | ✓ | ✓ | – |
 | Java | ✓ | – | ✓ | ✓ | – |
@@ -1533,7 +1556,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | PHP | ✓ | – | ✓ | ✓ | – |
 | Ruby | ✓ | – | ✓ | ✓ | – |
 | Go | ✓ | – | ✓ | ✓ | – |
-| C | ✓ | – | ✓ | ✓ | – |
+| C | ✓ | ✓⁵ | ✓ | ✓ | – |
 | C++ | ✓ | – | ✓ | ✓ | – |
 | Rust | ✓ | – | ✓ | ✓ | – |
 | Ada | ✓ | – | ✓ | ✓ | – |

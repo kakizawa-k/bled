@@ -1,5 +1,6 @@
 """Layer-one input dialects. Fragment rules consume the entire input."""
 from .gpu_inputs import METAL_SUBTRACTION_GRAMMAR
+from .modelica_inputs import CONDUCTANCE_GRAMMAR
 from .isa_inputs import SUBTRACTION_GRAMMAR
 from .compute_inputs import OPENCL_SUBTRACTION_GRAMMAR
 
@@ -108,10 +109,10 @@ comparison: NAME ">=" INT''',
 linear_move: "G1" x_axis feed_rate
 x_axis: "X" SIGNED_NUMBER
 feed_rate: "F" INT''',
-    "modelica": r'''start: equation_section
+    "modelica": r'''start: equation_section | static_conductance
 equation_section: "equation" derivative "=" product ";"
 derivative: "der" "(" NAME ")"
-product: INT "*" NAME''',
+product: INT "*" NAME''' + CONDUCTANCE_GRAMMAR,
     "awk": r'''start: rule
 rule: comparison "{" "print" field "}"
 comparison: field ">=" INT

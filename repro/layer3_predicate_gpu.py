@@ -24,6 +24,9 @@ def runtime(target):
     """Report the target language runtime and device used to execute the kernel."""
     if target not in TARGETS:
         raise ValueError(f"unknown GPU predicate target: {target}")
+    if target == "wgsl":
+        wgpu, adapter, _ = _wgsl_context()
+        return f"wgpu {wgpu.__version__} / {adapter.info['device']}"
     with TemporaryDirectory() as temp:
         return version(target, Path(temp))
 
@@ -57,14 +60,21 @@ def _opencl(source, amounts, initial, count, groups):
     return dest.tolist()
 
 
-def _wgsl(source, amounts, initial, count, groups):
+@lru_cache(maxsize=1)
+def _wgsl_context():
     try:
         import wgpu
     except ImportError as exc:
         raise MissingReference("wgpu") from exc
 
     adapter = wgpu.gpu.request_adapter_sync(power_preference="low-power")
-    device = adapter.request_device_sync()
+    return wgpu, adapter, adapter.request_device_sync()
+
+
+def _wgsl(source, amounts, initial, count, groups):
+    # Keep one native device for the process. Every dispatch builds fresh
+    # executable code and buffers, including when testing a changed kernel.
+    wgpu, _, device = _wgsl_context()
     module = device.create_shader_module(code=source)
     pipeline = device.create_compute_pipeline(layout="auto", compute={"module": module, "entry_point": "main"})
     usage = wgpu.BufferUsage
@@ -75,23 +85,26 @@ def _wgsl(source, amounts, initial, count, groups):
         (output_data, usage.STORAGE | usage.COPY_SRC),
         (struct.pack("<I", count), usage.UNIFORM),
     )
-    buffers = [
-        device.create_buffer_with_data(data=data, usage=flags)
-        for data, flags in bindings
-    ]
-    bind_group = device.create_bind_group(
-        layout=pipeline.get_bind_group_layout(0),
-        entries=[{"binding": i, "resource": {"buffer": buffer, "size": len(bindings[i][0])}}
-                 for i, buffer in enumerate(buffers)],
-    )
-    encoder = device.create_command_encoder()
-    compute = encoder.begin_compute_pass()
-    compute.set_pipeline(pipeline)
-    compute.set_bind_group(0, bind_group)
-    compute.dispatch_workgroups(groups)
-    compute.end()
-    device.queue.submit([encoder.finish()])
-    return list(struct.unpack(f"<{len(initial)}I", device.queue.read_buffer(buffers[1])))
+    buffers = []
+    try:
+        for data, flags in bindings:
+            buffers.append(device.create_buffer_with_data(data=data, usage=flags))
+        bind_group = device.create_bind_group(
+            layout=pipeline.get_bind_group_layout(0),
+            entries=[{"binding": i, "resource": {"buffer": buffer, "size": len(bindings[i][0])}}
+                     for i, buffer in enumerate(buffers)],
+        )
+        encoder = device.create_command_encoder()
+        compute = encoder.begin_compute_pass()
+        compute.set_pipeline(pipeline)
+        compute.set_bind_group(0, bind_group)
+        compute.dispatch_workgroups(groups)
+        compute.end()
+        device.queue.submit([encoder.finish()])
+        return list(struct.unpack(f"<{len(initial)}I", device.queue.read_buffer(buffers[1])))
+    finally:
+        for buffer in buffers:
+            buffer.destroy()
 
 
 def run(target, source, inputs):

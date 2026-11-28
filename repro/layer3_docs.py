@@ -47,6 +47,7 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     by_id = {row["id"]: row for row in rows}
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != historical[key][dest]}
+    domain_rows = [row for row in alternate_stats if row["kind"] != "subtract"]
     circuit_rows = [row for row in alternate_stats if row["language"] in ("verilog", "systemverilog", "vhdl")]
     circuits = {(row["language"], dest) for row in alternate_stats for dest in row["new_targets"]}
     lines += [tr("## Signed subtraction from three circuit descriptions", "## 3種類の回路記述言語から符号付きの減算を変換"), "",
@@ -60,12 +61,12 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               tr("[Source fixtures and native driver](../repro/layer3_hdl_inputs.py) · [Native source results](../repro/layer3-hdl-input-evidence.json)",
                  "[回路の入力例と実行手順](../repro/layer3_hdl_inputs.py)・[元の処理系の実測値](../repro/layer3-hdl-input-evidence.json)"), ""]
     lines += [tr("## Net amounts and subtraction in queries, native instructions and GPU kernels", "## 基幹業務・問い合わせ・CPU命令・GPUでの減算"), "",
-              tr("SQLite, Neo4j and RDFLib evaluated parameterized expressions for a net amount. A separate CUDA kernel subtracted the same deduction from buffer elements on an RTX 4090. An input of −1 returned −8 for a deduction of 7 and −9 for a deduction of 8. The GPU probe also checked multiple blocks and the guard words around the buffer. The database probes required one integer result per bound input.",
-                 "SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額を求めました。CUDAでは同じ減算をバッファの各要素に適用してRTX 4090で実行しました。入力が−1なら、7を引く版が−8、8を引く版が−9になります。GPUでは複数ブロックでの実行とバッファ前後の保護領域を、データベースでは各入力に対して整数が1件返ることを確認しました。"), ""]
+              tr("SQLite, Neo4j and RDFLib evaluated parameterized expressions for a net amount. Separate CUDA and Metal kernels applied the same deduction to buffer elements on an RTX 4090 and a macOS Metal device. An input of −1 returned −8 for a deduction of 7 and −9 for a deduction of 8. The GPU probe also checked multiple blocks and the guard words around the buffer. The database probes required one integer result per bound input.",
+                 "SQLite・Neo4j・RDFLibでは、金額をパラメーターで渡して差引額を求めました。CUDAとMetalでは同じ減算をバッファの各要素に適用し、RTX 4090とmacOSのMetalデバイスで実行しました。入力が−1なら、7を引く版が−8、8を引く版が−9になります。GPUでは複数ブロックでの実行とバッファ前後の保護領域を、データベースでは各入力に対して整数が1件返ることを確認しました。"), ""]
     lines += [tr("A COBOL receiving field uses signed binary storage. The three assembly fixtures use the result register of the selected x86-32, AArch64 or RV32I instruction. LLVM MC and Unicorn assembled and executed the original instructions. OpenCL C and WGSL kernels ran on PoCL and WebGPU, including empty and multi-workgroup inputs and guard-word checks. The same signed result batch and source variants determine matches for all rows.",
                  "COBOLでは符号付きのバイナリ項目に差引額を格納しました。x86-32、AArch64、RV32Iの元命令をLLVM MCでアセンブルし、Unicornで実行して結果レジスタを読みました。OpenCL CとWGSLはPoCLとWebGPUで実行し、空入力・複数ワークグループ・バッファ前後の保護領域も検証しました。各行で同じ符号付き入力と2通りのソースを使っています。"), ""]
     table([tr("Input","入力"), tr("Matched outputs","一致した出力先"), tr("New directions (✓⁵)","新規方向（✓⁵）")],
-          [[by_id[r["language"]]["language"], r["matched"], r["new"]] for r in alternate_stats if r not in circuit_rows])
+          [[by_id[r["language"]]["language"], r["matched"], r["new"]] for r in alternate_stats if r["kind"] == "subtract" and r not in circuit_rows])
     lines += ['```sh', 'python repro/layer3_query_inputs.py --targets sql sparql --out queries.json',
               'python repro/layer3_query_inputs.py --targets cypher --out cypher.json',
               'python repro/layer3_compute_inputs.py --targets opencl --out opencl-source.json',
@@ -76,6 +77,24 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               'python repro/layer3.py --query-input-evidence queries.json cypher.json --cuda-input-evidence cuda-source.json --compute-input-evidence opencl-source.json wgsl-source.json --cobol-input-evidence cobol-source.json --isa-input-evidence isa-sources.json', '```', "",
               tr("[Database source measurements](../repro/layer3-query-input-evidence.json) · [CUDA source measurement](../repro/layer3-cuda-input-evidence.json)",
                  "[データベースの元処理系の実測値](../repro/layer3-query-input-evidence.json)・[CUDA入力の実測値](../repro/layer3-cuda-input-evidence.json)"), ""]
+    lines += [tr("## Additional domain-specific source fixtures", "## 分野ごとの追加の入力例"), ""]
+    contracts = {
+        "current": tr("Two-terminal Modelica component. The measured terminal currents have equal magnitudes and opposite signs.", "Modelicaの2端子素子。両端の電流の大きさが等しく、符号が逆になることを測定。"),
+        "margin": tr("HTML page with an embedded style. A matching class applies the declared margin, while an inline declaration overrides it.", "スタイルを含むHTML文書。クラスに合う要素の余白と、インライン指定による上書きを観測。"),
+        "move": tr("Rust CNC move. At X = −7 a relative move of 7 reaches 0. An absolute move of 7 reaches 7, with Y and feed preserved.", "Rustの水平移動。Xが−7のとき相対指定7なら0、絶対指定7なら7。Y座標と送り速度も保持。"),
+        "quantum": tr("A JavaScript circuit initializes 7 or 8 qubits in the zero state. Measuring index 7 is out of range for 7 qubits and returns 0 for 8. The target uses a separate OpenQASM simulator.", "JavaScriptの回路が7個または8個の量子ビットをゼロ状態で準備します。添字7の測定は7個のときは範囲外、8個のときは0です。生成先は別のOpenQASMシミュレーターで照合しました。"),
+        "bounded-predicate": tr("A signed five-bit C field. An Alloy predicate and the compiled C field agree across the published input batch; C controls cover all 32 representable values.", "Cの符号付き5ビット項目。Alloy述語とコンパイルしたCで共通入力の結果が一致。Cの追加検査では表現可能な32個の値をすべて確認。"),
+    }
+    table([tr("Input", "入力"), tr("Observation", "比較した振る舞い"), tr("Matched", "一致"), tr("New targets", "新たに一致した生成先")],
+          [[by_id[r["language"]]["language"], contracts[r["kind"]], r["matched"],
+            ", ".join(by_id[dest]["language"] for dest in r["new_targets"])] for r in domain_rows])
+    lines += ['```sh', 'python repro/layer3_modelica_inputs.py --out modelica-source.json',
+              'python repro/layer3_style_inputs.py --out html-source.json', 'python repro/layer3_cnc_inputs.py --out rust-cnc.json',
+              'python repro/layer3_bitfield_inputs.py --out c-five-bit.json',
+              'python repro/layer3_gpu_inputs.py --targets metal --out metal-input.json',
+              'python repro/layer3_quantum_inputs.py --out js-quantum.json',
+              'python repro/layer3.py --domain-source-evidence modelica-source.json html-source.json rust-cnc.json c-five-bit.json js-quantum.json metal-input.json', '```', "",
+              tr("[Native source measurements](../repro/layer3-domain-source-evidence.json)", "[元の処理系による測定記録](../repro/layer3-domain-source-evidence.json)"), ""]
     lines += [tr("## Literal table from an XSLT stylesheet", "## XSLTの表をHTMLに書き出す"), "",
               tr("A root template produces a one-cell table. For colspan 7 and 8, libxslt, Bled and the standalone HTML document observed through jsdom all returned the corresponding span and the text Total at row 0, column 0. An absent row or cell returned no value. Python and JavaScript outputs matched on the same coordinates. XSLT to HTML is a new direction (✓⁴). The other two directions already had a measured example.",
                  "ルートテンプレートが1行1セルの表を生成する例です。セルがまたぐ列数を7から8に変えると、libxslt・Bled・生成したHTMLを読み込んだjsdomで、先頭セルの列数が7から8に変わり、文字列はいずれもTotalでした。存在しない行や列の結果も一致しました。Python・JavaScriptでも同じ座標を確認しました。XSLT→HTMLが新規の1方向（✓⁴）で、ほかの2方向は以前の例と重複します。"), "",

@@ -52,7 +52,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends basex gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd erlang-base mono-mcs clojure texlive-latex-base
           python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
-          npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
+          npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0 quantum-circuit@0.9.252
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Compare literal table structure across XSLT, HTML and scripts
         run: python -X utf8 -B repro/layer3_examples.py --documents --out document-receipts.json
@@ -74,6 +74,21 @@ jobs:
         with:
           name: layer3-query-inputs
           path: query-inputs.json
+          if-no-files-found: error
+      - name: Run the HTML style, Rust CNC, C field and JavaScript circuit sources
+        run: |
+          python -X utf8 -B repro/layer3_style_inputs.py --out html-source.json
+          python -X utf8 -B repro/layer3_cnc_inputs.py --out rust-cnc.json
+          python -X utf8 -B repro/layer3_bitfield_inputs.py --out c-five-bit.json
+          python -X utf8 -B repro/layer3_quantum_inputs.py --out js-quantum.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-host-inputs
+          path: |
+            html-source.json
+            rust-cnc.json
+            c-five-bit.json
+            js-quantum.json
           if-no-files-found: error
       - name: Execute native COBOL, ISA and OpenCL subtraction sources
         run: |
@@ -187,7 +202,8 @@ jobs:
           if-no-files-found: error
       - name: Run the original WGSL subtraction kernel on WebGPU
         env:
-          LP_NUM_THREADS: "2"
+          PYTHONFAULTHANDLER: "1"
+          LP_NUM_THREADS: "1"
         run: python -X utf8 -B repro/layer3_compute_inputs.py --targets wgsl --out wgsl-source.json
       - uses: actions/upload-artifact@v4
         with:
@@ -462,6 +478,13 @@ jobs:
         with:
           name: layer3-conductance-modelica
           path: conductance-modelica.json
+      - name: Simulate the source Modelica terminal conductance
+        run: python -X utf8 -B repro/layer3_modelica_inputs.py --out modelica-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-modelica-input
+          path: modelica-source.json
+          if-no-files-found: error
       - name: Compile signed scalar functions in MatIEC
         run: python -X utf8 -B repro/layer3_patterns.py --families scalar-st --out scalar-st.json
       - uses: actions/upload-artifact@v4
@@ -615,6 +638,18 @@ jobs:
           path: evidence/layer3-wgsl-input
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-host-inputs
+          path: evidence/layer3-host-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-metal-input
+          path: evidence/layer3-metal-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-modelica-input
+          path: evidence/layer3-modelica-input
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-patterns
           path: evidence/patterns
       - uses: actions/download-artifact@v4
@@ -648,6 +683,8 @@ jobs:
           --document-evidence evidence/documents/document-receipts.json
           --contact-evidence evidence/contacts/contact-receipts.json
           --hdl-input-evidence evidence/hdl-inputs/hdl-inputs.json
+          --domain-source-evidence evidence/layer3-modelica-input/modelica-source.json evidence/layer3-host-inputs/html-source.json
+          evidence/layer3-host-inputs/rust-cnc.json evidence/layer3-host-inputs/c-five-bit.json evidence/layer3-host-inputs/js-quantum.json evidence/layer3-metal-input/metal-input.json
           --isa-input-evidence evidence/layer3-subtraction-inputs/isa-sources.json
           --cobol-input-evidence evidence/layer3-subtraction-inputs/cobol-source.json
           --compute-input-evidence evidence/layer3-subtraction-inputs/opencl-source.json evidence/layer3-wgsl-input/wgsl-source.json

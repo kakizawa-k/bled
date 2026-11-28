@@ -5,7 +5,7 @@ import re
 from xml.etree import ElementTree as ET
 
 from . import XSL, PLC, collection_profiles, gpu_inputs, hdl_inputs, query_inputs
-from . import isa_inputs, cobol_inputs, compute_inputs
+from . import isa_inputs, cobol_inputs, compute_inputs, cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs
 
 
 class Unsupported(ValueError):
@@ -227,7 +227,8 @@ def _ladder(tree):
 
 
 ALTERNATE_READERS = {language: module.operands
-                     for module in (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs)
+                     for module in (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs,
+                                    cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs)
                      for language in module.TARGETS}
 
 
@@ -241,6 +242,11 @@ def lower(unit):
         return _ladder(tree)
     if lang == "xslt":
         return _xslt(tree)
+    reader = ALTERNATE_READERS.get(lang)
+    if reader is not None:
+        captured = reader(lang, tree)
+        if captured is not None:
+            return Plan(*captured)
     if lang in PREDICATES:
         try:
             args = _match(tree, PREDICATES[lang])
@@ -250,11 +256,6 @@ def lower(unit):
                 raise
             return Plan(*captured)
         return Plan("predicate", args)
-    reader = ALTERNATE_READERS.get(lang)
-    if reader is not None:
-        captured = reader(lang, tree)
-        if captured is not None:
-            return Plan(*captured)
     if lang not in FORMS:
         raise Unsupported(f"no behavioral lowering for {lang}")
     if lang == "cobol":

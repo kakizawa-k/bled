@@ -18,6 +18,11 @@ from layer3_gpu_inputs import examples as gpu_examples
 from layer3_compute_inputs import examples as compute_examples
 from layer3_isa_inputs import examples as isa_examples
 from layer3_cobol_inputs import examples as cobol_examples
+from layer3_modelica_inputs import examples as modelica_examples
+from layer3_style_inputs import examples as style_examples
+from layer3_cnc_inputs import examples as cnc_examples
+from layer3_bitfield_inputs import examples as bitfield_examples
+from layer3_quantum_inputs import examples as quantum_examples
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.export import export_unit
@@ -33,7 +38,13 @@ CUDA_INPUT = HERE / "layer3-cuda-input-evidence.json"
 COMPUTE_INPUTS = HERE / "layer3-compute-input-evidence.json"
 ISA_INPUTS = HERE / "layer3-isa-input-evidence.json"
 COBOL_INPUT = HERE / "layer3-cobol-input-evidence.json"
+DOMAIN_SOURCES = HERE / "layer3-domain-source-evidence.json"
 
+
+
+def domain_source_examples():
+    return (modelica_examples() + style_examples() + cnc_examples() + bitfield_examples() + quantum_examples()
+            + [r for r in gpu_examples() if r["language"] == "metal"])
 
 
 def collect(directory, supplements):
@@ -160,6 +171,7 @@ def main():
     p.add_argument("--compute-input-evidence", nargs="+", type=Path, default=[COMPUTE_INPUTS])
     p.add_argument("--isa-input-evidence", type=Path, default=ISA_INPUTS)
     p.add_argument("--cobol-input-evidence", type=Path, default=COBOL_INPUT)
+    p.add_argument("--domain-source-evidence", type=Path, nargs="+", default=[DOMAIN_SOURCES])
     p.add_argument("--query-input-evidence", nargs="+", type=Path, default=[QUERY_INPUTS], help="native SQL, Cypher and SPARQL net amounts")
     p.add_argument("--cuda-input-evidence", type=Path, default=CUDA_INPUT, help="CUDA kernel native source execution on an NVIDIA workstation")
     p.add_argument("--hdl-input-evidence", type=Path, default=HDL_INPUTS, help="native signed subtraction circuits")
@@ -198,6 +210,7 @@ def main():
         cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
     alternate_inputs = [(hdl_examples(), [args.hdl_input_evidence], HDL_INPUTS),
                         (query_examples(), args.query_input_evidence, QUERY_INPUTS),
+                        (domain_source_examples(), args.domain_source_evidence, DOMAIN_SOURCES),
                         (compute_examples(), args.compute_input_evidence, COMPUTE_INPUTS),
                         (isa_examples(), [args.isa_input_evidence], ISA_INPUTS),
                         (cobol_examples(), [args.cobol_input_evidence], COBOL_INPUT),
