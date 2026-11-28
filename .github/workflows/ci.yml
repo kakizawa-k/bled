@@ -285,6 +285,27 @@ jobs:
             industrial.json
             layer3-industrial.json
 
+  layer3-domains:
+    name: Non-predicate domain output executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fp-compiler ocaml-interp gfortran
+      - run: python -m pip install ".[ingest]" lxml==5.4.0
+      - run: python -X utf8 -B repro/layer3_domains.py --out domain-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-domain-evidence
+          path: domain-receipts.json
+          if-no-files-found: error
+
   layer3:
     name: Layer 3 ordered pairs and bilingual tables
     needs: [layer2, layer2-extended, layer2-database, layer2-windows, layer2-metal, layer2-industrial]
