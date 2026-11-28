@@ -107,6 +107,7 @@ Start with [`docs/status.md`](docs/status.md) (what is open, with causes) and [`
 | `docs/install.md`, `docs/quickstart.md`, `docs/tutorial.md` | what can be run today, step by step |
 | `docs/concept.md`, `docs/architecture.md`, `docs/guarantee.md`, `docs/guard.md` | the design |
 | `docs/translate.md`, `docs/inherit.md`, `docs/decompile.md`, `docs/whole_figures.md`, `docs/gpu.md` | the other tools and measurements |
+| [Layer-one source input matrix](docs/layer1-inputs.md) | 82 measured source fragments, changed operands and reproduction commands |
 | `docs/reference_*.md` | every field, step, rule number, exit code and command |
 | `docs/measurement_rules.md`, `docs/playbook.md`, `docs/for_agents.md` | how numbers are produced and checked |
 | `docs/status.md`, `docs/faq.md`, `docs/reproduce.md` | status, questions, reproduction |

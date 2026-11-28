@@ -69,6 +69,14 @@ jobs:
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: python -X utf8 -B repro/decompile_forms.py --check-docs
 
+      - name: Compare all 82 layer-one source profiles with both tables
+        run: |
+          python -m pip install ".[ingest]"
+          python -X utf8 -B repro/layer1.py --check-docs
+          python -X utf8 -B repro/layer1.py --case cobol --out evidence
+          python -m bled ingest read cobol evidence/cobol/original.src -o field.json
+          python -m bled ingest verify cobol evidence/cobol/original.src field.json
+
   postgres:
     name: PostgreSQL ${{ matrix.postgres }} operation tests
     runs-on: ubuntu-latest
