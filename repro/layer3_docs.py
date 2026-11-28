@@ -51,6 +51,10 @@ def render(rows, records, base_cells, historical, cells, ja):
         "predicate-machine": tr("Nonnegative integer comparison in x86-32, AArch64 and RV32I machine code", "非負整数の比較をx86-32、AArch64、RV32Iの機械語で実行"),
         "host-scripts": tr("Shell output, AWK fields, make freshness, DOM cells, CSS margins and signed five-bit predicates in Python and JavaScript",
                            "シェル出力、AWKのフィールド、Makeの更新要否、DOMセル、CSS余白、符号付き5ビットの判定をPythonとJavaScriptで実行"),
+        "scalar-machine": tr("Signed arithmetic, fees, workgroup counts and five-bit comparison on three machine targets",
+                             "符号付き整数の加減算、料金、ワークグループの実行数、5ビット整数の判定を3命令セットで実行"),
+        "shader-scripts": tr("Vertex positions, RGBA fragment values and invocation counts in Python and JavaScript",
+                             "頂点位置、RGBA色、シェーダーの実行数をPythonとJavaScriptで観測"),
         "query-scripts": tr("Row selection, projection or RDF solutions in standalone Python and JavaScript", "行の抽出・列の選択・RDFの検索結果をPythonとJavaScriptで単独実行"),
     }
     summary = []
@@ -64,6 +68,8 @@ def render(rows, records, base_cells, historical, cells, ja):
                  "各入力の変更前後を公開の書き出し機能で変換しました。生成コード・入力値・生成先の処理系が同じ場合は実行記録を共有します。各方向で元の処理系・Bled・生成先が固定した期待値と一致した場合に合格とし、全表では新規一致を✓³で示します。"), "",
               tr("For predicate outputs, the comparison uses one input integer and returns a Boolean. The machine blocks return exactly 0 or 1 in the full result register. Query examples compare observable records, including empty results, duplicates and RDF graph set semantics. SAS target programs ran, but their source requires a licensed runtime.",
                  "条件判定では整数1つを渡し、真偽値を比較します。機械語では結果レジスタ全体が0または1かを検査します。問い合わせの例では空の結果、重複、RDFグラフで同一トリプルを1件と数える規則を含めて照合します。SASから生成したコードは動作し、元のSASでの実行にはライセンス付き環境が必要です。"), "",
+              tr("Integer machine outputs use a 32-bit word in EAX, X0 or A0. Signed amounts use two’s complement and the upper 32 bits of X0 are zero. GLSL and HLSL script outputs reproduce the observed four-component vectors for exactly representable float32 constants. WGSL script outputs count invocations for a bounded dispatch. These script checks measure outputs of the original shaders on fixed inputs.",
+                 "機械語ではEAX・X0・A0に32ビット値を渡し、符号付き金額は2の補数で表現し、X0の上位32ビットは0とします。GLSL・HLSLのスクリプト出力は、float32で正確に表せる定数を持つシェーダーの4成分ベクトルを再現します。WGSLでは指定範囲のディスパッチでの実行数を比較します。"), "",
               '```sh', 'python repro/layer3_patterns.py --out fresh-patterns.json',
               'python repro/layer3.py --pattern-evidence fresh-patterns.json', '```', "",
               tr("[Execution records](../repro/layer3-pattern-evidence.json) · [Target tools and CI setup](../.github/workflows/ci.yml)",

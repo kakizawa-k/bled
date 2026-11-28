@@ -21,6 +21,11 @@ def export_unit(unit, target):
             output = writer(plan, target)
             if output is not None:
                 return output
+    if target in ("x86", "arm", "riscv") and plan.kind in ("subtract", "counter", "fee", "bounded-predicate", "invocations"):
+        from .scalar_machine import emit
+        output = emit(plan, target)
+        if output is not None:
+            return output
     native_kind = TARGETS[target][0]
     profile = target if native_kind == plan.kind else unit["language"]
     _, operand, fixed, syntax = TARGETS[profile]

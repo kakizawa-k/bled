@@ -99,6 +99,9 @@ def _javascript(plan):
 
 def emit_observation(plan, target):
     """Operands have already passed the source profile's field and value checks."""
+    if plan.kind in ("position", "pixel", "invocations") and target in ("python", "javascript"):
+        from .shader_scripts import emit
+        return emit(plan, target)
     if plan.kind in ("echo-if", "awk", "outdated", "cell", "margin", "bounded-predicate"):
         from .host_scripts import emit
         return emit(plan, target)

@@ -61,7 +61,10 @@ def call(command, work, stdin=None, allowed=(0,), with_status=False):
     r = run_capped([str(arg) for arg in command], 8 if command[0] == "dotnet" else 4, 60, cwd=str(work), env=env,
                    stdin_bytes=stdin.encode() if stdin is not None else None)
     if r.returncode not in allowed or r.timed_out:
-        raise ReferenceError(f"{Path(command[0]).name} exit {r.returncode}: {(r.stderr or r.stdout).strip()[:500]}")
+        diagnostic = "\n".join(value.strip() for value in (r.stderr, r.stdout) if value.strip())
+        if len(diagnostic) > 1200:
+            diagnostic = diagnostic[:300] + "\n...\n" + diagnostic[-900:]
+        raise ReferenceError(f"{Path(command[0]).name} exit {r.returncode}: {diagnostic}")
     if with_status:
         return r.returncode
     return r.stdout, r.stderr

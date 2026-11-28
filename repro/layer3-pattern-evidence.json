@@ -810,5 +810,682 @@
         true
       ]
     ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "subtract",
+    "target": "x86",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "b431b2262c39fb2ac3bbf28fed1721bf268992c8ef89af477d341d9e17d17e58",
+      "cb11d2e2763dd716ef8bf5ff415bacdd610a97461860ca97d0cdd7a40c35eaa0"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "subtract",
+    "target": "arm",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "febe9abf60f91a5d7c0ab32f6d69f55ee2126b0889c7a878e5a3590ad495c66a",
+      "b7c6b97615ceb8f2f1f53914c68606646afefe7e996dbf308ecbfe480e15ee54"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "subtract",
+    "target": "riscv",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "ff541aab605e86a8a67bc6daaffa1a7fe4f3a46be6707c833f51e9ecc41a0e38",
+      "dec9fb336a3d0a65bad006b07d6b99a90e7bff078d26801d463f36953bb3b025"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "fee",
+    "target": "x86",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "6cebd39c4d4be7ef05257c24c9a56045a8b0f503cabe21ab1c22ba738c61af7c",
+      "4302dffe0fc04f717093be86f7abefd938d82da0aca791342a438fa39bdc4f48"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "fee",
+    "target": "arm",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "1757c7841fbb1eaaef730f52d2d4f1e9f09a429afdf517ea656c15da0897a218",
+      "102a850cf7e13383dcb1fbab954d8832ec830a3f3fda1f0446c25b52e7378736"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "fee",
+    "target": "riscv",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "c6a59e039486f7e1a1b9f5236787889d6ad40fa3f7e9ba082b30ecb7b71feabd",
+      "24e418ace39484bb39d5644edf3d4ad177815a5387fb134a40d7c00bd7ba35e5"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "invocations",
+    "target": "x86",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "ad8fa6193db7059c29941b02a1e10b68d8c69a2c1a1dd0c2a9b45450cc89f36f",
+      "f15ac154516e921c08f7ef5ae7b79f9464e636b02b12e876035a6aad050f76d7"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "invocations",
+    "target": "arm",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "254bd681bb741724a4f8dbba60b04408fa539ce74d626d90462790a65f691381",
+      "0ac40d76a9d45674bf3af2981c949d1adb8fa6a97fac8a82a55f18fe506e7dd2"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "invocations",
+    "target": "riscv",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "0c53a320c19134044a385201b8205126f12fac985a60ba55961757ed17b947de",
+      "7bfc55d20da47bf15c317cfb1e79873e94e1e2fb078d9849fa7173de8ed737e8"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "counter",
+    "target": "x86",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "d50ae494ff1599fc1135ec3381e116ad92cd47d620467d5ea3383ad1e6e24129",
+      "d4ef6efeb395b6fd3b44ffa751c859dd653bc96648c1ea9a349e290c363becee"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "counter",
+    "target": "arm",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "a371d6ba44bf4374a6faec6ab9577847032c6d63d698eab5c5156c9a9dbec00d",
+      "c30a3e8dc7a83a222e7a523291e77f9aec99ecf2cb554f893de7beba920302e9"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "counter",
+    "target": "riscv",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "ecc553e40e698441076dc4884ba271be9f4e60d3ca9a64a05119330962c40cde",
+      "4b1ec46ca7835b504cb85b2c73617bd59d880f615d237a2b5e5d107a124156a7"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "bounded-predicate",
+    "target": "x86",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "762b15569335151ebf4b581290c21712ff3708ab1ded276d8a47ca49502911cd",
+      "9f25995d99923e20ea16e1771f10ee84ea6a2c50046ed1451686138096a1ed86"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "bounded-predicate",
+    "target": "arm",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "69b5b8696b0afcf647497fe2c006a0d5e737d2fc44d9571924218f1150626559",
+      "cb7689c9df67929a344c4f76ed555ca8f1c3ecb23107cef1b12c29d63999eb79"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-machine",
+    "kind": "bounded-predicate",
+    "target": "riscv",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "61ddb66212ca600043d439ce6500f3db83a9512055f430fef7e99af38179d91a",
+      "5b83899437efd85af9d94f0e9cc691f52936ea8335ec877159a33b330e0c8367"
+    ],
+    "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "shader-scripts",
+    "kind": "position",
+    "target": "python",
+    "inputs_sha256": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "outputs": [
+      "58d616d10ddff6286a41cb7ec2a58ffbf718b6addc5b5814868c4a20b58b2d31",
+      "b3e22bf6bbc0a6a01bf39683a7b98aeda7a13e34bd5217163c04c046733a6d3c"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [
+          [
+            7.0,
+            7.0,
+            7.0,
+            7.0
+          ]
+        ],
+        [
+          [
+            7.0,
+            7.0,
+            7.0,
+            7.0
+          ],
+          [
+            7.0,
+            7.0,
+            7.0,
+            7.0
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ]
+        ],
+        [
+          [
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ],
+          [
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "shader-scripts",
+    "kind": "position",
+    "target": "javascript",
+    "inputs_sha256": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "outputs": [
+      "91d20aae15f2177aff2210c174e8c99a72b631a0d735066bedab5cf369721824",
+      "f9c07b001d2346bb5bddd5c933943eaee8a0a1df3d063c98f5ddc5f0ac508f83"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [
+          [
+            7.0,
+            7.0,
+            7.0,
+            7.0
+          ]
+        ],
+        [
+          [
+            7.0,
+            7.0,
+            7.0,
+            7.0
+          ],
+          [
+            7.0,
+            7.0,
+            7.0,
+            7.0
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ]
+        ],
+        [
+          [
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ],
+          [
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "shader-scripts",
+    "kind": "pixel",
+    "target": "python",
+    "inputs_sha256": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "outputs": [
+      "a7f9066c63a3bd62d3e9fcf238a6febc6882c42056eb812be34fa2ac8f543dac",
+      "8f3ac2199ebc95d5b905c397fc3664405e2842b51d9901c96a1855ce0c325260"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [
+          [
+            7.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        [
+          [
+            7.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            7.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            8.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        [
+          [
+            8.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            8.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "shader-scripts",
+    "kind": "pixel",
+    "target": "javascript",
+    "inputs_sha256": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "outputs": [
+      "8158b553f2fbcbd8a0a6fb793b8f17cb5d344b311aae1ae33bf4de12570a73fa",
+      "f9ee6dbbbeed9b3919cd5ab37853f885421dbd3c54158503e37c5129adf5d710"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [
+          [
+            7.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        [
+          [
+            7.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            7.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            8.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        [
+          [
+            8.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            8.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "shader-scripts",
+    "kind": "invocations",
+    "target": "python",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "d40b14778d3def0cb10de7293162163d369775817b469a25ed6317c83ca01228",
+      "401ce868c365085403d7d7bba11290ac4727239f324341ed5662a8e773400506"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "shader-scripts",
+    "kind": "invocations",
+    "target": "javascript",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "92c141b6aed776baa4500ea5025e104b473c1eac385fcb848d92e0fb188cb597",
+      "895ed38a80c175a4f96c504f1aec9312f4f2599ab8ae872bda5e437d9d69f32a"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
   }
 ]

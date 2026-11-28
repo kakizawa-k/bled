@@ -55,11 +55,19 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Compare standalone query, machine and scripting targets
+        env:
+          JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
         run: python -X utf8 -B repro/layer3_patterns.py --out pattern-receipts.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-patterns
           path: pattern-receipts.json
+      - name: Measure standalone PL/pgSQL predicates
+        run: python -X utf8 -B repro/layer3_predicate_database.py --targets plpgsql --out postgres-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-postgres-patterns
+          path: postgres-patterns.json
       - name: Compile embedded sources and execute the assembled target instructions
         run: python -X utf8 -B repro/layer3_examples.py --embedded --out embedded-receipts.json
       - uses: actions/upload-artifact@v4
@@ -188,6 +196,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]" neo4j==5.28.2
+      - name: Measure standalone Oracle and Neo4j predicates
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+        run: python -X utf8 -B repro/layer3_predicate_database.py --targets plsql cypher --out database-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-database-patterns
+          path: database-patterns.json
       - run: python -X utf8 -B repro/layer2.py --suite database --check repro/layer2-results.json --out database.json
         env:
           BLED_LAYER2_DBS: "1"

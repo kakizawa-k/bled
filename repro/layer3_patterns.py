@@ -21,6 +21,8 @@ FAMILIES = {
     "predicate-xml-rdf": (("predicate",), ("xquery", "sparql")),
     "predicate-machine": (("predicate",), ("x86", "arm", "riscv")),
     "host-scripts": (("echo-if", "awk", "outdated", "cell", "margin", "bounded-predicate"), ("python", "javascript")),
+    "scalar-machine": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("x86", "arm", "riscv")),
+    "shader-scripts": (("position", "pixel", "invocations"), ("python", "javascript")),
     "query-scripts": (("select", "graph-nodes", "bindings", "filter-rows"), ("python", "javascript")),
 }
 EVIDENCE = Path(__file__).with_name("layer3-pattern-evidence.json")
@@ -28,6 +30,12 @@ EVIDENCE = Path(__file__).with_name("layer3-pattern-evidence.json")
 
 def adapters(family):
     from layer3_domains import execute, runtime
+    if family == "shader-scripts":
+        import layer3_shader_scripts as shader
+        return shader.execute, shader.runtime, shader.controls
+    if family == "scalar-machine":
+        import layer3_scalar_machine as machine
+        return machine.execute, machine.runtime, machine.controls
     if family == "host-scripts":
         from layer3_host_scripts import controls
         return execute, runtime, controls
