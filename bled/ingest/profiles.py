@@ -1,5 +1,6 @@
 """Layer-one input dialects. Fragment rules consume the entire input."""
 from .kernel_flag_inputs import OPENCL_FLAG, METAL_FLAG
+from .sas_net_input import NET_STEP_GRAMMAR
 from .gcode_flag import GRAMMAR as GCODE_FLAG_GRAMMAR
 from .analog_comparison import GRAMMAR as ANALOG_COMPARISON_GRAMMAR
 from .gpu_inputs import METAL_SUBTRACTION_GRAMMAR
@@ -13,6 +14,7 @@ from .query_comparison_inputs import PREDICATE_GRAMMAR as QUERY_PREDICATE_GRAMMA
 from .openqasm_comparison import PREDICATE_GRAMMAR as QASM_PREDICATE_GRAMMAR
 from .native_comparison_inputs import FRAGMENTS as NATIVE_PREDICATE_GRAMMAR
 from .numeric_comparison_inputs import COBOL_GRAMMAR, MODELICA_GRAMMAR
+from .vendor_net_inputs import RPG_GRAMMAR, PLI_GRAMMAR
 
 TREE = {
     name: name for name in """
@@ -61,16 +63,16 @@ fractional_digits: INT
 deduction: wide_item wide_item net_compute
 wide_item: level data_name "USAGE"i "BINARY-DOUBLE"i "SIGNED"i "."
 net_compute: "COMPUTE"i data_name "=" data_name "-" INT "."''' + COBOL_GRAMMAR,
-    "rpg": r'''start: declaration
+    "rpg": r'''start: declaration | net_procedure
 declaration: "dcl-s"i NAME packed_type ";"
 packed_type: "packed"i "(" precision ":" scale ")"
 precision: INT
-scale: INT''',
-    "pli": r'''start: declaration
+scale: INT''' + RPG_GRAMMAR,
+    "pli": r'''start: declaration | net_procedure
 declaration: "dcl"i NAME fixed_decimal ";"
 fixed_decimal: "fixed"i "decimal"i "(" precision "," scale ")"
 precision: INT
-scale: INT''',
+scale: INT''' + PLI_GRAMMAR,
     "abap": r'''start: check | ledger
 ledger: "CLEAR"i NAME "." "LOOP"i "AT"i NAME "INTO"i NAME "WHERE"i NAME "=" CURRENCY "." NAME "=" NAME "+" NAME "-" NAME "." "ENDLOOP"i "."
 CURRENCY: /'[A-Z]{3}'/
@@ -82,9 +84,9 @@ comparison: NAME ">=" INT''',
     "fsharp": r'''start: function
 function: "let" NAME NAME "=" comparison
 comparison: NAME ">=" INT''',
-    "sas": r'''start: data_step
+    "sas": r'''start: data_step | net_amount_step
 data_step: "data"i NAME ";" "set"i NAME ";" where_clause ";" "run"i ";"
-where_clause: "where"i NAME ">=" INT''',
+where_clause: "where"i NAME ">=" INT''' + NET_STEP_GRAMMAR,
     "wolfram": r'''start: definition
 definition: SYMBOL "[" SYMBOL "_" "]" ":=" comparison
 comparison: SYMBOL ">=" INT

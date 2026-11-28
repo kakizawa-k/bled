@@ -87,7 +87,7 @@ def _native_evidence(fixtures_by_key, receipts):
     return indexed
 
 
-def _observations(fixture, record):
+def _bled_observations(fixture):
     language, kind = fixture["language"], fixture["kind"]
     units = [ingest.read(language, source) for source in fixture["sources"]]
     plans = [lower(unit) for unit in units]
@@ -98,12 +98,17 @@ def _observations(fixture, record):
     if any(plan.kind != kind for plan in plans):
         raise ValueError(f"{language}/{kind}: alternate source lowered to a different observation")
     actual = [[plan.execute(value) for value in inputs] for plan in plans]
-    input_hash = input_digest(inputs)
+    if not same(actual, expected) or same(actual[0], actual[1]):
+        raise ValueError(f"{language}/{kind}: Bled observations disagree with the two oracle variants")
+    return units, input_digest(inputs), expected
+
+
+def _observations(fixture, record):
+    units, input_hash, expected = _bled_observations(fixture)
     if (record.get("unit_sha256") != list(map(input_digest, units)) or record.get("inputs_sha256") != input_hash
             or not _has_runtime(record.get("source_runtime"))
-            or not same(record.get("source_values"), expected)
-            or not same(actual, expected) or same(actual[0], actual[1])):
-        raise ValueError(f"{language}/{kind}: alternate source unit, inputs, runtime, or observations disagree")
+            or not same(record.get("source_values"), expected)):
+        raise ValueError(f"{fixture['language']}/{fixture['kind']}: alternate source unit, inputs, runtime, or observations disagree")
     return units, input_hash, expected
 
 
@@ -121,8 +126,7 @@ def _outputs(units, dest, label):
     return tuple(map(digest, generated))
 
 
-def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_receipts):
-    """Return a new matrix and a per-fixture summary without crediting unmeasured output."""
+def _inventory_and_fixtures(cells, fixtures):
     inventory = [row["id"] for row in cases()]
     languages = set(inventory)
     if cells.keys() != languages or any(row.keys() != languages for row in cells.values()):
@@ -130,14 +134,24 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
     fixtures_by_key = {_fixture_key(fixture, languages): fixture for fixture in fixtures}
     if len(fixtures_by_key) != len(fixtures):
         raise ValueError("duplicate alternate source fixture")
+    return inventory, fixtures_by_key
+
+
+def _unavailable_targets(primary_records):
+    return {(r["id"], r["kind"], r["inputs_sha256"], _digest_pair(r["output"], r["id"]))
+            for r in primary_records if r["source_status"] in ("ENV", "NO_REFERENCE", "REFUSED")
+            and isinstance(r.get("reason"), str) and r["reason"].strip()}
+
+
+def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_receipts):
+    """Return a new matrix and a per-fixture summary without crediting unmeasured output."""
+    inventory, fixtures_by_key = _inventory_and_fixtures(cells, fixtures)
     native = _native_evidence(fixtures_by_key, receipts)
     targets = _target_evidence(primary_records, domain_records, pattern_receipts)
 
     # An unavailable primary runtime still pins both generated programs. Keep
     # that exact pair visible as T and fail closed on every other missing run.
-    unavailable = {(r["id"], r["kind"], r["inputs_sha256"], _digest_pair(r["output"], r["id"]))
-                   for r in primary_records
-                   if r["source_status"] in ("ENV", "NO_REFERENCE", "REFUSED") and r.get("reason")}
+    unavailable = _unavailable_targets(primary_records)
     updated = {language: dict(row) for language, row in cells.items()}
     summary = []
     for key, fixture in fixtures_by_key.items():
@@ -172,4 +186,48 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
                             matched=len(matched),
                             new=len(novel), overlaps=len(overlaps), matched_targets=matched,
                             new_targets=novel, overlap_targets=overlaps, unsupported_targets=unsupported))
+    return updated, summary
+
+
+def apply_pending(cells, fixtures, primary_records, domain_records, pattern_receipts):
+    """Observe generated outputs for fixtures whose native source runtime is unavailable."""
+    inventory, fixtures_by_key = _inventory_and_fixtures(cells, fixtures)
+    primary = {record["id"]: record for record in primary_records}
+    if len(primary) != len(primary_records) or primary.keys() != cells.keys():
+        raise ValueError("pending fixtures require one primary runtime record per inventory language")
+    unavailable = _unavailable_targets(primary_records)
+    missing_runtimes = {target for target, _, _, _ in unavailable}
+    targets = _target_evidence(primary_records, domain_records, pattern_receipts)
+    updated = {language: dict(row) for language, row in cells.items()}
+    summary = []
+    for (language, kind, source_hashes), fixture in fixtures_by_key.items():
+        if language not in missing_runtimes:
+            raise ValueError(f"{language}/{kind}: pending fixture requires an unavailable source runtime and reason")
+        units, inputs, expected = _bled_observations(fixture)
+        observed, unmeasured, emitted, new_observed = [], [], [], []
+        for dest in inventory:
+            hashes = _outputs(units, dest, f"{language}/{kind}")
+            if hashes is None:
+                continue
+            key = (dest, kind, inputs, hashes)
+            emitted.append(dest)
+            prior = updated[language][dest]
+            if key in targets:
+                if not same(targets[key], expected):
+                    raise ValueError(f"{language}/{kind} -> {dest}: target observations disagree with Bled and oracle")
+                observed.append(dest)
+                if prior in ("–", "B"):
+                    updated[language][dest] = "S"
+                    new_observed.append(dest)
+            elif key in unavailable:
+                unmeasured.append(dest)
+                if prior == "–":
+                    updated[language][dest] = "B"
+            else:
+                raise ValueError(f"{language}/{kind} -> {dest}: missing execution record for generated target pair")
+        summary.append(dict(language=language, kind=kind, source_status=primary[language]["source_status"],
+                            reason=primary[language]["reason"], source_sha256=list(source_hashes),
+                            unit_sha256=list(map(input_digest, units)), inputs_sha256=inputs,
+                            emitted_targets=emitted, observed_targets=observed, new_observed_targets=new_observed,
+                            unmeasured_targets=unmeasured))
     return updated, summary

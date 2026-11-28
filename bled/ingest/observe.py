@@ -8,6 +8,8 @@ from . import alloy_scalar_input, kernel_flag_inputs, gcode_flag, native_compari
 from . import openqasm_comparison, analog_comparison, gcode_increment, query_comparison_inputs, isa_comparison_inputs
 from . import css_comparison_inputs, config_predicate_inputs, shader_comparison_inputs, shell_predicate_inputs
 from . import html_number, html_query_inputs, xml_amount_inputs, script_record_inputs
+from . import vendor_net_inputs
+from . import sas_net_input
 from . import XSL, PLC, collection_profiles, gpu_inputs, hdl_inputs, query_inputs
 from . import isa_inputs, cobol_inputs, compute_inputs, cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs
 
@@ -236,7 +238,7 @@ def _ladder(tree):
     return Plan("rung", variables)
 
 
-ALTERNATE_READERS = (gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs,
+ALTERNATE_READERS = (sas_net_input, vendor_net_inputs, gpu_inputs, hdl_inputs, query_inputs, isa_inputs, cobol_inputs, compute_inputs,
                      cnc_inputs, style_inputs, modelica_inputs, bitfield_inputs, quantum_inputs,
                      html_number, html_query_inputs, xml_amount_inputs, script_record_inputs,
                      shader_comparison_inputs, shell_predicate_inputs, config_predicate_inputs, css_comparison_inputs,

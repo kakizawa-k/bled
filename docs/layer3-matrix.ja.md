@@ -22,6 +22,26 @@ RPGとPL/Iの例は小数部2桁の金額を宣言します。生成したRuby�
 
 SASの例は金額を条件に行全体を抽出します。生成したPowerShellでは、しきい値が7ならA（金額7）とC（金額8）が残り、8ならCだけが残りました。空の入力、重複行、追加列、行の順序も検査しました。この5方向では、生成先の単体実行とBledが期待値に一致しました。三者一致の確認には元の処理系での実測が必要です。
 
+## 元の処理系での実測を待つ差引額の計算
+
+RPGとPL/Iの関数は整数の金額から定額手数料を引きます。SASのDATAステップは数値の金額を1行読み、差引額を出力します。金額7に対し、手数料7なら0、手数料8なら−1です。入力は−1、0、6、7、8の5件です。
+
+元の例ごとに手数料を変えた2つの版をBledで実行し、82形式すべてへの書き出しを試しました。両方の生成物が実測済みのコードとバイト単位で一致し、入力と期待値も同じ場合に、生成先を実行済みと数えました。元コードは独立した処理系での実測を待っています。
+
+| 入力 | 実行済みの生成先数 | 新たにSとなった方向数 |
+| --- | --- | --- |
+| RPG | 41 | 37 |
+| PL/I | 41 | 37 |
+| SAS | 41 | 34 |
+
+3入力すべてで生成先の実測がそろった形式は、JavaScript、TypeScript、Python、Java、C#、PHP、Ruby、Go、C、C++、Rust、x86 assembly、Arm assembly、RISC-V assembly、Swift、Kotlin、Object Pascal (Delphi)、Scala、OCaml、Fortran、R、Julia、MATLAB、SQL、PL/SQL、T-SQL、PL/pgSQL、Power Query M、Verilog、SystemVerilog、VHDL、Structured Text、G-code、Modelica、Bash、Perl、AWK、CMake、Nix、XSLT、XPathです。
+
+ingest追加パッケージを入れた環境で次のコマンドを実行すると、記録との照合に加え、3入力の各2版から生成したPythonとSQLiteをその場で実行します。
+
+```sh
+python -X utf8 -B repro/layer3.py
+```
+
 ## 3種類の回路記述言語から符号付きの減算を変換
 
 符号付きの入力から7または8を引く組み合わせ回路です。−1、0、6、7、8を入力し、負の結果とゼロをまたぐ変化を確認しました。たとえば入力が7のとき、7を引く版では0、8を引く版では−1です。元の回路はIcarus VerilogとGHDLでシミュレーションしました。各生成先について、両方の生成コードが同じ入力で実行済みのコードとバイト単位で一致し、結果も一致した方向を数えました。
@@ -470,10 +490,10 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
 | ✓ | 5929 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
-| S | 172 | 生成済み。元の処理系で観測できず |
+| S | 280 | 生成済み。元の処理系で観測できず |
 | T | 154 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 460 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 352 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
 一致した方向のうち、同一分野内は501方向、分野をまたぐものは5428方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
@@ -665,8 +685,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | COBOL | ✓³ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | S | – | S | – | – | S | S | – |
-| PL/I | S | – | S | – | – | S | S | – |
+| RPG | S | S | S | S | S | S | S | S |
+| PL/I | S | S | S | S | S | S | S | S |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Apex | S | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S | S |
@@ -681,7 +701,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Julia | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SAS | S | – | S | – | – | S | S | – |
+| SAS | S | S | S | S | S | S | S | S |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |
 | PL/SQL | ✓+ | ✓³ | ✓+ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
@@ -752,8 +772,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – | – |
+| RPG | S | S | S | – | S | S | S |
+| PL/I | S | S | S | – | S | S | S |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Apex | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S |
@@ -768,7 +788,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | Julia | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
-| SAS | – | – | – | – | – | – | – |
+| SAS | S | S | S | – | S | S | S |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓³ |
@@ -839,8 +859,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – | – |
-| PL/I | – | – | – | – | – |
+| RPG | S | S | – | – | S |
+| PL/I | S | S | – | – | S |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Apex | S | S | S | S | S |
 | VBA | S | S | S | S | S |
@@ -855,7 +875,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Julia | ✓ | ✓ | ✓ | ✓ | ✓ |
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SAS | – | – | – | – | – |
+| SAS | S | S | – | – | S |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓⁵ | ✓⁵ | ✓+ |
@@ -1013,8 +1033,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – | – |
+| RPG | – | – | S | – | – | – | S |
+| PL/I | – | – | S | – | – | – | S |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Apex | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S |
@@ -1029,7 +1049,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Julia | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | MATLAB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SAS | – | – | – | – | – | – | – |
+| SAS | – | – | S | – | – | – | S |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓+ |
@@ -1100,8 +1120,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| RPG | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – |
+| RPG | S | S | S | S | – | – |
+| PL/I | S | S | S | S | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Apex | S | S | S | S | – | S |
 | VBA | S | S | S | S | – | S |
@@ -1116,7 +1136,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Julia | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | MATLAB | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| SAS | – | – | – | – | B | – |
+| SAS | S | S | S | S | B | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
@@ -1187,8 +1207,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | COBOL | ✓² | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – | – | – |
+| RPG | S | S | S | S | – | S | – | – |
+| PL/I | S | S | S | S | – | S | – | – |
 | ABAP | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Apex | S | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S | S |
@@ -1203,7 +1223,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Julia | ✓² | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | MATLAB | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| SAS | S | – | – | – | – | – | – | – |
+| SAS | S | S | S | S | – | S | – | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓+ | ✓ | ✓ | ✓ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ |
@@ -1361,8 +1381,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – |
-| PL/I | – | – | – | – |
+| RPG | S | S | S | – |
+| PL/I | S | S | S | – |
 | ABAP | ✓³ | ✓³ | ✓³ | ✓³ |
 | Apex | S | S | S | S |
 | VBA | S | S | S | S |
@@ -1377,7 +1397,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | ✓³ | ✓³ | ✓³ |
 | Julia | ✓³ | ✓³ | ✓³ | ✓³ |
 | MATLAB | ✓³ | ✓³ | ✓³ | ✓³ |
-| SAS | – | – | – | – |
+| SAS | S | S | S | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓³ | ✓³ | ✓³ | ✓⁵ |
@@ -1448,8 +1468,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓³ | ✓ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓ | ✓³ | ✓³ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – |
-| PL/I | – | – | – | – |
+| RPG | – | S | S | S |
+| PL/I | – | S | S | S |
 | ABAP | ✓³ | ✓ | ✓³ | ✓³ |
 | Apex | S | S | S | S |
 | VBA | S | S | S | S |
@@ -1464,7 +1484,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | ✓ | ✓³ | ✓³ |
 | Julia | ✓³ | ✓ | ✓³ | ✓³ |
 | MATLAB | ✓³ | ✓ | ✓³ | ✓³ |
-| SAS | – | – | – | – |
+| SAS | – | S | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓⁵ | ✓³ | ✓³ | ✓³ |
@@ -1535,8 +1555,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – | – | – |
+| RPG | S | – | S | S | – | S | – | S |
+| PL/I | S | – | S | S | – | S | – | S |
 | ABAP | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Apex | S | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S | S |
@@ -1551,7 +1571,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | ✓ | ✓ | ✓² | ✓³ | ✓³ | ✓³ | ✓³ |
 | Julia | ✓³ | ✓ | ✓ | ✓² | ✓³ | ✓³ | ✓³ | ✓³ |
 | MATLAB | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| SAS | – | S | S | – | – | – | S | S |
+| SAS | S | S | S | S | – | S | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
 | PL/SQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
@@ -1622,8 +1642,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – |
+| RPG | – | – | – | S | S | – |
+| PL/I | – | – | – | S | S | – |
 | ABAP | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Apex | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S |
@@ -1638,7 +1658,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | Julia | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | MATLAB | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| SAS | – | – | – | – | – | – |
+| SAS | – | – | – | S | S | – |
 | Wolfram Language | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
 | PL/SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ | ✓⁵ |

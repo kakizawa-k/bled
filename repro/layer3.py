@@ -8,10 +8,12 @@ import sys
 from layer1 import cases, ROOT
 from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
-from layer3_domains import ADDITIONS, DOMAIN_RECORD
+from layer3_domains import ADDITIONS, DOMAIN_RECORD, execute as execute_target
 from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, DOCUMENT_EVIDENCE, CONTACT_EVIDENCE, apply_examples
 import layer3_patterns
 import layer3_alternate_sources
+import layer3_vendor_net_inputs
+import layer3_sas_net_input
 from layer3_hdl_inputs import examples as hdl_examples
 from layer3_query_inputs import examples as query_examples
 from layer3_gpu_inputs import examples as gpu_examples
@@ -206,6 +208,19 @@ def other_behavior_directions(records, base_cells, suite_evidence, alternate_sta
     return directions
 
 
+def check_net_targets(fixtures):
+    """Execute Python and SQLite directly from each source, in addition to the shared receipts."""
+    inputs, expected = vectors("subtract")
+    for fixture in fixtures:
+        language = fixture["language"]
+        for source, wanted in zip(fixture["sources"], expected, strict=True):
+            unit = ingest.read(language, source)
+            for dest in ("python", "sql"):
+                output = export_unit(unit, dest)
+                if not same(execute_target(dest, output, "subtract", inputs), wanted):
+                    raise ValueError(f"{language} -> {dest}: generated net amounts differ from the oracle")
+
+
 def main():
     from layer3_docs import render
     p = argparse.ArgumentParser(description=__doc__)
@@ -277,6 +292,12 @@ def main():
     observations = [rec for batch in native_batches for rec in batch]
     cells, alternate_stats = layer3_alternate_sources.apply(
         cells, fixtures, observations, records, domain_records, pattern_records + workstation)
+    layer3_vendor_net_inputs.controls()
+    layer3_sas_net_input.controls()
+    pending_fixtures = layer3_vendor_net_inputs.examples() + layer3_sas_net_input.examples()
+    check_net_targets(pending_fixtures)
+    cells, pending_stats = layer3_alternate_sources.apply_pending(
+        cells, pending_fixtures, records, domain_records, pattern_records + workstation)
     other_directions = other_behavior_directions(records, base_cells, suite_evidence, alternate_stats)
     if any(cells[src][dest] != "✓" for src, dest in other_directions):
         raise ValueError("an additional observation lacks a measured direction")
@@ -320,6 +341,11 @@ def main():
             previous, fixtures, [r for _, _, file in alternate_inputs for r in json.loads(file.read_text(encoding="utf8"))], published,
             json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
             frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
+        previous, previous_pending = layer3_alternate_sources.apply_pending(
+            previous, pending_fixtures, published, json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
+            frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
+        if pending_stats != previous_pending:
+            raise ValueError("fresh target evidence differs for source-runtime-pending examples")
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
         if other_behavior_directions(published, previous_base, previous_suites, previous_stats) != other_directions:
@@ -329,7 +355,8 @@ def main():
         records, alternate_stats = published, previous_stats
     for ja in (False, True):
         path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
-        body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, len(other_directions), ja)
+        body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, pending_stats,
+                      len(other_directions), ja)
         if args.write:
             path.write_text(body, encoding="utf8")
         elif path.read_text(encoding="utf8") != body:
