@@ -2419,5 +2419,618 @@
         true
       ]
     ]
+  },
+  {
+    "family": "predicate-hdl",
+    "kind": "predicate",
+    "target": "verilog",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "6be4e36ab4d5ed2926d23d5aca24f7a86efb042c37a74df0342bc9df3f87044c",
+      "2236062e4d1cb0c7e6182f023cbfc74fb439086256c7d048d92caea6a6129c38"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-hdl",
+    "kind": "predicate",
+    "target": "systemverilog",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "bc725d4aff0efb5efcb5e728fda37800047a8295f0e372b9d26d67eccf42f040",
+      "cf46f4621d18048a9b9363a9e62b3901c2e5b64e71f1196cba303f197ad0041b"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-hdl",
+    "kind": "predicate",
+    "target": "vhdl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "aeba849dd12342915cd951d8407353dd29ef5dcf3aa21fc4c20c8a930cfecf72",
+      "be03870253883fde8667a6ae1080728f48a7887ff3e05c8e4e711d6b0d914915"
+    ],
+    "runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-graphics",
+    "kind": "predicate",
+    "target": "glsl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "411331ef7a9b51336bd9d1744518c06fd39efec16a8bb08b8e361af9a0261f60",
+      "9125baf0fe8b5f1c873edcc08cf222307a6817dbf61189604c6276492fefcb7f"
+    ],
+    "runtime": "moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-graphics",
+    "kind": "predicate",
+    "target": "hlsl",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "4658990c548eae85756ef2cdfa6c287a1806546b1ac7a825a78c6965e7f7cb17",
+      "ecd3eb2d6f432feb4fc23632d61df3fe1852a3467c5f9dff8497cd6c9ff33231"
+    ],
+    "runtime": "moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 / Glslang Version: 11:15.1.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "remaining-js",
+    "kind": "rounded",
+    "target": "javascript",
+    "inputs_sha256": "efb78c56dc90a67fe0fd8083674e6cacdbf8134fc5ff19aa509c017ea7c7b951",
+    "outputs": [
+      "2437e162bb18d0ec270c365708dfe92e74b583470e49f01945b6b26645a00553",
+      "8543a2e863d9653e90fb90948d81887b9e72229347a050bb88b9bddb86ec3682"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        "0.00",
+        "0.00",
+        "0.01",
+        "12.35",
+        "9999999.99",
+        "overflow",
+        "overflow",
+        "overflow"
+      ],
+      [
+        "0.00",
+        "0.00",
+        "0.01",
+        "12.35",
+        "9999999.99",
+        "10000000.00",
+        "10000000.00",
+        "overflow"
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "decimal-fit",
+    "target": "python",
+    "inputs_sha256": "848b21e22c43eea81b4c3c00a21d54189db6c8c9c3da0b38d36d73435606cd5f",
+    "outputs": [
+      "3fb99d0d0539f20c08c01b92e6d4743c7e752a7b2db014ec6ede2547fd077398",
+      "097beca52475ac72f4d3db27fda05b89d8debfb5544969826dd8c2039d38881a"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "decimal-fit",
+    "target": "javascript",
+    "inputs_sha256": "848b21e22c43eea81b4c3c00a21d54189db6c8c9c3da0b38d36d73435606cd5f",
+    "outputs": [
+      "ffbc45b2547c717fc4747d8dd89987db983ca77672c3bed8983511176da237a7",
+      "e0a0b102a1c20da4faf3f82ead2240eae1b77857fab5ab30d526041da66dfea4"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "fee",
+    "target": "python",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "42b1ba092031dc5dc3a0a651377c0023ffc8ab669ad1afeaaeb34846255d8f39",
+      "2433042e0573cb96ac7e5787d24cd35e129a871744b35bf7c6078533655daaff"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "fee",
+    "target": "javascript",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "d600b6751f64004ceb46782c97e128d79382087f1085ceac58507e2300118b7d",
+      "07c0661a365e66c5ff1e918d910bf696925f3033ef7cacf872138b4311bc3e24"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "block-store",
+    "target": "python",
+    "inputs_sha256": "520d4d3a740a4234983af99cdf8f192a27b705e77039eca2f3f12548eb94de55",
+    "outputs": [
+      "3656dd0a9622d30010bf29750aede494aed29c7825127852e1fb83fcb1a8022e",
+      "9cb4e1a794ea7c709ba91ccbc21cb7aff02f0584b253ed441d3153902cf255b5"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [
+          7,
+          2,
+          3,
+          4
+        ],
+        [
+          7,
+          7,
+          -1,
+          4,
+          2
+        ]
+      ],
+      [
+        [
+          8,
+          2,
+          3,
+          4
+        ],
+        [
+          8,
+          8,
+          -1,
+          4,
+          2
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "block-store",
+    "target": "javascript",
+    "inputs_sha256": "520d4d3a740a4234983af99cdf8f192a27b705e77039eca2f3f12548eb94de55",
+    "outputs": [
+      "e4a3fcac9ac6292a2b4840c9c9e6ba7295255c9893b365c3e166be89c2425d5a",
+      "6325df6150f2476fafda1943c2b04a8c0723bbc46b54e381324b21a8e32c1b9f"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [
+          7,
+          2,
+          3,
+          4
+        ],
+        [
+          7,
+          7,
+          -1,
+          4,
+          2
+        ]
+      ],
+      [
+        [
+          8,
+          2,
+          3,
+          4
+        ],
+        [
+          8,
+          8,
+          -1,
+          4,
+          2
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "grid-store",
+    "target": "python",
+    "inputs_sha256": "12febd2689cd658e3fc86332d3095947d95ecd5a9275cf89da0442c98591b192",
+    "outputs": [
+      "9009a8c39906ef173ca0cfe7666c766de2a28074590a0570d36555ac71ff8e84",
+      "47cffc2ffc98264f63f0e25ab7f7daaa3c9b10ecb24ad0d53e8a760ac7c4864c"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [
+          7,
+          2,
+          3,
+          4
+        ],
+        [
+          7,
+          7,
+          7,
+          7,
+          2
+        ]
+      ],
+      [
+        [
+          8,
+          2,
+          3,
+          4
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          2
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "remaining-scripts",
+    "kind": "grid-store",
+    "target": "javascript",
+    "inputs_sha256": "12febd2689cd658e3fc86332d3095947d95ecd5a9275cf89da0442c98591b192",
+    "outputs": [
+      "854d565b313ad2ea380d0b050e921d475a5f03257f45da2ff3f9cc34edd1ccb9",
+      "cb418d7f526803d611ae95ebd10cf3259264ffe02cd6047c2383ddb9ee569ee8"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [
+          7,
+          2,
+          3,
+          4
+        ],
+        [
+          7,
+          7,
+          7,
+          7,
+          2
+        ]
+      ],
+      [
+        [
+          8,
+          2,
+          3,
+          4
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          2
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "remaining-js",
+    "kind": "quantum",
+    "target": "javascript",
+    "inputs_sha256": "1a98b65e0a633c88274d1d3cb9c90fbc634fa223bb74c7e08d9e2c28132965ca",
+    "outputs": [
+      "e59136f125f756ff4ec7329767fc71fcdcca1be8e4c6e40132eef91f0d005d9b",
+      "8c98d3c5d0d2414cd01b4ed74f2d96110276e126ec9aa5d77420593f019b62b5"
+    ],
+    "runtime": "javascript v24.18.0",
+    "values": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          "out-of-range"
+        ],
+        [
+          0,
+          "out-of-range"
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          "out-of-range"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "xml-scripts",
+    "kind": "first-text",
+    "target": "python",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "28de4993fe0d5b53d913ef92d147c365edfa07cec21e8eda7df815411328220d",
+      "5e675ed6a1d7ae568ff80714e0c4625387ed1dcb7b62162bc72a48a67fc87aa0"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        "",
+        "A",
+        " A & B "
+      ],
+      [
+        "",
+        "C",
+        " A & B "
+      ]
+    ]
+  },
+  {
+    "family": "xml-scripts",
+    "kind": "first-text",
+    "target": "javascript",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "b922398eb4e96f92787bd311e2e9a2d5ac0f8e804f52efecea8e70568d1a8573",
+      "749d71b7437c708c0ee638982e89ea460d13caadabf306d4d4f4cd381f6daae0"
+    ],
+    "runtime": "javascript v24.18.0 / jsdom 26.1.0",
+    "values": [
+      [
+        "",
+        "A",
+        " A & B "
+      ],
+      [
+        "",
+        "C",
+        " A & B "
+      ]
+    ]
+  },
+  {
+    "family": "xml-scripts",
+    "kind": "nodes",
+    "target": "python",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "f8ad9efa7b2252b4bd4238d3382ba2f5765bc5adaeaf42e88406e5f3f9ed15dc",
+      "5d63f73943869b91175e63d43c8bdc35e38c8f6465fb60963f36d4ed81c34284"
+    ],
+    "runtime": "CPython 3.12.13",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "xml-scripts",
+    "kind": "nodes",
+    "target": "javascript",
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "outputs": [
+      "9bb8965ac1b6ec4ea95c55cf40667a089a4d8bbe910a2e65b265549cdf56dda3",
+      "7cbc62607567f9756e7e00847334e2ef3df2f0844a6e541c8814d28fc9bf5856"
+    ],
+    "runtime": "javascript v24.18.0 / jsdom 26.1.0",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ]
+    ]
   }
 ]

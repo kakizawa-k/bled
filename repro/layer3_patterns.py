@@ -22,6 +22,11 @@ FAMILIES = {
     "predicate-opencl": (("predicate",), ("opencl",)),
     "predicate-wgsl": (("predicate",), ("wgsl",)),
     "predicate-build": (("predicate",), ("bash", "cmake", "latex")),
+    "predicate-hdl": (("predicate",), ("verilog", "systemverilog", "vhdl")),
+    "xml-scripts": (("first-text", "nodes"), ("python", "javascript")),
+    "predicate-graphics": (("predicate",), ("glsl", "hlsl")),
+    "remaining-scripts": (("fee", "grid-store", "block-store", "decimal-fit"), ("python", "javascript")),
+    "remaining-js": (("rounded", "quantum"), ("javascript",)),
     "predicate-queries": (("predicate",), ("sql", "xpath", "awk")),
     "predicate-xml-rdf": (("predicate",), ("xquery", "sparql")),
     "predicate-machine": (("predicate",), ("x86", "arm", "riscv")),
@@ -47,6 +52,18 @@ def adapters(family):
         import layer3_predicate_gpu as gpu
         return (lambda dest, code, kind, values: gpu.run(dest, code, values),
                 gpu.runtime, lambda: gpu.controls(FAMILIES[family][1]))
+    if family == "xml-scripts":
+        import layer3_xml_scripts as xml
+        return xml.execute, xml.runtime, xml.controls
+    if family == "predicate-hdl":
+        import layer3_predicate_hdl as hdl
+        return lambda dest, code, kind, values: hdl.run(dest, code, values), hdl.runtime, hdl.controls
+    if family == "predicate-graphics":
+        import layer3_predicate_graphics as graphics
+        return lambda dest, code, kind, values: graphics.run(dest, code, values), graphics.runtime, graphics.controls
+    if family in ("remaining-scripts", "remaining-js"):
+        import layer3_remaining_scripts as remaining
+        return remaining.execute, remaining.runtime, remaining.controls
     if family == "predicate-build":
         import layer3_predicate_build as build
         return lambda dest, code, kind, values: build.run(dest, code, values), build.runtime, build.controls
@@ -130,7 +147,8 @@ def apply(rows, sources, earlier, receipts):
     for source, key, _, _, wanted in routes(rows, FAMILIES):
         rec = evidence.get(key)
         target = key[2]
-        if rec is None or not rec.get("runtime") or not same(rec["values"], wanted):
+        if (rec is None or not isinstance(rec.get("runtime"), str) or not rec["runtime"].strip()
+                or not same(rec["values"], wanted)):
             raise ValueError(f"{source} -> {target}: missing or inconsistent execution evidence")
         original = by_source[source]
         if original["source_status"] == "PASS":
@@ -154,7 +172,7 @@ def main():
     args = parser.parse_args()
     families = args.families or list(FAMILIES)
     if args.portable:
-        families = [family for family in families if family not in ("predicate-postgres", "predicate-database", "predicate-wgsl")]
+        families = [family for family in families if family not in ("predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics")]
     records = measure(families)
     args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print(f"{len(records)} distinct pairs of standalone target programs matched")

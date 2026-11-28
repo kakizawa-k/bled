@@ -1,6 +1,6 @@
 """Emit a target-language fragment from the operands of a bounded Bled unit."""
 from . import collection_profiles, predicate_database, predicate_machine, predicate_queries, predicate_xml_rdf
-from . import predicate_build, predicate_gpu, scalar_compiled, scalar_machine
+from . import predicate_build, predicate_gpu, predicate_graphics, predicate_hdl, remaining_scripts, scalar_compiled, scalar_machine
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -17,7 +17,7 @@ def export_unit(unit, target):
             raise Unsupported(f"{target} has no output for {plan.kind}")
         return output
     for writer in (predicate_queries.emit, predicate_machine.emit, predicate_xml_rdf.emit,
-                   predicate_database.emit, predicate_build.emit, predicate_gpu.emit, scalar_machine.emit, scalar_compiled.emit):
+                   predicate_database.emit, predicate_build.emit, predicate_gpu.emit, predicate_graphics.emit, predicate_hdl.emit, remaining_scripts.emit, scalar_machine.emit, scalar_compiled.emit):
         output = writer(plan, target)
         if output is not None:
             return output

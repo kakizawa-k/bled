@@ -118,6 +118,9 @@ def emit_observation(plan, target):
     if plan.kind in ARITHMETIC and target in SCALAR_TARGETS:
         return _scalar(plan.kind, plan.args["n"], target)
     if plan.kind in ("first-text", "nodes"):
+        if target in ("python", "javascript"):
+            from .xml_scripts import emit
+            return emit(plan, target)
         return _xml(plan, target)
     if target == "python":
         return _python(plan)

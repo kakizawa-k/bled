@@ -39,6 +39,10 @@ def render(rows, records, base_cells, historical, cells, ja):
     unresolved = sum(counts.values()) - counts["✓"]
     lines += [tr(f"Of the 6,642 cross-format directions, {len(across):,} matched. {source_count}/82 inputs have a measured route to a different format, and {target_count}/82 outputs have one from a different format. {unresolved:,} of all 6,724 directions still lack an execution match.",
                  f"異なる形式間の6,642方向のうち{len(across):,}方向で一致しました。他形式へ変換して一致した入力は{source_count}/82、他形式から変換して一致した出力は{target_count}/82です。全6,724方向のうち、実行一致を確認できていないのは{unresolved:,}方向です。"), ""]
+    available = [r["id"] for r in records if r["source_status"] == "PASS"]
+    both_scripts = sum(all(cells[key][dest] == "✓" for dest in ("python", "javascript")) for key in available)
+    lines += [tr(f"Of the {len(available)} inputs with native source observations, {both_scripts} have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.",
+                 f"元の処理系で観測できた{len(available)}入力のうち、{both_scripts}入力でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。RPG・PL/I・Apex・VBA・SASは、今回の入力例を元の処理系で照合できていません。"), ""]
     by_id = {row["id"]: row for row in rows}
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != historical[key][dest]}
@@ -53,6 +57,11 @@ def render(rows, records, base_cells, historical, cells, ja):
         "predicate-build": tr("Integer tests in Bash, CMake script mode and LaTeX", "Bash、CMakeスクリプト、LaTeXで整数を判定"),
         "predicate-opencl": tr("Integer buffer comparison in an OpenCL C compute kernel", "OpenCL Cのカーネルで整数バッファを比較"),
         "predicate-wgsl": tr("Integer buffer comparison in a WGSL compute shader", "WGSLの計算シェーダーで整数バッファを比較"),
+        "predicate-hdl": tr("Combinational integer comparators in Verilog, SystemVerilog and VHDL", "Verilog・SystemVerilog・VHDLの組み合わせ回路で整数を比較"),
+        "xml-scripts": tr("XML element selection and first string value in Python and JavaScript", "XML要素列と先頭の文字列値をPythonとJavaScriptで取得"),
+        "predicate-graphics": tr("Exact integer comparison read back from OpenGL pixels for GLSL and HLSL", "GLSLとHLSLによる整数比較の結果をOpenGLの画素から取得"),
+        "remaining-scripts": tr("Fees, GPU stores and decimal representability in Python and JavaScript", "料金、GPUのバッファ書き込み、十進数の表現可能範囲をPythonとJavaScriptで実行"),
+        "remaining-js": tr("Rounded decimal assignment and a quantum measurement-index probe in JavaScript", "丸めを伴う十進数代入と量子レジスタの測定添字をJavaScriptで観測"),
         "predicate-machine": tr("Nonnegative integer comparison in x86-32, AArch64 and RV32I machine code", "非負整数の比較をx86-32、AArch64、RV32Iの機械語で実行"),
         "host-scripts": tr("Shell output, AWK fields, make freshness, DOM cells, CSS margins and signed five-bit predicates in Python and JavaScript",
                            "シェル出力、AWKのフィールド、Makeの更新要否、DOMセル、CSS余白、符号付き5ビットの判定をPythonとJavaScriptで実行"),
@@ -79,10 +88,12 @@ def render(rows, records, base_cells, historical, cells, ja):
                  "機械語ではEAX・X0・A0に32ビット値を渡し、符号付き金額は2の補数で表現し、X0の上位32ビットは0とします。GLSL・HLSLのスクリプト出力は、float32で正確に表せる定数を持つシェーダーの4成分ベクトルを再現します。WGSLでは指定範囲のディスパッチでの実行数を比較します。"), "",
               tr("The OpenCL and WGSL kernels compare integer buffers in groups of eight. The host checks every 0/1 result and the untouched guard words. The recorded devices are a PoCL CPU and a Vulkan software adapter. Oracle, PostgreSQL and Neo4j run their generated code on disposable services. Bash takes a decimal argument, CMake takes a variable, and pdfTeX reads a decimal macro. The strict and inclusive tests include 2,147,483,647.",
                  "OpenCLとWGSLは8要素単位のワークグループで整数バッファを比較し、各結果が0または1で、前後の保護領域が書き換わらないことを調べました。実測環境はPoCLのCPUデバイスとVulkanのソフトウェア実装です。Oracle・PostgreSQL・Neo4jでは一時的な検証環境で生成コードを実行しました。Bashには10進整数の引数、CMakeには変数、pdfTeXには10進整数のマクロを渡し、厳密な不等号と等号を含む不等号を2,147,483,647でも検証しました。"), "",
+              tr("The HDL simulations sample a one-bit result after settling a 31-bit unsigned input. Unknown and high-impedance results fail the check. Graphics targets pass the integer through a flat attribute and read the result from an unsigned integer pixel. The XML scripts traverse a parsed tree and preserve document order, empty strings and descendant text. Node uses jsdom to supply the XML DOM.",
+                 "回路の試験では符号なし31ビットの入力を与え、信号が安定した時点の1ビットの結果を読みます。不定値やハイインピーダンスは不合格です。描画用シェーダーには補間しない整数属性を渡し、符号なし整数の画素から判定結果を読みます。XMLのスクリプトでは文書順、空文字、子孫を含むテキストを保持し、Nodeでの実行にはjsdomのXML DOMを使います。"), "",
               '```sh', 'python repro/layer3_patterns.py --portable --out portable.json',
               'python repro/layer3_patterns.py --families predicate-postgres --out postgres.json',
               'python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json',
-              'python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json',
+              'python repro/layer3_patterns.py --families predicate-wgsl predicate-graphics --out wgsl.json',
               'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json', '```', "",
               tr("[Execution records](../repro/layer3-pattern-evidence.json) · [Target tools and CI setup](../.github/workflows/ci.yml)",
                  "[生成先の実測記録](../repro/layer3-pattern-evidence.json)・[各処理系とCIの設定](../.github/workflows/ci.yml)"), ""]

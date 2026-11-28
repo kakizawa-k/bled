@@ -2,15 +2,17 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 2,270 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 2,476 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 2,034 matched directions. The remaining 236 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 2,224 matched directions. The remaining 252 matched directions cover all other tested observations combined.
 
-Of the 6,642 cross-format directions, 2,193 matched. 77/82 inputs have a measured route to a different format, and 64/82 outputs have one from a different format. 4,454 of all 6,724 directions still lack an execution match.
+Of the 6,642 cross-format directions, 2,399 matched. 77/82 inputs have a measured route to a different format, and 66/82 outputs have one from a different format. 4,248 of all 6,724 directions still lack an execution match.
+
+Of the 77 inputs with native source observations, 77 have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.
 
 ## Shared target programs by behavior
 
-The banking baseline at fb4e242 matched 1,592 directions. This expansion adds 678 distinct matches. A matching pair already covered by an earlier example is counted once.
+The banking baseline at fb4e242 matched 1,592 directions. This expansion adds 884 distinct matches. A matching pair already covered by an earlier example is counted once.
 
 | Behavior and targets | Emitted | Matched | New matches | Source unavailable |
 | --- | --- | --- | --- | --- |
@@ -19,6 +21,11 @@ The banking baseline at fb4e242 matched 1,592 directions. This expansion adds 67
 | Integer buffer comparison in an OpenCL C compute kernel | 40 | 38 | 38 | 2 |
 | Integer buffer comparison in a WGSL compute shader | 40 | 38 | 38 | 2 |
 | Integer tests in Bash, CMake script mode and LaTeX | 120 | 114 | 114 | 6 |
+| Combinational integer comparators in Verilog, SystemVerilog and VHDL | 120 | 114 | 114 | 6 |
+| XML element selection and first string value in Python and JavaScript | 6 | 6 | 6 | 0 |
+| Exact integer comparison read back from OpenGL pixels for GLSL and HLSL | 80 | 76 | 76 | 4 |
+| Fees, GPU stores and decimal representability in Python and JavaScript | 12 | 8 | 8 | 4 |
+| Rounded decimal assignment and a quantum measurement-index probe in JavaScript | 2 | 2 | 2 | 0 |
 | Nonnegative integer comparison in SQLite, XPath and GNU awk | 120 | 114 | 105 | 6 |
 | Externally bound integer in XQuery and SPARQL ASK | 80 | 76 | 76 | 4 |
 | Nonnegative integer comparison in x86-32, AArch64 and RV32I machine code | 120 | 114 | 105 | 6 |
@@ -36,11 +43,13 @@ Integer machine outputs use a 32-bit word in EAX, X0 or A0. Signed amounts use t
 
 The OpenCL and WGSL kernels compare integer buffers in groups of eight. The host checks every 0/1 result and the untouched guard words. The recorded devices are a PoCL CPU and a Vulkan software adapter. Oracle, PostgreSQL and Neo4j run their generated code on disposable services. Bash takes a decimal argument, CMake takes a variable, and pdfTeX reads a decimal macro. The strict and inclusive tests include 2,147,483,647.
 
+The HDL simulations sample a one-bit result after settling a 31-bit unsigned input. Unknown and high-impedance results fail the check. Graphics targets pass the integer through a flat attribute and read the result from an unsigned integer pixel. The XML scripts traverse a parsed tree and preserve document order, empty strings and descendant text. Node uses jsdom to supply the XML DOM.
+
 ```sh
 python repro/layer3_patterns.py --portable --out portable.json
 python repro/layer3_patterns.py --families predicate-postgres --out postgres.json
 python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json
-python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json
+python repro/layer3_patterns.py --families predicate-wgsl predicate-graphics --out wgsl.json
 python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json
 ```
 
@@ -178,13 +187,13 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 2270 | Emitted bytes executed and source, Bled, output and oracle agreed |
-| S | 110 | Emitted; source reference unavailable |
+| ✓ | 2476 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| S | 124 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 4259 | Outside the target observation or fixed operand profile |
+| – | 4039 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 288 are within one discipline and 1982 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 292 are within one discipline and 2184 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
@@ -230,19 +239,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input / output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Web and servers | 64/64 | 56/56 | 40/40 | 8/48 | 56/56 | 40/48 | 40/64 | 32/64 | 0/32 | 8/32 | 40/64 | 25/48 | 24/40 |
-| 2 OS and embedded | 38/56 | 31/49 | 20/35 | 4/42 | 28/49 | 20/42 | 20/56 | 16/56 | 0/28 | 4/28 | 20/56 | 12/42 | 12/35 |
-| 3 Mobile and desktop | 40/40 | 35/35 | 25/25 | 5/30 | 35/35 | 25/30 | 25/40 | 20/40 | 0/20 | 5/20 | 25/40 | 15/30 | 15/25 |
-| 4 Enterprise | 9/48 | 7/42 | 5/30 | 4/36 | 7/42 | 5/36 | 6/48 | 4/48 | 0/24 | 1/24 | 5/48 | 3/36 | 3/30 |
-| 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 7/42 | 49/49 | 35/42 | 35/56 | 28/56 | 0/28 | 7/28 | 35/56 | 22/42 | 21/35 |
-| 6 Science and statistics | 40/48 | 35/42 | 25/30 | 5/36 | 35/42 | 25/36 | 25/48 | 20/48 | 0/24 | 5/24 | 25/48 | 15/36 | 15/30 |
-| 7 Databases and analytics | 17/64 | 30/56 | 3/40 | 0/48 | 3/56 | 3/48 | 19/64 | 0/64 | 0/32 | 0/32 | 0/64 | 0/48 | 0/40 |
-| 8 GPU and games | 25/64 | 20/56 | 10/40 | 2/48 | 14/56 | 10/48 | 10/64 | 16/64 | 0/32 | 2/32 | 10/64 | 6/48 | 6/40 |
+| 1 Web and servers | 64/64 | 56/56 | 40/40 | 8/48 | 56/56 | 40/48 | 40/64 | 48/64 | 24/32 | 8/32 | 40/64 | 25/48 | 24/40 |
+| 2 OS and embedded | 38/56 | 31/49 | 20/35 | 4/42 | 28/49 | 20/42 | 20/56 | 24/56 | 12/28 | 4/28 | 20/56 | 12/42 | 12/35 |
+| 3 Mobile and desktop | 40/40 | 35/35 | 25/25 | 5/30 | 35/35 | 25/30 | 25/40 | 30/40 | 15/20 | 5/20 | 25/40 | 15/30 | 15/25 |
+| 4 Enterprise | 10/48 | 7/42 | 5/30 | 4/36 | 7/42 | 5/36 | 6/48 | 6/48 | 3/24 | 1/24 | 5/48 | 3/36 | 3/30 |
+| 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 7/42 | 49/49 | 35/42 | 35/56 | 42/56 | 21/28 | 7/28 | 35/56 | 22/42 | 21/35 |
+| 6 Science and statistics | 40/48 | 35/42 | 25/30 | 5/36 | 35/42 | 25/36 | 25/48 | 30/48 | 15/24 | 5/24 | 25/48 | 15/36 | 15/30 |
+| 7 Databases and analytics | 21/64 | 30/56 | 3/40 | 0/48 | 3/56 | 3/48 | 19/64 | 0/64 | 0/32 | 0/32 | 0/64 | 0/48 | 0/40 |
+| 8 GPU and games | 29/64 | 20/56 | 10/40 | 2/48 | 14/56 | 10/48 | 10/64 | 20/64 | 6/32 | 2/32 | 10/64 | 6/48 | 6/40 |
 | 9 Electronics | 9/32 | 3/28 | 1/20 | 0/24 | 1/28 | 1/24 | 1/32 | 0/32 | 10/16 | 0/16 | 0/32 | 0/24 | 0/20 |
-| 10 Industrial | 15/32 | 10/28 | 6/20 | 1/24 | 8/28 | 6/24 | 6/32 | 4/32 | 0/16 | 5/16 | 5/32 | 3/24 | 3/20 |
-| 11 Operations and build | 28/64 | 14/56 | 10/40 | 2/48 | 14/56 | 10/48 | 10/64 | 8/64 | 0/32 | 2/32 | 18/64 | 6/48 | 6/40 |
-| 12 Documents and transformation | 7/48 | 6/42 | 1/30 | 0/36 | 1/42 | 1/36 | 1/48 | 0/48 | 0/24 | 0/24 | 0/48 | 11/36 | 0/30 |
-| 13 Verification, logic and quantum | 28/40 | 27/35 | 15/25 | 3/30 | 21/35 | 15/30 | 15/40 | 12/40 | 0/20 | 3/20 | 15/40 | 9/30 | 11/25 |
+| 10 Industrial | 15/32 | 10/28 | 6/20 | 1/24 | 8/28 | 6/24 | 6/32 | 6/32 | 3/16 | 5/16 | 5/32 | 3/24 | 3/20 |
+| 11 Operations and build | 28/64 | 14/56 | 10/40 | 2/48 | 14/56 | 10/48 | 10/64 | 12/64 | 6/32 | 2/32 | 18/64 | 6/48 | 6/40 |
+| 12 Documents and transformation | 13/48 | 6/42 | 1/30 | 0/36 | 1/42 | 1/36 | 1/48 | 0/48 | 0/24 | 0/24 | 0/48 | 11/36 | 0/30 |
+| 13 Verification, logic and quantum | 29/40 | 27/35 | 15/25 | 3/30 | 21/35 | 15/30 | 15/40 | 18/40 | 9/20 | 3/20 | 15/40 | 9/30 | 11/25 |
 
 ## Assumptions by discipline
 
@@ -373,9 +382,9 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Objective-C | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| COBOL | – | – | ✓+ | – | – | – | – | – |
-| RPG | – | – | – | – | – | – | – | – |
-| PL/I | – | – | – | – | – | – | – | – |
+| COBOL | ✓³ | – | ✓+ | – | – | – | – | – |
+| RPG | S | – | S | – | – | – | – | – |
+| PL/I | S | – | S | – | – | – | – | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Apex | S | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S | S |
@@ -396,16 +405,16 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | PL/SQL | ✓+ | – | ✓+ | – | – | – | – | ✓³ |
 | T-SQL | ✓+ | – | ✓+ | – | – | – | – | ✓³ |
 | PL/pgSQL | ✓+ | – | ✓+ | – | – | – | – | ✓³ |
-| DAX | – | – | – | – | – | – | – | ✓³ |
-| Power Query M | – | – | – | – | – | – | – | ✓³ |
+| DAX | ✓³ | – | ✓³ | – | – | – | – | ✓³ |
+| Power Query M | ✓³ | – | ✓³ | – | – | – | – | ✓³ |
 | Cypher | ✓³ | – | ✓³ | – | – | – | – | – |
 | SPARQL | ✓³ | – | ✓³ | – | – | – | – | – |
-| CUDA C++ | – | – | – | – | – | – | – | – |
+| CUDA C++ | ✓³ | – | ✓³ | – | – | – | – | – |
 | OpenCL C | ✓+ | – | ✓+ | – | – | – | – | – |
 | GLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | HLSL | ✓³ | – | ✓³ | – | – | – | – | – |
 | WGSL | ✓³ | – | ✓³ | – | – | – | – | ✓³ |
-| Metal Shading Language | – | – | – | – | – | – | – | – |
+| Metal Shading Language | ✓³ | – | ✓³ | – | – | – | – | – |
 | Lua | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Verilog | ✓+ | – | ✓+ | – | – | – | – | – |
@@ -427,14 +436,14 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | HTML | ✓³ | – | ✓³ | – | – | – | – | – |
 | CSS | ✓³ | – | ✓³ | – | – | – | – | – |
 | LaTeX | ✓+ | – | ✓+ | – | – | – | – | ✓³ |
-| XSLT | – | – | – | – | – | – | – | – |
-| XPath | – | – | – | – | – | – | – | – |
-| XQuery | – | – | – | – | – | – | – | – |
+| XSLT | ✓³ | – | ✓³ | – | – | – | – | – |
+| XPath | ✓³ | – | ✓³ | – | – | – | – | – |
+| XQuery | ✓³ | – | ✓³ | – | – | – | – | – |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Alloy | ✓³ | – | ✓³ | – | – | – | – | ✓³ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lean | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| OpenQASM | – | – | ✓+ | – | – | – | – | – |
+| OpenQASM | ✓³ | – | ✓+ | – | – | – | – | – |
 
 ## 2. OS and embedded outputs
 
@@ -962,45 +971,45 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input ↓ / Output → | CUDA C++ | OpenCL C | GLSL | HLSL | WGSL | Metal Shading Language | Lua | GDScript |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| JavaScript | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| TypeScript | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Python | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Java | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| C# | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| PHP | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Ruby | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Go | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| C | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| C++ | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Rust | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Ada | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| JavaScript | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| TypeScript | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Python | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Java | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| C# | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| PHP | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Ruby | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Go | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| C | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| C++ | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Rust | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Ada | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | x86 assembly | – | – | – | – | – | – | – | – |
 | Arm assembly | – | – | – | – | – | – | – | – |
 | RISC-V assembly | – | – | – | – | – | – | – | – |
-| Swift | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Kotlin | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Objective-C | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Dart | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Object Pascal (Delphi) | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| Swift | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Kotlin | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Objective-C | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Dart | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Object Pascal (Delphi) | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | COBOL | – | – | – | – | – | – | – | – |
 | RPG | – | – | – | – | – | – | – | – |
 | PL/I | – | – | – | – | – | – | – | – |
-| ABAP | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Apex | – | S | – | – | S | – | S | S |
-| VBA | – | S | – | – | S | – | S | S |
-| Erlang | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Elixir | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Scala | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Clojure | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Haskell | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| F# | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| OCaml | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Fortran | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| R | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Julia | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| MATLAB | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| ABAP | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Apex | – | S | S | S | S | – | S | S |
+| VBA | – | S | S | S | S | – | S | S |
+| Erlang | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Elixir | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Scala | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Clojure | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Haskell | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| F# | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| OCaml | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Fortran | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| R | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Julia | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| MATLAB | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | SAS | – | – | – | – | – | – | – | – |
-| Wolfram Language | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| Wolfram Language | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | SQL | – | – | – | – | – | – | – | – |
 | PL/SQL | – | – | – | – | – | – | – | – |
 | T-SQL | – | – | – | – | – | – | – | – |
@@ -1015,19 +1024,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | HLSL | – | – | – | ✓ | – | – | – | – |
 | WGSL | – | – | – | – | ✓ | – | – | – |
 | Metal Shading Language | – | ✓+ | – | – | – | ✓ | – | – |
-| Lua | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| GDScript | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| Lua | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| GDScript | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | Verilog | – | – | – | – | – | – | – | – |
 | SystemVerilog | – | – | – | – | – | – | – | – |
 | VHDL | – | – | – | – | – | – | – | – |
 | Verilog-AMS | – | – | – | – | – | – | – | – |
 | Ladder diagram | – | – | – | – | – | – | – | – |
-| Structured Text | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| Structured Text | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | G-code | – | – | – | – | – | – | – | – |
 | Modelica | – | – | – | – | – | – | – | – |
 | Bash | – | – | – | – | – | – | – | – |
-| PowerShell | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Perl | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| PowerShell | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Perl | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | AWK | – | – | – | – | – | – | – | – |
 | Make | – | – | – | – | – | – | – | – |
 | CMake | – | – | – | – | – | – | – | – |
@@ -1039,55 +1048,55 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | XSLT | – | – | – | – | – | – | – | – |
 | XPath | – | – | – | – | – | – | – | – |
 | XQuery | – | – | – | – | – | – | – | – |
-| TLA+ | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| TLA+ | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | Alloy | – | – | – | – | – | – | – | – |
-| Prolog | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
-| Lean | – | ✓³ | – | – | ✓³ | – | ✓ | ✓ |
+| Prolog | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
+| Lean | – | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓ | ✓ |
 | OpenQASM | – | – | – | – | – | – | – | – |
 
 ## 9. Electronics outputs
 
 | Input ↓ / Output → | Verilog | SystemVerilog | VHDL | Verilog-AMS |
 | --- | --- | --- | --- | --- |
-| JavaScript | – | – | – | – |
-| TypeScript | – | – | – | – |
-| Python | – | – | – | – |
-| Java | – | – | – | – |
-| C# | – | – | – | – |
-| PHP | – | – | – | – |
-| Ruby | – | – | – | – |
-| Go | – | – | – | – |
-| C | – | – | – | – |
-| C++ | – | – | – | – |
-| Rust | – | – | – | – |
-| Ada | – | – | – | – |
+| JavaScript | ✓³ | ✓³ | ✓³ | – |
+| TypeScript | ✓³ | ✓³ | ✓³ | – |
+| Python | ✓³ | ✓³ | ✓³ | – |
+| Java | ✓³ | ✓³ | ✓³ | – |
+| C# | ✓³ | ✓³ | ✓³ | – |
+| PHP | ✓³ | ✓³ | ✓³ | – |
+| Ruby | ✓³ | ✓³ | ✓³ | – |
+| Go | ✓³ | ✓³ | ✓³ | – |
+| C | ✓³ | ✓³ | ✓³ | – |
+| C++ | ✓³ | ✓³ | ✓³ | – |
+| Rust | ✓³ | ✓³ | ✓³ | – |
+| Ada | ✓³ | ✓³ | ✓³ | – |
 | x86 assembly | – | – | – | – |
 | Arm assembly | – | – | – | – |
 | RISC-V assembly | – | – | – | – |
-| Swift | – | – | – | – |
-| Kotlin | – | – | – | – |
-| Objective-C | – | – | – | – |
-| Dart | – | – | – | – |
-| Object Pascal (Delphi) | – | – | – | – |
+| Swift | ✓³ | ✓³ | ✓³ | – |
+| Kotlin | ✓³ | ✓³ | ✓³ | – |
+| Objective-C | ✓³ | ✓³ | ✓³ | – |
+| Dart | ✓³ | ✓³ | ✓³ | – |
+| Object Pascal (Delphi) | ✓³ | ✓³ | ✓³ | – |
 | COBOL | – | – | – | – |
 | RPG | – | – | – | – |
 | PL/I | – | – | – | – |
-| ABAP | – | – | – | – |
-| Apex | – | – | – | – |
-| VBA | – | – | – | – |
-| Erlang | – | – | – | – |
-| Elixir | – | – | – | – |
-| Scala | – | – | – | – |
-| Clojure | – | – | – | – |
-| Haskell | – | – | – | – |
-| F# | – | – | – | – |
-| OCaml | – | – | – | – |
-| Fortran | – | – | – | – |
-| R | – | – | – | – |
-| Julia | – | – | – | – |
-| MATLAB | – | – | – | – |
+| ABAP | ✓³ | ✓³ | ✓³ | – |
+| Apex | S | S | S | – |
+| VBA | S | S | S | – |
+| Erlang | ✓³ | ✓³ | ✓³ | – |
+| Elixir | ✓³ | ✓³ | ✓³ | – |
+| Scala | ✓³ | ✓³ | ✓³ | – |
+| Clojure | ✓³ | ✓³ | ✓³ | – |
+| Haskell | ✓³ | ✓³ | ✓³ | – |
+| F# | ✓³ | ✓³ | ✓³ | – |
+| OCaml | ✓³ | ✓³ | ✓³ | – |
+| Fortran | ✓³ | ✓³ | ✓³ | – |
+| R | ✓³ | ✓³ | ✓³ | – |
+| Julia | ✓³ | ✓³ | ✓³ | – |
+| MATLAB | ✓³ | ✓³ | ✓³ | – |
 | SAS | – | – | – | – |
-| Wolfram Language | – | – | – | – |
+| Wolfram Language | ✓³ | ✓³ | ✓³ | – |
 | SQL | – | – | – | – |
 | PL/SQL | – | – | – | – |
 | T-SQL | – | – | – | – |
@@ -1102,19 +1111,19 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | HLSL | – | – | – | – |
 | WGSL | – | – | – | – |
 | Metal Shading Language | – | – | – | – |
-| Lua | – | – | – | – |
-| GDScript | – | – | – | – |
+| Lua | ✓³ | ✓³ | ✓³ | – |
+| GDScript | ✓³ | ✓³ | ✓³ | – |
 | Verilog | ✓ | ✓ | ✓ | – |
 | SystemVerilog | ✓ | ✓ | ✓ | – |
 | VHDL | ✓ | ✓ | ✓ | – |
 | Verilog-AMS | – | – | – | ✓ |
 | Ladder diagram | – | – | – | – |
-| Structured Text | – | – | – | – |
+| Structured Text | ✓³ | ✓³ | ✓³ | – |
 | G-code | – | – | – | – |
 | Modelica | – | – | – | – |
 | Bash | – | – | – | – |
-| PowerShell | – | – | – | – |
-| Perl | – | – | – | – |
+| PowerShell | ✓³ | ✓³ | ✓³ | – |
+| Perl | ✓³ | ✓³ | ✓³ | – |
 | AWK | – | – | – | – |
 | Make | – | – | – | – |
 | CMake | – | – | – | – |
@@ -1126,10 +1135,10 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | XSLT | – | – | – | – |
 | XPath | – | – | – | – |
 | XQuery | – | – | – | – |
-| TLA+ | – | – | – | – |
+| TLA+ | ✓³ | ✓³ | ✓³ | – |
 | Alloy | – | – | – | – |
-| Prolog | – | – | – | – |
-| Lean | – | – | – | – |
+| Prolog | ✓³ | ✓³ | ✓³ | – |
+| Lean | ✓³ | ✓³ | ✓³ | – |
 | OpenQASM | – | – | – | – |
 
 ## 10. Industrial outputs

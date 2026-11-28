@@ -28,7 +28,7 @@ def refusals():
     if same(run_output("python", output.replace(" > ", " >= "), "predicate", data), actual):
         raise ValueError("strict-to-inclusive mutation escaped detection")
     for target, source in [
-            ("vhdl", unit),
+            ("vhdl", ingest.read("rust", "fn sample(bytes: [u8; 2]) -> u16 { u16::from_le_bytes(bytes) }")),
             ("sql", ingest.read("sql", "SELECT amount FROM orders WHERE amount >= 7;")),
             ("x86", ingest.read("arm", "add w0, w1, #7"))]:
         try:
@@ -118,10 +118,12 @@ def evidence_faults():
 
     earlier = apply_examples(earlier, banking, suite="banking")
     patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
-    for field in ("values", "outputs", "inputs_sha256"):
+    for field in ("values", "outputs", "inputs_sha256", "runtime"):
         changed = deepcopy(patterns)
         if field == "inputs_sha256":
             changed[0][field] = "0" * 64
+        elif field == "runtime":
+            changed[0][field] = {"name": "invalid metadata"}
         else:
             changed[0][field].reverse()
         try:
@@ -135,7 +137,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and twenty-nine receipt faults checked")
+        print("Strict comparison, profile refusals and thirty receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")
