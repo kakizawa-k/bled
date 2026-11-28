@@ -7,6 +7,11 @@ name: ci
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Include source-to-result timings alongside prepared execution
+        type: boolean
+        default: true
   pull_request:
   push:
     branches: [main]
@@ -57,7 +62,10 @@ jobs:
       - name: Compare both executions with boundary oracles and published evidence
         run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
       - name: Measure paired source workloads
+        if: github.event_name != 'workflow_dispatch' || inputs.full
         run: python -X utf8 -B repro/language_speed.py --suite original --proof layer2-ci.json --out speed-original.json
+      - name: Measure prepared execution
+        run: python -X utf8 -B repro/language_speed.py --prepared --suite original --proof layer2-ci.json --out prepared-original.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,6 +73,7 @@ jobs:
           path: |
             layer2-ci.json
             speed-original.json
+            prepared-original.json
           if-no-files-found: error
 
   layer2-extended:
@@ -125,7 +134,10 @@ jobs:
       - name: Run original and changed fixtures
         run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
       - name: Measure paired source workloads
+        if: github.event_name != 'workflow_dispatch' || inputs.full
         run: python -X utf8 -B repro/language_speed.py --suite extended --proof extended.json --out speed-extended.json
+      - name: Measure prepared execution
+        run: python -X utf8 -B repro/language_speed.py --prepared --suite extended --proof extended.json --out prepared-extended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -133,6 +145,7 @@ jobs:
           path: |
             extended.json
             speed-extended.json
+            prepared-extended.json
           if-no-files-found: error
 
   layer2-database:
@@ -164,7 +177,13 @@ jobs:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
       - name: Measure paired source workloads
+        if: github.event_name != 'workflow_dispatch' || inputs.full
         run: python -X utf8 -B repro/language_speed.py --suite database --proof database.json --out speed-database.json
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+      - name: Measure prepared execution
+        run: python -X utf8 -B repro/language_speed.py --prepared --suite database --proof database.json --out prepared-database.json
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
@@ -175,6 +194,7 @@ jobs:
           path: |
             database.json
             speed-database.json
+            prepared-database.json
 
   layer2-windows:
     name: Microsoft Windows reference executions
@@ -198,7 +218,10 @@ jobs:
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
       - name: Measure paired source workloads
+        if: github.event_name != 'workflow_dispatch' || inputs.full
         run: python -X utf8 -B repro/language_speed.py --suite windows --proof windows.json --out speed-windows.json
+      - name: Measure prepared execution
+        run: python -X utf8 -B repro/language_speed.py --prepared --suite windows --proof windows.json --out prepared-windows.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -206,6 +229,7 @@ jobs:
           path: |
             windows.json
             speed-windows.json
+            prepared-windows.json
 
   layer2-metal:
     name: Metal reference on macOS
@@ -219,7 +243,10 @@ jobs:
       - run: python -m pip install ".[ingest]"
       - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
       - name: Measure paired source workloads
+        if: github.event_name != 'workflow_dispatch' || inputs.full
         run: python -X utf8 -B repro/language_speed.py --suite apple --proof metal.json --out speed-apple.json
+      - name: Measure prepared execution
+        run: python -X utf8 -B repro/language_speed.py --prepared --suite apple --proof metal.json --out prepared-apple.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -227,6 +254,7 @@ jobs:
           path: |
             metal.json
             speed-apple.json
+            prepared-apple.json
 
   layer2-industrial:
     name: Industrial and analog reference executions
@@ -276,7 +304,10 @@ jobs:
           echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
       - name: Measure paired source workloads
+        if: github.event_name != 'workflow_dispatch' || inputs.full
         run: python -X utf8 -B repro/language_speed.py --suite industrial --proof industrial.json --out speed-industrial.json
+      - name: Measure prepared execution
+        run: python -X utf8 -B repro/language_speed.py --prepared --suite industrial --proof industrial.json --out prepared-industrial.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -284,6 +315,7 @@ jobs:
           path: |
             industrial.json
             speed-industrial.json
+            prepared-industrial.json
 
   shipping:
     name: Rust and C shipping fees to Python and JavaScript

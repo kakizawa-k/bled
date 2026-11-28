@@ -13,6 +13,7 @@ from time import perf_counter_ns
 from layer1 import cases, ROOT
 from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
+import speed_predicates
 from layer2_reference import reference, version
 from bled import ingest
 from bled.ingest.observe import lower
@@ -31,7 +32,7 @@ def checked_sample(action, expected):
     return elapsed
 
 
-def measure(row, proof):
+def measure(row, proof, prepared=False):
     key, kind = row["id"], proof["kind"]
     data, (expected, _) = vectors(kind)
     source = row["source"].replace("~", row["old"])
@@ -49,6 +50,14 @@ def measure(row, proof):
     def original():
         return reference(key, source, kind, data)
 
+    if prepared:
+        plan = lower(ingest.read(key, source))
+        if key in speed_predicates.PROGRAMS:
+            result.update(speed_predicates.bulk(key, source, plan))
+        else:
+            return dict(result, status="NO_TIMER")
+        return dict(result, status="MEASURED")
+
     native_times, bled_times = [], []
     for i in range(SAMPLES + 1):
         operations = [(original, native_times), (from_source, bled_times)]
@@ -64,6 +73,7 @@ def measure(row, proof):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared", action="store_true", help="time the ready-to-execute workload")
     parser.add_argument("--proof", type=Path, required=True, help="fresh correctness record from this host")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--suite", choices=SUITES)
@@ -83,7 +93,7 @@ def main():
         if under_pressure():
             raise RuntimeError("memory pressure flag is set")
         try:
-            result = measure(row, evidence[row["id"]])
+            result = measure(row, evidence[row["id"]], args.prepared)
         except Exception as exc:
             result = {"id": row["id"], "status": "ERROR", "reason": str(exc)[:400]}
         print(result["id"], result["status"], result.get("reason", ""), flush=True)
