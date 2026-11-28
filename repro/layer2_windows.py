@@ -1,6 +1,7 @@
 """Reference observers for a disposable Windows CI runner."""
 
 import json
+from speed_scopes import observe, ACTIVE, native_samples
 from pathlib import Path
 from importlib.util import find_spec
 import shutil
@@ -73,15 +74,34 @@ try {
     return result
 
 
+def timed_powershell(script, body, work, call):
+    # Only the query and result materialization are inside the stopwatch.
+    loop = """
+for ($trial=0; $trial -lt 6; $trial++) {
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $valuesReturned=@(& {
+%s
+    })
+    $clock.Stop()
+    $ns=[long]($clock.ElapsedTicks*(1e9/[Diagnostics.Stopwatch]::Frequency))
+    ConvertTo-Json -InputObject @($ns,$valuesReturned) -Compress
+}
+""" % body
+    reply = powershell(script.replace(body, loop), work, call)
+    return native_samples([json.loads(line) for line in reply.splitlines()])
+
+
 def execute(lang, source, data, work, call):
     if lang == "powerquery":
         (work / "fee.query.pq").write_text(
             "List.Transform({" + ",".join(map(str, data)) + "}, (amount) => " + source + ")"
         )
-        (row,) = json.loads(call(["PQTest.exe", "run-test", "-q", work / "fee.query.pq"], work)[0])
-        if row["Status"] != "Passed":
-            raise ValueError(str(row.get("Error", row["Status"])))
-        return [r["Value"] for r in row["Output"]]
+        def evaluate_query():
+            (row,) = json.loads(call(["PQTest.exe", "run-test", "-q", work / "fee.query.pq"], work)[0])
+            if row["Status"] != "Passed":
+                raise ValueError(str(row.get("Error", row["Status"])))
+            return [r["Value"] for r in row["Output"]]
+        return observe(evaluate_query)
     if lang == "tsql":
         sql = "DECLARE @amount int, @net int; SET @amount=@input; " + source + " SELECT @net;"
         (work / "fee.sql").write_text(sql)
@@ -94,11 +114,17 @@ try { foreach ($v in @(%s)) { $p.Value=$v; $q.ExecuteScalar() } } finally { $c.D
 """
             % ",".join(map(str, data))
         )
+        if ACTIVE.get() is not None:
+            body = script.split("try { ", 1)[1].split(" } finally", 1)[0]
+            return timed_powershell(script, body, work, call)
         return [int(x) for x in powershell(script, work, call).splitlines()]
     if lang == "dax":
         (work / "fee.dax").write_text(source, encoding="utf-8")
         (work / "inputs.json").write_text(json.dumps(data))
         script = Path(__file__).with_name("layer2_dax.ps1").read_text(encoding="utf-8")
+        if ACTIVE.get() is not None:
+            body = script[script.index("    foreach ($value in $values)"):script.index("\n} finally")]
+            return timed_powershell(script, body, work, call)
         return [int(x) for x in powershell(script, work, call).splitlines()]
     if find_spec("pyopenvba") is not None:
         from pyopenvba import ExcelFile

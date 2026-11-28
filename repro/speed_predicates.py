@@ -52,7 +52,7 @@ PROGRAMS = {
 def write_program(work, key, source):
     filename, _, _ = PROGRAMS[key]
     if key == "gdscript":
-        (work / "project.godot").write_text('[config]\nconfig_version=5\n')
+        (work / "project.godot").write_text('config_version=5\n[application]\nconfig/name="Speed"\n')
     if key in ("go", "ada", "erlang", "matlab"):
         extra = {"go": "fee.go", "ada": "free.adb", "erlang": "fee.erl", "matlab": "freeFee.m"}[key]
         (work / extra).write_text(source, encoding="utf-8")

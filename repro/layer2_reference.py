@@ -1,5 +1,6 @@
 """Run the checked-in source fragments with their independent reference tools."""
 from decimal import Decimal
+from speed_scopes import ACTIVE, observe
 from pathlib import Path
 import os
 import re
@@ -236,7 +237,7 @@ def _clock(lang, source, waves, work):
             (work / "ff.vhd").write_text(program)
             call(["ghdl", "-a", "--std=08", "ff.vhd"], work)
             call(["ghdl", "-e", "--std=08", "tb"], work)
-            raw = call(["ghdl", "-r", "--std=08", "tb"], work)[0]
+            run = ["ghdl", "-r", "--std=08", "tb"]
         else:
             steps = []
             for t in wave:
@@ -246,8 +247,8 @@ def _clock(lang, source, waves, work):
             (work / "ff.v").write_text(program)
             mode = "-g2012" if lang == "systemverilog" else "-g2005"
             call(["iverilog", mode, "-s", "tb", "-o", "sim", "ff.v"], work)
-            raw = call(["vvp", "sim"], work)[0]
-        outputs.append([int(x) for x in raw.splitlines() if x in ("0", "1")])
+            run = ["vvp", "sim"]
+        outputs.append(observe(lambda: [int(x) for x in call(run, work)[0].splitlines() if x in ("0", "1")]))
     return outputs
 
 
@@ -258,19 +259,29 @@ def reference(lang, source, kind, data):
     with TemporaryDirectory() as temp:
         work = Path(temp)
         if kind == "subtract":
+            if ACTIVE.get() is not None:
+                import psycopg
+                with psycopg.connect("") as conn:
+                    conn.execute("create function pg_temp.fee(amount integer) returns integer language plpgsql as $$" + source + "$$")
+                    def execute_batch():
+                        return [r[0] for r in conn.execute("select pg_temp.fee(x) from unnest(%s::integer[]) "
+                                "with ordinality t(x,i) order by i", (data,), prepare=True)]
+                    return observe(execute_batch)
             # pg_temp lasts only for this psql connection.
             query = ("create function pg_temp.fee(amount integer) returns integer language plpgsql as $$"
                      + source + "$$;\nselect pg_temp.fee(x) from unnest(array[" + ",".join(map(str, data))
                      + "]) with ordinality as t(x, i) order by i;")
-            out = call(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1"], work, query)[0]
+            out = observe(lambda: call(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1"], work, query)[0])
             return [int(line) for line in out.splitlines()]
         if kind == "counter":
             snippets = [source + "\\addtocounter{section}{" + str(delta) +
                         "}\\typeout{BLEDVALUE=\\arabic{section}}" for delta in data]
             program = "\\documentclass{article}\n\\begin{document}\n" + "\n".join(snippets) + "\n\\end{document}\n"
             (work / "counter.tex").write_text(program)
-            out = call(["latex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "counter.tex"], work)[0]
-            return [int(x) for x in re.findall(r"^BLEDVALUE=(-?[0-9]+)$", out, re.MULTILINE)]
+            def counters():
+                out = call(["latex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "counter.tex"], work)[0]
+                return [int(x) for x in re.findall(r"^BLEDVALUE=(-?[0-9]+)$", out, re.MULTILINE)]
+            return observe(counters)
         if kind in ("cell", "margin", "move", "bindings", "store"):
             import layer2_domains as domain
             if kind in ("cell", "margin"):
@@ -289,7 +300,7 @@ def reference(lang, source, kind, data):
                     os.utime(path, (timestamp, timestamp))
                 if "build" not in files:
                     (work / "build").unlink(missing_ok=True)
-                rc = call(["make", "-rRq", "build"], work, allowed=(0, 1), with_status=True)
+                rc = observe(lambda: call(["make", "-rRq", "build"], work, allowed=(0, 1), with_status=True))
                 results.append(rc == 1)
             return results
         if kind == "predicate":
@@ -305,7 +316,7 @@ def reference(lang, source, kind, data):
             (work / "field.cob").write_text(program + "stop run.\n")
             exe = work / "field"
             call(["cobc", "-free", "-x", "field.cob", "-o", exe], work)
-            raw = call([exe], work)[0].splitlines()
+            raw = observe(lambda: call([exe], work)[0].splitlines())
             return [s if s == "overflow" else format(Decimal(s), "f") for s in raw]
         if kind == "select":
             results = []
@@ -314,7 +325,7 @@ def reference(lang, source, kind, data):
                 try:
                     conn.execute("create table orders(id text, amount integer)")
                     conn.executemany("insert into orders values (:id,:amount)", tables["orders"])
-                    results.append(sorted(x for x, in conn.execute(source)))
+                    results.append(observe(lambda: sorted(x for x, in conn.execute(source))))
                 finally:
                     conn.close()
             return results
@@ -330,17 +341,18 @@ def reference(lang, source, kind, data):
                             '</xsl:stylesheet>')
                 (work / "observe.xsl").write_text(observer, encoding="utf-8")
                 transform = etree.XSLT(etree.parse(str(work / "observe.xsl")))
+            xpath = etree.XPath(source) if kind == "nodes" else None
             for doc in data:
                 root = etree.fromstring(doc.encode())
                 if kind == "nodes":
-                    results.append(["".join(n.itertext()) for n in root.xpath(source)])
+                    results.append(observe(lambda: ["".join(n.itertext()) for n in xpath(root)]))
                 else:
-                    results.append(str(transform(root)))
+                    results.append(observe(lambda: str(transform(root))))
             return results
         if kind == "awk":
-            return [call(["gawk", source], work, "\n".join(rows) + ("\n" if rows else ""))[0].splitlines()
-                    for rows in data]
+            return observe(lambda: [call(["gawk", source], work, "\n".join(rows) + ("\n" if rows else ""))[0].splitlines()
+                                    for rows in data])
         if kind == "echo-if":
-            return [call(["bash", "--noprofile", "--norc", "-c", "amount=$1\n" + source, "case", str(x)], work)[0].splitlines()
-                    for x in data]
+            return observe(lambda: [call(["bash", "--noprofile", "--norc", "-c", "amount=$1\n" + source, "case", str(x)], work)[0].splitlines()
+                                    for x in data])
         raise ReferenceError(f"missing driver {lang}")

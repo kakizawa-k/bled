@@ -14,6 +14,8 @@ from layer1 import cases, ROOT
 from layer2 import same, suite_for, SUITES
 from layer2_inputs import vectors
 import speed_predicates
+from speed_scopes import ACTIVE
+from layer2_reference import call
 from layer2_reference import reference, version
 from bled import ingest
 from bled.ingest.observe import lower
@@ -21,6 +23,7 @@ from bled.measure.memcap import run_capped
 from bled.measure.memwatch import under_pressure
 
 SAMPLES = 5
+RESIDENT = set("x86 arm riscv sql sparql cuda opencl glsl hlsl wgsl gcode xslt xpath cypher openqasm dax tsql metal html css plsql plpgsql st ladder alloy".split())
 
 
 def checked_sample(action, expected):
@@ -55,7 +58,33 @@ def measure(row, proof, prepared=False):
         if key in speed_predicates.PROGRAMS:
             result.update(speed_predicates.bulk(key, source, plan))
         else:
-            return dict(result, status="NO_TIMER")
+            native = [0] * SAMPLES
+            token = ACTIVE.set(native)
+            try:
+                values = original()
+            finally:
+                ACTIVE.reset(token)
+            if not same(values, expected):
+                raise ValueError("prepared reference output differs from the oracle")
+            if not all(native):
+                raise ValueError("missing native timer for a matched fixture")
+            resident = key in RESIDENT
+            def execute_bled():
+                return [plan.execute(x) for x in data]
+            per_input = key in {"make", "bash", "awk", "xquery", "modelica"}
+            groups = [[x] for x in data] if per_input else [data]
+            requests = [json.dumps([plan.kind, plan.args, group]) for group in groups]
+            def launch_bled():
+                values = []
+                for request in requests:
+                    out = call([sys.executable, "-I", "-B", ROOT / "repro/speed/plan_worker.py"], ROOT, request)[0]
+                    values.extend(json.loads(out))
+                return values
+            task = execute_bled if resident else launch_bled
+            checked_sample(task, expected)
+            bled = [checked_sample(task, expected) for _ in native]
+            result.update(workload="resident" if resident else "launch", count=len(data),
+                          native_ns=native, bled_ns=bled)
         return dict(result, status="MEASURED")
 
     native_times, bled_times = [], []

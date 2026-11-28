@@ -1,6 +1,7 @@
 """Observe compiled shaders on the CI runner's Mesa software device."""
 
 import struct
+from speed_scopes import observe as sample
 
 
 def context():
@@ -32,26 +33,28 @@ def observe(lang, source, data, work, call):
             layout="auto",
             compute={"module": device.create_shader_module(code=counted), "entry_point": "main"},
         )
-        result = []
-        for groups in data:
-            buf = device.create_buffer(size=4, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC)
-            bind = device.create_bind_group(
-                layout=pipeline.get_bind_group_layout(0),
-                entries=[{"binding": 0, "resource": {"buffer": buf, "size": 4}}],
-            )
-            encoder = device.create_command_encoder()
-            unmodified = encoder.begin_compute_pass()
-            unmodified.set_pipeline(original)
-            unmodified.dispatch_workgroups(groups)
-            unmodified.end()
-            run = encoder.begin_compute_pass()
-            run.set_pipeline(pipeline)
-            run.set_bind_group(0, bind)
-            run.dispatch_workgroups(groups)
-            run.end()
-            device.queue.submit([encoder.finish()])
-            result.append(struct.unpack("<I", device.queue.read_buffer(buf))[0])
-        return result
+        def dispatch_and_read():
+            result = []
+            for groups in data:
+                buf = device.create_buffer(size=4, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC)
+                bind = device.create_bind_group(
+                    layout=pipeline.get_bind_group_layout(0),
+                    entries=[{"binding": 0, "resource": {"buffer": buf, "size": 4}}],
+                )
+                encoder = device.create_command_encoder()
+                unmodified = encoder.begin_compute_pass()
+                unmodified.set_pipeline(original)
+                unmodified.dispatch_workgroups(groups)
+                unmodified.end()
+                run = encoder.begin_compute_pass()
+                run.set_pipeline(pipeline)
+                run.set_bind_group(0, bind)
+                run.dispatch_workgroups(groups)
+                run.end()
+                device.queue.submit([encoder.finish()])
+                result.append(struct.unpack("<I", device.queue.read_buffer(buf))[0])
+            return result
+        return sample(dispatch_and_read)
     import moderngl as gl
 
     ctx = context()
@@ -71,19 +74,22 @@ def observe(lang, source, data, work, call):
         )
         program = ctx.program(vertex_shader=vert, fragment_shader=frag)
     vao = ctx.vertex_array(program, [])
-    result = []
-    for count in data:
-        if lang == "glsl":
-            dest = ctx.buffer(reserve=16 * count)
-            vao.transform(dest, mode=gl.POINTS, vertices=count)
-            raw = dest.read()
-        else:
-            target = ctx.simple_framebuffer((count, 1), components=4, dtype="f4")
-            target.use()
-            target.clear()
-            vao.render(mode=gl.TRIANGLES, vertices=3)
-            raw = target.read(components=4, dtype="f4")
-        result.append([list(v) for v in struct.iter_unpack("=4f", raw)])
+    def draw_and_read():
+        result = []
+        for count in data:
+            if lang == "glsl":
+                dest = ctx.buffer(reserve=16 * count)
+                vao.transform(dest, mode=gl.POINTS, vertices=count)
+                raw = dest.read()
+            else:
+                target = ctx.simple_framebuffer((count, 1), components=4, dtype="f4")
+                target.use()
+                target.clear()
+                vao.render(mode=gl.TRIANGLES, vertices=3)
+                raw = target.read(components=4, dtype="f4")
+            result.append([list(v) for v in struct.iter_unpack("=4f", raw)])
+        return result
+    result = sample(draw_and_read)
     ctx.release()
     return result
 

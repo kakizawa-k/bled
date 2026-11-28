@@ -1,5 +1,6 @@
 """Evaluate constraints through TLC and the Alloy Analyzer Java API."""
 
+from speed_scopes import ACTIVE, native_samples, observe as sample
 import os
 import re
 
@@ -18,9 +19,11 @@ def observe(lang, source, data, work, call):
         )
         (work / "Probe.tla").write_text(module)
         (work / "Probe.cfg").write_text("INIT Init\nNEXT Next\n")
-        out = call([*java, "tlc2.TLC", "-workers", "1", "-deadlock", "Probe"], work)[0]
-        line = next(x for x in out.splitlines() if x.startswith("<<"))
-        return [s == "TRUE" for s in re.findall(r"TRUE|FALSE", line)]
+        def check_model():
+            out = call([*java, "tlc2.TLC", "-workers", "1", "-deadlock", "Probe"], work)[0]
+            line = next(x for x in out.splitlines() if x.startswith("<<"))
+            return [s == "TRUE" for s in re.findall(r"TRUE|FALSE", line)]
+        return sample(check_model)
     # One SAT result per input. Use a 5-bit integer scope for [-16,15].
     driver = """
 import edu.mit.csail.sdg.alloy4.A4Reporter;
@@ -39,7 +42,24 @@ class Probe {
   }
 }
 """
+    if ACTIVE.get() is not None:
+        import json
+        stages = driver.index("    for (String x:xs)")
+        solve = driver.index("      var ans=", stages)
+        end = driver.index('      System.out.println("SAT=', solve)
+        driver = (driver[:stages] + "    var worlds = new java.util.ArrayList<edu.mit.csail.sdg.ast.Module>();\n"
+                  + driver[stages:solve] + "      worlds.add(world);\n    }\n"
+                  + "    for (int r=0;r<6;r++) { var values=new java.util.ArrayList<Boolean>(); long start=System.nanoTime();\n"
+                  + "      for (var world:worlds) {\n" + driver[solve:end]
+                  + '      values.add(ans.satisfiable()); }\n      long ns=System.nanoTime()-start;\n'
+                  + '      System.out.println("B ["+ns+","+values+"]"); }}}')
+        (work / "Probe.java").write_text(driver)
+        (work / "fee.als").write_text(source)
+        raw = call([*java, "Probe.java", *map(str, data)], work)[0]
+        return native_samples([json.loads(line[2:]) for line in raw.splitlines() if line.startswith("B ")])
     (work / "Probe.java").write_text(driver)
     (work / "fee.als").write_text(source)
-    out = call([*java, "Probe.java", *map(str, data)], work)[0]
-    return [line == "SAT=true" for line in out.splitlines() if line.startswith("SAT=")]
+    def solve():
+        out = call([*java, "Probe.java", *map(str, data)], work)[0]
+        return [line == "SAT=true" for line in out.splitlines() if line.startswith("SAT=")]
+    return sample(solve)

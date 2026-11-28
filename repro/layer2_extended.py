@@ -2,6 +2,7 @@
 
 import json
 from importlib import metadata
+from speed_scopes import ACTIVE, native_samples, observe as sample
 import os
 from pathlib import Path
 import shutil
@@ -261,7 +262,7 @@ def _pred(lang, source, data, work, call):
     (work / file).write_text(program, encoding="utf-8")
     if build:
         call(build, work)
-    out = call(cmd, work)[0]
+    out = sample(lambda: call(cmd, work)[0]) if lang == "wolfram" else call(cmd, work)[0]
     return [line.strip() == "1" for line in out.splitlines() if line.strip() in ("0", "1")]
 
 
@@ -321,7 +322,7 @@ def execute(lang, source, kind, data, call):
                 Path(os.environ["BLED_ABAP_TOOLS"]) / "node_modules/@abaplint/transpiler-cli/abap_transpile"
             )
             call(["node", tool], work)
-            lines = call(["node", "output/project/zfee.prog.mjs"], work)[0].splitlines()
+            lines = sample(lambda: call(["node", "output/project/zfee.prog.mjs"], work)[0].splitlines())
             values, hit = [], False
             for line in lines:
                 if line == "hit":
@@ -378,6 +379,9 @@ def execute(lang, source, kind, data, call):
         if lang == "metal":
             (work / "scale.metal").write_text(source)
             driver = Path(__file__).with_name("layer2-metal.swift")
+            if ACTIVE.get() is not None:
+                raw = call(["swift", driver, work / "scale.metal", "--timed"], work, json.dumps(data))[0]
+                return native_samples([(r["ns"], r["values"]) for r in json.loads(raw)])
             return json.loads(call(["swift", driver, work / "scale.metal"], work, json.dumps(data))[0])
         if lang in ("modelica", "verilogams", "st", "ladder"):
             from layer2_industrial import run_analog, run_modelica, run_st, run_ladder
@@ -406,7 +410,7 @@ def execute(lang, source, kind, data, call):
                     + '}")\nelse()\nmessage("ABSENT")\nendif()\n'
                 )
             (work / "probe.cmake").write_text(program)
-            out, err = call(["cmake", "-P", "probe.cmake"], work)
+            out, err = sample(lambda: call(["cmake", "-P", "probe.cmake"], work))
             return [
                 None if x == "ABSENT" else x[6:]
                 for x in (out + err).splitlines()
@@ -421,50 +425,65 @@ def execute(lang, source, kind, data, call):
                 + "]"
             )
             (work / "probe.nix").write_text(expr)
-            return json.loads(call(["nix-instantiate", "--eval", "--strict", "--json", "probe.nix"], work)[0])
+            return sample(lambda: json.loads(call(["nix-instantiate", "--eval", "--strict", "--json", "probe.nix"], work)[0]))
         if lang == "hcl":
-            return json.loads(call(["bled-hcl-observe", *data], work, source)[0])
+            return sample(lambda: json.loads(call(["bled-hcl-observe", *data], work, source)[0]))
         if lang == "xquery":
             (work / "query.xq").write_text(source)
             result = []
             for doc in data:
                 (work / "data.xml").write_text(doc)
-                out = call(["basex", "-idata.xml", "query.xq"], work)[0]
+                out = sample(lambda: call(["basex", "-idata.xml", "query.xq"], work)[0])
                 result.append(["".join(e.itertext()) for e in ET.fromstring("<r>" + out + "</r>")])
             return result
         if lang == "plsql":
+            if ACTIVE.get() is not None:
+                import oracledb
+                with oracledb.connect(user="bled", password="bled-ci-only", dsn="localhost:1521/FREEPDB1") as conn:
+                    with conn.cursor() as cursor:
+                        net = cursor.var(int)
+                        cursor.prepare("declare amount number := :x; net number; begin " + source + " :result := net; end;")
+                        def execute_batch():
+                            result = []
+                            for x in data:
+                                cursor.execute(None, x=x, result=net)
+                                result.append(int(net.getvalue()))
+                            return result
+                        return sample(execute_batch)
             blocks = [
                 f"declare amount number := {x}; net number; begin\n"
                 + source
                 + "\ndbms_output.put_line(net); end;\n/"
                 for x in data
             ]
-            return [int(v) for v in _oracle("\n".join(blocks), work, call).splitlines() if v.strip()]
+            return sample(lambda: [int(v) for v in _oracle("\n".join(blocks), work, call).splitlines() if v.strip()])
         if lang == "cypher":
             result = []
             with _neo4j() as driver, driver.session() as session:
                 for rows in data:
                     with session.begin_transaction() as tx:
                         tx.run("UNWIND $rows AS r CREATE (o:Order) SET o = r", rows=rows).consume()
-                        result.append(sorted(record["o"]["id"] for record in tx.run(source)))
+                        result.append(sample(lambda: sorted(record["o"]["id"] for record in tx.run(source))))
                         tx.rollback()
             return result
         if lang == "openqasm":
             from braket.default_simulator import StateVectorSimulator
             from braket.ir.openqasm import Program
 
-            result = []
-            original = StateVectorSimulator().run(Program(source=source), shots=1)
-            for index in data:
-                try:
-                    observed = StateVectorSimulator().run(
-                        Program(source=source + f" measure q[{index}];"), shots=1
-                    )
-                    second = int(observed.measurements[0][-1])
-                except IndexError as exc:
-                    if "out of range for qubit register" not in str(exc):
-                        raise
-                    second = "out-of-range"
-                result.append([int(original.measurements[0][0]), second])
-            return result
+            def simulate():
+                result = []
+                original = StateVectorSimulator().run(Program(source=source), shots=1)
+                for index in data:
+                    try:
+                        observed = StateVectorSimulator().run(
+                            Program(source=source + f" measure q[{index}];"), shots=1
+                        )
+                        second = int(observed.measurements[0][-1])
+                    except IndexError as exc:
+                        if "out of range for qubit register" not in str(exc):
+                            raise
+                        second = "out-of-range"
+                    result.append([int(original.measurements[0][0]), second])
+                return result
+            return sample(simulate)
         raise ValueError("no reference execution profile: " + lang)

@@ -1,5 +1,6 @@
 """Assemble the actual fixture and execute exactly one instruction in an independent emulator."""
 import re
+from speed_scopes import observe
 
 
 def run_instruction(lang, source, rows, work, call):
@@ -25,10 +26,12 @@ def run_instruction(lang, source, rows, work, call):
     address = 0x10000
     machine.mem_map(address, 4096)
     machine.mem_write(address, code)
-    values = []
-    for row in rows:
-        machine.reg_write(dest, 12345)
-        machine.reg_write(src, row[name])
-        machine.emu_start(address, address + len(code), timeout=100000, count=1)
-        values.append(machine.reg_read(dest))
-    return values
+    def run_register_inputs():
+        values = []
+        for row in rows:
+            machine.reg_write(dest, 12345)
+            machine.reg_write(src, row[name])
+            machine.emu_start(address, address + len(code), timeout=100000, count=1)
+            values.append(machine.reg_read(dest))
+        return values
+    return observe(run_register_inputs)

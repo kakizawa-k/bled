@@ -1,6 +1,7 @@
 """Compile the unmodified CUDA kernel with NVIDIA NVRTC and launch it on a local device."""
 from importlib.metadata import distribution, version
 import os
+from speed_scopes import observe
 
 
 def runtime():
@@ -40,11 +41,13 @@ def execute(source, data):
     finally:
         nvrtc.destroyProgram(program)
     kernel = module.get_function(entry)
-    result = []
-    for row in data:
-        if row["groups"] != 1:
-            raise ValueError("the threadIdx.x fixture requires a single block")
-        buffer = cp.asarray(row["buffer"], dtype=cp.int32)
-        kernel((1,), (row["lanes"],), (buffer,))
-        result.append(buffer.get().tolist())
-    return result
+    def dispatch_and_read():
+        result = []
+        for row in data:
+            if row["groups"] != 1:
+                raise ValueError("the threadIdx.x fixture requires a single block")
+            buffer = cp.asarray(row["buffer"], dtype=cp.int32)
+            kernel((1,), (row["lanes"],), (buffer,))
+            result.append(buffer.get().tolist())
+        return result
+    return observe(dispatch_and_read)
