@@ -56,8 +56,8 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Compare both executions with boundary oracles and published evidence
         run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
-      - name: Match emitted target code to independent runtime observations
-        run: python -X utf8 -B repro/layer3_evidence.py layer2-ci.json --out layer3-layer2-ci.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py layer2-ci.json --force-output-run --out layer3-layer2-ci.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -124,8 +124,8 @@ jobs:
           go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
       - name: Run original and changed fixtures
         run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
-      - name: Match emitted target code to independent runtime observations
-        run: python -X utf8 -B repro/layer3_evidence.py extended.json --out layer3-extended.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py extended.json --force-output-run --out layer3-extended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -163,8 +163,11 @@ jobs:
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
-      - name: Match emitted target code to independent runtime observations
-        run: python -X utf8 -B repro/layer3_evidence.py database.json --out layer3-database.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py database.json --force-output-run --out layer3-database.json
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -194,8 +197,8 @@ jobs:
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
-      - name: Match emitted target code to independent runtime observations
-        run: python -X utf8 -B repro/layer3_evidence.py windows.json --out layer3-windows.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py windows.json --force-output-run --out layer3-windows.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -215,8 +218,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
       - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
-      - name: Match emitted target code to independent runtime observations
-        run: python -X utf8 -B repro/layer3_evidence.py metal.json --out layer3-metal.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py metal.json --force-output-run --out layer3-metal.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -272,8 +275,8 @@ jobs:
           chmod +x bin/omc
           echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
-      - name: Match emitted target code to independent runtime observations
-        run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py industrial.json --force-output-run --out layer3-industrial.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

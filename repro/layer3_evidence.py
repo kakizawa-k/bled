@@ -20,6 +20,10 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def input_digest(data):
+    return digest(json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+
+
 def variants(row):
     return [row["source"].replace("~", row[key]) for key in ("old", "changed")]
 
@@ -52,7 +56,9 @@ def measure(record, only=None, force=False):
         output = [export_unit(read(key, src), key) for src in sources]
         receipt = {"id": key, "source": list(map(digest, sources)),
                    "output": list(map(digest, output)), "kind": kind,
-                   "source_status": sample["status"]}
+                   "inputs_sha256": input_digest(data), "source_status": sample["status"]}
+        if "source_sha256" in sample and sample["source_sha256"] != receipt["source"]:
+            raise ValueError(f"{key}: vendor source changed")
         if sample["status"] != "PASS":
             receipt.update(reason=sample["reason"])
         else:
