@@ -8,10 +8,21 @@ from bled.ingest.observe import Unsupported, lower
 from layer1 import cases
 from layer2 import same
 from layer2_inputs import vectors
-from layer3_evidence import digest, input_digest
+from layer3_evidence import digest, input_digest, variants
 
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
+
+# Pin the independent target fixtures in fee order (7, 8). A writer or
+# reader change alone must not silently establish a new unexecuted program.
+NET_TARGET_HASHES = {
+    "rpg": ("fb0696cdc93162c48f12f45e7471928b89c018110c5b2f332a6d82a1ccf0757c",
+            "a48626a8f61edc1856b042159744431872d0ef9acc1eef1008698b200ab0343e"),
+    "pli": ("e2be335042fc6b4014fb298b52dd08e9f7cfd03041a07120fb11bd04379845c8",
+            "34265c0e7bc5bbad5c2989d6a993ff22d191b51fcb42353b32613baa9eda08c5"),
+    "sas": ("7c3d08def17d68c45a7ddb1accc30e6b6052501a20938ea2d7c4f0cfb51ba96f",
+            "d0a1cd8c7d60561e98132f768573379cf068645816181bfe0fbbce5ab16f6dce"),
+}
 
 
 def _digest_pair(hashes, label):
@@ -137,13 +148,56 @@ def _inventory_and_fixtures(cells, fixtures):
     return inventory, fixtures_by_key
 
 
-def _unavailable_targets(primary_records):
-    return {(r["id"], r["kind"], r["inputs_sha256"], _digest_pair(r["output"], r["id"]))
-            for r in primary_records if r["source_status"] in ("ENV", "NO_REFERENCE", "REFUSED")
-            and isinstance(r.get("reason"), str) and r["reason"].strip()}
+def _source_unavailable(record):
+    return (record["source_status"] in ("ENV", "NO_REFERENCE", "REFUSED")
+            and isinstance(record.get("reason"), str) and bool(record["reason"].strip()))
 
 
-def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_receipts):
+def unavailable_net_target_keys(primary_records):
+    """Reimport exact output bytes into Bled. These keys never represent native executions."""
+    from layer3_sas_net_input import examples as sas_examples
+    from layer3_vendor_net_inputs import examples as bank_examples
+
+    records = [r for r in primary_records if r["id"] in NET_TARGET_HASHES]
+    if (len(records) != len(NET_TARGET_HASHES) or {r["id"] for r in records} != NET_TARGET_HASHES.keys()
+            or not all(_source_unavailable(r) for r in records)):
+        raise ValueError("net targets require one unavailable runtime diagnostic each for RPG, PL/I and SAS")
+    inputs, expected = vectors("subtract")
+    input_hash = input_digest(inputs)
+    reference = next(row for row in cases() if row["id"] == "plsql")
+    units = [ingest.read("plsql", text) for text in variants(reference)]
+    keys = set()
+    for fixture in bank_examples() + sas_examples():
+        dest = fixture["language"]
+        if (fixture["kind"] != "subtract" or dest not in NET_TARGET_HASHES
+                or tuple(map(digest, fixture["sources"])) != NET_TARGET_HASHES[dest]):
+            raise ValueError(f"{dest}: subtraction target fixture differs from pinned bytes")
+        for fee, unit, source, wanted in zip((7, 8), units, fixture["sources"], expected, strict=True):
+            generated = export_unit(unit, dest)
+            if generated != source:
+                raise ValueError(f"{dest}: generated subtraction differs from its target fixture")
+            plan = lower(ingest.read(dest, generated))
+            if plan.kind != "subtract" or not same(plan.args, {"n": fee}) or not same(
+                    [plan.execute(value) for value in inputs], wanted):
+                raise ValueError(f"{dest}: reimported subtraction operands or observations disagree")
+        keys.add((dest, "subtract", input_hash, NET_TARGET_HASHES[dest]))
+    if len(keys) != len(NET_TARGET_HASHES):
+        raise ValueError("incomplete subtraction target fixtures")
+    return frozenset(keys)
+
+
+def _unavailable_targets(primary_records, roundtrip_targets=()):
+    unavailable = {(r["id"], r["kind"], r["inputs_sha256"], _digest_pair(r["output"], r["id"]))
+                   for r in primary_records if _source_unavailable(r)}
+    if roundtrip_targets:
+        # Never accept arbitrary output hashes or a diagnosis from another run.
+        if not set(roundtrip_targets) <= unavailable_net_target_keys(primary_records):
+            raise ValueError("unexpected unmeasured round-trip target key")
+        unavailable.update(roundtrip_targets)
+    return unavailable
+
+
+def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_receipts, roundtrip_targets=()):
     """Return a new matrix and a per-fixture summary without crediting unmeasured output."""
     inventory, fixtures_by_key = _inventory_and_fixtures(cells, fixtures)
     native = _native_evidence(fixtures_by_key, receipts)
@@ -151,7 +205,7 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
 
     # An unavailable primary runtime still pins both generated programs. Keep
     # that exact pair visible as T and fail closed on every other missing run.
-    unavailable = _unavailable_targets(primary_records)
+    unavailable = _unavailable_targets(primary_records, roundtrip_targets)
     updated = {language: dict(row) for language, row in cells.items()}
     summary = []
     for key, fixture in fixtures_by_key.items():
@@ -168,7 +222,7 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
             target_key = (dest, kind, inputs, hashes)
             if target_key not in targets and target_key in unavailable:
                 unmeasured.append(dest)
-                if updated[language][dest] != "✓":
+                if updated[language][dest] in ("–", "B"):
                     updated[language][dest] = "T"
                 continue
             if target_key not in targets:
@@ -189,13 +243,13 @@ def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_re
     return updated, summary
 
 
-def apply_pending(cells, fixtures, primary_records, domain_records, pattern_receipts):
+def apply_pending(cells, fixtures, primary_records, domain_records, pattern_receipts, roundtrip_targets=()):
     """Observe generated outputs for fixtures whose native source runtime is unavailable."""
     inventory, fixtures_by_key = _inventory_and_fixtures(cells, fixtures)
     primary = {record["id"]: record for record in primary_records}
     if len(primary) != len(primary_records) or primary.keys() != cells.keys():
         raise ValueError("pending fixtures require one primary runtime record per inventory language")
-    unavailable = _unavailable_targets(primary_records)
+    unavailable = _unavailable_targets(primary_records, roundtrip_targets)
     missing_runtimes = {target for target, _, _, _ in unavailable}
     targets = _target_evidence(primary_records, domain_records, pattern_receipts)
     updated = {language: dict(row) for language, row in cells.items()}

@@ -1,6 +1,7 @@
 """Ensure partial target evidence cannot establish a three-way match."""
 from copy import deepcopy
 import json
+from importlib.util import find_spec
 from pathlib import Path
 import sys
 import unittest
@@ -79,3 +80,55 @@ class PendingSources(unittest.TestCase):
         self.primary["python"] = passed
         with self.assertRaisesRegex(ValueError, "unavailable source runtime"):
             self.replay()
+
+
+class PendingNetTargets(unittest.TestCase):
+    def setUp(self):
+        records = json.loads((REPRO / "layer3-evidence.json").read_text(encoding="utf8"))
+        ids = {"plsql", "rpg", "pli", "sas"}
+        self.records = [record for record in records if record["id"] in ids]
+        self.rows = [row for row in cases() if row["id"] in ids]
+        self.cells = {src: {dest: "–" for dest in ids} for src in ids}
+
+    def test_missing_runtime_diagnostic_must_be_unique_current_and_explicit(self):
+        record = next(r for r in self.records if r["id"] == "rpg")
+        for changed in ({"reason": " "}, {"source_status": "ERROR"}, {"source_status": "PASS"}):
+            with patch.dict(record, changed), self.assertRaisesRegex(ValueError, "one unavailable runtime"):
+                alternate.unavailable_net_target_keys(self.records)
+        with self.assertRaisesRegex(ValueError, "one unavailable runtime"):
+            alternate.unavailable_net_target_keys(self.records + [record])
+
+    @unittest.skipUnless(find_spec("lark"), "requires optional bounded fragment parser")
+    def test_reimport_without_native_target_run_can_only_add_t_or_b(self):
+        from layer3_sas_net_input import examples as sas_examples
+        row = next(r for r in self.rows if r["id"] == "plsql")
+        fixture = dict(language="plsql", kind="subtract", sources=variants(row))
+        primary = next(r for r in self.records if r["id"] == "plsql")
+        receipt = dict(language="plsql", kind="subtract", source_sha256=primary["source"],
+                       unit_sha256=[alternate.input_digest(alternate.ingest.read("plsql", s)) for s in fixture["sources"]],
+                       inputs_sha256=primary["inputs_sha256"], source_runtime=primary["source_runtime"],
+                       source_values=primary["source_values"])
+        self.cells["plsql"]["rpg"] = "S"
+        self.cells["plsql"]["pli"] = "✓"
+        with patch.object(alternate, "cases", return_value=self.rows):
+            keys = alternate.unavailable_net_target_keys(self.records)
+            self.assertEqual({key[0] for key in keys}, {"rpg", "pli", "sas"})
+            updated, (stats,) = alternate.apply(self.cells, [fixture], [receipt], self.records, [], [], keys)
+            self.assertEqual(updated["plsql"], {"rpg": "S", "pli": "✓", "sas": "T", "plsql": "✓"})
+            self.assertCountEqual(stats["unmeasured_targets"], ["rpg", "pli", "sas"])
+            final, (partial,) = alternate.apply_pending(updated, sas_examples(), self.records, [], [], keys)
+            self.assertEqual(final["sas"], {"rpg": "B", "pli": "B", "sas": "B", "plsql": "S"})
+            self.assertEqual(partial["observed_targets"], ["plsql"])
+            with self.assertRaisesRegex(ValueError, "missing execution record"):
+                alternate.apply_pending(updated, sas_examples(), self.records, [], [])
+
+    @unittest.skipUnless(find_spec("lark"), "requires optional bounded fragment parser")
+    def test_rejects_unpinned_bytes_and_keys_from_another_program(self):
+        export = alternate.export_unit
+        with patch.object(alternate, "export_unit", side_effect=lambda u, d: export(u, d) + " "):
+            with self.assertRaisesRegex(ValueError, "differs from its target fixture"):
+                alternate.unavailable_net_target_keys(self.records)
+        keys = alternate.unavailable_net_target_keys(self.records)
+        dest, kind, inputs, hashes = next(iter(keys))
+        with self.assertRaisesRegex(ValueError, "unexpected unmeasured"):
+            alternate._unavailable_targets(self.records, {(dest, kind, inputs, hashes[::-1])})

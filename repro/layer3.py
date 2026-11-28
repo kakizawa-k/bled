@@ -100,7 +100,10 @@ def collect(directory, supplements):
     return [by_id[r["id"]] for r in fixtures]
 
 
-def matrix(rows, receipts, domain_records=None):
+def matrix(rows, receipts, domain_records=None, *, deferred_cells=None):
+    """Replay the historical base. Collect later target round trips for use after the pinned tables."""
+    roundtrip_targets = layer3_alternate_sources.unavailable_net_target_keys(receipts)
+    roundtrip_profiles = {(kind, dest) for dest, kind, _, _ in roundtrip_targets}
     if domain_records is None:
         domain_records = json.loads(DOMAIN_RECORD.read_text(encoding="utf8"))
     selected = {(r["id"], dest) for r in receipts for dest in ADDITIONS.get(r["kind"], ())}
@@ -149,6 +152,14 @@ def matrix(rows, receipts, domain_records=None):
                     emitted.append(export_unit(unit, dest))
                 except Unsupported:
                     emitted.append(None)
+            if (source["kind"], dest) in roundtrip_profiles:
+                if (None in emitted or (dest, source["kind"], source["inputs_sha256"],
+                                       tuple(map(digest, emitted))) not in roundtrip_targets):
+                    raise ValueError(f"{key} -> {dest}: generated variants differ from the round-trip evidence")
+                if deferred_cells is not None:
+                    deferred_cells[key, dest] = "T" if source["source_status"] == "PASS" else "B"
+                cells[key][dest] = "–"
+                continue
             if (source["kind"], dest) in later and (key, dest) not in selected and source["kind"] != target["kind"]:
                 if None in emitted or emitted[0] == emitted[1]:
                     raise ValueError(f"{key} -> {dest}: missing distinct pattern outputs")
@@ -256,7 +267,9 @@ def main():
                    [r for r in published if r["id"] in ("cuda", "dax")])
     records = collect(args.collect, supplements) if args.collect else published
     domain_records = [r for path in args.domain_evidence for r in json.loads(path.read_text(encoding="utf8"))]
-    base_cells = matrix(rows, records, domain_records)
+    roundtrips = layer3_alternate_sources.unavailable_net_target_keys(records)
+    primary_roundtrips = {}
+    base_cells = matrix(rows, records, domain_records, deferred_cells=primary_roundtrips)
     batches = [("inputs", args.input_evidence, INPUT_EVIDENCE),
                ("science", args.science_evidence, SCIENCE_EVIDENCE),
                ("embedded", args.embedded_evidence, EMBEDDED_EVIDENCE),
@@ -290,14 +303,19 @@ def main():
     native_batches = [[rec for path in paths for rec in json.loads(path.read_text(encoding="utf8"))]
                       for _, paths, _ in alternate_inputs]
     observations = [rec for batch in native_batches for rec in batch]
+    for (src, dest), status in primary_roundtrips.items():
+        if cells[src][dest] == "–":
+            cells[src][dest] = status
     cells, alternate_stats = layer3_alternate_sources.apply(
-        cells, fixtures, observations, records, domain_records, pattern_records + workstation)
+        cells, fixtures, observations, records, domain_records, pattern_records + workstation,
+        roundtrip_targets=roundtrips)
     layer3_vendor_net_inputs.controls()
     layer3_sas_net_input.controls()
     pending_fixtures = layer3_vendor_net_inputs.examples() + layer3_sas_net_input.examples()
     check_net_targets(pending_fixtures)
     cells, pending_stats = layer3_alternate_sources.apply_pending(
-        cells, pending_fixtures, records, domain_records, pattern_records + workstation)
+        cells, pending_fixtures, records, domain_records, pattern_records + workstation,
+        roundtrip_targets=roundtrips)
     other_directions = other_behavior_directions(records, base_cells, suite_evidence, alternate_stats)
     if any(cells[src][dest] != "✓" for src, dest in other_directions):
         raise ValueError("an additional observation lacks a measured direction")
@@ -325,7 +343,9 @@ def main():
         RECEIPTS.write_text("[\n" + ",\n".join("  " + json.dumps(r, ensure_ascii=False)
                             for r in records) + "\n]\n", encoding="utf8")
     if args.collect and not args.write:
-        previous_base = previous = matrix(rows, published)
+        frozen_roundtrips = layer3_alternate_sources.unavailable_net_target_keys(published)
+        published_primary = {}
+        previous_base = previous = matrix(rows, published, deferred_cells=published_primary)
         previous_suites = []
         for suite, _, frozen in batches:
             evidence = json.loads(frozen.read_text(encoding="utf8"))
@@ -337,14 +357,19 @@ def main():
             evidence = json.loads(frozen.read_text(encoding="utf8"))
             previous = apply_examples(previous, evidence, suite=suite)
             previous_suites.append(evidence)
+        for (src, dest), status in published_primary.items():
+            if previous[src][dest] == "–":
+                previous[src][dest] = status
         previous, previous_stats = layer3_alternate_sources.apply(
             previous, fixtures, [r for _, _, file in alternate_inputs for r in json.loads(file.read_text(encoding="utf8"))], published,
             json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
-            frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
+            frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]),
+            roundtrip_targets=frozen_roundtrips)
         previous, previous_pending = layer3_alternate_sources.apply_pending(
             previous, pending_fixtures, published, json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
-            frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
-        if pending_stats != previous_pending:
+            frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]),
+            roundtrip_targets=frozen_roundtrips)
+        if pending_stats != previous_pending or primary_roundtrips != published_primary:
             raise ValueError("fresh target evidence differs for source-runtime-pending examples")
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
@@ -356,7 +381,7 @@ def main():
     for ja in (False, True):
         path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
         body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, pending_stats,
-                      len(other_directions), ja)
+                      primary_roundtrips, len(other_directions), ja)
         if args.write:
             path.write_text(body, encoding="utf8")
         elif path.read_text(encoding="utf8") != body:

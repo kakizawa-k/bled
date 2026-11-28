@@ -894,6 +894,8 @@ jobs:
           evidence/formal/formal-patterns.json evidence/scalar-st/scalar-st.json evidence/swift-ts/swift-ts.json evidence/script-patterns/scripts.json
           evidence/industrial-comparisons/industrial-comparison-patterns.json
       - run: python -X utf8 -B repro/layer3_controls.py
+      - name: Check net amount writers and pending target evidence with the fragment parser
+        run: python -X utf8 -B -m unittest tests.test_vendor_net_exports tests.test_layer3_pending
 
   shipping:
     name: Rust and C shipping fees to Python and JavaScript

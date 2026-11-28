@@ -29,7 +29,8 @@ def check_matrix_tables(document, rows, cells, ja):
         raise ValueError(f"published {'Japanese' if ja else 'English'} table differs from measured directions")
 
 
-def render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, pending_stats, other_count, ja):
+def render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, pending_stats,
+           primary_roundtrips, other_count, ja):
     def tr(en, jp):
         return jp if ja else en
 
@@ -101,6 +102,28 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               tr("With the ingest extra installed, this command checks the records and runs the Python and SQLite outputs directly from all six source variants.",
                  "ingest追加パッケージを入れた環境で次のコマンドを実行すると、記録との照合に加え、3入力の各2版から生成したPythonとSQLiteをその場で実行します。"),
               "", "```sh", "python -X utf8 -B repro/layer3.py", "```", ""]
+    lines += [tr("## Writing the deduction to RPG, PL/I and SAS", "## 差引額をRPG・PL/I・SASへ書き出す"), "",
+              tr("For each source, the exporter wrote two programs, one deducting 7 and one deducting 8. Each output matched the bytes of its corresponding target fixture. Bled read those bytes back and checked the subtraction and its operand. With an input of 7 the results were 0 and −1. The destination runtime has yet to execute these programs.",
+                 "各入力から、手数料7と8を引く2つのプログラムを書き出しました。それぞれの生成物が出力先の参照例とバイト単位で一致することを確かめ、Bledに読み戻して減算命令と手数料の値を検査しました。入力7の結果は0と−1でした。生成先の処理系での実行は環境待ちです。"), ""]
+    target_contracts = {
+        "rpg": tr("IBM i ILE RPG procedure with a signed INT(10) parameter and result",
+                  "IBM i ILE RPG。引数と戻り値は符号付きのINT(10)"),
+        "pli": tr("Enterprise PL/I procedure with a FIXED BINARY(31) parameter and result",
+                  "Enterprise PL/I。引数と戻り値はFIXED BINARY(31)"),
+        "sas": tr("DATA step reading one numeric amount from WORK.ORDERS and keeping NET in WORK.NET_ORDERS",
+                  "WORK.ORDERSの数値AMOUNTを1行読み、WORK.NET_ORDERSにNET列だけを残すDATAステップ"),
+    }
+    result_rows = []
+    for dest, contract in target_contracts.items():
+        measured = {src for (src, target), status in primary_roundtrips.items() if target == dest and status == "T"}
+        measured.update(r["language"] for r in alternate_stats
+                        if r["kind"] == "subtract" and dest in r["unmeasured_targets"])
+        pending = {r["language"] for r in pending_stats
+                   if r["kind"] == "subtract" and dest in r["unmeasured_targets"]}
+        result_rows.append([by_id[dest]["language"], contract, len(measured), len(pending)])
+    table([tr("Destination", "生成先"), tr("Generated program", "生成物"),
+           tr("Sources executed independently", "元の処理系を実測済みの入力数"),
+           tr("Sources awaiting execution", "元の処理系も実測待ちの入力数")], result_rows)
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != historical[key][dest]}
     domain_rows = [row for row in alternate_stats if row["kind"] != "subtract"]

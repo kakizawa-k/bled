@@ -42,6 +42,16 @@ ingest追加パッケージを入れた環境で次のコマンドを実行す�
 python -X utf8 -B repro/layer3.py
 ```
 
+## 差引額をRPG・PL/I・SASへ書き出す
+
+各入力から、手数料7と8を引く2つのプログラムを書き出しました。それぞれの生成物が出力先の参照例とバイト単位で一致することを確かめ、Bledに読み戻して減算命令と手数料の値を検査しました。入力7の結果は0と−1でした。生成先の処理系での実行は環境待ちです。
+
+| 生成先 | 生成物 | 元の処理系を実測済みの入力数 | 元の処理系も実測待ちの入力数 |
+| --- | --- | --- | --- |
+| RPG | IBM i ILE RPG。引数と戻り値は符号付きのINT(10) | 22 | 3 |
+| PL/I | Enterprise PL/I。引数と戻り値はFIXED BINARY(31) | 22 | 3 |
+| SAS | WORK.ORDERSの数値AMOUNTを1行読み、WORK.NET_ORDERSにNET列だけを残すDATAステップ | 22 | 3 |
+
 ## 3種類の回路記述言語から符号付きの減算を変換
 
 符号付きの入力から7または8を引く組み合わせ回路です。−1、0、6、7、8を入力し、負の結果とゼロをまたぐ変化を確認しました。たとえば入力が7のとき、7を引く版では0、8を引く版では−1です。元の回路はIcarus VerilogとGHDLでシミュレーションしました。各生成先について、両方の生成コードが同じ入力で実行済みのコードとバイト単位で一致し、結果も一致した方向を数えました。
@@ -491,9 +501,9 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 | --- | --- | --- |
 | ✓ | 5929 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
 | S | 280 | 生成済み。元の処理系で観測できず |
-| T | 154 | 生成済み。出力先の処理系で観測できず |
-| B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 352 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| T | 220 | 生成済み。出力先の処理系で観測できず |
+| B | 13 | 生成済み。元と出力先の両方で観測できず |
+| – | 282 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
 一致した方向のうち、同一分野内は501方向、分野をまたぐものは5428方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
@@ -937,15 +947,15 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓³ | – | – | ✓ | T | T |
 | Rust | ✓³ | – | – | ✓ | T | T |
 | Ada | ✓³ | – | – | ✓ | T | T |
-| x86 assembly | ✓⁵ | – | – | ✓⁵ | T | T |
-| Arm assembly | ✓⁵ | – | – | ✓⁵ | T | T |
-| RISC-V assembly | ✓⁵ | – | – | ✓⁵ | T | T |
+| x86 assembly | ✓⁵ | T | T | ✓⁵ | T | T |
+| Arm assembly | ✓⁵ | T | T | ✓⁵ | T | T |
+| RISC-V assembly | ✓⁵ | T | T | ✓⁵ | T | T |
 | Swift | ✓³ | – | – | ✓ | T | T |
 | Kotlin | ✓³ | – | – | ✓ | T | T |
 | Objective-C | ✓³ | – | – | ✓ | T | T |
 | Dart | ✓³ | – | – | ✓ | T | T |
 | Object Pascal (Delphi) | ✓³ | – | – | ✓ | T | T |
-| COBOL | ✓ | – | – | ✓² | T | T |
+| COBOL | ✓ | T | T | ✓² | T | T |
 | RPG | – | B | B | – | – | – |
 | PL/I | – | B | B | – | – | – |
 | ABAP | ✓² | – | – | ✓ | T | T |
@@ -962,31 +972,31 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | – | – | ✓ | T | T |
 | Julia | ✓³ | – | – | ✓ | T | T |
 | MATLAB | ✓³ | – | – | ✓ | T | T |
-| SAS | – | – | – | – | – | – |
+| SAS | – | B | B | – | – | – |
 | Wolfram Language | ✓³ | – | – | ✓ | T | T |
-| SQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| PL/SQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| T-SQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| PL/pgSQL | ✓⁵ | – | – | ✓⁵ | T | T |
+| SQL | ✓⁵ | T | T | ✓⁵ | T | T |
+| PL/SQL | ✓⁵ | T | T | ✓⁵ | T | T |
+| T-SQL | ✓⁵ | T | T | ✓⁵ | T | T |
+| PL/pgSQL | ✓⁵ | T | T | ✓⁵ | T | T |
 | DAX | ✓⁵ | – | – | ✓⁵ | T | T |
 | Power Query M | ✓⁵ | – | – | ✓⁵ | T | T |
-| Cypher | ✓⁵ | – | – | ✓⁵ | T | T |
-| SPARQL | ✓⁵ | – | – | ✓⁵ | T | T |
-| CUDA C++ | ✓⁵ | – | – | ✓⁵ | T | T |
-| OpenCL C | ✓⁵ | – | – | ✓⁵ | T | T |
+| Cypher | ✓⁵ | T | T | ✓⁵ | T | T |
+| SPARQL | ✓⁵ | T | T | ✓⁵ | T | T |
+| CUDA C++ | ✓⁵ | T | T | ✓⁵ | T | T |
+| OpenCL C | ✓⁵ | T | T | ✓⁵ | T | T |
 | GLSL | ✓⁵ | – | – | ✓⁵ | T | T |
 | HLSL | ✓⁵ | – | – | ✓⁵ | T | T |
-| WGSL | ✓⁵ | – | – | ✓⁵ | T | T |
-| Metal Shading Language | ✓⁵ | – | – | ✓⁵ | T | T |
+| WGSL | ✓⁵ | T | T | ✓⁵ | T | T |
+| Metal Shading Language | ✓⁵ | T | T | ✓⁵ | T | T |
 | Lua | ✓³ | – | – | ✓ | T | T |
 | GDScript | ✓³ | – | – | ✓ | T | T |
-| Verilog | ✓⁵ | – | – | ✓⁵ | T | T |
-| SystemVerilog | ✓⁵ | – | – | ✓⁵ | T | T |
-| VHDL | ✓⁵ | – | – | ✓⁵ | T | T |
+| Verilog | ✓⁵ | T | T | ✓⁵ | T | T |
+| SystemVerilog | ✓⁵ | T | T | ✓⁵ | T | T |
+| VHDL | ✓⁵ | T | T | ✓⁵ | T | T |
 | Verilog-AMS | ✓⁵ | – | – | ✓⁵ | T | T |
 | Ladder diagram | ✓⁵ | – | – | ✓⁵ | T | T |
 | Structured Text | ✓³ | – | – | ✓ | T | T |
-| G-code | ✓⁵ | – | – | ✓⁵ | T | T |
+| G-code | ✓⁵ | T | T | ✓⁵ | T | T |
 | Modelica | ✓⁵ | – | – | ✓⁵ | T | T |
 | Bash | ✓⁵ | – | – | ✓⁵ | T | T |
 | PowerShell | ✓³ | – | – | ✓ | T | T |
@@ -997,11 +1007,11 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | HCL | ✓⁵ | – | – | ✓⁵ | T | T |
 | Nix | ✓⁵ | – | – | ✓⁵ | T | T |
 | HTML | ✓⁵ | – | – | ✓⁵ | T | T |
-| CSS | ✓⁵ | – | – | ✓⁵ | T | T |
+| CSS | ✓⁵ | T | T | ✓⁵ | T | T |
 | LaTeX | ✓⁵ | – | – | ✓⁵ | T | T |
-| XSLT | ✓⁵ | – | – | ✓⁵ | T | T |
-| XPath | ✓⁵ | – | – | ✓⁵ | T | T |
-| XQuery | ✓⁵ | – | – | ✓⁵ | T | T |
+| XSLT | ✓⁵ | T | T | ✓⁵ | T | T |
+| XPath | ✓⁵ | T | T | ✓⁵ | T | T |
+| XQuery | ✓⁵ | T | T | ✓⁵ | T | T |
 | TLA+ | ✓³ | – | – | ✓ | T | T |
 | Alloy | ✓⁵ | – | – | ✓⁵ | T | T |
 | Prolog | ✓³ | – | – | ✓ | T | T |
@@ -1111,17 +1121,17 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | C++ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Rust | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Ada | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| x86 assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| Arm assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| RISC-V assembly | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | Swift | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Kotlin | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Objective-C | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Dart | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| RPG | S | S | S | S | – | – |
-| PL/I | S | S | S | S | – | – |
+| COBOL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| RPG | S | S | S | S | B | – |
+| PL/I | S | S | S | S | B | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Apex | S | S | S | S | – | S |
 | VBA | S | S | S | S | – | S |
@@ -1138,29 +1148,29 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | MATLAB | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | SAS | S | S | S | S | B | – |
 | Wolfram Language | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
+| SQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| PL/SQL | ✓+ | ✓³ | ✓³ | ✓³ | T | ✓⁵ |
+| T-SQL | ✓+ | ✓³ | ✓³ | ✓³ | T | ✓⁵ |
+| PL/pgSQL | ✓+ | ✓³ | ✓³ | ✓³ | T | ✓⁵ |
 | DAX | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Power Query M | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| Cypher | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| SPARQL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| CUDA C++ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| OpenCL C | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | GLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | HLSL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| WGSL | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| WGSL | ✓³ | ✓³ | ✓³ | ✓³ | T | ✓⁵ |
+| Metal Shading Language | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | Lua | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | GDScript | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| Verilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| SystemVerilog | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| VHDL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | Verilog-AMS | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Ladder diagram | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | Structured Text | ✓ | ✓ | ✓ | ✓ | – | ✓ |
-| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| G-code | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | Modelica | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Bash | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | PowerShell | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -1171,11 +1181,11 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | HCL | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | Nix | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
 | HTML | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| CSS | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | LaTeX | ✓+ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
-| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
-| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | – | ✓⁵ |
+| XSLT | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| XPath | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
+| XQuery | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | T | ✓⁵ |
 | TLA+ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Alloy | ✓³ | ✓³ | ✓³ | ✓³ | – | ✓⁵ |
 | Prolog | ✓ | ✓ | ✓ | ✓ | – | ✓ |

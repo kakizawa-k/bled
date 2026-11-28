@@ -6,6 +6,7 @@ from . import predicate_cobol_nix, predicate_hcl, predicate_windows, record_hcl,
 from . import nix_observations, predicate_dax, predicate_vendor_gpu, scalar_fortran_csharp, scalar_windows
 from . import ladder_comparison, gcode_flag, openqasm_comparison, analog_comparison, predicate_alloy, gcode_increment, predicate_css, html_number, scalar_swift_ts, scalar_build, scalar_modelica, make_comparison, record_lua, xml_dynamic
 from . import config_scripts, decimal_dynamic, record_powershell, scalar_hdl, scalar_st
+from . import sas_net_input, vendor_net_inputs
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -16,6 +17,15 @@ def export_unit(unit, target):
     if target not in TARGETS:
         raise Unsupported(f"unknown output language: {target}")
     plan = lower(unit)
+    if plan.kind == "subtract" and (target == "sas" or target in vendor_net_inputs.TARGETS):
+        if plan.args.keys() != {"n"}:
+            raise Unsupported("expected a single deduction operand")
+        try:
+            if target == "sas":
+                return sas_net_input.source(plan.args["n"])
+            return vendor_net_inputs.source(target, plan.args["n"])
+        except ValueError as exc:
+            raise Unsupported(str(exc)) from exc
     if plan.kind in collection_profiles.KINDS:
         output = collection_profiles.emit(plan.kind, plan.args, target)
         if output is None:
