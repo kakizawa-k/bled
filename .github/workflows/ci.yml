@@ -18,7 +18,7 @@ jobs:
   layer2:
     name: Layer 2 independent reference executions
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 27
     env:
       BLED_LAYER2_PG: "1"
       PGHOST: 127.0.0.1
@@ -56,17 +56,21 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
       - name: Compare both executions with boundary oracles and published evidence
         run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
+      - name: Measure paired source workloads
+        run: python -X utf8 -B repro/language_speed.py --suite original --proof layer2-ci.json --out speed-original.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-evidence
-          path: layer2-ci.json
+          path: |
+            layer2-ci.json
+            speed-original.json
           if-no-files-found: error
 
   layer2-extended:
     name: Additional language, shader and formal reference executions
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 30
     env:
       DOTNET_GCHeapHardLimit: "0x10000000"
       DOTNET_NOLOGO: "true"
@@ -120,11 +124,15 @@ jobs:
           go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
       - name: Run original and changed fixtures
         run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
+      - name: Measure paired source workloads
+        run: python -X utf8 -B repro/language_speed.py --suite extended --proof extended.json --out speed-extended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-extended-evidence
-          path: extended.json
+          path: |
+            extended.json
+            speed-extended.json
           if-no-files-found: error
 
   layer2-database:
@@ -155,11 +163,18 @@ jobs:
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+      - name: Measure paired source workloads
+        run: python -X utf8 -B repro/language_speed.py --suite database --proof database.json --out speed-database.json
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-database-evidence
-          path: database.json
+          path: |
+            database.json
+            speed-database.json
 
   layer2-windows:
     name: Microsoft Windows reference executions
@@ -182,11 +197,15 @@ jobs:
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
+      - name: Measure paired source workloads
+        run: python -X utf8 -B repro/language_speed.py --suite windows --proof windows.json --out speed-windows.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-windows-evidence
-          path: windows.json
+          path: |
+            windows.json
+            speed-windows.json
 
   layer2-metal:
     name: Metal reference on macOS
@@ -199,11 +218,15 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
       - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
+      - name: Measure paired source workloads
+        run: python -X utf8 -B repro/language_speed.py --suite apple --proof metal.json --out speed-apple.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-metal-evidence
-          path: metal.json
+          path: |
+            metal.json
+            speed-apple.json
 
   layer2-industrial:
     name: Industrial and analog reference executions
@@ -252,11 +275,15 @@ jobs:
           chmod +x bin/omc
           echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
+      - name: Measure paired source workloads
+        run: python -X utf8 -B repro/language_speed.py --suite industrial --proof industrial.json --out speed-industrial.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-industrial-evidence
-          path: industrial.json
+          path: |
+            industrial.json
+            speed-industrial.json
 
   shipping:
     name: Rust and C shipping fees to Python and JavaScript
