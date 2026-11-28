@@ -232,7 +232,7 @@ def decode_output(k, out):
         if out[0] not in (0, 1):
             raise ValueError("invalid Boolean")
         return bool(out[0])
-    if k in {"current", "derivative", "subtract", "counter"}:
+    if k in {"current", "derivative", "subtract", "counter", "margin", "fee"}:
         return signed(out[0])
     if k in {"echo-if", "attribute", "variable", "cell"}:
         if out[0] not in (0, 1):
