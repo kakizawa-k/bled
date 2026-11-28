@@ -80,6 +80,11 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     if missing_sources:
         lines += [tr(f"Independent source execution still awaits a suitable environment for {', '.join(missing_sources)}.",
                      f"{'・'.join(missing_sources)}は、元コードを独立した処理系で実行できる環境を引き続き待っています。"), ""]
+    lines += [tr("## Decimal precision and row selection", "## 固定小数点の桁数とデータ行の抽出"), "",
+              tr("The RPG and PL/I examples declare a decimal with two fractional digits. The Ruby and PHP outputs check whether an amount is exactly representable. With seven total digits, −99,999.99 fits and 100,000.00 exceeds the range. With eight digits, both fit. An input of 0.001 exceeds the scale in both variants.",
+                 "RPGとPL/Iの例は小数部2桁の金額を宣言します。生成したRubyとPHPで、金額を正確に表せるか調べました。全体が7桁なら−99,999.99は収まり、100,000.00は桁あふれです。8桁なら両方とも収まります。0.001はどちらも小数部の桁数を超えます。"), "",
+              tr("The SAS example selects complete rows by amount. The generated PowerShell selected A (7) and C (8) at a threshold of 7, and only C at 8. The controls also checked empty inputs, duplicates, extra columns and input order. For these five directions, the standalone targets and Bled agreed with the expected observations. The source runtimes are still needed to establish three-way agreement.",
+                 "SASの例は金額を条件に行全体を抽出します。生成したPowerShellでは、しきい値が7ならA（金額7）とC（金額8）が残り、8ならCだけが残りました。空の入力、重複行、追加列、行の順序も検査しました。この5方向では、生成先の単体実行とBledが期待値に一致しました。三者一致の確認には元の処理系での実測が必要です。"), ""]
     extra = {(key, dest) for key in cells for dest in cells[key]
              if base_cells[key][dest] != historical[key][dest]}
     domain_rows = [row for row in alternate_stats if row["kind"] != "subtract"]
@@ -248,6 +253,8 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               tr(f"The banking baseline at fb4e242 matched 1,592 directions. The shared target programs add {len(gained)} distinct matches before the later source examples are applied. Each direction is counted once.",
                  f"銀行・基幹業務の追加時点（fb4e242）は1,592方向で一致していました。共通の生成コードにより、その後の元コード例の追加分に先立って{len(gained)}方向で一致しました。各方向は1回だけ数えます。"), ""]
     details = {
+        "decimal-dynamic": tr("Fixed decimal precision and scale in Ruby and PHP", "RubyとPHPで固定小数点の桁数と小数位数を検査"),
+        "record-powershell": tr("Order-preserving row selection in PowerShell", "PowerShellで元の順序を保って行を抽出"),
         "conductance-modelica": tr("Verilog-AMS two-terminal current simulated in OpenModelica", "Verilog-AMSの2端子の電流をOpenModelicaでシミュレーション"),
         "scalar-jvm": tr("Primitive integer, Boolean and binary64 methods in Java, Kotlin and Scala", "Java・Kotlin・Scalaの整数、真偽値、倍精度実数のメソッド"),
         "scalar-swift-ts": tr("Swift and TypeScript integer, Boolean and floating-point results", "SwiftとTypeScriptでの整数・真偽値・浮動小数点の結果"),
@@ -335,6 +342,7 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               tr("The G-code comparison runs in standalone LinuxCNC rs274 and writes a named 0/1 parameter. The PLCopen comparison runs as a Beremiz and MatIEC compiled DINT block with a Boolean output. Both generated targets exercise inclusive and strict comparisons on nonnegative int32 and signed five-bit inputs.",
                  "Gコードの比較はLinuxCNCの単体rs274処理系で実行し、名前付き変数に0または1を書き込みます。PLCopenの比較はBeremizとMatIECでコンパイルしたDINTブロックから真偽値を取得します。両方の生成先で、非負32ビット整数と符号付き5ビット整数について、等号の有無を変えて確認します。"), "",
               '```sh', 'python repro/layer3_patterns.py --portable --out portable.json',
+              'python repro/layer3_patterns.py --families decimal-dynamic record-powershell --out decimal-and-rows.json',
               'python repro/layer3_patterns.py --families predicate-postgres --out postgres.json',
               'python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json',
               'python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json',

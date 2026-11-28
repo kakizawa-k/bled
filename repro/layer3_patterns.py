@@ -17,6 +17,8 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "decimal-dynamic": (("decimal-fit",), ("ruby", "php")),
+    "record-powershell": (("filter-rows",), ("powershell",)),
     "ladder-comparison": (("predicate", "bounded-predicate"), ("ladder",)),
     "predicate-gcode": (("predicate", "bounded-predicate"), ("gcode",)),
     "predicate-openqasm": (("predicate",), ("openqasm",)),
@@ -100,6 +102,12 @@ def scheduled_pairs():
 
 def adapters(family):
     from layer3_domains import execute, runtime
+    if family == "decimal-dynamic":
+        import layer3_decimal_dynamic as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
+    if family == "record-powershell":
+        import layer3_record_powershell as adapter
+        return adapter.execute, adapter.runtime, adapter.controls
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls

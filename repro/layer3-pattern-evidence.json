@@ -9559,5 +9559,98 @@
         true
       ]
     ]
+  },
+  {
+    "family": "decimal-dynamic",
+    "kind": "decimal-fit",
+    "target": "ruby",
+    "inputs_sha256": "848b21e22c43eea81b4c3c00a21d54189db6c8c9c3da0b38d36d73435606cd5f",
+    "outputs": [
+      "a9f238b97c5c54ed1b2639eb5953b75a46de5dbd1a437350011b6de1a5da84b4",
+      "00676d16364142c061e93003fef83ec7ef4a914c1ba686888095aefd9257eb52"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    ]
+  },
+  {
+    "family": "decimal-dynamic",
+    "kind": "decimal-fit",
+    "target": "php",
+    "inputs_sha256": "848b21e22c43eea81b4c3c00a21d54189db6c8c9c3da0b38d36d73435606cd5f",
+    "outputs": [
+      "3b1eff1ad9e7be9507bfaf95b19fc566226782ce15ce5b09aa26894b90abc752",
+      "c4c01cb1d25eb91445c7d9fd0cd599af98bdb3e8d903e3504783718942cd1e30"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)",
+    "values": [
+      [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    ]
+  },
+  {
+    "family": "record-powershell",
+    "kind": "filter-rows",
+    "target": "powershell",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "ac6cae25e67d7a9b4b307f0941a14eddc97d4a7c92030ac2b6ed03d068575bb2",
+      "79e0d1d94f56e4b183c33cd2eb02e12edfe1224352fdc9272184b7ceb59aee1c"
+    ],
+    "runtime": "PowerShell 7.6.9",
+    "values": [
+      [
+        [],
+        [
+          {
+            "id": "A",
+            "amount": 7
+          },
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "id": "C",
+            "amount": 8
+          }
+        ]
+      ]
+    ]
   }
 ]

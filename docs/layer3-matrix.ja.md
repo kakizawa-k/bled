@@ -16,6 +16,12 @@
 
 RPG・PL/I・Apex・VBA・SASは、元コードを独立した処理系で実行できる環境を引き続き待っています。
 
+## 固定小数点の桁数とデータ行の抽出
+
+RPGとPL/Iの例は小数部2桁の金額を宣言します。生成したRubyとPHPで、金額を正確に表せるか調べました。全体が7桁なら−99,999.99は収まり、100,000.00は桁あふれです。8桁なら両方とも収まります。0.001はどちらも小数部の桁数を超えます。
+
+SASの例は金額を条件に行全体を抽出します。生成したPowerShellでは、しきい値が7ならA（金額7）とC（金額8）が残り、8ならCだけが残りました。空の入力、重複行、追加列、行の順序も検査しました。この5方向では、生成先の単体実行とBledが期待値に一致しました。三者一致の確認には元の処理系での実測が必要です。
+
 ## 3種類の回路記述言語から符号付きの減算を変換
 
 符号付きの入力から7または8を引く組み合わせ回路です。−1、0、6、7、8を入力し、負の結果とゼロをまたぐ変化を確認しました。たとえば入力が7のとき、7を引く版では0、8を引く版では−1です。元の回路はIcarus VerilogとGHDLでシミュレーションしました。各生成先について、両方の生成コードが同じ入力で実行済みのコードとバイト単位で一致し、結果も一致した方向を数えました。
@@ -220,6 +226,8 @@ python repro/layer3.py --contact-evidence contacts.json
 
 | 処理と生成先 | 生成 | 実行一致 | 新規一致 | 元の実行環境不足 |
 | --- | --- | --- | --- | --- |
+| RubyとPHPで固定小数点の桁数と小数位数を検査 | 4 | 0 | 0 | 4 |
+| PowerShellで元の順序を保って行を抽出 | 1 | 0 | 0 | 1 |
 | BeremizとMatIECでコンパイルしたPLCopenラダー図でDINT型の整数を比較 | 41 | 39 | 39 | 2 |
 | LinuxCNCの単体rs274処理系で整数比較のフラグを観測 | 41 | 39 | 39 | 2 |
 | OpenQASM 3で外部の整数に応じて1量子ビットを反転し、測定 | 40 | 38 | 38 | 2 |
@@ -295,6 +303,7 @@ Gコードの比較はLinuxCNCの単体rs274処理系で実行し、名前付き
 
 ```sh
 python repro/layer3_patterns.py --portable --out portable.json
+python repro/layer3_patterns.py --families decimal-dynamic record-powershell --out decimal-and-rows.json
 python repro/layer3_patterns.py --families predicate-postgres --out postgres.json
 python repro/layer3_patterns.py --families predicate-database --out oracle-neo4j.json
 python repro/layer3_patterns.py --families predicate-wgsl --out wgsl.json
@@ -461,10 +470,10 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
 | ✓ | 5929 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
-| S | 167 | 生成済み。元の処理系で観測できず |
+| S | 172 | 生成済み。元の処理系で観測できず |
 | T | 154 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 465 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 460 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
 一致した方向のうち、同一分野内は501方向、分野をまたぐものは5428方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
@@ -656,8 +665,8 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Dart | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Object Pascal (Delphi) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | COBOL | ✓³ | ✓⁵ | ✓+ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ | ✓⁵ |
-| RPG | S | – | S | – | – | – | – | – |
-| PL/I | S | – | S | – | – | – | – | – |
+| RPG | S | – | S | – | – | S | S | – |
+| PL/I | S | – | S | – | – | S | S | – |
 | ABAP | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Apex | S | S | S | S | S | S | S | S |
 | VBA | S | S | S | S | S | S | S | S |
@@ -1542,7 +1551,7 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | R | ✓³ | ✓ | ✓ | ✓² | ✓³ | ✓³ | ✓³ | ✓³ |
 | Julia | ✓³ | ✓ | ✓ | ✓² | ✓³ | ✓³ | ✓³ | ✓³ |
 | MATLAB | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
-| SAS | – | – | S | – | – | – | S | S |
+| SAS | – | S | S | – | – | – | S | S |
 | Wolfram Language | ✓³ | ✓ | ✓ | ✓³ | ✓³ | ✓³ | ✓³ | ✓³ |
 | SQL | ✓⁵ | ✓⁵ | ✓³ | ✓⁵ | ✓⁵ | ✓⁵ | ✓³ | ✓³ |
 | PL/SQL | ✓³ | ✓⁵ | ✓³ | ✓³ | ✓⁵ | ✓³ | ✓⁵ | ✓³ |
