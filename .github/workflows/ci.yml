@@ -27,11 +27,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.18.0"
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "3.5.4"
       - name: Install reference interpreters, compilers and simulators
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk
-          python -m pip install ".[ingest]" lxml==5.4.0
+          sudo apt-get install -y --no-install-recommends gnucobol iverilog ghdl lua5.4 php-cli ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm
+          python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4
       - name: Execute both source versions and check boundary oracles
         run: python -X utf8 -B repro/layer2.py --out layer2-ci.json
       - uses: actions/upload-artifact@v4

@@ -10,6 +10,13 @@ WAVE = [dict(clk=clk, d=d, alt=alt) for clk, d, alt in
 
 
 def vectors(kind):
+    if kind == "add32":
+        words = [0, 1, 2**32-9, 2**32-8, 2**32-7, 2**32-1]
+        return [dict(eax=x, w1=x, a1=x) for x in words], [[7,8,4294967294,4294967295,0,6], [8,9,4294967295,0,1,7]]
+    if kind == "outdated":
+        return [{"input": 1, "source": 1}, {"build": 2, "input": 2, "source": 2},
+                {"build": 2, "input": 3, "source": 1}, {"build": 2, "input": 1, "source": 3}], [
+                [True, False, True, False], [True, False, False, True]]
     if kind == "predicate":
         return AMOUNTS, [[False, False, True, True, True, True], [False, False, False, True, True, True]]
     if kind == "echo-if":

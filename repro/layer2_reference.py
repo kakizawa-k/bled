@@ -1,6 +1,7 @@
 """Run the checked-in source fragments with their independent reference tools."""
 from decimal import Decimal
 from pathlib import Path
+import os
 import shutil
 import sqlite3
 import sys
@@ -28,25 +29,35 @@ TOOLS = {
     "perl": ("perl", "-e", 'print "Perl $^V"'), "ocaml": ("ocaml", "-version"),
     "r": ("Rscript", "--version"), "julia": ("julia", "--version"), "dart": ("dart", "--version"),
     "fortran": ("gfortran", "--version"), "prolog": ("swipl", "--version"),
+    "make": ("make", "--version"),
     "bash": ("bash", "--version"), "awk": ("gawk", "--version"),
     "cobol": ("cobc", "--version"), "verilog": ("iverilog", "-V"),
     "systemverilog": ("iverilog", "-V"), "vhdl": ("ghdl", "--version"),
 }
 
 
-def call(command, work, stdin=None):
+def call(command, work, stdin=None, allowed=(0,), with_status=False):
     if under_pressure():
         raise ReferenceError("memory pressure flag is set")
     if not shutil.which(str(command[0])):
         raise MissingReference(str(command[0]))
     r = run_capped([str(arg) for arg in command], 4, 45, cwd=str(work),
                    stdin_bytes=stdin.encode() if stdin is not None else None)
-    if r.returncode != 0 or r.timed_out:
+    if r.returncode not in allowed or r.timed_out:
         raise ReferenceError(f"{Path(command[0]).name} exit {r.returncode}: {(r.stderr or r.stdout).strip()[:500]}")
+    if with_status:
+        return r.returncode
     return r.stdout, r.stderr
 
 
 def version(lang, work):
+    if lang in ("x86", "arm", "riscv"):
+        try:
+            import unicorn
+        except ImportError as exc:
+            raise MissingReference("unicorn") from exc
+        llvm = call(["llvm-mc", "--version"], work)[0].splitlines()[0].strip()
+        return f"{llvm} + Unicorn {unicorn.__version__}"
     if lang == "sql":
         return "SQLite " + sqlite3.sqlite_version
     if lang in ("xpath", "xslt"):
@@ -70,7 +81,7 @@ def _pred(lang, source, data, work):
     if lang in ("javascript", "typescript"):
         file = "case.js" if lang == "javascript" else "case.ts"
         program += f"for (const x of [{csv}]) console.log(Number(free(x)));"
-        command = ["node", "--jitless", file]
+        command = ["node", "--disable-wasm-trap-handler", "--max-old-space-size=128", file]
     elif lang == "python":
         file, command = "case.py", [sys.executable, "-I", "case.py"]
         # Observe the local 'free' at return. The only host input is flow.input.
@@ -165,6 +176,22 @@ def _clock(lang, source, waves, work):
 def reference(lang, source, kind, data):
     with TemporaryDirectory() as temp:
         work = Path(temp)
+        if kind == "add32":
+            from layer2_asm import run_instruction
+            return run_instruction(lang, source, data, work, call)
+        if kind == "outdated":
+            (work / "Makefile").write_text(source, encoding="utf-8")
+            results = []
+            for files in data:
+                for name, timestamp in files.items():
+                    path = work / name
+                    path.touch()
+                    os.utime(path, (timestamp, timestamp))
+                if "build" not in files:
+                    (work / "build").unlink(missing_ok=True)
+                rc = call(["make", "-rRq", "build"], work, allowed=(0, 1), with_status=True)
+                results.append(rc == 1)
+            return results
         if kind == "predicate":
             return _pred(lang, source, data, work)
         if kind == "edge":

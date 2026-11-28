@@ -32,6 +32,10 @@ PREDICATES = {
     "prolog": "free ( Amount ) :- Amount ?op ?n .",
 }
 FORMS = {
+    "x86": ("add32", "add eax , ?n"),
+    "arm": ("add32", "add w0 , w1 , # ?n"),
+    "riscv": ("add32", "addi a0 , a1 , ?n"),
+    "make": ("outdated", "build : ?prerequisite"),
     "sql": ("select", "SELECT ?projection FROM ?table WHERE ?field ?op ?n ;"),
     "cobol": ("rounded", "01 AMOUNT PIC 9 ( ?digits ) V 9 ( ?scale ) ."),
     "awk": ("awk", "$ ?fieldno ?op ?n { print $ ?printno }"),
@@ -119,7 +123,21 @@ def lower(unit):
     if lang not in FORMS:
         raise Unsupported(f"no behavioral lowering for {lang}")
     kind, form = FORMS[lang]
+    if lang == "make":
+        # The recipe is a single opaque shell token. Treat it only as a rule
+        # with a recipe; the observation is GNU make's -q freshness decision.
+        match tree:
+            case ["makefile", _, [["rule", _, [target, colon, prerequisites, ["recipe", _, commands]]]]]:
+                if not commands:
+                    raise Unsupported("expected a recipe")
+                tree = ["rule", None, [target, colon, prerequisites]]
+            case _:
+                raise Unsupported("expected one explicit Make rule")
     args = _match(tree, form)
+    if kind == "add32" and args["n"] > {"x86": 2**31-1, "arm": 4095, "riscv": 2047}[lang]:
+        raise Unsupported("immediate exceeds instruction encoding")
+    if kind == "add32":
+        args["source"] = {"x86": "eax", "arm": "w1", "riscv": "a1"}[lang]
     if kind == "rounded" and not (1 <= args["digits"] <= 9 and 1 <= args["scale"] <= 6):
         raise Unsupported("PIC profile covers 1–9 whole and 1–6 fractional digits")
     if kind == "awk" and min(args["fieldno"], args["printno"]) < 1:
@@ -145,6 +163,14 @@ class Plan:
             if self.kind == "predicate":
                 return above(data)
             return ["free"] if above(data) else []
+        if self.kind == "add32":
+            word = data[a["source"]]
+            if type(word) is not int or not 0 <= word < 2**32:
+                raise ValueError("expected an unsigned register word")
+            return (word + a["n"]) % 2**32
+        if self.kind == "outdated":
+            target = data.get("build")
+            return target is None or target < data[a["prerequisite"]]
         if self.kind == "select":
             rows = data[a["table"]]
             return sorted(row[a["projection"]] for row in rows
