@@ -6,7 +6,9 @@ import sys
 
 from layer1 import cases
 from layer2 import same
-from layer3 import RECEIPTS, matrix
+from layer3 import HDL_INPUTS, RECEIPTS, matrix
+import layer3_alternate_sources
+from layer3_hdl_inputs import examples as hdl_examples
 import layer3_patterns
 from layer3_evidence import run_output
 from layer3_domains import DOMAIN_RECORD
@@ -118,6 +120,7 @@ def evidence_faults():
 
     earlier = apply_examples(earlier, banking, suite="banking")
     patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
+    patterns += layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE])
     for field in ("values", "outputs", "inputs_sha256", "runtime"):
         changed = deepcopy(patterns)
         if field == "inputs_sha256":
@@ -147,12 +150,32 @@ def evidence_faults():
             raise ValueError(f"{suite}: swapped observations escaped detection")
         current = apply_examples(current, records, suite=suite)
 
+    circuits = json.loads(HDL_INPUTS.read_text(encoding="utf8"))
+    domain = json.loads(DOMAIN_RECORD.read_text(encoding="utf8"))
+    fixtures = hdl_examples()
+    for field in ("source_values", "source_sha256", "unit_sha256"):
+        changed = deepcopy(circuits)
+        changed[0][field].reverse()
+        try:
+            layer3_alternate_sources.apply(current, fixtures, changed, original, domain, patterns)
+        except ValueError:
+            continue
+        raise ValueError(f"swapped circuit {field} escaped detection")
+    fewer = [r for r in patterns if (r["kind"], r["target"]) != ("subtract", "java")]
+    try:
+        layer3_alternate_sources.apply(current, fixtures, circuits, original, domain, fewer)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("circuit matched without the native Java target run")
+
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--worker"]:
         refusals()
         evidence_faults()
-        print("Strict comparison, profile refusals and thirty-four receipt faults checked")
+        print("Strict comparison, profile refusals and thirty-eight receipt faults checked")
     else:
         if under_pressure():
             sys.exit("memory pressure flag is set")

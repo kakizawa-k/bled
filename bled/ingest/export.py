@@ -3,6 +3,8 @@ from . import collection_profiles, predicate_database, predicate_machine, predic
 from . import predicate_build, predicate_gpu, predicate_graphics, predicate_hdl, remaining_scripts, scalar_compiled, scalar_machine
 from . import conductance_modelica, make_variable, record_dynamic, record_sql, scalar_dynamic, scalar_jvm, scalar_queries, scalar_xslt
 from . import predicate_cobol_nix, predicate_hcl, predicate_windows, record_hcl, record_perl, scalar_science
+from . import nix_observations, predicate_dax, predicate_vendor_gpu, scalar_fortran_csharp, scalar_windows
+from . import config_scripts, scalar_hdl
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -18,6 +20,11 @@ def export_unit(unit, target):
         if output is None:
             raise Unsupported(f"{target} has no output for {plan.kind}")
         return output
+    # Existing T-SQL assignments and M fee expressions retain their native calling conventions.
+    if target in scalar_windows.TARGETS and plan.kind != TARGETS[target][0]:
+        output = scalar_windows.emit(plan, target)
+        if output is not None:
+            return output
     for writer in (predicate_queries.emit, predicate_machine.emit, predicate_xml_rdf.emit,
                    predicate_database.emit, predicate_build.emit, predicate_gpu.emit,
                    predicate_graphics.emit, predicate_hdl.emit, remaining_scripts.emit,
@@ -25,14 +32,17 @@ def export_unit(unit, target):
                    scalar_jvm.emit, scalar_queries.emit, scalar_xslt.emit, make_variable.emit, record_sql.emit,
                    record_dynamic.emit, record_perl.emit, conductance_modelica.emit,
                    predicate_hcl.emit, predicate_windows.emit, scalar_science.emit,
-                   record_hcl.emit, predicate_cobol_nix.emit):
+                   record_hcl.emit, predicate_cobol_nix.emit, predicate_dax.emit,
+                   predicate_vendor_gpu.emit, scalar_fortran_csharp.emit, nix_observations.emit,
+                   scalar_hdl.emit, config_scripts.emit):
         output = writer(plan, target)
         if output is not None:
             return output
     native_kind = TARGETS[target][0]
     profile = target if native_kind == plan.kind else unit["language"]
     # Alternate input examples can lower to an existing host or scan contract.
-    profile = {"cell": "html", "rung": "ladder"}.get(plan.kind, profile)
+    if native_kind != plan.kind:
+        profile = {"cell": "html", "rung": "ladder", "subtract": "plsql"}.get(plan.kind, profile)
     _, operand, fixed, syntax = TARGETS[profile]
     args = dict(plan.args)
     value = args.pop(operand)

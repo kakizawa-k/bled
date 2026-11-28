@@ -6314,5 +6314,1545 @@
         true
       ]
     ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "subtract",
+    "target": "fortran",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "498a0bc76dbf6ee7befb79946bca9880893bab8a45876431fed406ba0f042937",
+      "f6e98490e432537c521d942b924b97cba203b52839498c600e5ec3cc3bb97058"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "fee",
+    "target": "fortran",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "afa68da49f37e7b902b22f9e16cde1371cb23c279ff80714cf71848e324c287e",
+      "043a0906def18a6b6cbadc5956bb340e0d0cd8bd2d7b9114726718716e72d253"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "invocations",
+    "target": "fortran",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "18e38d94150f912b6c0991337fe50e869fda3fd98e2f55be30065aa5da132711",
+      "f9dae38efc693f0fbfcd003304222095863f49b5f80d961cc1377579a131df24"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "current",
+    "target": "fortran",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "5850c70daf85cb5d2e700f63b4c6493278ca5d0538d57575ce74c06e8e1734f0",
+      "783dc2843131233e5d731d1e4bb5cd3fb1233712fa245221c0840b98eee1ee70"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "derivative",
+    "target": "fortran",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "5850c70daf85cb5d2e700f63b4c6493278ca5d0538d57575ce74c06e8e1734f0",
+      "783dc2843131233e5d731d1e4bb5cd3fb1233712fa245221c0840b98eee1ee70"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "counter",
+    "target": "fortran",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "c6a7b4442ed70c79e260443002313588454e51a4c09fab6b65aebcce2dc509a1",
+      "e88ba32d12e6e8fbaa3b2d87e17b2d82876246554a7efd9256a9919d7a9554cb"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "bounded-predicate",
+    "target": "fortran",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "a9644670aee905d5bb9d131d65ceca1f551024d856b28b0fe2620348e3e4f023",
+      "7cb6a9b81cf7ebbded9172d532c2da8e38f7ebe88202010497c4dff1320fae37"
+    ],
+    "runtime": "GNU Fortran (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "subtract",
+    "target": "csharp",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "99bab61afbf3270dfcb5beb8555eb5077aca21a88f699249510c2746e112b21f",
+      "009cb8bc6a8c3a0a785f82701c89eb5bfb23f0d7ff8ba470e6946833344b0169"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "fee",
+    "target": "csharp",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "5de2a2289e5ba01cc18f9a4d216a73054ecdb0b8e2fa660b088c295f943724bc",
+      "a328e75803c0b6738165efcf4e1a9883738b8a82386e64b3834c99438067c5ab"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "invocations",
+    "target": "csharp",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "d1ea7d4a543377f526a86e5d38e48282ec34fca90d4da684639e70eee025d3f9",
+      "9bf00549879b8aa8153d6f7f9bd2b6d6f3550e822935a713fb8f383b3deb61f2"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "current",
+    "target": "csharp",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "2dd6dd25b60e0d349b645e2459bccdaef5ed259f8766feef0c2f8fb905a66723",
+      "d80541ca00901d4b9e3f1031fb7605e55a7453c54bf29c9b2e53915e2adcde14"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "derivative",
+    "target": "csharp",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "2dd6dd25b60e0d349b645e2459bccdaef5ed259f8766feef0c2f8fb905a66723",
+      "d80541ca00901d4b9e3f1031fb7605e55a7453c54bf29c9b2e53915e2adcde14"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "counter",
+    "target": "csharp",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "477764545fcdc244a3b5f761d311d5a56d51bdfe0be4f236be9ec5ff27ed6f25",
+      "3ab609799282530e925d7c5605f87771c2540c0ff53d5c37ce9a2f40e0bc6f77"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-fortran-csharp",
+    "kind": "bounded-predicate",
+    "target": "csharp",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "e5ee506bb63be1fe46a57d68886629a76cc59eb4a12339c3be89281957a2738d",
+      "358259b127f8c00c777250f3d444f386afe29ada385c130c3f0e88d0f84193fa"
+    ],
+    "runtime": "Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-powerquery",
+    "kind": "subtract",
+    "target": "powerquery",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "b378b0b602e419f1062e234808ac135516388a59d469a5150b887180c79396db",
+      "47d68687c0b665d21f94849dde0e4f599778128748d67078e5ea869540fc8db7"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-tsql",
+    "kind": "fee",
+    "target": "tsql",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "c330361e62064881c1fbb27e49cdd6920b60d052e8d2ee65bf67ee72ff744a53",
+      "31d215b4093beefa80909e412c9a95d3b9a39dc3686ff283a90ea8e8b4574926"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-tsql",
+    "kind": "invocations",
+    "target": "tsql",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "27023d6511f07ee1b5034995404949a14e42adf8d9f0f5cd00b9b339cbe49a85",
+      "059889b161be2f088579bc9b531a88c474bb7f489e9cd35e534336e164976286"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-powerquery",
+    "kind": "invocations",
+    "target": "powerquery",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "cee31a80157d520aab9f62608c29a64f1c2d367d9ce9b8a6e70068a21b98e4c9",
+      "1fba162d3106b2aec1586d9af97829acede31ffac76db601febea753347bdf76"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-tsql",
+    "kind": "current",
+    "target": "tsql",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "9049a6018eea99c839f246b41d8fe08af1c0cbd0603426c0c25a5a7f0b6f24b5",
+      "2d593231551d5a0d5e07856f850e9b892da6337f25b2b529ee8ae45f3cb77ef7"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-powerquery",
+    "kind": "current",
+    "target": "powerquery",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "f84d173bd9e2e0ba24ca1a1e42d56bf0bcba87d2da2d49c7de2742d019db1958",
+      "2d6834be95fdd27937f4278dee5e732ef6ba5261626c7d0e2fb85ab2c8f1d40d"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-tsql",
+    "kind": "derivative",
+    "target": "tsql",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "9049a6018eea99c839f246b41d8fe08af1c0cbd0603426c0c25a5a7f0b6f24b5",
+      "2d593231551d5a0d5e07856f850e9b892da6337f25b2b529ee8ae45f3cb77ef7"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-powerquery",
+    "kind": "derivative",
+    "target": "powerquery",
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "outputs": [
+      "f84d173bd9e2e0ba24ca1a1e42d56bf0bcba87d2da2d49c7de2742d019db1958",
+      "2d6834be95fdd27937f4278dee5e732ef6ba5261626c7d0e2fb85ab2c8f1d40d"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-tsql",
+    "kind": "counter",
+    "target": "tsql",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "d0d2e2698a29dd241a0399e0625cac330806f3ec4bbfe3c8d9eceeac87003410",
+      "a16298d921a3505361e362d0bd40ad68a99a25fa4a5fce37e152eb9b11e6220c"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-powerquery",
+    "kind": "counter",
+    "target": "powerquery",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "94ec0530d5177490cdea5ffc25c0e8909d5ffc5abb04c7c57dc7b73debb71818",
+      "94aee11b5ecbac70aba386a0bfc5418e0545576ed8a7c4c49ef7aa9621f69d49"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-tsql",
+    "kind": "bounded-predicate",
+    "target": "tsql",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "b0f0b3eeccd46cd5d41839f4ee2f56632be45c9f452e75c63b4b96cb8034cbdd",
+      "cf264de34381cfc385433ff3ea6454506a8c620bda7d824b03f6eb30fd3cd4a3"
+    ],
+    "runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-powerquery",
+    "kind": "bounded-predicate",
+    "target": "powerquery",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "2624f954cb4bab1bacff55df7737c9fbff7971f596c7e153852254543f5d0914",
+      "6bc40aba456cea5ac5e5ad501b3803fa448913d5dfd4281134c270c1dd74d239"
+    ],
+    "runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-metal",
+    "kind": "predicate",
+    "target": "metal",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "c6e2984cdda82072c2a093c69fed1f00d834985a492f80a0a153f7f390fcc3d8",
+      "4d0a9ccdfc74da73986239bbe2286488f4ea367f3db9c004acc84ac2ee17b0d8"
+    ],
+    "runtime": "Metal / Apple Paravirtual device / 26.7.2",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "filter-rows",
+    "target": "nix",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "e793d4184b75173ea1e150cd37eb8604f21bb10bafa0c603923a3e2eb5ea83cd",
+      "e78c54804065f0c0b931bd1a9ffaaf7048c6da9181d3b33e648828aaee927323"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        [],
+        [
+          {
+            "amount": 7,
+            "id": "A"
+          },
+          {
+            "amount": 8,
+            "id": "C"
+          }
+        ]
+      ],
+      [
+        [],
+        [
+          {
+            "amount": 8,
+            "id": "C"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "select",
+    "target": "nix",
+    "inputs_sha256": "25ae16b0ceef946cff4de8380bdecacf643683dd568352a0d51b8bc7dfd9955b",
+    "outputs": [
+      "9a7e73e2b96892f715afbc94fa77e37fd0412b20b22a8d4a76ad2a7fac067443",
+      "d2b1c0e1882a2c67647641af279b0ff79fa07b7ed3685d150b2e1b834735eb84"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "A",
+          "B",
+          "E"
+        ]
+      ],
+      [
+        [],
+        [
+          "B",
+          "E"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "graph-nodes",
+    "target": "nix",
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "outputs": [
+      "b19e0ec42f0ee1681449a3bb1e0fb108759e2eeb8a43fd23d736d8b34e0223a0",
+      "f6720c0d8cc096d4488060bfbc7d4fa9432d68df57f047e71a2a21ad291cf808"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "bindings",
+    "target": "nix",
+    "inputs_sha256": "2a727b769d4eb5a1515f1f694e6f59b1f9d14db8c1e53831d646145208850e10",
+    "outputs": [
+      "3accdac40c5d5b9168ff41b8dc13f4071ab774d046377cf897a2b4de72a248ce",
+      "cfee0b9f40fde9d84fe584740d795ef9f51ac052f55c3c93db2a48b919bfbd62"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        [],
+        [
+          "urn:a",
+          "urn:a"
+        ]
+      ],
+      [
+        [],
+        [
+          "urn:a"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "echo-if",
+    "target": "nix",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "f0fa8e3bcf7f4ddd70853eed6cc0a227f6627c473267a288f67dfe6348390351",
+      "5da29c6614abcd559e947063b9a099e631c5b25fdeb89979bed948e18d4c12a4"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ],
+      [
+        [],
+        [],
+        [],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ],
+        [
+          "free"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "awk",
+    "target": "nix",
+    "inputs_sha256": "16124b2488bdb7becad71fcc95ce840c7b525807bbb585bfbf22bf1b7deb1d45",
+    "outputs": [
+      "6cf59144a8e3d8412c78a4349c91bb8935741733ec944f5d7fd9ab8306eb1a30",
+      "b250c04c004785ee623cfd8c0a4605251bca4e1b65447ab510a7febcd6e990a8"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        [],
+        [
+          "A",
+          "B",
+          "A"
+        ]
+      ],
+      [
+        [],
+        [
+          "B"
+        ]
+      ]
+    ]
+  },
+  {
+    "family": "record-nix",
+    "kind": "outdated",
+    "target": "nix",
+    "inputs_sha256": "5fa5512eb13061a3d3095dc138f2e9d0c1c6779d1bbb4726dd6bcecf08068e5e",
+    "outputs": [
+      "e1c4e75099c5b25a15aeec0c1b69994816d1e44a7c553b80ef16ded8ecfd82fb",
+      "1cb473a40f8dbd0c08856d490b3ece72c64ccfe2dbd4d42bd76472a664a5ae58"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-nix",
+    "kind": "subtract",
+    "target": "nix",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "1e62024e5d99fb4cc3f33de56d84d40bc04e5af3e973eecde245de9eb93cd306",
+      "5bcdfe4e10d24a2a3fa68e1006e11d73e27263b364cca063f068d1a5f191f67b"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-nix",
+    "kind": "fee",
+    "target": "nix",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "b687f26ed7b83172226a024f58909749a0c4c9cc2743e247688e26879cd170da",
+      "077d8fc496346567728a5a8efd3331add82081b46ffa888c75867366f0e8ee30"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-nix",
+    "kind": "invocations",
+    "target": "nix",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "8e12db8052007a9c944e3ac1aeed43f431f97041ba69a78ed1a8caef36f28f7c",
+      "0ed589abfe8241767d14ab2b1319a90a677055f9b706bec24117d7f653b903af"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-nix",
+    "kind": "counter",
+    "target": "nix",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "35df2fc38b0459773d300babafa296f76c791576f53ea0e565ee6a3dda769211",
+      "c540df0982097b9f7def5b1c1fe6301d110d17c708e8fd27b56d51aab8287ad3"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-nix",
+    "kind": "bounded-predicate",
+    "target": "nix",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "58f82e8d225f1a954a992deb802500c3252ddbb6100d0ea38596540edd507978",
+      "3c7f9c9477086103e28b61406720fa94d9a4e57b6e9c49b191a2a5e33ba40f5b"
+    ],
+    "runtime": "nix-instantiate (Nix) 2.18.1",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "subtract",
+    "target": "verilog",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "2504bb95ab9dfcb12f0490cdc19757ce4e454d83b914f955a8baeca67079120c",
+      "d3114af98659a747b8182edc95e550ef9b1434f40f473b5031a275ebd6a9a450"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "subtract",
+    "target": "systemverilog",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "e2efc519312c6ab4e98f94d959992649d148dab3b47fe2f6a659498a3b9a55bf",
+      "e15069cc5a5cadaa4234c9e064ca645657315fb313c7f408a7a714190073de91"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "subtract",
+    "target": "vhdl",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "ef1d078b345225389a3364f22457606b89d89a7005bc0a0b2afb10027aaf2aad",
+      "68040cd5bc05186c04d80e0722d198e828e0179f4b66798a866d81f70ad50f3a"
+    ],
+    "runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "fee",
+    "target": "verilog",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "3bd5c39a6dc9ce81e3250ccaf9ba4f6bffa700503bcec4af9d12d39be601bc2b",
+      "4eadc47665a5a9cfd8ce30e6cecc9edf483359b2756e95c8ca345ee1e2dc9911"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "fee",
+    "target": "systemverilog",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "c7d36778bc27eef313428a76bc91434ae7edb1f723ff72c2cbc5b87c139aac5f",
+      "e8bc61ae713b4fdbc5fe704db530ae10eca0cccb6d48b0240c5466167406ff23"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "fee",
+    "target": "vhdl",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "da3b5bb5e8e31587920735536f00bc7a6b4c25b277e3a01e194574fd8335025d",
+      "449123d64c0a3456a7793fae2b601179a59c3ec40d1c12cd4705a15cd19e3d74"
+    ],
+    "runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "invocations",
+    "target": "verilog",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "efc5d522460cae9d1f7838642030028c1c82e08a8492498ab23188a1de6df051",
+      "bf7b21ffb97d1d564c649533e797ef638ac850b5c6c159577451a12c55364eea"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "invocations",
+    "target": "systemverilog",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "6be71a654c7e202098eb8a1521d29ea6735c03efeafd3915545ef7541e74ff5f",
+      "4ff1846beb0306bf110696abc91b9b1cdf7c19c04c8303f3c94aa506ea593fe0"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "invocations",
+    "target": "vhdl",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "8369c070dd8375540232f1ae16c770b2ff96eb9231c43dcff36bbcc37be3fbf3",
+      "47840fec7c4c821ae05b8ecfed700190ba24a24ba3dd3a93254e596fd6cc977e"
+    ],
+    "runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "counter",
+    "target": "verilog",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "528a55f73443ff5450f05235bbec2930bf3c5aebe718cc929b7e6ae1c0f81a24",
+      "1dde6b8deea5a3bbdd414bf1195d234b196310ce8ed05f3253dd54fbc9f2c8a8"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "counter",
+    "target": "systemverilog",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "b1832cf08006603cd92a647e7bf79daa8c674e7c60855ef0835873791227793e",
+      "c95a45689615af730af0601c36e09565b41f1da4065636f12b3c5511d770f4a3"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "counter",
+    "target": "vhdl",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "90fc20b9b1bbffc5b8f562320744c58405bf822017e5bcc3fc6e053e1f02eef8",
+      "e521def58312045f41fd081da0e7b0e902e103be3e8e0e38ade6ae4d5a0c4632"
+    ],
+    "runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "bounded-predicate",
+    "target": "verilog",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "df1a4d466eed8363b98d4d6ee5e74ff17426ba8752f8437b20e9728acc550fbd",
+      "d25a8a512247fa619eb85e1560dacf5881a411ddf832087ccff49a8f01404994"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "bounded-predicate",
+    "target": "systemverilog",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "072cb1e93a0d9ad87caaf977ee830e83399be8fea53586f6ebc687363531a18a",
+      "80e864c82f8101377bae3da4231d7b3217b8a4fa11be18b6f2b453d70cbdf3fe"
+    ],
+    "runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "scalar-hdl",
+    "kind": "bounded-predicate",
+    "target": "vhdl",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "3b28449d533fd050039401336ac6d3ea4b1ad73b4dfd83a9af24165b31ad26fe",
+      "bb1f59b9242a2f9b11da9ce2c407e47fb36be2a812454fe0c2391cac9222ed3e"
+    ],
+    "runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "config-scripts",
+    "kind": "variable",
+    "target": "ruby",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "a3f3b08a80e4609edded099f58bf62c4bfbd6b994bc93ed11ac005f4d580c026",
+      "2bc5b5f2c45cd4bf33d95f5185767f7d8c0ce3e3fdb4f01b5248d35ad4e5c3f8"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        "7",
+        null,
+        null
+      ],
+      [
+        "8",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "config-scripts",
+    "kind": "variable",
+    "target": "php",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "e5d192a5cf67b3caf245cec139cf8eade1b38caec90b33a75eca815d9cb0a6fb",
+      "19552c8e5e1abf9ba4e5da59704c5fc1aa589abb1460812ff16ce5a015d7726a"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        "7",
+        null,
+        null
+      ],
+      [
+        "8",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "config-scripts",
+    "kind": "variable",
+    "target": "perl",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "af4c20a18abb1e45f5ef2be8eabfc69ed8b028cdbc59b589bacd1daf2f714486",
+      "7be03ebff68efda70fc0744b84b57ad3c7ff4bbf10ca1a8e353616f89a89406a"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        "7",
+        null,
+        null
+      ],
+      [
+        "8",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "config-scripts",
+    "kind": "attribute",
+    "target": "ruby",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "8469e8ad4cbf2d90890b627825d326b05421a425446cf7bc73ad8076b891bafe",
+      "526e0fd1be9713663a4f6a4d9234f0736f8f5fcbbad02ae72a3aaadc9910bcc5"
+    ],
+    "runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "values": [
+      [
+        null,
+        7,
+        null
+      ],
+      [
+        null,
+        8,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "config-scripts",
+    "kind": "attribute",
+    "target": "php",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "bde576a445ab21e73d3603bce55f5ac226160d489b688ca8522507fe7ff8a9f4",
+      "b1b2bea925ffef67fcb01d4ff53b434a0515a228df43193ec815c706665c347d"
+    ],
+    "runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "values": [
+      [
+        null,
+        7,
+        null
+      ],
+      [
+        null,
+        8,
+        null
+      ]
+    ]
+  },
+  {
+    "family": "config-scripts",
+    "kind": "attribute",
+    "target": "perl",
+    "inputs_sha256": "d2862f7f90c7b894c05a4e0f833c453cd17a7b804f0e1537b667d685599c3be9",
+    "outputs": [
+      "452faff6c74d7fdb0a0c2eeec49e54d896b12dd97ad440dc247fffd7479da815",
+      "bc028a6b3875c554390f5e2f9072724983f751bedd300940b6571fe731456556"
+    ],
+    "runtime": "Perl v5.38.2",
+    "values": [
+      [
+        null,
+        7,
+        null
+      ],
+      [
+        null,
+        8,
+        null
+      ]
+    ]
   }
 ]

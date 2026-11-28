@@ -17,6 +17,16 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "scalar-hdl": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("verilog", "systemverilog", "vhdl")),
+    "config-scripts": (("variable", "attribute"), ("ruby", "php", "perl")),
+    "record-nix": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("nix",)),
+    "scalar-nix": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("nix",)),
+    "predicate-metal": (("predicate",), ("metal",)),
+    "predicate-cuda": (("predicate",), ("cuda",)),
+    "predicate-dax": (("predicate",), ("dax",)),
+    "scalar-fortran-csharp": (("subtract", "counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("fortran", "csharp")),
+    "scalar-tsql": (("counter", "fee", "bounded-predicate", "invocations", "current", "derivative"), ("tsql",)),
+    "scalar-powerquery": (("subtract", "counter", "bounded-predicate", "invocations", "current", "derivative"), ("powerquery",)),
     "predicate-cobol": (("predicate",), ("cobol",)),
     "predicate-nix": (("predicate",), ("nix",)),
     "record-hcl": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("hcl",)),
@@ -54,6 +64,16 @@ FAMILIES = {
     "query-scripts": (("select", "graph-nodes", "bindings", "filter-rows"), ("python", "javascript")),
 }
 EVIDENCE = Path(__file__).with_name("layer3-pattern-evidence.json")
+WORKSTATION_EVIDENCE = Path(__file__).with_name("layer3-workstation-pattern-evidence.json")
+WORKSTATION_FAMILIES = {"predicate-cuda", "predicate-dax"}
+
+
+def workstation_receipts(paths):
+    records = [r for path in paths for r in json.loads(path.read_text(encoding="utf8"))]
+    if {r["family"] for r in records} != WORKSTATION_FAMILIES:
+        raise ValueError("expected actual CUDA and Excel DAX target receipts")
+    return records
+
 
 
 def scheduled_pairs():
@@ -68,6 +88,27 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family == "scalar-hdl":
+        import layer3_scalar_hdl as hdl
+        return hdl.execute, hdl.runtime, hdl.controls
+    if family == "config-scripts":
+        import layer3_config_scripts as config
+        return config.execute, config.runtime, config.controls
+    if family in ("record-nix", "scalar-nix"):
+        import layer3_nix_observations as nix
+        return nix.execute, nix.runtime, nix.record_controls if family == "record-nix" else nix.scalar_controls
+    if family in ("predicate-metal", "predicate-cuda"):
+        import layer3_predicate_vendor_gpu as gpu
+        return lambda dest, code, kind, values: gpu.run(dest, code, values), gpu.runtime, lambda: gpu.controls(FAMILIES[family][1])
+    if family == "predicate-dax":
+        import layer3_predicate_dax as dax
+        return dax.execute, dax.runtime, dax.controls
+    if family == "scalar-fortran-csharp":
+        import layer3_scalar_fortran_csharp as compiler
+        return compiler.execute, compiler.runtime, compiler.controls
+    if family in ("scalar-tsql", "scalar-powerquery"):
+        import layer3_scalar_windows as windows
+        return windows.execute, windows.runtime, lambda: windows.controls(FAMILIES[family][1])
     if family in ("predicate-cobol", "predicate-nix"):
         import layer3_predicate_cobol_nix as config
         return config.execute, config.runtime, lambda: config.controls(FAMILIES[family][1])
@@ -247,7 +288,9 @@ def main():
     if args.portable:
         separately_provisioned = {"predicate-postgres", "predicate-database", "predicate-wgsl", "predicate-graphics",
                                   "scalar-jvm", "conductance-modelica", "predicate-windows", "predicate-hcl",
-                                  "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl"}
+                                  "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl",
+                                  "scalar-fortran-csharp", "scalar-tsql", "scalar-powerquery",
+                                  "predicate-metal", "predicate-cuda", "predicate-dax", "record-nix", "scalar-nix", "scalar-hdl"}
         families = [family for family in families if family not in separately_provisioned]
     records = measure(families)
     args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")

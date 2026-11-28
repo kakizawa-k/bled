@@ -1,0 +1,158 @@
+"""Replay alternate source examples against already executed target programs."""
+
+import re
+
+from bled import ingest
+from bled.ingest.export import export_unit
+from bled.ingest.observe import Unsupported, lower
+from layer1 import cases
+from layer2 import same
+from layer2_inputs import vectors
+from layer3_evidence import digest, input_digest
+
+
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _digest_pair(hashes, label):
+    if (type(hashes) is not list or len(hashes) != 2
+            or any(type(value) is not str or not SHA256.fullmatch(value) for value in hashes)
+            or hashes[0] == hashes[1]):
+        raise ValueError(f"{label}: expected two distinct variant hashes")
+    return tuple(hashes)
+
+
+def _has_runtime(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _target_evidence(primary_records, domain_records, pattern_receipts):
+    """Normalize the three target receipt schemas to one exact program-pair key."""
+    groups = (
+        ([rec for rec in primary_records if rec["source_status"] == "PASS"],
+         "id", "output", "output_runtime", "output_values"),
+        (domain_records, "target", "output", "runtime", "values"),
+        (pattern_receipts, "target", "outputs", "runtime", "values"),
+    )
+    index = {}
+    for records, target_key, hashes_key, runtime_key, values_key in groups:
+        for record in records:
+            target, kind = record[target_key], record["kind"]
+            label = f"{target}/{kind} target receipt"
+            if target_key == "id" and record.get("method") != "separate-run":
+                raise ValueError(f"{label}: expected an independent diagonal target run")
+            hashes = _digest_pair(record.get(hashes_key), label)
+            inputs = record.get("inputs_sha256")
+            values = record.get(values_key)
+            if (type(inputs) is not str or not SHA256.fullmatch(inputs)
+                    or not _has_runtime(record.get(runtime_key)) or type(values) is not list or len(values) != 2):
+                raise ValueError(f"{label}: missing inputs, runtime, or output observations")
+            key = (target, kind, inputs, hashes)
+            if key in index and not same(index[key], values):
+                raise ValueError(f"{label}: conflicting observations for identical target programs")
+            index[key] = values
+    return index
+
+
+def _source_key(record, hashes):
+    return record["language"], record["kind"], hashes
+
+
+def _fixture_key(fixture, languages):
+    language, kind, sources = fixture["language"], fixture["kind"], fixture["sources"]
+    if language not in languages or type(kind) is not str or not kind:
+        raise ValueError("alternate source fixture needs an inventory language and primary observation kind")
+    if (type(sources) is not list or len(sources) != 2
+            or any(type(source) is not str or not source.strip() for source in sources)
+            or sources[0] == sources[1]):
+        raise ValueError(f"{language}/{kind}: expected two distinct concrete source variants")
+    return _source_key(fixture, tuple(map(digest, sources)))
+
+
+def _native_evidence(fixtures_by_key, receipts):
+    indexed = {}
+    for record in receipts:
+        label = f'{record.get("language")}/{record.get("kind")} source receipt'
+        key = _source_key(record, _digest_pair(record.get("source_sha256"), label))
+        if key not in fixtures_by_key or key in indexed:
+            raise ValueError(f"{label}: unreferenced or duplicate alternate source receipt")
+        indexed[key] = record
+    if indexed.keys() != fixtures_by_key.keys():
+        raise ValueError("missing alternate source execution receipts")
+    return indexed
+
+
+def _observations(fixture, record):
+    language, kind = fixture["language"], fixture["kind"]
+    units = [ingest.read(language, source) for source in fixture["sources"]]
+    plans = [lower(unit) for unit in units]
+    try:
+        inputs, expected = vectors(kind)
+    except KeyError as exc:
+        raise ValueError(f"{language}/{kind}: no fixed primary input vectors") from exc
+    if any(plan.kind != kind for plan in plans):
+        raise ValueError(f"{language}/{kind}: alternate source lowered to a different observation")
+    actual = [[plan.execute(value) for value in inputs] for plan in plans]
+    input_hash = input_digest(inputs)
+    if (record.get("unit_sha256") != list(map(input_digest, units)) or record.get("inputs_sha256") != input_hash
+            or not _has_runtime(record.get("source_runtime"))
+            or not same(record.get("source_values"), expected)
+            or not same(actual, expected) or same(actual[0], actual[1])):
+        raise ValueError(f"{language}/{kind}: alternate source unit, inputs, runtime, or observations disagree")
+    return units, input_hash, expected
+
+
+def _outputs(units, dest, label):
+    generated = []
+    for unit in units:
+        try:
+            generated.append(export_unit(unit, dest))
+        except Unsupported:
+            generated.append(None)
+    if generated == [None, None]:
+        return None
+    if None in generated or generated[0] == generated[1]:
+        raise ValueError(f"{label} -> {dest}: expected two distinct generated variants")
+    return tuple(map(digest, generated))
+
+
+def apply(cells, fixtures, receipts, primary_records, domain_records, pattern_receipts):
+    """Return a new matrix and a per-fixture summary without crediting unmeasured output."""
+    inventory = [row["id"] for row in cases()]
+    languages = set(inventory)
+    if cells.keys() != languages or any(row.keys() != languages for row in cells.values()):
+        raise ValueError("alternate sources require the complete 82-by-82 language matrix")
+    fixtures_by_key = {_fixture_key(fixture, languages): fixture for fixture in fixtures}
+    if len(fixtures_by_key) != len(fixtures):
+        raise ValueError("duplicate alternate source fixture")
+    native = _native_evidence(fixtures_by_key, receipts)
+    targets = _target_evidence(primary_records, domain_records, pattern_receipts)
+
+    updated = {language: dict(row) for language, row in cells.items()}
+    summary = []
+    for key, fixture in fixtures_by_key.items():
+        language, kind, _ = key
+        label = f"{language}/{kind}"
+        units, inputs, expected = _observations(fixture, native[key])
+        matched, novel, overlaps, unsupported = [], [], [], []
+        for dest in inventory:
+            hashes = _outputs(units, dest, label)
+            if hashes is None:
+                unsupported.append(dest)
+                continue
+            target_key = (dest, kind, inputs, hashes)
+            if target_key not in targets:
+                raise ValueError(f"{label} -> {dest}: generated variants lack exact target execution evidence")
+            if not same(targets[target_key], expected):
+                raise ValueError(f"{label} -> {dest}: target observations disagree with the source and Bled")
+            matched.append(dest)
+            if updated[language][dest] == "✓":
+                overlaps.append(dest)
+            else:
+                novel.append(dest)
+                updated[language][dest] = "✓"
+        summary.append(dict(language=language, kind=kind, source_runtime=native[key]["source_runtime"],
+                            attempted=len(inventory), emitted=len(matched), matched=len(matched),
+                            new=len(novel), overlaps=len(overlaps), matched_targets=matched,
+                            new_targets=novel, overlap_targets=overlaps, unsupported_targets=unsupported))
+    return updated, summary

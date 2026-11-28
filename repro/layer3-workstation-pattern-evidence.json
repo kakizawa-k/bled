@@ -1,0 +1,60 @@
+[
+  {
+    "family": "predicate-cuda",
+    "kind": "predicate",
+    "target": "cuda",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "630dfcc8f22c82ddf57a5da0a2876928dad429255db3e84f77ff34ce24564e48",
+      "b6011918d3d44a1a2710a9609cea910b68b29ff376f343aaeb4eecf633074cdd"
+    ],
+    "runtime": "NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "family": "predicate-dax",
+    "kind": "predicate",
+    "target": "dax",
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "outputs": [
+      "228d720269f29ff04f5a5f5d9baf57aca16fda3afe65eebbf60ba365e38629e4",
+      "7100745b4cb4d8443fa3dedf593750d99e2bd68c95b3770b49bf80f6480391cf"
+    ],
+    "runtime": "Excel Data Model DAX 16.0.20625",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  }
+]

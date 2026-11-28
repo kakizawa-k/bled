@@ -11,6 +11,8 @@ from layer2_inputs import vectors
 from layer3_domains import ADDITIONS, DOMAIN_RECORD
 from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, DOCUMENT_EVIDENCE, CONTACT_EVIDENCE, apply_examples
 import layer3_patterns
+import layer3_alternate_sources
+from layer3_hdl_inputs import examples as hdl_examples
 from layer3_evidence import digest, input_digest, variants
 from bled import ingest
 from bled.ingest.export import export_unit
@@ -20,6 +22,7 @@ from bled.measure.memwatch import under_pressure
 
 HERE = Path(__file__).resolve().parent
 RECEIPTS = HERE / "layer3-evidence.json"
+HDL_INPUTS = HERE / "layer3-hdl-input-evidence.json"
 
 
 def collect(directory, supplements):
@@ -93,7 +96,7 @@ def matrix(rows, receipts, domain_records=None):
                     emitted.append(export_unit(unit, dest))
                 except Unsupported:
                     emitted.append(None)
-            if (source["kind"], dest) in later:
+            if (source["kind"], dest) in later and (key, dest) not in selected and source["kind"] != target["kind"]:
                 if None in emitted or emitted[0] == emitted[1]:
                     raise ValueError(f"{key} -> {dest}: missing distinct pattern outputs")
                 cells[key][dest] = "–"
@@ -143,7 +146,10 @@ def main():
     p.add_argument("--science-evidence", type=Path, default=SCIENCE_EVIDENCE, help="R and Julia source and target receipts")
     p.add_argument("--pattern-evidence", nargs="+", type=Path, default=[layer3_patterns.EVIDENCE],
                    help="execution receipts for shared target programs")
+    p.add_argument("--hdl-input-evidence", type=Path, default=HDL_INPUTS, help="native signed subtraction circuits")
     p.add_argument("--contact-evidence", type=Path, default=CONTACT_EVIDENCE, help="native C contact and scan observations")
+    p.add_argument("--workstation-evidence", nargs="+", type=Path, default=[layer3_patterns.WORKSTATION_EVIDENCE],
+                   help="measured CUDA and Excel target results from a workstation with those runtimes")
     p.add_argument("--document-evidence", type=Path, default=DOCUMENT_EVIDENCE, help="native literal table observations")
     p.add_argument("--banking-evidence", type=Path, default=BANKING_EVIDENCE, help="COBOL and ABAP source and target receipts")
     p.add_argument("--embedded-evidence", type=Path, default=EMBEDDED_EVIDENCE, help="compiled C, C++ and Rust and target ISA receipts")
@@ -167,12 +173,20 @@ def main():
         cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
     historical = cells
     pattern_records = [r for path in args.pattern_evidence for r in json.loads(path.read_text(encoding="utf8"))]
-    pattern_cells = layer3_patterns.apply(rows, records, historical, pattern_records)
+    workstation = layer3_patterns.workstation_receipts(args.workstation_evidence)
+    pattern_cells = layer3_patterns.apply(rows, records, historical, pattern_records + workstation)
     overlays = [("documents", args.document_evidence, DOCUMENT_EVIDENCE),
                 ("contacts", args.contact_evidence, CONTACT_EVIDENCE)]
     cells = pattern_cells
     for suite, fresh, _ in overlays:
         cells = apply_examples(cells, json.loads(fresh.read_text(encoding="utf8")), suite=suite)
+    hdl_records = json.loads(args.hdl_input_evidence.read_text(encoding="utf8"))
+    cells, alternate_stats = layer3_alternate_sources.apply(
+        cells, hdl_examples(), hdl_records, records, domain_records, pattern_records + workstation)
+    if args.write and args.hdl_input_evidence != HDL_INPUTS:
+        HDL_INPUTS.write_text(json.dumps(hdl_records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+    if args.write and args.workstation_evidence != [layer3_patterns.WORKSTATION_EVIDENCE]:
+        layer3_patterns.WORKSTATION_EVIDENCE.write_text(json.dumps(workstation, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     if args.write and args.pattern_evidence != [layer3_patterns.EVIDENCE]:
         layer3_patterns.EVIDENCE.write_text(json.dumps(pattern_records, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     if args.json:
@@ -195,17 +209,21 @@ def main():
         for suite, _, frozen in batches:
             previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
         frozen_patterns = json.loads(layer3_patterns.EVIDENCE.read_text(encoding="utf8"))
-        previous = layer3_patterns.apply(rows, published, previous, frozen_patterns)
+        previous = layer3_patterns.apply(rows, published, previous, frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
         for suite, _, frozen in overlays:
             previous = apply_examples(previous, json.loads(frozen.read_text(encoding="utf8")), suite=suite)
+        previous, previous_stats = layer3_alternate_sources.apply(
+            previous, hdl_examples(), json.loads(HDL_INPUTS.read_text(encoding="utf8")), published,
+            json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
+            frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]))
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
         # Tool patch versions can change. Render the checked-in edition with its
         # measured versions, after comparing every freshly observed direction.
-        records = published
+        records, alternate_stats = published, previous_stats
     for ja in (False, True):
         path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
-        body = render(rows, records, base_cells, historical, pattern_cells, cells, ja)
+        body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, ja)
         if args.write:
             path.write_text(body, encoding="utf8")
         elif path.read_text(encoding="utf8") != body:

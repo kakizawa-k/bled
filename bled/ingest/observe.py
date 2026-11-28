@@ -244,6 +244,11 @@ def lower(unit):
                 raise
             return Plan(*captured)
         return Plan("predicate", args)
+    if lang in ("verilog", "systemverilog", "vhdl"):
+        from .hdl_inputs import operands
+        captured = operands(lang, tree)
+        if captured is not None:
+            return Plan(*captured)
     if lang not in FORMS:
         raise Unsupported(f"no behavioral lowering for {lang}")
     if lang == "cobol":
