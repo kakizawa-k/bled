@@ -1,5 +1,7 @@
 # Translating compiler, decompiler, and migration
 
+When migrating between languages, run the same inputs against the original and its translation to establish which behavior carries over. The [Rust shipping fee example](../examples/shipping/README.md) compares native Rust, the Bled VM and generated Python.
+
 Status: research prototype. † marks the builder's unconfirmed report.
 
 ## Migration: copy everything, compare against the original
