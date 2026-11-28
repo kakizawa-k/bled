@@ -4,7 +4,7 @@ from . import predicate_build, predicate_gpu, predicate_graphics, predicate_hdl,
 from . import conductance_modelica, make_variable, record_dynamic, record_sql, scalar_dynamic, scalar_jvm, scalar_queries, scalar_xslt
 from . import predicate_cobol_nix, predicate_hcl, predicate_windows, record_hcl, record_perl, scalar_science
 from . import nix_observations, predicate_dax, predicate_vendor_gpu, scalar_fortran_csharp, scalar_windows
-from . import config_scripts, scalar_hdl
+from . import config_scripts, scalar_hdl, scalar_st
 from ._target_syntax import TARGETS
 from .observe import Unsupported, lower
 from .domain_export import emit_observation
@@ -34,7 +34,7 @@ def export_unit(unit, target):
                    predicate_hcl.emit, predicate_windows.emit, scalar_science.emit,
                    record_hcl.emit, predicate_cobol_nix.emit, predicate_dax.emit,
                    predicate_vendor_gpu.emit, scalar_fortran_csharp.emit, nix_observations.emit,
-                   scalar_hdl.emit, config_scripts.emit):
+                   scalar_hdl.emit, scalar_st.emit, config_scripts.emit):
         output = writer(plan, target)
         if output is not None:
             return output

@@ -17,6 +17,7 @@ from layer3_evidence import digest, input_digest, variants
 
 # Independent of the writer dispatch. Different source units may emit identical programs.
 FAMILIES = {
+    "scalar-st": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("st",)),
     "scalar-hdl": (("subtract", "counter", "fee", "bounded-predicate", "invocations"), ("verilog", "systemverilog", "vhdl")),
     "config-scripts": (("variable", "attribute"), ("ruby", "php", "perl")),
     "record-nix": (("select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"), ("nix",)),
@@ -88,6 +89,9 @@ def adapters(family):
     if family in ("scalar-query-values", "scalar-query-arithmetic"):
         import layer3_scalar_queries as queries
         return queries.execute, queries.runtime, queries.controls
+    if family == "scalar-st":
+        import layer3_scalar_st as plc
+        return plc.execute, plc.runtime, plc.controls
     if family == "scalar-hdl":
         import layer3_scalar_hdl as hdl
         return hdl.execute, hdl.runtime, hdl.controls
@@ -290,7 +294,7 @@ def main():
                                   "scalar-jvm", "conductance-modelica", "predicate-windows", "predicate-hcl",
                                   "scalar-r-julia", "scalar-matlab", "predicate-nix", "record-hcl",
                                   "scalar-fortran-csharp", "scalar-tsql", "scalar-powerquery",
-                                  "predicate-metal", "predicate-cuda", "predicate-dax", "record-nix", "scalar-nix", "scalar-hdl"}
+                                  "predicate-metal", "predicate-cuda", "predicate-dax", "record-nix", "scalar-nix", "scalar-hdl", "scalar-st"}
         families = [family for family in families if family not in separately_provisioned]
     records = measure(families)
     args.out.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf8")

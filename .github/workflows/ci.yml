@@ -418,7 +418,7 @@ jobs:
           name: layer3-conductance-modelica
           path: conductance-modelica.json
       - name: Compile signed scalar functions in MatIEC
-        run: python -X utf8 -B repro/layer3_scalar_st.py --out scalar-st.json
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-st --out scalar-st.json
       - uses: actions/upload-artifact@v4
         with:
           name: layer3-scalar-st
@@ -550,6 +550,10 @@ jobs:
           path: evidence/hdl-inputs
       - uses: actions/download-artifact@v4
         with:
+          name: layer3-scalar-st
+          path: evidence/scalar-st
+      - uses: actions/download-artifact@v4
+        with:
           name: layer3-patterns
           path: evidence/patterns
       - uses: actions/download-artifact@v4
@@ -594,6 +598,7 @@ jobs:
           evidence/layer3-metal-predicates/predicate-metal.json
           evidence/layer3-scalar-windows/scalar-windows.json
           evidence/layer3-fortran-csharp/fortran-csharp.json
+          evidence/scalar-st/scalar-st.json
       - run: python -X utf8 -B repro/layer3_controls.py
 
   shipping:

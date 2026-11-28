@@ -2,11 +2,11 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 3,130 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 3,141 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 2,563 matched directions. The remaining 567 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 2,563 matched directions. The remaining 578 matched directions cover all other tested observations combined.
 
-Of the 6,642 cross-format directions, 3,053 matched. 77/82 inputs have a measured route to a different format, and 72/82 outputs have one from a different format. 3,594 of all 6,724 directions still lack an execution match.
+Of the 6,642 cross-format directions, 3,064 matched. 77/82 inputs have a measured route to a different format, and 72/82 outputs have one from a different format. 3,583 of all 6,724 directions still lack an execution match.
 
 Of the 77 inputs with native source observations, 77 have matched examples in both Python and JavaScript. Those examples may use different bounded operations. RPG, PL/I, Apex, VBA and SAS still lack an independent source execution for these fixtures.
 
@@ -16,9 +16,9 @@ Each combinational circuit subtracts 7 or 8 from its signed input. Inputs −1, 
 
 | Circuit source | Matched targets | New directions (✓⁵) | New target formats |
 | --- | --- | --- | --- |
-| Verilog | 34 | 29 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Perl, AWK, Nix, XSLT, XPath |
-| SystemVerilog | 34 | 29 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Perl, AWK, Nix, XSLT, XPath |
-| VHDL | 34 | 29 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Perl, AWK, Nix, XSLT, XPath |
+| Verilog | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
+| SystemVerilog | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
+| VHDL | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
 
 ```sh
 python repro/layer3_hdl_inputs.py --out hdl-inputs.json
@@ -51,10 +51,11 @@ python repro/layer3.py --contact-evidence contacts.json
 
 ## Shared target programs by behavior
 
-The banking baseline at fb4e242 matched 1,592 directions. This expansion adds 1449 distinct matches. A matching pair already covered by an earlier example is counted once.
+The banking baseline at fb4e242 matched 1,592 directions. This expansion adds 1457 distinct matches. A matching pair already covered by an earlier example is counted once.
 
 | Behavior and targets | Emitted | Matched | New matches | Source unavailable |
 | --- | --- | --- | --- | --- |
+| Industrial Structured Text functions with LINT and BOOL results | 8 | 8 | 8 | 0 |
 | Signed 64-bit combinational logic and one-bit Boolean ports in three HDLs | 24 | 24 | 24 | 0 |
 | String and integer binding lookups in Ruby, PHP and Perl | 9 | 9 | 9 | 0 |
 | Record filtering, projection and set operations in Nix | 7 | 6 | 6 | 1 |
@@ -126,7 +127,8 @@ python repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.jso
 python repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json
 python repro/layer3_patterns.py --families scalar-tsql scalar-powerquery --out scalar-windows.json
 python repro/layer3_patterns.py --families scalar-fortran-csharp scalar-hdl --out fortran-csharp.json
-python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json
+python repro/layer3_patterns.py --families scalar-st --out scalar-st.json
+python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json
 ```
 
 CUDA and Excel DAX were measured on a workstation with an NVIDIA RTX 4090 and Excel Data Model. Hosted CI verifies those saved target results and program hashes against each applicable source and Bled. Metal, SQL Server, Power Query, GNU Octave and the other hosted target families run again on their provisioned CI jobs.
@@ -272,13 +274,13 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 3130 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 3141 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 148 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 3361 | Outside the target observation or fixed operand profile |
+| – | 3350 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 325 are within one discipline and 2805 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 325 are within one discipline and 2816 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
@@ -330,13 +332,13 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | 4 Enterprise | 10/48 | 7/42 | 5/30 | 4/36 | 7/42 | 5/36 | 9/48 | 8/48 | 3/24 | 1/24 | 7/48 | 4/36 | 3/30 |
 | 5 Distributed and functional | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
 | 6 Science and statistics | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
-| 7 Databases and analytics | 47/64 | 30/56 | 8/40 | 0/48 | 8/56 | 20/48 | 28/64 | 0/64 | 15/32 | 0/32 | 24/64 | 10/48 | 0/40 |
-| 8 GPU and games | 33/64 | 20/56 | 11/40 | 4/48 | 15/56 | 14/48 | 19/64 | 24/64 | 9/32 | 2/32 | 17/64 | 10/48 | 6/40 |
-| 9 Electronics | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 1/16 | 11/32 | 7/24 | 0/20 |
+| 7 Databases and analytics | 47/64 | 30/56 | 8/40 | 0/48 | 8/56 | 20/48 | 28/64 | 0/64 | 15/32 | 5/32 | 24/64 | 10/48 | 0/40 |
+| 8 GPU and games | 33/64 | 20/56 | 11/40 | 4/48 | 15/56 | 14/48 | 19/64 | 24/64 | 9/32 | 3/32 | 17/64 | 10/48 | 6/40 |
+| 9 Electronics | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
 | 10 Industrial | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 3/16 | 5/16 | 9/32 | 5/24 | 3/20 |
 | 11 Operations and build | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
-| 12 Documents and transformation | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 0/24 | 3/48 | 14/36 | 0/30 |
-| 13 Verification, logic and quantum | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 3/20 | 24/40 | 14/30 | 11/25 |
+| 12 Documents and transformation | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 14/36 | 0/30 |
+| 13 Verification, logic and quantum | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 4/20 | 24/40 | 14/30 | 11/25 |
 
 ## Assumptions by discipline
 
@@ -1270,24 +1272,24 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | SAS | – | – | – | – |
 | Wolfram Language | – | ✓ | – | – |
 | SQL | – | – | – | – |
-| PL/SQL | – | – | – | – |
-| T-SQL | – | – | – | – |
-| PL/pgSQL | – | – | – | – |
-| DAX | – | – | – | – |
-| Power Query M | – | – | – | – |
+| PL/SQL | – | ✓³ | – | – |
+| T-SQL | – | ✓³ | – | – |
+| PL/pgSQL | – | ✓³ | – | – |
+| DAX | – | ✓³ | – | – |
+| Power Query M | – | ✓³ | – | – |
 | Cypher | – | – | – | – |
 | SPARQL | – | – | – | – |
 | CUDA C++ | – | – | – | – |
 | OpenCL C | – | – | – | – |
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
-| WGSL | – | – | – | – |
+| WGSL | – | ✓³ | – | – |
 | Metal Shading Language | – | – | – | – |
 | Lua | – | ✓ | – | – |
 | GDScript | – | ✓ | – | – |
-| Verilog | – | – | – | – |
-| SystemVerilog | – | – | – | – |
-| VHDL | – | – | – | – |
+| Verilog | – | ✓⁵ | – | – |
+| SystemVerilog | – | ✓⁵ | – | – |
+| VHDL | – | ✓⁵ | – | – |
 | Verilog-AMS | – | – | – | ✓³ |
 | Ladder diagram | ✓ | ✓+ | – | – |
 | Structured Text | – | ✓ | – | – |
@@ -1303,12 +1305,12 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Nix | – | – | – | – |
 | HTML | – | – | – | – |
 | CSS | – | – | – | – |
-| LaTeX | – | – | – | – |
+| LaTeX | – | ✓³ | – | – |
 | XSLT | – | – | – | – |
 | XPath | – | – | – | – |
 | XQuery | – | – | – | – |
 | TLA+ | – | ✓ | – | – |
-| Alloy | – | – | – | – |
+| Alloy | – | ✓³ | – | – |
 | Prolog | – | ✓ | – | – |
 | Lean | – | ✓ | – | – |
 | OpenQASM | – | – | – | – |

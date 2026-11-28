@@ -7854,5 +7854,134 @@
         null
       ]
     ]
+  },
+  {
+    "family": "scalar-st",
+    "kind": "subtract",
+    "target": "st",
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "outputs": [
+      "a0b70e926d24e53675f3cca78b6c9f95438f96ef9ebb9c418594358b1702414e",
+      "5bcd572951b3f9678962d0e45c6032234f7d18509006214a7a3a85b89a0687b2"
+    ],
+    "runtime": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+    "values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-st",
+    "kind": "fee",
+    "target": "st",
+    "inputs_sha256": "7cbb6784dd3fb952cc06e608819332cd0b0f8aa8f3894754d2f02149753a5076",
+    "outputs": [
+      "42cdf79a4424c66d46c245551b85221b5bb2a0b079d6f88b0bf8163ba8242b46",
+      "511aec7d2c82ea89ad573f0c314031358587c89bfb41be366f86d2eda4e7eb5c"
+    ],
+    "runtime": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+    "values": [
+      [
+        6,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        6,
+        6,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "family": "scalar-st",
+    "kind": "invocations",
+    "target": "st",
+    "inputs_sha256": "17f66f2f133c5b3a473a32750ffcef944a00b0581ef1750d412c6f0e26a852ee",
+    "outputs": [
+      "8179adb84e3cafb9fa8ff357fd62b123961291de1d95bb32da875bae59ae123c",
+      "c75ae056d6a741dad165916e1838901f1aca49c7ebc761113666b21baff9f75c"
+    ],
+    "runtime": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+    "values": [
+      [
+        0,
+        7,
+        21
+      ],
+      [
+        0,
+        8,
+        24
+      ]
+    ]
+  },
+  {
+    "family": "scalar-st",
+    "kind": "counter",
+    "target": "st",
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "outputs": [
+      "03719828fd6dec640859fad50980ca1ac5395d97576e9c8aaf8c67126800aa3d",
+      "36096e9a565a5e4311f1323c090ba642e1168b9a66118ee906e6516a5b37bef7"
+    ],
+    "runtime": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+    "values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "family": "scalar-st",
+    "kind": "bounded-predicate",
+    "target": "st",
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "outputs": [
+      "01776c572173eeee0557dc1c345b7d58470f87ae478e3a326ade8802208bf71c",
+      "a1689427414586ee59affe0ebe76a7fb2fedbadb9654eb58c530ff6b555bb56b"
+    ],
+    "runtime": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+    "values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
   }
 ]

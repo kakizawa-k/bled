@@ -78,6 +78,7 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
     details = {
         "conductance-modelica": tr("Verilog-AMS two-terminal current simulated in OpenModelica", "Verilog-AMSの2端子の電流をOpenModelicaでシミュレーション"),
         "scalar-jvm": tr("Primitive integer, Boolean and binary64 methods in Java, Kotlin and Scala", "Java・Kotlin・Scalaの整数、真偽値、倍精度実数のメソッド"),
+        "scalar-st": tr("Industrial Structured Text functions with LINT and BOOL results", "LINT型とBOOL型の結果を返す産業用Structured Textの関数"),
         "scalar-hdl": tr("Signed 64-bit combinational logic and one-bit Boolean ports in three HDLs", "3種の回路記述言語による符号付き64ビットの組み合わせ回路と1ビットの真偽出力"),
         "config-scripts": tr("String and integer binding lookups in Ruby, PHP and Perl", "Ruby・PHP・Perlで設定値を文字列・整数の型を保って取得"),
         "predicate-metal": tr("Comparison kernels on the macOS Metal device", "macOSのMetalデバイスで判定カーネルを実行"),
@@ -157,7 +158,8 @@ def render(rows, records, base_cells, historical, pattern_cells, cells, alternat
               'python repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json',
               'python repro/layer3_patterns.py --families scalar-tsql scalar-powerquery --out scalar-windows.json',
               'python repro/layer3_patterns.py --families scalar-fortran-csharp scalar-hdl --out fortran-csharp.json',
-              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json', '```', "",
+              'python repro/layer3_patterns.py --families scalar-st --out scalar-st.json',
+              'python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json', '```', "",
               tr("CUDA and Excel DAX were measured on a workstation with an NVIDIA RTX 4090 and Excel Data Model. Hosted CI verifies those saved target results and program hashes against each applicable source and Bled. Metal, SQL Server, Power Query, GNU Octave and the other hosted target families run again on their provisioned CI jobs.",
                  "CUDAとExcel DAXはRTX 4090とExcelデータモデルのある実機で測定しました。ホストCIではその実測値と生成コードのハッシュを各入力・Bledと再照合します。Metal、SQL Server、Power Query、GNU Octaveなどホストに処理系がある生成先では、CIで生成コードも再実行します。"), "",
               '```sh', 'python repro/layer3_patterns.py --families predicate-cuda predicate-dax --out workstation.json',

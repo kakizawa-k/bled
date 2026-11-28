@@ -2,11 +2,11 @@
 
 [English](layer3-matrix.md)
 
-6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,130方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
+6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。3,141方向で結果が一致し、そのうち77方向は同一形式への書き戻しです。
 
-一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計567方向です。
+一致のうち2,563方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計578方向です。
 
-異なる形式間の6,642方向のうち3,053方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は72/82です。全6,724方向のうち、実行一致を確認できていないのは3,594方向です。
+異なる形式間の6,642方向のうち3,064方向で一致しました。他形式へ変換して一致した入力は77/82、他形式から変換して一致した出力は72/82です。全6,724方向のうち、実行一致を確認できていないのは3,583方向です。
 
 元の処理系で観測できた77入力のうち、77入力でPython・JavaScriptの両方への一致例があります。生成先ごとに試した例が異なる場合があります。RPG・PL/I・Apex・VBA・SASは、今回の入力例を元の処理系で照合できていません。
 
@@ -16,9 +16,9 @@
 
 | 入力の回路 | 一致した出力先 | 新規方向（✓⁵） | 新たに一致した出力形式 |
 | --- | --- | --- | --- |
-| Verilog | 34 | 29 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Perl, AWK, Nix, XSLT, XPath |
-| SystemVerilog | 34 | 29 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Perl, AWK, Nix, XSLT, XPath |
-| VHDL | 34 | 29 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Perl, AWK, Nix, XSLT, XPath |
+| Verilog | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
+| SystemVerilog | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
+| VHDL | 35 | 30 | Java, C#, PHP, Ruby, Go, C, C++, Rust, x86 assembly, Arm assembly, RISC-V assembly, Kotlin, Object Pascal (Delphi), Scala, OCaml, Fortran, R, Julia, MATLAB, SQL, PL/SQL, T-SQL, PL/pgSQL, Power Query M, Structured Text, Perl, AWK, Nix, XSLT, XPath |
 
 ```sh
 python repro/layer3_hdl_inputs.py --out hdl-inputs.json
@@ -51,10 +51,11 @@ python repro/layer3.py --contact-evidence contacts.json
 
 ## 同じ処理を共有する変換方向
 
-銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、1449方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。
+銀行・基幹業務の追加時点（fb4e242）の1,592方向に加えて、1457方向で新たに一致しました。以前の例でも一致した組み合わせは1方向として数えます。
 
 | 処理と生成先 | 生成 | 実行一致 | 新規一致 | 元の実行環境不足 |
 | --- | --- | --- | --- | --- |
+| LINT型とBOOL型の結果を返す産業用Structured Textの関数 | 8 | 8 | 8 | 0 |
 | 3種の回路記述言語による符号付き64ビットの組み合わせ回路と1ビットの真偽出力 | 24 | 24 | 24 | 0 |
 | Ruby・PHP・Perlで設定値を文字列・整数の型を保って取得 | 9 | 9 | 9 | 0 |
 | Nixでの行抽出、射影、集合演算 | 7 | 6 | 6 | 1 |
@@ -126,7 +127,8 @@ python repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.jso
 python repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json
 python repro/layer3_patterns.py --families scalar-tsql scalar-powerquery --out scalar-windows.json
 python repro/layer3_patterns.py --families scalar-fortran-csharp scalar-hdl --out fortran-csharp.json
-python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json
+python repro/layer3_patterns.py --families scalar-st --out scalar-st.json
+python repro/layer3.py --pattern-evidence portable.json postgres.json oracle-neo4j.json wgsl.json graphics.json jvm.json conductance.json hcl-predicates.json windows-predicates.json scalar-r-julia.json scalar-matlab.json predicate-metal.json scalar-windows.json fortran-csharp.json scalar-st.json
 ```
 
 CUDAとExcel DAXはRTX 4090とExcelデータモデルのある実機で測定しました。ホストCIではその実測値と生成コードのハッシュを各入力・Bledと再照合します。Metal、SQL Server、Power Query、GNU Octaveなどホストに処理系がある生成先では、CIで生成コードも再実行します。
@@ -272,13 +274,13 @@ CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の�
 
 | 記号 | 方向数 | 判定 |
 | --- | --- | --- |
-| ✓ | 3130 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
+| ✓ | 3141 | 生成コードを実行し、元の処理系・Bled・生成先・期待値が一致 |
 | S | 148 | 生成済み。元の処理系で観測できず |
 | T | 76 | 生成済み。出力先の処理系で観測できず |
 | B | 9 | 生成済み。元と出力先の両方で観測できず |
-| – | 3361 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
+| – | 3350 | 出力先に実装した観測範囲または固定オペランド条件の対象外 |
 
-一致した方向のうち、同一分野内は325方向、分野をまたぐものは2805方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
+一致した方向のうち、同一分野内は325方向、分野をまたぐものは2816方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。
 
 ## 比較の範囲
 
@@ -330,13 +332,13 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | 4 銀行・基幹業務・企業システム | 10/48 | 7/42 | 5/30 | 4/36 | 7/42 | 5/36 | 9/48 | 8/48 | 3/24 | 1/24 | 7/48 | 4/36 | 3/30 |
 | 5 通信・分散処理・関数型 | 56/56 | 49/49 | 35/35 | 14/42 | 49/49 | 35/42 | 56/56 | 56/56 | 21/28 | 7/28 | 49/56 | 28/42 | 21/35 |
 | 6 科学計算・統計 | 40/48 | 35/42 | 25/30 | 10/36 | 35/42 | 25/36 | 40/48 | 40/48 | 15/24 | 5/24 | 35/48 | 20/36 | 15/30 |
-| 7 データベース・データ分析 | 47/64 | 30/56 | 8/40 | 0/48 | 8/56 | 20/48 | 28/64 | 0/64 | 15/32 | 0/32 | 24/64 | 10/48 | 0/40 |
-| 8 GPU・映像・ゲーム | 33/64 | 20/56 | 11/40 | 4/48 | 15/56 | 14/48 | 19/64 | 24/64 | 9/32 | 2/32 | 17/64 | 10/48 | 6/40 |
-| 9 半導体・電子回路 | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 1/16 | 11/32 | 7/24 | 0/20 |
+| 7 データベース・データ分析 | 47/64 | 30/56 | 8/40 | 0/48 | 8/56 | 20/48 | 28/64 | 0/64 | 15/32 | 5/32 | 24/64 | 10/48 | 0/40 |
+| 8 GPU・映像・ゲーム | 33/64 | 20/56 | 11/40 | 4/48 | 15/56 | 14/48 | 19/64 | 24/64 | 9/32 | 3/32 | 17/64 | 10/48 | 6/40 |
+| 9 半導体・電子回路 | 28/32 | 21/28 | 8/20 | 0/24 | 8/28 | 16/24 | 18/32 | 0/32 | 10/16 | 4/16 | 11/32 | 7/24 | 0/20 |
 | 10 工場・工作機械・物理シミュレーション | 19/32 | 10/28 | 7/20 | 2/24 | 9/28 | 9/24 | 11/32 | 8/32 | 3/16 | 5/16 | 9/32 | 5/24 | 3/20 |
 | 11 運用・自動化・ビルド | 40/64 | 14/56 | 10/40 | 4/48 | 14/56 | 10/48 | 16/64 | 16/64 | 6/32 | 2/32 | 35/64 | 8/48 | 6/40 |
-| 12 文書・画面・データ変換 | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 0/24 | 3/48 | 14/36 | 0/30 |
-| 13 設計検証・論理・量子計算 | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 3/20 | 24/40 | 14/30 | 11/25 |
+| 12 文書・画面・データ変換 | 17/48 | 6/42 | 2/30 | 0/36 | 2/42 | 4/36 | 3/48 | 0/48 | 3/24 | 1/24 | 3/48 | 14/36 | 0/30 |
+| 13 設計検証・論理・量子計算 | 33/40 | 27/35 | 16/25 | 6/30 | 22/35 | 19/30 | 27/40 | 24/40 | 12/20 | 4/20 | 24/40 | 14/30 | 11/25 |
 
 ## 分野ごとに置いた前提
 
@@ -1270,24 +1272,24 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | SAS | – | – | – | – |
 | Wolfram Language | – | ✓ | – | – |
 | SQL | – | – | – | – |
-| PL/SQL | – | – | – | – |
-| T-SQL | – | – | – | – |
-| PL/pgSQL | – | – | – | – |
-| DAX | – | – | – | – |
-| Power Query M | – | – | – | – |
+| PL/SQL | – | ✓³ | – | – |
+| T-SQL | – | ✓³ | – | – |
+| PL/pgSQL | – | ✓³ | – | – |
+| DAX | – | ✓³ | – | – |
+| Power Query M | – | ✓³ | – | – |
 | Cypher | – | – | – | – |
 | SPARQL | – | – | – | – |
 | CUDA C++ | – | – | – | – |
 | OpenCL C | – | – | – | – |
 | GLSL | – | – | – | – |
 | HLSL | – | – | – | – |
-| WGSL | – | – | – | – |
+| WGSL | – | ✓³ | – | – |
 | Metal Shading Language | – | – | – | – |
 | Lua | – | ✓ | – | – |
 | GDScript | – | ✓ | – | – |
-| Verilog | – | – | – | – |
-| SystemVerilog | – | – | – | – |
-| VHDL | – | – | – | – |
+| Verilog | – | ✓⁵ | – | – |
+| SystemVerilog | – | ✓⁵ | – | – |
+| VHDL | – | ✓⁵ | – | – |
 | Verilog-AMS | – | – | – | ✓³ |
 | Ladder diagram | ✓ | ✓+ | – | – |
 | Structured Text | – | ✓ | – | – |
@@ -1303,12 +1305,12 @@ python -I -S -c "import runpy; f = runpy.run_path('amount.py')['observe']; print
 | Nix | – | – | – | – |
 | HTML | – | – | – | – |
 | CSS | – | – | – | – |
-| LaTeX | – | – | – | – |
+| LaTeX | – | ✓³ | – | – |
 | XSLT | – | – | – | – |
 | XPath | – | – | – | – |
 | XQuery | – | – | – | – |
 | TLA+ | – | ✓ | – | – |
-| Alloy | – | – | – | – |
+| Alloy | – | ✓³ | – | – |
 | Prolog | – | ✓ | – | – |
 | Lean | – | ✓ | – | – |
 | OpenQASM | – | – | – | – |

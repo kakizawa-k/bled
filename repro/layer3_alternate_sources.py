@@ -37,7 +37,9 @@ def _target_evidence(primary_records, domain_records, pattern_receipts):
     index = {}
     for records, target_key, hashes_key, runtime_key, values_key in groups:
         for record in records:
-            target, kind = record[target_key], record["kind"]
+            target, kind = record.get(target_key), record.get("kind")
+            if type(target) is not str or not target or type(kind) is not str or not kind:
+                raise ValueError("target receipt needs a destination and observation kind")
             label = f"{target}/{kind} target receipt"
             if target_key == "id" and record.get("method") != "separate-run":
                 raise ValueError(f"{label}: expected an independent diagonal target run")
@@ -55,12 +57,15 @@ def _target_evidence(primary_records, domain_records, pattern_receipts):
 
 
 def _source_key(record, hashes):
-    return record["language"], record["kind"], hashes
+    language, kind = record.get("language"), record.get("kind")
+    if type(language) is not str or not language or type(kind) is not str or not kind:
+        raise ValueError("alternate source needs a language and observation kind")
+    return language, kind, hashes
 
 
 def _fixture_key(fixture, languages):
-    language, kind, sources = fixture["language"], fixture["kind"], fixture["sources"]
-    if language not in languages or type(kind) is not str or not kind:
+    language, kind, sources = fixture.get("language"), fixture.get("kind"), fixture.get("sources")
+    if type(language) is not str or language not in languages or type(kind) is not str or not kind:
         raise ValueError("alternate source fixture needs an inventory language and primary observation kind")
     if (type(sources) is not list or len(sources) != 2
             or any(type(source) is not str or not source.strip() for source in sources)
