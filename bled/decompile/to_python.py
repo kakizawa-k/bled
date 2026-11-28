@@ -127,6 +127,8 @@ def X1(e):
         if FAULT == "cmp_eq_ne":
             op = {"==": "!=", "!=": "=="}.get(op, op)
         return "(%s %s %s)" % (opnd(e[2]), CMP_TXT.get(op, op), opnd(e[3]))
+    if h == "bin" and n == 4 and e[1] in ("-", "%"):
+        return "(%s %s %s)" % (opnd(e[2]), e[1], opnd(e[3]))
     if h in ("and", "or") and n == 2 and isinstance(e[1], list) and len(e[1]) >= 2:
         word = {"and": "or", "or": "and"}[h] if FAULT == "and_or" else h
         return "(" + (" %s " % word).join(opnd(x) for x in e[1]) + ")"

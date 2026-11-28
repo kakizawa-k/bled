@@ -26,10 +26,33 @@ python -m bled wasm to-python shipping.unit --entry shipping_fee -o shipping.py
 python -c "from shipping import shipping_fee; print(shipping_fee(4999))"
 ```
 
+## 割引後の送料をRustとCで比較する
+
+Rustの [shipping.rs](shipping.rs) とCの [shipping.c](shipping.c) に同じ仕様の `discounted_shipping_fee` があります。注文額から割引額を引き、残額が5,000円以上なら無料です。割引が注文額を超えた場合は残額を0円とし、送料は600円です。
+
+| 注文額 | 割引 | 残額 | 送料 |
+|---:|---:|---:|---:|
+| 5,100円 | 99円 | 5,001円 | 0円 |
+| 5,100円 | 100円 | 5,000円 | 0円 |
+| 5,100円 | 101円 | 4,999円 | 600円 |
+| 5,100円 | 5,101円 | 0円 | 600円 |
+
+ネイティブとwasm32に対応するClangとWebAssembly用リンカーを追加で用意し、次を実行します。
+
+```sh
+python -X utf8 -B repro/discount_shipping.py --clang clang
+```
+
+元のRustとCをそれぞれネイティブとWebAssemblyにコンパイルします。両方のWebAssemblyを同じBled変換器とPython書き出しに通し、生成した2つのファイルを独立したCPythonで実行します。表の値、32ビットの最大値、境界付近の乱数など計142組で、RustとCそれぞれのネイティブ・Bled VM・Pythonの計6結果を期待する送料と比べます。生成物を残すには、上のRustのコマンドで関数名を `discounted_shipping_fee` に変更します。Cでは最初のコンパイルを次のコマンドに置き換え、同じ `translate` と `to-python` を使います。
+
+```sh
+clang --target=wasm32-unknown-unknown -std=c11 -Os -ffreestanding -nostdlib -Wl,--no-entry -Wl,--export=discounted_shipping_fee examples/shipping/shipping.c -o shipping.wasm
+```
+
 ## 自動変換の範囲
 
 変換器は、指定された関数の定数・引数・比較・分岐先を検証済みの命令から読み取ります。既存のPython書き出しは、出力を読み戻すと元と同じフローになることを検査します。Rust 1.94.1では比較が `4999 < arg0` に最適化されるため、生成したPythonでもこの形になります。
 
-入力はRustの `u32` の範囲（0〜4,294,967,295）のPython整数です。対象の関数名と、値を符号なし整数として扱うことは利用者が指定・確認します。対応するのは、引数が1つで、対応した整数比較の結果に応じて2つの値から1つを返す命令列です。比較や戻り値には引数と定数を使えます。算術・ループ・関数呼び出し・メモリアクセス・別の命令列に最適化された関数は変換時に拒否します。元の変数名やコメントを復元する情報はこの命令列に含まれません。
+関数名を指定し、引数には符号なし32ビット整数（0〜4,294,967,295）を渡します。対象は整数引数が1つか2つの関数です。引数の読み書き、定数、32ビットの引き算、符号なしの比較と等値比較、2つの値から選ぶ分岐の命令列に対応します。引き算には32ビットの剰余を適用するため、過剰な割引でも元の命令と同じ中間値になります。ループ、関数呼び出し、メモリアクセスなど別の命令列は拒否します。元の変数名とコメントは復元できません。
 
 [English](README.md)

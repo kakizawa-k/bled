@@ -26,10 +26,33 @@ python -m bled wasm to-python shipping.unit --entry shipping_fee -o shipping.py
 python -c "from shipping import shipping_fee; print(shipping_fee(4999))"
 ```
 
+## Compare the discount in Rust and C
+
+The Rust [shipping.rs](shipping.rs) and C [shipping.c](shipping.c) files implement the same `discounted_shipping_fee` function. Deduct the discount from the subtotal and apply the free-shipping threshold to the balance. A discount exceeding the subtotal leaves a zero balance and a 600-yen fee.
+
+| Subtotal | Discount | Balance | Shipping fee |
+|---:|---:|---:|---:|
+| 5,100 | 99 | 5,001 | 0 |
+| 5,100 | 100 | 5,000 | 0 |
+| 5,100 | 101 | 4,999 | 600 |
+| 5,100 | 5,101 | 0 | 600 |
+
+With Clang for the native and wasm32 targets and the WebAssembly linker installed, run:
+
+```sh
+python -X utf8 -B repro/discount_shipping.py --clang clang
+```
+
+Each source is compiled for the host and for WebAssembly. Both Wasm modules go through the same Bled translator and Python writer. The two generated files run in separate isolated CPython processes. On 142 input pairs, including the table, unsigned extremes and randomized threshold-adjacent cases, the script compares all six results (native, Bled VM and Python for each language) with the expected fee. To keep the generated Rust translation, change the entry name in the commands above to `discounted_shipping_fee`. For C, replace the compilation step with the following command and use the same `translate` and `to-python` commands.
+
+```sh
+clang --target=wasm32-unknown-unknown -std=c11 -Os -ffreestanding -nostdlib -Wl,--no-entry -Wl,--export=discounted_shipping_fee examples/shipping/shipping.c -o shipping.wasm
+```
+
 ## What the bridge accepts
 
 The adapter reads the selected export from the verified unit. It takes its constants, operands, comparison and branch destinations from the instructions. The Python writer checks that its output reads back to the same flow. Rust 1.94.1 compiles this threshold to `4999 < arg0`, which explains the spelling in the generated Python.
 
-The supported input is a Python integer in the Rust `u32` range (0 through 4,294,967,295). The caller supplies the export name and this unsigned interpretation. The adapter handles one-argument integer functions with the supported comparison and two-way selection instruction sequence. Its inputs and result choices can be constants or the argument. Arithmetic, loops, calls, memory accesses and other compiler instruction layouts are outside this profile and cause a refusal. Source variable names and comments cannot be recovered from these instructions.
+Pass one or two Python integers in the unsigned 32-bit range (0 through 4,294,967,295). The caller chooses the export name and this unsigned interpretation. The adapter supports argument-slot reads and writes, constants, wrapping subtraction, unsigned less-than, equality, and the binary instruction sequence for selecting one of two values. Subtraction is reduced modulo 2³², preserving the intermediate value even when the discount exceeds the subtotal. Other layouts, including loops, calls and memory accesses, are refused. Source variable names and comments cannot be recovered.
 
 [日本語](README.ja.md)
