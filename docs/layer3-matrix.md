@@ -2,13 +2,34 @@
 
 [日本語](layer3-matrix.ja.md)
 
-All 6,724 ordered pairs were attempted with two source variants each. 1,569 directions matched, including 77 same-format directions.
+All 6,724 ordered pairs were attempted with two source variants each. 1,575 directions matched, including 77 same-format directions.
 
-The shared integer threshold accounts for 1,444 matched directions. The remaining 125 matched directions cover all other tested observations combined.
+The shared integer threshold accounts for 1,444 matched directions. The remaining 131 matched directions cover all other tested observations combined.
 
-## New directions beyond the integer threshold
+## Additional web, mobile and functional inputs
 
-Of the 5,062 directions outside the previous output profiles, 68 now match. Every earlier cell is checked against the matrix at commit 316a61f. New matches are marked ✓+ in the full tables.
+These three inputs add 6 unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.
+
+| Discipline and source | New outputs | Behavior and boundaries |
+| --- | --- | --- |
+| Web · JavaScript | SQL / XSLT | Read all values of a decoded query key. Switching tag to lang changes the selection. Empty input, absent keys, case, repeated keys, empty strings, Unicode and literal + or %2B are preserved according to URLSearchParams.getAll. |
+| Mobile · Swift | SQL / XPath | Compute the zero-based first visible row of a fixed-height list. Negative overscroll yields row 0. At offset 48 a 48-pixel row yields index 1; a 64-pixel row still yields 0. Both signed 32-bit extremes are included. |
+| Functional · OCaml | SQL / XSLT | Left-fold digits into a rolling checksum modulo 97. With multiplier 7, [1,2,3] yields 66 and [3,2,1] yields 65. With multiplier 11 the same lists yield 49 and 95. The empty list yields 0. |
+
+The query input is a sequence of decoded string pairs. Raw URL parsing is outside the probe. The Swift probe covers integer pixel offsets and a fixed row height on a list without a known end. The fold covers up to 128 decimal digits. SQL binds a JSON array or an integer. XML targets receive entries/pair with key and value children, scroll/@offset, or digits/digit. XSLT emits an items/item sequence or one result element.
+
+The native source runs in Node.js, Swift or OCaml. SQLite, libxml2 and libxslt execute the generated queries. Each result is checked against the source, Bled and explicit expected values. A third operand and unsupported edits are tested separately. To reproduce with these source tools, CPython 3.12, the ingest extra and lxml 5.4.0 installed, run the two commands below.
+
+```sh
+python repro/layer3_examples.py --out fresh-inputs.json
+python repro/layer3.py --input-evidence fresh-inputs.json
+```
+
+[Source variants, inputs and oracles](../repro/layer3-input-examples.json) · [Versions, hashes and observations](../repro/layer3-input-evidence.json)
+
+## Earlier expansion of non-predicate outputs
+
+The earlier expansion at 9d30847 moved 68 of the 5,062 directions outside the profiles at 316a61f to matched. Every earlier cell is checked against the matrix at commit 316a61f. New matches are marked ✓+ in the full tables.
 
 | Discipline | New as input | New as output |
 | --- | --- | --- |
@@ -46,7 +67,7 @@ Of the 5,062 directions outside the previous output profiles, 68 now match. Ever
 | Documents and transformation | XSLT | Text emitted by the root template | XPath | 1 |
 | Verification, logic and quantum | OpenQASM | Unchanged q[0] measurement and outcome of an appended index probe | Python | 1 |
 
-Web, mobile and functional source examples in this inventory only exercise the threshold. Their new coverage is on the output side. The science group gains Fortran output; the SAS source still lacks a native reference.
+The first expansion added outputs for web, mobile and functional formats. The three additional source examples are listed above. The science group gains Fortran output; the SAS source still lacks a native reference.
 
 CUDA uses a single race-free block with local indexing. Metal uses grid-wide indexing across workgroups. The generated OpenCL C kernels run on a CPU OpenCL device with explicit group sizes. The ladder output is a Structured Text function compiled by MatIEC. Both use the same domain inputs as the source. Scalar current and derivative are compared at −2, 0 and 3, independently of a time-domain simulation. OpenQASM covers a zero-initialized register and a measurement-index probe.
 
@@ -54,17 +75,17 @@ Python and JavaScript expose observe(x) for the additional directions. Scalar SQ
 
 | Code | Directions | Outcome |
 | --- | --- | --- |
-| ✓ | 1569 | Emitted bytes executed and source, Bled, output and oracle agreed |
+| ✓ | 1575 | Emitted bytes executed and source, Bled, output and oracle agreed |
 | S | 76 | Emitted; source reference unavailable |
 | T | 76 | Emitted; target reference unavailable |
 | B | 9 | Emitted; both references unavailable |
-| – | 4994 | Outside the target observation or fixed operand profile |
+| – | 4988 | Outside the target observation or fixed operand profile |
 
-Of the matched directions, 264 are within one discipline and 1305 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
+Of the matched directions, 264 are within one discipline and 1311 cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.
 
 ## What each comparison covers
 
-Each language contributes one small program, declaration or expression in its listed dialect. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
+Each format contributes a primary program, declaration or expression. JavaScript, Swift and OCaml also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.
 
 The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.
 
@@ -106,11 +127,11 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input / output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Web and servers | 64/64 | 32/56 | 40/40 | 8/48 | 56/56 | 40/48 | 0/64 | 16/64 | 0/32 | 8/32 | 16/64 | 0/48 | 24/40 |
+| 1 Web and servers | 64/64 | 32/56 | 40/40 | 8/48 | 56/56 | 40/48 | 1/64 | 16/64 | 0/32 | 8/32 | 16/64 | 1/48 | 24/40 |
 | 2 OS and embedded | 38/56 | 19/49 | 20/35 | 4/42 | 28/49 | 20/42 | 0/56 | 8/56 | 0/28 | 4/28 | 8/56 | 0/42 | 12/35 |
-| 3 Mobile and desktop | 40/40 | 20/35 | 25/25 | 5/30 | 35/35 | 25/30 | 0/40 | 10/40 | 0/20 | 5/20 | 10/40 | 0/30 | 15/25 |
+| 3 Mobile and desktop | 40/40 | 20/35 | 25/25 | 5/30 | 35/35 | 25/30 | 1/40 | 10/40 | 0/20 | 5/20 | 10/40 | 1/30 | 15/25 |
 | 4 Enterprise | 9/48 | 4/42 | 5/30 | 2/36 | 7/42 | 5/36 | 0/48 | 2/48 | 0/24 | 1/24 | 2/48 | 0/36 | 3/30 |
-| 5 Distributed and functional | 56/56 | 28/49 | 35/35 | 7/42 | 49/49 | 35/42 | 0/56 | 14/56 | 0/28 | 7/28 | 14/56 | 0/42 | 21/35 |
+| 5 Distributed and functional | 56/56 | 28/49 | 35/35 | 7/42 | 49/49 | 35/42 | 1/56 | 14/56 | 0/28 | 7/28 | 14/56 | 1/42 | 21/35 |
 | 6 Science and statistics | 40/48 | 20/42 | 25/30 | 5/36 | 35/42 | 25/36 | 0/48 | 10/48 | 0/24 | 5/24 | 10/48 | 0/36 | 15/30 |
 | 7 Databases and analytics | 6/64 | 0/56 | 3/40 | 0/48 | 3/56 | 3/48 | 19/64 | 0/64 | 0/32 | 0/32 | 0/64 | 0/48 | 0/40 |
 | 8 GPU and games | 18/64 | 8/56 | 10/40 | 2/48 | 14/56 | 10/48 | 0/64 | 12/64 | 0/32 | 2/32 | 4/64 | 0/48 | 6/40 |
@@ -124,11 +145,11 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Discipline | Observation boundary |
 | --- | --- |
-| Web and servers | A request amount enters a pure predicate. HTTP, I/O and exceptions are outside it. |
+| Web and servers | The examples observe an amount predicate and JavaScript query-value selection. Network I/O is outside scope. |
 | OS and embedded | C-family predicates share an integer domain. Instructions observe the destination word after addition, including wraparound; flags and other registers are outside the observation. |
 | Mobile and desktop | Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop. |
 | Enterprise | COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type. |
-| Distributed and functional | The functions are applied to individual values. Message order, lazy evaluation of streams and distributed failure are outside the fixtures. |
+| Distributed and functional | The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures. |
 | Science and statistics | Scalar predicates and a SAS table filter have separate outputs. A scalar observation cannot establish vector, missing-value or statistical-model equivalence. |
 | Databases and analytics | Each query has a fixed schema and observation: projected IDs, scalar fees, graph matches or RDF bindings. Order and duplicates follow the per-query oracle. |
 | GPU and games | Kernel stores distinguish block and grid indexing. Vertex outputs, RGBA pixels and invocation counts are separate observations. Game-script predicates do not run a frame. |
@@ -751,7 +772,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input ↓ / Output → | SQL | PL/SQL | T-SQL | PL/pgSQL | DAX | Power Query M | Cypher | SPARQL |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| JavaScript | – | – | – | – | – | – | – | – |
+| JavaScript | ✓² | – | – | – | – | – | – | – |
 | TypeScript | – | – | – | – | – | – | – | – |
 | Python | – | – | – | – | – | – | – | – |
 | Java | – | – | – | – | – | – | – | – |
@@ -766,7 +787,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | x86 assembly | – | – | – | – | – | – | – | – |
 | Arm assembly | – | – | – | – | – | – | – | – |
 | RISC-V assembly | – | – | – | – | – | – | – | – |
-| Swift | – | – | – | – | – | – | – | – |
+| Swift | ✓² | – | – | – | – | – | – | – |
 | Kotlin | – | – | – | – | – | – | – | – |
 | Objective-C | – | – | – | – | – | – | – | – |
 | Dart | – | – | – | – | – | – | – | – |
@@ -783,7 +804,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Clojure | – | – | – | – | – | – | – | – |
 | Haskell | – | – | – | – | – | – | – | – |
 | F# | – | – | – | – | – | – | – | – |
-| OCaml | – | – | – | – | – | – | – | – |
+| OCaml | ✓² | – | – | – | – | – | – | – |
 | Fortran | – | – | – | – | – | – | – | – |
 | R | – | – | – | – | – | – | – | – |
 | Julia | – | – | – | – | – | – | – | – |
@@ -1186,7 +1207,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 
 | Input ↓ / Output → | HTML | CSS | LaTeX | XSLT | XPath | XQuery |
 | --- | --- | --- | --- | --- | --- | --- |
-| JavaScript | – | – | – | – | – | – |
+| JavaScript | – | – | – | ✓² | – | – |
 | TypeScript | – | – | – | – | – | – |
 | Python | – | – | – | – | – | – |
 | Java | – | – | – | – | – | – |
@@ -1201,7 +1222,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | x86 assembly | – | – | – | – | – | – |
 | Arm assembly | – | – | – | – | – | – |
 | RISC-V assembly | – | – | – | – | – | – |
-| Swift | – | – | – | – | – | – |
+| Swift | – | – | – | – | ✓² | – |
 | Kotlin | – | – | – | – | – | – |
 | Objective-C | – | – | – | – | – | – |
 | Dart | – | – | – | – | – | – |
@@ -1218,7 +1239,7 @@ Rows are input disciplines; columns are output disciplines. Cells show matched /
 | Clojure | – | – | – | – | – | – |
 | Haskell | – | – | – | – | – | – |
 | F# | – | – | – | – | – | – |
-| OCaml | – | – | – | – | – | – |
+| OCaml | – | – | – | ✓² | – | – |
 | Fortran | – | – | – | – | – | – |
 | R | – | – | – | – | – | – |
 | Julia | – | – | – | – | – | – |

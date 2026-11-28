@@ -6,7 +6,7 @@ from layer2_docs import PURPOSE
 from layer3_domains import ADDITIONS
 
 
-def render(rows, records, cells, ja):
+def render(rows, records, base_cells, cells, ja):
     def tr(en, jp):
         return jp if ja else en
 
@@ -24,18 +24,41 @@ def render(rows, records, cells, ja):
              tr("[日本語](layer3-matrix.ja.md)", "[English](layer3-matrix.md)"), ""]
     counts = Counter(code for targets in cells.values() for code in targets.values())
     simple = sum(code == "✓" for row in records if row["kind"] == "predicate"
-                 for code in cells[row["id"]].values())
+                 for code in base_cells[row["id"]].values())
     diagonal = sum(cells[r["id"]][r["id"]] == "✓" for r in rows)
     lines += [tr(f"All 6,724 ordered pairs were attempted with two source variants each. {counts['✓']:,} directions matched, including {diagonal} same-format directions.",
                  f"6,724方向のすべてで、元の例とオペランドを1か所変えた例の両方を書き出す試験を行いました。{counts['✓']:,}方向で結果が一致し、そのうち{diagonal}方向は同一形式への書き戻しです。"), ""]
     lines += [tr(f"The shared integer threshold accounts for {simple:,} matched directions. The remaining {counts['✓'] - simple} matched directions cover all other tested observations combined.",
                  f"一致のうち{simple:,}方向は共通の整数しきい値判定です。それ以外の観測で一致したのは合計{counts['✓'] - simple}方向です。"), ""]
     by_id = {row["id"]: row for row in rows}
+    extra = {(key, dest) for key in cells for dest in cells[key]
+             if base_cells[key][dest] != cells[key][dest]}
+    lines += [tr("## Additional web, mobile and functional inputs", "## Web・モバイル・関数型からの追加入力"), "",
+              tr(f"These three inputs add {len(extra)} unique directions from the 4,994 outside the profiles at 9d30847. Each new example was tried against all 82 outputs with two source variants. A match belongs to the named example. In the full matrix ✓² marks a match from a second input example; each language pair counts once.",
+                 f"前版9d30847で範囲外だった4,994方向のうち、3つの追加入力で{len(extra)}方向が一致しました。各例で元と変更後の2種類を82出力すべてに試しました。全対応表の✓²は追加した例での一致を表し、各言語ペアは1回だけ数えます。"), ""]
+    table([tr("Discipline and source", "分野・元の形式"), tr("New outputs", "追加した出力先"), tr("Behavior and boundaries", "振る舞いと境界")],
+          [[tr("Web · JavaScript", "Web・JavaScript"), "SQL / XSLT",
+            tr("Read all values of a decoded query key. Switching tag to lang changes the selection. Empty input, absent keys, case, repeated keys, empty strings, Unicode and literal + or %2B are preserved according to URLSearchParams.getAll.",
+               "デコード済みのクエリから、指定キーの値を出現順に取得。tagとlangを切り替え、キーなし・空文字・大小文字・重複・日本語・文字としての+と%2Bを比較。")],
+           [tr("Mobile · Swift", "モバイル・Swift"), "SQL / XPath",
+            tr("Compute the zero-based first visible row of a fixed-height list. Negative overscroll yields row 0. At offset 48 a 48-pixel row yields index 1; a 64-pixel row still yields 0. Both signed 32-bit extremes are included.",
+               "固定行高のリストで最初に見える行番号を0始まりで計算。負のスクロール位置は0行目。48ピクセルの位置は行高48なら1行目、行高64なら0行目。符号付き32ビットの両端も比較。")],
+           [tr("Functional · OCaml", "関数型・OCaml"), "SQL / XSLT",
+            tr("Left-fold digits into a rolling checksum modulo 97. With multiplier 7, [1,2,3] yields 66 and [3,2,1] yields 65. With multiplier 11 the same lists yield 49 and 95. The empty list yields 0.",
+               "数字列を左から畳み込み、97で割った余りをチェックサムとする。係数7では[1,2,3]と逆順の結果は66と65、係数11では49と95。空列は0。")]])
+    lines += [tr("The query input is a sequence of decoded string pairs. Raw URL parsing is outside the probe. The Swift probe covers integer pixel offsets and a fixed row height on a list without a known end. The fold covers up to 128 decimal digits. SQL binds a JSON array or an integer. XML targets receive entries/pair with key and value children, scroll/@offset, or digits/digit. XSLT emits an items/item sequence or one result element.",
+                 "クエリの入力はデコード済み文字列のペア列で、生のURLの解析は範囲外です。Swiftは整数ピクセル位置と固定行高から位置を求め、リスト末尾の補正は扱いません。畳み込みは最大128桁です。SQLにはJSON配列または整数を渡します。XMLではentries/pairのkeyとvalue、scroll/@offset、digits/digitを使い、XSLTはitems内のitem列または1つのresult要素を返します。"), "",
+              tr("The native source runs in Node.js, Swift or OCaml. SQLite, libxml2 and libxslt execute the generated queries. Each result is checked against the source, Bled and explicit expected values. A third operand and unsupported edits are tested separately. To reproduce with these source tools, CPython 3.12, the ingest extra and lxml 5.4.0 installed, run the two commands below.",
+                 "元のコードはNode.js・Swift・OCamlで実行し、生成したクエリはSQLite・libxml2・libxsltで実行します。結果を元の処理系・Bled・明示した期待値と照合し、3番目のオペランドと未対応な書き換えも別に検査します。再測定にはこれらの元の処理系、CPython 3.12、ingest追加パッケージ、lxml 5.4.0を用意します。"), "",
+              '```sh', 'python repro/layer3_examples.py --out fresh-inputs.json',
+              'python repro/layer3.py --input-evidence fresh-inputs.json', '```', "",
+              tr("[Source variants, inputs and oracles](../repro/layer3-input-examples.json) · [Versions, hashes and observations](../repro/layer3-input-evidence.json)",
+                 "[元のコード・入力・期待値](../repro/layer3-input-examples.json)・[処理系のバージョン・ハッシュ・実測結果](../repro/layer3-input-evidence.json)"), ""]
     new_routes = {(e["id"], dest) for e in records for dest in ADDITIONS.get(e["kind"], ())
                   if cells[e["id"]][dest] == "✓"}
-    lines += [tr("## New directions beyond the integer threshold", "## しきい値判定以外で新しく一致した方向"), "",
-              tr(f"Of the 5,062 directions outside the previous output profiles, {len(new_routes)} now match. Every earlier cell is checked against the matrix at commit 316a61f. New matches are marked ✓+ in the full tables.",
-                 f"前版の範囲外5,062方向のうち、{len(new_routes)}方向で新たに結果が一致しました。以前の全セルの判定をコミット316a61fと照合しています。全対応表では新規一致に✓+を付けました。"), ""]
+    lines += [tr("## Earlier expansion of non-predicate outputs", "## 前回追加したしきい値判定以外の出力"), "",
+              tr(f"The earlier expansion at 9d30847 moved {len(new_routes)} of the 5,062 directions outside the profiles at 316a61f to matched. Every earlier cell is checked against the matrix at commit 316a61f. New matches are marked ✓+ in the full tables.",
+                 f"316a61fで範囲外だった5,062方向のうち、前回の9d30847で{len(new_routes)}方向が一致になりました。以前の全セルの判定をコミット316a61fと照合しています。全対応表では新規一致に✓+を付けました。"), ""]
     table([tr("Discipline", "分野"), tr("New as input", "入力として新規"), tr("New as output", "出力として新規")],
           [[group(i), sum(by_id[a]["group"] == i for a,b in new_routes),
             sum(by_id[b]["group"] == i for a,b in new_routes)] for i in range(1, 14)])
@@ -49,8 +72,8 @@ def render(rows, records, cells, ja):
                                sum((a,b) in new_routes for a in srcs for b in targets)])
     table([tr("Input discipline", "入力分野"), tr("Source", "元の形式"), tr("What is compared", "比較した振る舞い"),
            tr("New targets", "新しい出力先"), tr("Matches", "一致方向数")], detail)
-    lines += [tr("Web, mobile and functional source examples in this inventory only exercise the threshold. Their new coverage is on the output side. The science group gains Fortran output; the SAS source still lacks a native reference.",
-                 "Web・モバイル・関数型分野の既存の入力例はしきい値判定に限られ、今回増えたのは出力側です。科学計算ではFortranへの出力が増えました。SASの入力は参照処理系を確保できていません。"), "",
+    lines += [tr("The first expansion added outputs for web, mobile and functional formats. The three additional source examples are listed above. The science group gains Fortran output; the SAS source still lacks a native reference.",
+                 "前回はWeb・モバイル・関数型分野の出力側を拡張しました。今回の追加入力3件は上表に掲載しています。科学計算ではFortranへの出力が増えました。SASの入力は参照処理系を確保できていません。"), "",
               tr("CUDA uses a single race-free block with local indexing. Metal uses grid-wide indexing across workgroups. The generated OpenCL C kernels run on a CPU OpenCL device with explicit group sizes. The ladder output is a Structured Text function compiled by MatIEC. Both use the same domain inputs as the source. Scalar current and derivative are compared at −2, 0 and 3, independently of a time-domain simulation. OpenQASM covers a zero-initialized register and a measurement-index probe.",
                  "CUDAは競合のない1ブロック内の添字、Metalはグリッド全体の添字を使います。生成したOpenCL CはCPUのOpenCL処理系でグループサイズを指定して実行しました。ラダー図から生成したStructured TextはMatIECでコンパイルし、同じ入力を各スキャンで比較しました。電流と初期微分は−2・0・3での観測です。OpenQASMはゼロ初期化したレジスタの測定と添字の境界を扱います。"), "",
               tr("Python and JavaScript expose observe(x) for the additional directions. Scalar SQL uses a bound :x parameter. Free Pascal, OCaml and GNU Fortran execute the generated scalar routines. The generated XSLT returns one item element per selected node, preserving empty strings, order and multiplicity. The reverse first-text operation is a scalar XPath string.",
@@ -68,8 +91,8 @@ def render(rows, records, cells, ja):
     lines += [tr(f"Of the matched directions, {same_group} are within one discipline and {counts['✓'] - same_group} cross disciplines. The unit is the structured source import. Raw machine-code disassembly is outside this experiment.",
                  f"一致した方向のうち、同一分野内は{same_group}方向、分野をまたぐものは{counts['✓'] - same_group}方向です。出発点は元のソースを構造化したBledのunitです。機械語からソースを復元する試験は今回の範囲外です。"), ""]
     lines += [tr("## What each comparison covers","## 比較の範囲"), "",
-        tr("Each language contributes one small program, declaration or expression in its listed dialect. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
-           "各言語・記法につき、表に記載した方言の短い例を1つ使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
+        tr("Each format contributes a primary program, declaration or expression. JavaScript, Swift and OCaml also contribute a second example. An input is imported once per variant. The writer reads the lowered Bled operation and its operands. Each target has a bounded set of observations. The matrix includes pairs across disciplines when their observation and calling convention match. The three instruction-set examples retain their own input registers.",
+           "各形式で表に記載した方言の基本例を使い、JavaScript・Swift・OCamlでは2つ目の例も使います。2種類の入力をそれぞれ一度Bledに取り込み、同じBledの命令とオペランドから各出力を書き出します。出力形式ごとに扱う振る舞いを定め、分野をまたいでも観測内容と値の受け渡し方が合う組み合わせを試します。3種類のアセンブリでは元の入力レジスタを保持します。"), "",
         tr("The shared integer predicate takes nonnegative signed-32-bit-range amounts. Fixtures compare thresholds 7 and 8 at 0, 6, 7, 8, 9 and 2,147,483,647. Hardware instead samples q at each clock/data change. SQL observes sorted IDs including duplicates, XPath observes strings in document order, and XSLT observes only the first string. A controller scan, a rendered pixel and a queried row each have their own input and output contract.",
            "整数の条件判定では、符号付き32ビット整数の非負範囲を共通部分とし、しきい値7と8を入力0・6・7・8・9・2,147,483,647で比較します。回路はクロック・データ変化ごとのq、SQLは重複を含めて整列したID、XPathは文書順の文字列、XSLTは最初の文字列を観測します。制御装置のスキャン、描画した画素、取得した行には、それぞれ専用の入力と期待値があります。"), "",
         tr("Writers accept the listed profile's fixed fields and one varying operand. Integer literals are limited to 1–9, shader scalars to 1.0–9.0, and named signals or prerequisites to the fixture vocabulary. The two tested values per row appear below. Dialects that return a fragment use the native harness from the level-two experiment, such as a testbench, a relation, or a query host. The generated fragment runs without Bled. The Make example uses query mode only. Numeric performance, production migration and behaviors outside these probes remain unmeasured.",
@@ -107,16 +130,16 @@ def render(rows, records, cells, ja):
           [[str(i) + " " + group(i), *[tally(a,b) for b in groups]] for i,a in enumerate(groups,1)])
     lines += [tr("## Assumptions by discipline", "## 分野ごとに置いた前提"), ""]
     scope = [
-        ("A request amount enters a pure predicate. HTTP, I/O and exceptions are outside it.",
-         "注文額を受け取る純粋な条件式。HTTPの応答、入出力、例外は別途検証が必要。"),
+        ("The examples observe an amount predicate and JavaScript query-value selection. Network I/O is outside scope.",
+         "注文額の条件式とJavaScriptでのクエリ値の取得を観測。ネットワーク入出力は範囲外。"),
         ("C-family predicates share an integer domain. Instructions observe the destination word after addition, including wraparound; flags and other registers are outside the observation.",
          "C系の条件式は整数の範囲を共有。CPU命令は桁あふれを含む加算後のワードを観測し、フラグや他レジスタは範囲外。"),
         ("Methods and functions are called directly. The probes do not enter an app lifecycle or UI event loop.",
          "メソッドや関数を直接呼び出す。アプリのライフサイクルと画面のイベント処理は範囲外。"),
         ("COBOL observes rounding on assignment and overflow. RPG and PL/I test decimal representability. A Boolean threshold has a different result type.",
          "COBOLは代入時の丸めと桁あふれ、RPG・PL/Iは指定桁数で表現できるかを扱う。真偽を返す条件式とも区別。"),
-        ("The functions are applied to individual values. Message order, lazy evaluation of streams and distributed failure are outside the fixtures.",
-         "値ごとに関数を適用する。メッセージ順序、ストリームの遅延評価、分散処理の障害は範囲外。"),
+        ("The examples include scalar predicates and an ordered OCaml left fold. Message order, lazy evaluation of streams and distributed failure are outside the fixtures.",
+         "スカラー述語と、OCamlでの順序付き左畳み込みを扱う。メッセージ順序、ストリームの遅延評価、分散処理の障害は範囲外。"),
         ("Scalar predicates and a SAS table filter have separate outputs. A scalar observation cannot establish vector, missing-value or statistical-model equivalence.",
          "スカラーの真偽とSASの抽出後の行を別の出力として扱う。ベクトル演算、欠損値処理一般、統計モデルは範囲外。"),
         ("Each query has a fixed schema and observation: projected IDs, scalar fees, graph matches or RDF bindings. Order and duplicates follow the per-query oracle.",
@@ -153,5 +176,5 @@ def render(rows, records, cells, ja):
     for i, dests in enumerate(groups,1):
         lines += [f"## {i}. " + group(i) + tr(" outputs","への出力"), ""]
         table([tr("Input ↓ / Output →","入力 ↓ ／ 出力 →"), *[d["language"] for d in dests]],
-              [[r["language"], *["✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
+              [[r["language"], *["✓²" if (r["id"], d["id"]) in extra else "✓+" if (r["id"], d["id"]) in new_routes else cells[r["id"]][d["id"]] for d in dests]] for r in rows])
     return "\n".join(lines)

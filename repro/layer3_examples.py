@@ -6,7 +6,6 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
-from layer1 import cases
 from layer2 import same
 from layer2_reference import call
 from layer3_evidence import digest, input_digest
@@ -134,6 +133,8 @@ def measure():
 
 def apply_examples(cells, records):
     """Verify all 246 additional export attempts before counting unique language pairs."""
+    if input_digest(cells) != "9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687":
+        raise ValueError("earlier observations differ from the 9d30847 matrix")
     fixtures = examples()
     if [r["language"] for r in records] != [case["language"] for case in fixtures]:
         raise ValueError("additional source receipts must cover the fixtures in inventory order")
