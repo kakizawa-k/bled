@@ -80,6 +80,7 @@ def main():
 | `x[key] = expression` | `setitem` |
 | `if ...: / else:` | `if` |
 | `for name in expression:` | `for` |
+| `try: / except (Type,) as name:` | `try` (readback only) |
 | `name = flow.input('query.title')` | `in` |
 | `name = flow.body(['title'])` | `body` |
 | `flow.authz(...)`, `flow.gate(...)`, `flow.check(...)`, `flow.fail(...)`, `flow.end(...)` | the step of the same name |
@@ -87,8 +88,7 @@ def main():
 | `flow.ctx()` | the context of the signed-in user |
 | `a.b`, `a[b]`, `[..]`, `{..}`, comparisons, `and` / `or` / `not`, `len(x)` | the matching expression |
 
-Anything else (`while`, `lambda`, `import`, a call of an unknown `db.` kind, a top-level statement)
-is refused by `to-flow`.
+The [64-case matrix](decompile_forms.md) lists the forms tested at readback, emission and execution. `to-flow` refuses `while`, `lambda`, `import`, an unknown `db.` call or a statement outside a function.
 
 ## Keys that Python cannot show
 
@@ -150,18 +150,12 @@ alone (for example a Cyrillic `a`) are different names, as they are in Python.
   NFKC would change is never merged with another name.
 - Flows with a role condition, `notin`, a `numbers` entry of the contract and body fields with `min`, `max`
   and `enum` go flow -> Python -> flow unchanged and run like the binary.
+- The reader accepts `try` with a tuple of exception types, but the emitter refuses that step. A database row with the wrong columns produces HTTP 500.
 - `to-python` refuses a version of the rules with one fault each (it names the place that differs).
 
 ## Not implemented yet
 
-- `run` refuses what the emitter cannot write yet. Of the 64 forms the view can say (`to-flow` reads them), the emitter writes
-  23 and refuses 41: method calls (all 14: `lower strip split replace startswith endswith count removesuffix get items pop clear
-  setdefault append`), `and` / `or` / `not` / a conditional expression as a value, a comparison as a value (the emitter writes it
-  only as the condition of an `if`), `commit`, calls of the procedures of the flow (`fns.name(...)`), a builtin other than
-  `len`, a float or a list as a constant, `try`, `return`, an `if` on `is` / `is not` or on a value that is not a comparison,
-  and `for a, b in ...` (the emitter stops with a TypeError, which `run` reports as the same refusal). Cause: `run` has no second
-  implementation of the flow any more. Line to close it: the emitter learns the form (the methods that the shared library already has
-  first), and the view runs it at once.
+- Of the 64 published cases, 64 read back and 53 ran on the reference VM. The public `bled emit` command wrote all 53, including the procedure with a bare `return`. The [results by form](decompile_forms.md) give each refusal and distinguish the two emission paths.
 - A refusal names the line of the outermost statement that holds the form (a `for` that holds a method call is named by the
   `for`). Line to close it: the emitter's error carries the step path.
 - Header keys of the flow file (everything outside `main` and `procs`) come from `--like`, not from the

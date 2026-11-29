@@ -1070,7 +1070,7 @@ class Analyzer:
             if fx.proc is None:
                 self.err("F44", path, "return は手続きの中だけ (main は end で終わる)")
                 return None
-            p = self.ev(s["v"], st, fx, path)
+            p = self.ev(s["v"], st, fx, path) if "v" in s else NONE
             if not st.dead:
                 fx.rets.append((st, p))
                 return None

@@ -377,7 +377,7 @@ service の文章の側は、操作ごとの契約と、世界の契約 1 枚で
 NG correlation:table notes D1_pair pii: the contracts say false (world contract: tables.pii); the figure says true
 ```
 
-世界の契約や図を書き出す命令は、まだ在りません (`status` を見てください)。見本 2 つの世界の契約は、図から、逆向きに読んで作りました。
+プロジェクト直下の全 `*.contract.json` と `figures/world.json` を編集したら、`bled figures emit PROJECT` で4つの図を作成・更新できます。契約から消えた要素は図からも除かれます。値が同じ欄の注記と出どころは保持されます。値が変わった欄は契約に由来する宣言として書き直し、欄の `note` を引き継ぎます。全体の図の検査に通ってから書き込みます。
 
 ## 図の検査の限り
 

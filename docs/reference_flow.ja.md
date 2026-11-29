@@ -56,7 +56,7 @@
 | `while` | `cond`, `do` | - | 条件の間の loop | no |
 | `break` | - | - | loop を出る | no |
 | `continue` | - | - | loop の次の回へ | no |
-| `return` | `v` | - | 手続きから戻る | no |
+| `return` | - | `v` | 手続きから戻る。`v` を省略すると null を返す | yes |
 | `end` | `branch` | `v` | 契約の枝 (たいてい ok) と値で、要求を終える | yes |
 | `fail` | `msg`, `det` | `branch`, `status`, `code` | 誤りで終える: 状態・code・文・詳細 | yes |
 | `raise` | `type`, `branch` | - | 例外を上げる | no |
@@ -130,7 +130,7 @@
 | `continue` | `note` | no | - |
 | `continue` | `fix` | no | - |
 | `return` | `note` | no | - |
-| `return` | `v` | yes | 値の式 (式の節) |
+| `return` | `v` | no | 値の式（式の節）。省略すると null を返す |
 | `return` | `fix` | no | - |
 | `end` | `note` | no | - |
 | `end` | `branch` | yes | 終わりにする契約の枝の key |

@@ -40,6 +40,15 @@ def _fields(form, fn, tn):
     return [f for f, fd in sorted((form["figures"][fn]["elements"][tn].get("fields") or {}).items()) if fd.get("class") != "c"]
 
 
+def element_key(typ, keys, eid=None):
+    # Screens have two keys and may carry a display id chosen by the author.
+    if typ == "screen":
+        eid = json.dumps(keys, sort_keys=True, ensure_ascii=False)
+    elif eid is None:
+        eid = wf_form.canon_id(keys) if all(isinstance(v, str) for v in keys.values()) else json.dumps(keys, sort_keys=True)
+    return "%s %s" % (typ, eid)
+
+
 def project(figs, form=None):
     """置かれた図の、比べる部分: {図: {"型 id": {keys, fields}}}。"""
     form = form or _form()
@@ -48,7 +57,7 @@ def project(figs, form=None):
         d = {}
         for el in figs[fn]["elements"]:
             if el.get("type") in fdef["elements"]:
-                d["%s %s" % (el["type"], el["id"])] = {"keys": el.get("keys"), "fields": {f: _v((el.get("fields") or {}).get(f)) for f in _fields(form, fn, el["type"])}}
+                d[element_key(el["type"], el["keys"], el["id"])] = {"keys": el["keys"], "fields": {f: _v((el.get("fields") or {}).get(f)) for f in _fields(form, fn, el["type"])}}
         out[fn] = d
     return out
 
@@ -111,7 +120,7 @@ def generate(contracts, world, form=None):
     g = {fn: {} for fn in sorted(form["figures"])}
 
     def put(fn, tn, keys, fields):
-        g[fn]["%s %s" % (tn, wf_form.canon_id(keys) if all(isinstance(v, str) for v in keys.values()) else json.dumps(keys, sort_keys=True))] = {"keys": keys, "fields": fields}
+        g[fn][element_key(tn, keys)] = {"keys": keys, "fields": fields}
     for sec, fn, tn in SECTIONS:
         tdef = form["figures"][fn]["elements"][tn]
         for row in world.get(sec, []):

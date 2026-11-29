@@ -56,7 +56,7 @@ Every step is an object with `op`, plus the fields below, plus optional `note` (
 | `while` | `cond`, `do` | - | Loop while a condition holds | no |
 | `break` | - | - | Leave the loop | no |
 | `continue` | - | - | Next turn of the loop | no |
-| `return` | `v` | - | Return from a procedure | no |
+| `return` | - | `v` | Return from a procedure. Omitting `v` returns null. | yes |
 | `end` | `branch` | `v` | End the request with a contract branch (usually ok) and a value | yes |
 | `fail` | `msg`, `det` | `branch`, `status`, `code` | End with an error: status, code, message and detail | yes |
 | `raise` | `type`, `branch` | - | Raise an exception of a type, ending in a branch | no |
@@ -130,7 +130,7 @@ Every step is an object with `op`, plus the fields below, plus optional `note` (
 | `continue` | `note` | no | - |
 | `continue` | `fix` | no | - |
 | `return` | `note` | no | - |
-| `return` | `v` | yes | value expression (see Expressions) |
+| `return` | `v` | no | value expression (see Expressions). Omitting it returns null |
 | `return` | `fix` | no | - |
 | `end` | `note` | no | - |
 | `end` | `branch` | yes | key of a contract branch to end with |

@@ -120,7 +120,8 @@ echo '{{"method":"GET","path":"/items"}}' > in.json
 python -m bled run w/{op}.mouth.blex --input in.json --db $P/dev.db.json
 ```
 
-Next: `docs/tutorial.md` of the Bled package adds a second operation to a project like this one.
+After adding an operation, run `python -m bled figures emit .` from the project directory to update its figures.
+See `docs/tutorial.md` of the Bled package for the second operation from contract to request.
 """
 
 

@@ -36,7 +36,7 @@ HINTS = (("expression kind 'meth'", "write it without the method call: let the S
          ("expression kind 'ife'", "write an if / else that sets the name in each branch"),
          ("expression kind 'callfn'", "write the steps of the procedure in place of the call"),
          ("expression kind 'commit'", "delete the call: the binary commits by itself"),
-         ("builtin", "only len(x) with one argument is written"), ("constant of type", "use text, an integer, True, False or None"),
+         ("builtin", "rewrite the call using a loop or a supported builtin: " + ", ".join(sorted(EM.BUILTIN_OK))), ("constant of type", "use text, an integer, True, False or None"),
          ("step 'try'", "check the value with an if before the step that can fail"), ("step 'return'", "end with `flow.end(branch='ok', v=...)`"),
          ("the only branches", "give the if a comparison (==, !=, <, >, <=, >=, in, not in): `if x == True:`, `if x != None:`"),
          ("unhashable", "iterate with one name and read the parts with x[0], x[1]"))

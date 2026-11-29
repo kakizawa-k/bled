@@ -24,13 +24,15 @@ def _ctx():
     return C.Ctx()
 
 
-def cmd_contract(a):
+def _contract_errors(c, ctx):
     from bled.contract import check_contract as CC
-    ctx = _ctx()
-    c = _load(a.file)
     sch, com = ctx.schema_rev2, ctx.common_rev2
     je = CC.validate(c, sch, sch)
-    errs = [("J", p or "/", m) for p, m in je] if je else CC.semantic(c, com, False)
+    return [("J", p or "/", m) for p, m in je] if je else CC.semantic(c, com, False)
+
+
+def cmd_contract(a):
+    errs = _contract_errors(_load(a.file), _ctx())
     for e in errs[:20]:
         print("NG %s %s: %s" % (e[0], e[1], M.with_fix(e[0], M.localize(e[0], e[2]))))
     print(t("contract %s: %s", "契約 %s: %s") % (a.file, t("%d problem(s)", "合わない %d 件") % len(errs) if errs else t("ok", "合う")))
@@ -76,12 +78,9 @@ def cmd_conform(a):
 
 def _precheck(c, f):
     """emit の前に流す、契約の検査と流れの検査 (bled contract check・bled flow check と同じ関数)。戻り = 合わない物の行。空の時だけ、binary を作る。"""
-    from bled.contract import check_contract as CC
     from bled.flow import check_figure as CF
     ctx = _ctx()
-    sch, com = ctx.schema_rev2, ctx.common_rev2
-    je = CC.validate(c, sch, sch)
-    errs = [("J", p or "/", m) for p, m in je] if je else CC.semantic(c, com, False)
+    errs = _contract_errors(c, ctx)
     if not errs:
         try:
             errs = list(CF.check_pair(c, f, ctx.common, ctx.figure_schema)[0])
@@ -164,8 +163,20 @@ def cmd_emit(a):
 
 def cmd_figures(a):
     from bled.figures import whole
-    contracts = [_load(x) for x in a.contracts]
-    st, lines = whole.check_dir(a.figures, contracts)
+    if a.sub == "emit":
+        from bled.figures import emit
+        ctx = _ctx()
+        st, lines = emit.update(a.project, lambda c: _contract_errors(c, ctx))
+    elif a.figures is not None:
+        st, lines = whole.check_dir(a.figures, [_load(x) for x in a.contracts])
+    else:
+        if len(a.contracts) != 1 or not Path(a.contracts[0]).is_dir():
+            raise ValueError(t("give one project directory, or use --figures DIR with contract files",
+                               "プロジェクトのディレクトリを1つ指定するか、--figures DIR と契約ファイルを指定してください"))
+        project = Path(a.contracts[0])
+        ctx = _ctx()
+        contracts, errors = whole.project_contracts(project, lambda c: _contract_errors(c, ctx))
+        st, lines = ("ng", errors) if errors else whole.check_dir(project / "figures", contracts)
     for x in lines:
         print(M.say(x))
     return {"ok": 0, "ng": 1}.get(st, 2)
@@ -502,10 +513,13 @@ def build_parser():
     x = dv.add_parser("down", help=t("stop what `dev up` started (by pid file and command line, never by name)", "`dev up` が起こした物を止める (pid の file と command line で。名前では止めない)"))
     x.add_argument("--out", required=True)
     x.set_defaults(fn=cmd_dev)
-    g = sub.add_parser("figures", help=t("check whole figures", "全体の図を調べる")).add_subparsers(dest="sub", metavar="check")
+    g = sub.add_parser("figures", help=t("check or update whole figures", "全体の図の検査と更新")).add_subparsers(dest="sub", metavar="check|emit")
+    x = g.add_parser("emit", help=t("update figures from project contracts", "プロジェクトの契約から図を更新する"))
+    x.add_argument("project", help=t("directory with *.contract.json and figures/world.json", "*.contract.json と figures/world.json のあるディレクトリ"))
+    x.set_defaults(fn=cmd_figures)
     x = g.add_parser("check", help=t("check whole figures from a set of contracts", "契約の集まりから全体の図を調べる"))
-    x.add_argument("contracts", nargs="+")
-    x.add_argument("--figures", required=True, help=t("directory with org.json, relation.json, correlation.json, dependency.json", "org.json・relation.json・correlation.json・dependency.json の入った dir"))
+    x.add_argument("contracts", nargs="+", metavar="PROJECT|CONTRACT", help=t("project directory, or contract files with --figures", "プロジェクトのディレクトリ、または --figures と契約ファイル"))
+    x.add_argument("--figures", help=t("directory with org.json, relation.json, correlation.json, dependency.json", "org.json・relation.json・correlation.json・dependency.json の入った dir"))
     x.set_defaults(fn=cmd_figures)
     h = sub.add_parser("chain", help=t("run the check bundle and build the store of admissible mouths", "検査の束を通して、載せてよい口の集まりを作る")).add_subparsers(dest="sub", metavar="build")
     x = h.add_parser("build", help=t("check the mouths in <dir> (pair.contract.json etc.) and write the store", "<dir> の口 (pair.contract.json など) を検査して store に書く"))

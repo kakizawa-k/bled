@@ -27,7 +27,7 @@ bled demo summary (1s):
 python -m bled --help
 ```
 
-命令: `selftest`・`doctor`・`new`・`contract check`・`flow check`・`conform`・`emit`・`run`・`dev up|down`・`figures check`・`chain build`・`seal keygen|sign|verify`・`runtime build|start|stop`・`lib build`・`measure`・`guard` (DB の側。`python -m bled guard ...` か `python -m bled.guard ...`)・`demo`・`scan`。終了 code: 0 (合う)・1 (合わない)・2 (読めない・使えない・`cannot emit`)。全部の引数は `docs/reference_cli.ja.md`。message は英語 (日本語は `BLED_LANG=ja`)。
+命令: `selftest`・`doctor`・`new`・`contract check`・`flow check`・`conform`・`emit`・`run`・`dev up|down`・`figures check|emit`・`chain build`・`seal keygen|sign|verify`・`runtime build|start|stop`・`lib build`・`measure`・`guard` (DB の側。`python -m bled guard ...` か `python -m bled.guard ...`)・`demo`・`scan`。終了 code: 0 (合う)・1 (合わない)・2 (読めない・使えない・`cannot emit`)。全部の引数は `docs/reference_cli.ja.md`。message は英語 (日本語は `BLED_LANG=ja`)。
 
 ## 2. 自己検査を流す
 

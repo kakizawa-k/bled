@@ -27,7 +27,7 @@ bled demo summary (1s):
 python -m bled --help
 ```
 
-Commands: `selftest`, `doctor`, `new`, `contract check`, `flow check`, `conform`, `emit`, `run`, `dev up|down`, `figures check`, `chain build`, `seal keygen|sign|verify`, `runtime build|start|stop`, `lib build`, `measure`, `guard` (the database side; `python -m bled guard ...` or `python -m bled.guard ...`), `demo`, `scan`. Exit code: 0 (matches), 1 (does not match) or 2 (unreadable or not usable, or `cannot emit`). All of them are listed with their arguments in `docs/reference_cli.md`; messages are in English (`BLED_LANG=ja` for Japanese).
+Commands: `selftest`, `doctor`, `new`, `contract check`, `flow check`, `conform`, `emit`, `run`, `dev up|down`, `figures check|emit`, `chain build`, `seal keygen|sign|verify`, `runtime build|start|stop`, `lib build`, `measure`, `guard` (the database side; `python -m bled guard ...` or `python -m bled.guard ...`), `demo`, `scan`. Exit code: 0 (matches), 1 (does not match) or 2 (unreadable or not usable, or `cannot emit`). All of them are listed with their arguments in `docs/reference_cli.md`; messages are in English (`BLED_LANG=ja` for Japanese).
 
 ## 2. Run the self-test
 

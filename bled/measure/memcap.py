@@ -158,6 +158,14 @@ def _cmdline(pid: int) -> str:
         r = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
                            capture_output=True, text=True, errors="replace", timeout=30)
         return r.stdout.strip()
+    if sys.platform == "darwin":
+        # Darwin has no /proc. Request the full argument list so a trailing marker is visible.
+        try:
+            result = subprocess.run(["/bin/ps", "-ww", "-p", str(pid), "-o", "command="],
+                                    capture_output=True, text=True, errors="replace", timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        return result.stdout.strip() if result.returncode == 0 else ""
     try:
         with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
             return f.read().replace(b"\0", b" ").decode("utf-8", "replace")
@@ -169,9 +177,12 @@ def stop_own(pid_file: str, must_contain: str) -> str:
     """Stop the process whose pid is in `pid_file`, but only if its command line contains `must_contain` (your own work dir).
     A pid file can be stale (after a reboot the number belongs to someone else's process). Returns 'stopped', 'refused' or 'gone'."""
     try:
-        pid = int(open(pid_file).read().split()[0])
+        with open(pid_file) as f:
+            pid = int(f.read().split()[0])
     except (OSError, ValueError, IndexError):
         return "gone"
+    if pid <= 0 or not must_contain.strip():
+        return "refused"
     cl = _cmdline(pid)
     if not cl:
         return "gone"
@@ -181,5 +192,8 @@ def stop_own(pid_file: str, must_contain: str) -> str:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
     else:
         import signal
-        os.kill(pid, signal.SIGKILL)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return "gone"
     return "stopped"
