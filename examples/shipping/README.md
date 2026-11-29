@@ -84,6 +84,8 @@ rustc --edition=2021 examples/shipping/order.rs -o order
 ./order python 5100 101 python fee.py
 ```
 
+A separate clean checkout of implementation commit `6c46162` rebuilt the module and checked 82 independently selected orders on Windows x64. Both backends matched its independent oracle on all 82. The check detected both an incorrect worker fee and a changed threshold in the comparison rule.
+
 This example covers a synchronous local subprocess and one receipt per invocation. It does not measure checkout throughput or exercise payment, persistence or recovery.
 
 [日本語](README.ja.md)
