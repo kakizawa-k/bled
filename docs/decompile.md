@@ -155,7 +155,7 @@ alone (for example a Cyrillic `a`) are different names, as they are in Python.
 
 ## Not implemented yet
 
-- Of the 64 published cases, 64 read back and 53 ran on the reference VM. The public `bled emit` command wrote all 53, including the procedure with a bare `return`. The [results by form](decompile_forms.md) give each refusal and distinguish the two emission paths.
+- Of the 64 published cases, 64 read back and 55 ran on the reference VM. The public `bled emit` command wrote all 55, including the procedure with a bare `return`. The [results by form](decompile_forms.md) give each refusal and distinguish the two emission paths.
 - A refusal names the line of the outermost statement that holds the form (a `for` that holds a method call is named by the
   `for`). Line to close it: the emitter's error carries the step path.
 - Header keys of the flow file (everything outside `main` and `procs`) come from `--like`, not from the

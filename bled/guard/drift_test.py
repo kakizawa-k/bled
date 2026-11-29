@@ -25,7 +25,12 @@ def mutations(contracts):
             tag = "%s/%s" % (c["id"], e["key"])
             for j, a in enumerate(e.get("after") or []):
                 yield "%s: drop after[%d] (%s)" % (tag, j, a.get("expr")), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["after"].pop(j))
-                yield "%s: after[%d].rows %s" % (tag, j, a.get("rows")), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["after"][j].__setitem__("rows", not x["exprs"][ei]["after"][j].get("rows")))
+                if "col" in a:
+                    yield "%s: after[%d].eq changed" % (tag, j), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["after"][j].__setitem__("eq", str(x["exprs"][ei]["after"][j].get("eq", "")) + "_x"))
+                else:
+                    yield "%s: after[%d].rows %s" % (tag, j, a.get("rows")), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["after"][j].__setitem__("rows", not x["exprs"][ei]["after"][j].get("rows")))
+            for j, a in enumerate(e.get("after_any") or []):
+                yield "%s: drop after_any[%d] (%s)" % (tag, j, a.get("expr")), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["after_any"].pop(j))
             yield "%s: max_calls + 1" % tag, mk(lambda x, ei=ei: x["exprs"][ei].__setitem__("max_calls", int(x["exprs"][ei].get("max_calls", 1)) + 1))
             yield "%s: max_rows + 1" % tag, mk(lambda x, ei=ei: x["exprs"][ei].__setitem__("max_rows", int(x["exprs"][ei].get("max_rows", 0)) + 1))
             if e["rw"] in ("r", "w"):
@@ -37,8 +42,9 @@ def mutations(contracts):
             for j, a in enumerate(e.get("roles") or []):
                 yield "%s: drop role %s" % (tag, a), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["roles"].pop(j))
             for j, a in enumerate(e.get("args") or []):
-                if (a.get("src") or {}).get("ticket"):
-                    yield "%s: argument %s no longer taken from the ticket" % (tag, a.get("name")), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["args"][j].__setitem__("src", {"input": "query.x"}))
+                src = a.get("src") or {}
+                if src.get("ticket") or "const" in src or src.get("null") is True or "expr" in src:
+                    yield "%s: argument %s bind loosened to input" % (tag, a.get("name")), mk(lambda x, ei=ei, j=j: x["exprs"][ei]["args"][j].__setitem__("src", {"input": "query.x"}))
         for gi, gt in enumerate(c.get("gates") or []):
             if gt.get("kind") == "role":
                 yield "%s: role gate %s gets one more role" % (c["id"], gt["key"]), mk(lambda x, gi=gi: x["gates"][gi]["roles"].append("member"))

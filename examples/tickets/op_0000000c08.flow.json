@@ -9,12 +9,12 @@
     "op": "authz",
     "expr": "authz_facts",
     "gates": [
-     "g3"
+     "g2"
     ]
    },
    {
     "op": "gate",
-    "gate": "g3"
+    "gate": "g2"
    },
    {
     "op": "set",

@@ -76,10 +76,10 @@ def cmd_conform(a):
     return {"ok": 0, "ng": 1, "unmodeled": 2}[r["verdict"]]
 
 
-def _precheck(c, f):
+def _precheck(c, f, ctx=None):
     """emit の前に流す、契約の検査と流れの検査 (bled contract check・bled flow check と同じ関数)。戻り = 合わない物の行。空の時だけ、binary を作る。"""
     from bled.flow import check_figure as CF
-    ctx = _ctx()
+    ctx = ctx or _ctx()
     errs = _contract_errors(c, ctx)
     if not errs:
         try:
@@ -98,7 +98,9 @@ def _emit_all(a):
         return 2
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    ctx = _ctx()
     done = bad = 0
+    last_names = None
     for cp in sorted(d.glob("*.contract.json")):
         fp = cp.with_name(cp.name[:-len(".contract.json")] + ".flow.json")
         if not fp.is_file():
@@ -106,7 +108,7 @@ def _emit_all(a):
             bad += 1
             continue
         c, f = _load(cp), _load(fp)
-        pre = _precheck(c, f)
+        pre = _precheck(c, f, ctx=ctx)
         if pre:                                               # 検査に落ちる契約・流れからは、binary を書かない
             for x in pre[:5]:
                 print("%s (%s)" % (x, cp.name))
@@ -121,9 +123,11 @@ def _emit_all(a):
             continue
         (out / ("%s.mouth.blex" % c["id"])).write_bytes(raw)
         (out / ("%s.exprno.json" % c["id"])).write_text(json.dumps(no), encoding="utf-8")
-        (out / "lib.names.json").write_text(json.dumps(names), encoding="utf-8")
+        last_names = names
         done += 1
         print(t("  %s: %d bytes", "  %s: %d byte") % (c["id"], len(raw)))
+    if last_names is not None:
+        (out / "lib.names.json").write_text(json.dumps(last_names), encoding="utf-8")
     if not done and not bad:
         print(t("cannot emit: no *.contract.json in %s", "出せない: %s に *.contract.json が無い") % d, file=sys.stderr)
         return 2
@@ -186,12 +190,15 @@ def _load_flat(d):
     """<id>.contract.json・<id>.flow.json・<id>.exprno.json・<id>.mouth.blex と lib.names.json が 1 つの dir に在る形。"""
     d = Path(d)
     names_p = d / "lib.names.json"
+    if not names_p.is_file():
+        return []
+    names = _load(names_p)
     items = []
     for cp in sorted(d.glob("*.contract.json")):
         stem = cp.name[:-len(".contract.json")]
         parts = [d / (stem + x) for x in (".flow.json", ".exprno.json", ".mouth.blex")]
-        if names_p.is_file() and all(x.is_file() for x in parts):
-            items.append(dict(op=stem, contract=_load(cp), figure=_load(parts[0]), exprno=_load(parts[1]), raw=parts[2].read_bytes(), names=_load(names_p)))
+        if all(x.is_file() for x in parts):
+            items.append(dict(op=stem, contract=_load(cp), figure=_load(parts[0]), exprno=_load(parts[1]), raw=parts[2].read_bytes(), names=names))
     return items
 
 

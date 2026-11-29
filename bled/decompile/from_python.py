@@ -96,6 +96,11 @@ def R(n):
         return ["bin", "-" if isinstance(n.op, ast.Sub) else "%", R(n.left), R(n.right)]
     if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
         return R(n.operand) if FAULT == "r_not_drop" else ["not", R(n.operand)]
+    if (isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub)
+            and isinstance(n.operand, ast.Constant)
+            and isinstance(n.operand.value, (int, float))
+            and not isinstance(n.operand.value, bool)):
+        return ["c", _plain(-n.operand.value, n)]
     if isinstance(n, ast.IfExp):
         return ["ife", R(n.test), R(n.body), R(n.orelse)]
     if isinstance(n, ast.Call) and not n.keywords:
@@ -206,16 +211,27 @@ def T1(s):
         return {"op": "if", "cond": R(s.test), "then": steps_of(s.body), "else": orelse}, True
     if isinstance(s, ast.For) and not s.orelse:
         if isinstance(s.target, ast.Name):
+            if s.target.id in TP.RESERVED:
+                raise Unreadable("line %d: the name %s is reserved: pick another name" % (s.lineno, s.target.id))
             to = s.target.id
-        elif isinstance(s.target, ast.Tuple) and all(isinstance(x, ast.Name) for x in s.target.elts):
+        elif isinstance(s.target, ast.Tuple) and len(s.target.elts) >= 2 and all(isinstance(x, ast.Name) for x in s.target.elts):
             to = [x.id for x in s.target.elts]
+            for nm_ in to:
+                if nm_ in TP.RESERVED:
+                    raise Unreadable("line %d: the name %s is reserved: pick another name" % (s.lineno, nm_))
         else:
             raise Unreadable("line %d: the target of for must be a name or names" % s.lineno)
         return {"op": "for", "to": to, "in": R(s.iter), "do": steps_of(s.body)}, True
     if isinstance(s, ast.Try) and not s.finalbody and s.handlers and all(
-            isinstance(h.type, ast.Tuple) and all(isinstance(x, ast.Name) for x in h.type.elts) for h in s.handlers):
+            (isinstance(h.type, ast.Name)
+             or (isinstance(h.type, ast.Tuple) and h.type.elts and all(isinstance(x, ast.Name) for x in h.type.elts)))
+            for h in s.handlers):
+        for h in s.handlers:
+            if h.name is not None and h.name in TP.RESERVED:
+                raise Unreadable("line %d: the name %s is reserved: pick another name" % (h.lineno, h.name))
         return {"op": "try", "do": steps_of(s.body),
-                "catch": [{"types": [x.id for x in h.type.elts], "as": h.name, "do": steps_of(h.body)}
+                "catch": [{"types": ([h.type.id] if isinstance(h.type, ast.Name) else [x.id for x in h.type.elts]),
+                           "as": h.name, "do": steps_of(h.body)}
                           for h in s.handlers],
                 "else": steps_of(s.orelse) if s.orelse else []}, True
     if isinstance(s, ast.Return):
@@ -289,7 +305,10 @@ def _read(source, meta):
         if not isinstance(n, ast.FunctionDef) or n.decorator_list:
             raise Unreadable("line %s: the top level takes only def main() and the procedures of the flow: "
                              "move this statement into main()" % _ln(n))
-    if not fns or fns[0].name != "main" or fns[0].args.args:
+    if not fns or fns[0].name != "main":
+        raise Unreadable("line 1: the first definition must be def main() with no parameters")
+    a0 = fns[0].args
+    if a0.args or a0.vararg or a0.kwarg or a0.kwonlyargs or a0.posonlyargs or a0.defaults:
         raise Unreadable("line 1: the first definition must be def main() with no parameters")
     flow = dict(meta.get("top", {}))
     try:
@@ -310,6 +329,9 @@ def _read(source, meta):
                                  % (f.lineno, f.name))
             seen.add(f.name)
             ps = [x.arg for x in a.args]
+            for nm_ in ps:
+                if nm_ in TP.RESERVED:
+                    raise Unreadable("line %d: the name %s is reserved: pick another name" % (f.lineno, nm_))
             if len(set(ps)) != len(ps):
                 raise Unreadable("line %d: a parameter name is used twice" % f.lineno)
             extra, body = def_keys(f)
@@ -337,11 +359,11 @@ def from_python(source, meta=None, verify=True, lines=None):
     flow = read(source, meta, lines)
     if verify:
         try:
-            TP.canon(flow)
-            src2, meta2, _ = TP.to_python(flow, verify=False)
+            c1 = TP.canon(flow)
+            src2, meta2, _ = TP.to_python(flow, verify=False, wrap_lines=False)
             meta2["order"] = list(flow)
             again = read(src2, meta2)
-            same = TP.canon(again) == TP.canon(flow)
+            same = TP.canon(again) == c1
         except (Unreadable, TP.RoundTripError, ValueError, RecursionError) as e:
             raise Unreadable("line 1: this text does not give a flow that survives being written as Python and "
                              "read again: %s" % e)

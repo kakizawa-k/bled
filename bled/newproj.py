@@ -39,7 +39,7 @@ def contract():
             "sql": ["select n.id::text as id, n.title from app.items n where n.tenant_id = bled.tenant() order by n.id"],
         }],
         "branches": [
-            {"key": "gate_g1", "by": "gate", "gate": "g1", "audit": None, "must": ["c.ctx"], "may": ["c.audit_auth"], "built": True},
+            {"key": "gate_g1", "by": "gate", "gate": "g1", "audit": "c.unauth", "must": ["c.ctx"], "may": ["c.audit_auth"], "built": True},
             {"key": "ok", "by": "ok", "status": 200, "code": None, "text": None, "audit": None, "out": "ok",
              "must": ["c.ctx", "list_items"], "may": [], "built": True},
         ],

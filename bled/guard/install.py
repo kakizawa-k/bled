@@ -1,6 +1,7 @@
 """install / check for the guard: core -> product (world + product.sql) -> generated rule table -> key -> seal."""
 from __future__ import annotations
 
+import json
 import pathlib
 import tempfile
 
@@ -97,7 +98,7 @@ def pw_accept(port: int, db: str, admin: str) -> None:
 
 # The columns of bled.x_expr, for drift_test's offline comparison of two contract versions. guard check itself reads the columns from the catalog and reports a difference
 # between them and this tuple (so the tuple cannot fall behind the table unnoticed).
-FIELDS = ("kind", "req", "rr", "mx", "binds", "akinds", "ac", "emit", "aud", "sac", "keep_a", "keep_c", "max_rows", "idem", "roles")
+FIELDS = ("kind", "req", "rr", "req_eq", "req_any", "mx", "binds", "akinds", "ac", "emit", "aud", "sac", "keep_a", "keep_c", "max_rows", "idem", "roles")
 DRIFT_SKIP: set = set()      # attack_a's mutant leaves one column out and must be found (the fields themselves are the columns of bled.x_expr, read from the catalog)
 
 
@@ -155,6 +156,20 @@ def drift(port: int, db: str, admin: str, product: str | None = None) -> list[st
     return out
 
 
+def statements_not_preparing(port: int, db: str, admin: str) -> list[str]:
+    """Every expression the guard holds is prepared once (PREPARE ... (jsonb) AS <sql>, then DEALLOCATE): the database parses and plans it
+    against the real tables without running it. The entrance prepares a statement only on its first call, so a statement that does not
+    parse (a typo, a second statement, a column that does not exist) used to pass the install and the check and fail on first use."""
+    rows = json.loads(pg.scalar(port, db, admin, "select coalesce(json_agg(json_build_object('n', query_no, 'sql', sql) order by query_no), '[]') from bled.exprs") or "[]")
+    out = []
+    for r in rows:      # one call each, sent as it is (`psql -c`): a psql script would treat a `;` inside an unclosed parenthesis as part of the statement and join the next lines to it
+        try:
+            pg.scalar(port, db, admin, "PREPARE bled_check_stmt (jsonb) AS %s; DEALLOCATE bled_check_stmt; SELECT 1" % r["sql"])
+        except RuntimeError as exc:
+            out.append("expression %d does not prepare: %s" % (r["n"], str(exc).strip()[:200]))
+    return out
+
+
 def check(port: int, db: str, admin: str, product: str | None = None) -> dict:
     """Sealed net, mouth-role check, and the places where the guard reads something the mouth can write. Returns the counts; all 0 (and sealed) = pass."""
     q = lambda s: int(pg.scalar(port, db, admin, s))      # noqa: E731
@@ -174,11 +189,14 @@ def check(port: int, db: str, admin: str, product: str | None = None) -> dict:
         "expressions_without_rule": q("select count(*) from bled.exprs e where not exists (select 1 from bled.x_expr x where x.query_no = e.query_no)"),
     }
     res["password_changed"] = (0 if pg.scalar(port, db, admin, "select coalesce((select v from bled.cfg where k = 'pw'), '') = (%s)" % PW_SQL) == "t" else 1) if CHECK_PASSWORD else 0
+    bad_sql = statements_not_preparing(port, db, admin)
+    res["statements_not_preparing"] = len(bad_sql)
+    res["statement_lines"] = bad_sql
     dr = drift(port, db, admin, product)
     res["drift_parts"] = [r.strip() for r in pg.scalar(port, db, admin, "select coalesce(string_agg(part, ','), '') from bled.state_drift()").split(",") if r.strip()]
     res["contract_drift"] = len(dr)
     res["drift_lines"] = dr
-    res["ok"] = res["sealed"] and all(res[k] == 0 for k in ("net_gaps", "role_findings", "mouth_writable_reads", "mouth_exec_extra", "acl_catalogs_unknown", "state_drift", "state_hash_differs", "password_changed", "tables_without_audit_trigger", "expressions_without_rule", "contract_drift"))
+    res["ok"] = res["sealed"] and all(res[k] == 0 for k in ("net_gaps", "role_findings", "mouth_writable_reads", "mouth_exec_extra", "acl_catalogs_unknown", "state_drift", "state_hash_differs", "password_changed", "tables_without_audit_trigger", "expressions_without_rule", "contract_drift", "statements_not_preparing"))
     # the seal fell because the mouth holds something besides the entrance (an administrator's grant, perhaps with the privilege functions replaced): close it again now.
     # The result above is what was found (ok stays false); the administrator looks at the change and takes the baseline again.
     res["closed_again"] = int(pg.scalar(port, db, admin, "select bled.mouth_exec_close()")) if (CLOSE_AGAIN and res["mouth_exec_extra"] > 0) else 0

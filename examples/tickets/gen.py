@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Writes the contracts, flows, expression numbers, figures, dev.db.json and world.sql of the tickets example.
+"""Writes the contracts, flows and expression numbers of the 14 operations and the four whole-system figures of the tickets example
+(not figures/world.json, dev.db.json, world.sql or db/product.sql, which are kept by hand).
 Usage: python gen.py   (run from anywhere; writes next to this file). The generated files are committed; this script is the
 readable source of the example, not part of the package."""
 import json
@@ -11,8 +12,15 @@ TEN = ["ga", USER, "tenant_id"]
 UID = ["ga", USER, "user_id"]
 ROLES = {"agent": ["agent", "admin"], "admin": ["admin"]}
 
-AUDIT_ARGS = [{"name": n, "use": "value", "src": {"mouth": True}} for n in
-              ("category", "action", "status", "target_type", "target_id", "metadata", "request_id", "ip")]
+# where each argument of an audit row comes from: the contract fixes status and target_type (const) and target_id (an input), so the database binds
+# them; the mouth fills only what it alone knows (category and action come from the contract's audits, metadata / request_id / ip at run time)
+AUDIT_FIXED = {"status": {"const": "success"}, "target_type": {"const": "ticket"}}
+
+
+def audit_args(target):
+    src = dict(AUDIT_FIXED, target_id={"input": target})
+    return [{"name": n, "use": "value", "src": dict(src.get(n, {"mouth": True}))} for n in
+            ("category", "action", "status", "target_type", "target_id", "metadata", "request_id", "ip")]
 
 
 def expr(key, slot, rw, reads, writes, args, cols, types, sql, after, enforces=(), audit_need=(), audit_emit=(), scope="tenant",
@@ -35,10 +43,10 @@ def a_user():
     return {"name": "author", "use": "value", "src": {"ticket": "user"}}
 
 
-def audit_expr(key, slot, cat, act, after_key, emit):
+def audit_expr(key, slot, cat, act, after_key, emit, target="path.id"):
     sql = ("insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) "
            "values (bled.tenant(), bled.ticket_user(), '%s', '%s', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now())" % (cat, act))
-    return expr(key, slot, "a", [], ["app.audit_log"], [dict(a) for a in AUDIT_ARGS], ["n"], ["int"], sql,
+    return expr(key, slot, "a", [], ["app.audit_log"], audit_args(target), ["n"], ["int"], sql,
                 [{"expr": after_key, "rows": False}], audit_emit=[emit])
 
 
@@ -96,7 +104,7 @@ def build(op):
         steps = [{"op": "authz", "expr": "authz_facts", "gates": ["g2"]}, {"op": "gate", "gate": "g2"}] + steps
     got = {}
     walk(steps, ["c.ctx"], [], got, op["branches"])
-    branches = [{"key": "gate_g1", "by": "gate", "gate": "g1", "audit": None, "must": ["c.ctx"], "may": ["c.audit_auth"], "built": True}]
+    branches = [{"key": "gate_g1", "by": "gate", "gate": "g1", "audit": "c.unauth", "must": ["c.ctx"], "may": ["c.audit_auth"], "built": True}]
     if op.get("role"):
         branches.append({"key": "gate_g2", "by": "gate", "gate": "g2", "audit": "c.permission_denied",
                          "must": got["gate_g2"]["must"], "may": [], "built": True})
@@ -235,7 +243,7 @@ def ops():
     e2 = expr("insert_first_message", 2, "w", ["app.tickets"], ["app.ticket_messages"], [a_tenant(), a_in("text", "body.text", "value")], ["n"], ["int"],
               "insert into app.ticket_messages (tenant_id, ticket_id, author_id, body) select bled.tenant(), max(t.id), bled.ticket_user(), $1->>1 from app.tickets t where t.tenant_id = bled.tenant() and t.requester_id = bled.ticket_user()",
               [{"expr": "insert_ticket", "rows": False}], audit_need=["ticket_created"])
-    e3 = audit_expr("audit_ticket_create", 3, "tickets", "create", "insert_first_message", "ticket_created")
+    e3 = audit_expr("audit_ticket_create", 3, "tickets", "create", "insert_first_message", "ticket_created", target="query.title")
     L.append({"n": 3, "kind": "write", "method": "POST", "path": "/tickets",
               "fields": [fld("query", "priority", "int", min=1, max=3),
                          fld("query", "title", min_len=1, max_len=100), fld("body", "text")],
@@ -294,7 +302,7 @@ def ops():
     # 9 reply: two tables (message + ticket.updated_at); 404 / 409 when closed
     e0 = status_read(1)
     e0["sql"] = [e0["sql"][0] + " and requester_id = bled.ticket_user()"]
-    e1 = expr("insert_reply", 2, "w", [], ["app.ticket_messages"], [a_tenant(), a_in("id", "path.id"), a_in("text", "body.text", "value"), a_user()], ["n"], ["int"],
+    e1 = expr("insert_reply", 2, "w", ["app.tickets"], ["app.ticket_messages"], [a_tenant(), a_in("id", "path.id"), a_in("text", "body.text", "value"), a_user()], ["n"], ["int"],
               "insert into app.ticket_messages (tenant_id, ticket_id, author_id, body) select bled.tenant(), t.id, bled.ticket_user(), $1->>2 from app.tickets t where t.tenant_id = bled.tenant() and t.id::text = $1->>1 and t.requester_id = bled.ticket_user()",
               [{"expr": "get_status", "rows": True}], audit_need=["ticket_replied"])
     e2 = expr("touch_ticket", 3, "w", [], ["app.tickets"], [a_tenant(), a_in("id", "path.id")], ["n"], ["int"],
@@ -412,36 +420,6 @@ def figures(L):
     return org, rel, cor, dep
 
 
-def wrap(e):
-    sql = e["sql"][0]
-    if e["rw"] == "a" or e["rw"] == "w":
-        return "with w as (%s returning 1) select count(*) as n from w" % sql.replace("$1->>5::jsonb", "($1->>5)::jsonb")
-    if e["key"] == "authz_facts":       # in the database the gate is asked by its key (bled.gate_ok), not by a role list: see README, "What the tools could not take"
-        return "select bled.gate_ok('%s')::text as %s" % (e["cols"][0], e["cols"][0])
-    return "select coalesce(jsonb_agg(to_jsonb(q)), '[]'::jsonb)::text as items from (%s) q" % sql
-
-
-def product_sql(L):
-    return      # db/product.sql no longer holds the expressions of the operations: they are generated from the contracts (python -m bled.guard gen-checks); do not rewrite the file here
-    head = open(os.path.join(HERE, "db", "product_head.sql"), encoding="utf-8").read()
-    rows = []
-    for n, o in enumerate(L, 1):
-        cid, c, f, no = build(o)
-        rows.append(" -- op %d: %s %s" % (n, o["method"], o["path"]))
-        for e in c["exprs"]:
-            rows.append(" (%d, '%s', $q$%s$q$, '%s')," % (n * 1000 + e["slot"] - 1, e["rw"] if e["rw"] != "a" else "a", wrap(e), e["key"]))
-    rows[-1] = rows[-1].rstrip(",") + ";"
-    body = "\n".join(rows)
-    tail = open(os.path.join(HERE, "db", "product_tail.sql"), encoding="utf-8").read()
-    with open(os.path.join(HERE, "db", "product.sql"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(head + "INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES\n" + COMMON_EXPRS + body + "\n\n" + tail)
-
-
-COMMON_EXPRS = """ (1,    'r', 'select a.user_id, a.tenant_id, a.role from bled.actor() a', 'c.ctx: who the ticket is'),
- (3,    'a', $q$with w as (insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, created_at) values (bled.tenant(), bled.ticket_user(), 'permission', 'denied', 'failure', 'ticket', $1->>0, now()) returning 1) select count(*) as n from w$q$, 'c.audit_perm'),
-"""
-
-
 def main():
     L = ops()
     db = {}
@@ -451,8 +429,6 @@ def main():
         dump(cid + ".flow.json", f)
         dump(cid + ".exprno.json", no)
         print(cid, o["method"], o["path"])
-    if os.path.isdir(os.path.join(HERE, "db")) and os.path.exists(os.path.join(HERE, "db", "product_head.sql")):
-        product_sql(L)
     org, rel, cor, dep = figures(L)
     os.makedirs(os.path.join(HERE, "figures"), exist_ok=True)
     for n, x in (("org", org), ("relation", rel), ("correlation", cor), ("dependency", dep)):

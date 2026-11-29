@@ -57,6 +57,11 @@
 | `S33` | target_tenant の式に、scope の入力の欄から来る行指しの引数が無い | add the row-addressing argument that comes from the scope input field |
 | `S34` | null は {"null": true} と書く | write a null argument as {"null": true} |
 | `S35` | 書く式に、その式を呼んでよい役 (`roles`) が無い | 式の `roles` に、その式を呼んでよい役を書く (役の門の `roles` の中から) |
+| `S36` | 書く式の役 (`roles`) が、その式が従う役の門の `roles` と違う | 式の `roles` を、従う役の門の `roles` と同じにする。1 つの書き込みだけを少ない役に絞るなら、狭い役の門を足して、式をそれに従わせる |
+| `S37` | 式の文が名指す役 (`bled.has_role(array[...])`) が、契約の役の門の `roles` と違う | 文の役を、契約の役の門の `roles` と丁度同じにする |
+| `S38` | 読む式の select の列の名前が、cols と違う | select の列の名前 (as …) と cols を、同じ並びで同じにする。計算した列には as で名前を付ける |
+| `S39` | 門の枝の監査が、枠が書く監査と違う | 門の枝の audit に、共通の表のその門の種類の deny の audit を書く (login は c.unauth・role は c.permission_denied) |
+| `S40` | 式の番号が、expr_base + slot - 1 と違う | `bled emit` をし直して、番号を expr_base と slot から出す。expr_base は整数にする |
 | `F01` | unknown が残っている | settle every item in `unknown` of the flow and empty the list |
 | `F02` | 式の番号の帯が割り当たっていない (または式の形が違う) | assign the expression number band for this operation |
 | `F03` | 塊が決まっていない (図の契約の id が違う場合も) | decide the open block in the flow |
@@ -90,6 +95,9 @@
 | `F47` | catch の外の reraise | move reraise inside a catch |
 | `F48` | 成功の状態は 1 つ | give the success ending one status code |
 | `F50` | 宣言の id が重なっている | give each declaration its own id |
+| `F51` | 成功の end の値が、契約の応答の形と違う | 成功の end から、応答の欄と丁度同じ鍵 (open: true なら含む) と同じ型の、定数の鍵の dict (か書く式の結果) を返す |
+| `F52` | 行から読む列が、その式の cols に無い | 式の cols に在る列だけを読む。要るなら、select と cols の両方に列を足す |
+| `F53` | 書く式の結果を、rowcount 以外の名前で読む | 書く式の結果からは rowcount を読む |
 | `N01a` | 監査の失敗を握りつぶしている | do not swallow the audit failure: let it fail the request |
 | `N01b` | 失敗を握りつぶして先へ進む | do not swallow the failure: let the flow end in its failure branch |
 | `N02a` | 行指しの書きの結果を見ずに成功の監査を書く | check the write's row count before writing the success audit |
@@ -158,6 +166,7 @@
 | `E23` | keys の値が、空でない文字列でない | keys の値は、どれも、空でない文字列で書く |
 | `E24` | 組織図の根 (親の無い塊) が、丁度 1 つでない | 1 つを除いて、どの塊にも親を書く |
 | `D1_pair` | 契約 (操作の契約と世界の契約) と図が、名指した要素と欄で、同じ事を言っていない | どちらが正しいかを決めて、もう片方を直す。行は、文章の側の値と置き場・図の側の値を言う |
+| `D2_roles` | 役の門の無い操作は、どの役も入れるのに、その書く式が、操作の契約の全部が名指す役より少ない役しか許していない | 書く式に、その役を全部書く。または、操作に役の門を足して、式をそれに従わせる |
 
 ## 束の段 (`chain build`)
 

@@ -70,6 +70,17 @@ def _type_ok(v, t):
             "boolean": isinstance(v, bool), "null": v is None}[t]
 
 
+_RE_CACHE = {}
+
+
+def _rx(p):
+    rx = _RE_CACHE.get(p)
+    if rx is None:
+        rx = re.compile(p)
+        _RE_CACHE[p] = rx
+    return rx
+
+
 def validate(v, sch, root, path="", errs=None):
     if errs is None:
         errs = []
@@ -88,6 +99,11 @@ def validate(v, sch, root, path="", errs=None):
         if not any(_type_ok(v, t) for t in ts):
             errs.append((path, "型が %s でない" % "|".join(ts)))
             return errs
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if "minimum" in sch and v < sch["minimum"]:
+            errs.append((path, "%r は下限 %r より小さい" % (v, sch["minimum"])))
+        if "maximum" in sch and v > sch["maximum"]:
+            errs.append((path, "%r は上限 %r より大きい" % (v, sch["maximum"])))
     if isinstance(v, str):
         if "pattern" in sch and not _pattern_ok(sch["pattern"], v):       # 両端を留めた形は、文字列の全体に合う事 (契約の検査と同じ関数)
             errs.append((path, "文字列 %r が形 %s に合わない" % (v, sch["pattern"])))
@@ -429,12 +445,14 @@ class Analyzer:
                 self.used_parts.add("lib.bi.getattr")
                 self.ev(e[3], st, fx, path)
                 return MOUTH
+            self.check_name(b, e[2], path)
             return attr_prov(b, e[2], self.fields)
         if k == "gi":
             need(2)
             b = self.ev(e[1], st, fx, path)
             self.ev(e[2], st, fx, path)
             if e[2][0] == "c" and isinstance(e[2][1], str):
+                self.check_name(b, e[2][1], path)
                 return attr_prov(b, e[2][1], self.fields)
             if b[0] == "rows" and e[2] == ["c", 0]:
                 return ("row", b[1], frozenset())
@@ -609,6 +627,8 @@ class Analyzer:
                 ex_ = self.exprs.get(key)
                 if ex_ is not None and len(types) != len(ex_["cols"]):
                     self.err("F23", path, "式 %s の列は %d 個だが、図の列の型は %d 個" % (key, len(ex_["cols"]), len(types)))
+                elif ex_ is not None and list(types) != list(ex_.get("col_types") or []):
+                    self.err("F23", path, "式 %s の列の型 %s が、契約の col_types %s と違う" % (key, list(types), list(ex_.get("col_types") or [])))
             else:
                 need(2)
                 key, args = e[1], lst(e[2])
@@ -652,7 +672,9 @@ class Analyzer:
                     j = i + base
                     if a[0] == "l" and st.prov.get(a[1], MOUTH) == MOUTH and j < len(ex_["args"]):
                         st.prov[a[1]] = ("arg", key, ex_["args"][j]["name"])
-            return ("rows", key) if k == "rows" else MOUTH
+            if k == "rows":
+                return ("rows", key)
+            return ("wres", key) if k == "write" else MOUTH       # 書く式の結果 = {rowcount} (出し手が固定で作る)
         if k == "commit":
             need(0)
             return MOUTH
@@ -796,7 +818,7 @@ class Analyzer:
         keys, names = set(), set()
 
         def fe(e):
-            if e[0] in ("rows", "write", "audit") and len(e) > 1 and isinstance(e[1], str):
+            if e[0] in ("rows", "write", "audit", "outbox", "enqueue") and len(e) > 1 and isinstance(e[1], str):
                 keys.add(e[1])
 
         def fs(x):
@@ -842,8 +864,45 @@ class Analyzer:
         b = self.branches.get(s.get("branch"))
         return b is not None and b.get("status") == 403
 
-    def term(self, branch, st, path, op, extra_must=()):
-        o = dict(branch=branch, path=path, op=op, p403=set(st.p403), indec=st.indec, must=list(st.must) + [x for x in extra_must if x not in st.must], called=set(st.called) | set(extra_must),
+    def check_name(self, b, name, path):
+        """行・書く式の結果から、名前で読む: 行は、その読む式の cols に在る列だけ。書く式の結果は rowcount だけ (出し手が固定で作る)。"""
+        if b[0] == "row":
+            ex_ = self.exprs.get(b[1])
+            if ex_ is not None and name not in (ex_.get("cols") or []) and name not in b[2]:
+                self.err("F52", path, "式 %s の行から読む列 %s が、その式の cols %s に無い" % (b[1], name, list(ex_.get("cols") or [])))
+        elif b[0] == "wres" and name != "rowcount":
+            self.err("F53", path, "書く式 %s の結果から読む名前 %s は、在るのは rowcount だけ" % (b[1], name))
+
+    def end_shape(self, v, st):
+        """成功の end が返す値の形。("dict", {鍵: 型 か None}) か ("unknown",)。型 = 応答の欄の型の名前 (分からなければ None)。"""
+        def typ(x):
+            if isinstance(x, list) and x and x[0] == "c" and len(x) > 1:
+                y = x[1]
+                if isinstance(y, bool):
+                    return "bool"
+                if isinstance(y, int):
+                    return "int"
+                if isinstance(y, float):
+                    return "float"
+                if isinstance(y, str):
+                    return "str"
+                return "null" if y is None else None
+            if isinstance(x, list) and len(x) > 1 and x[0] == "l":
+                pv = st.prov.get(x[1], MOUTH)
+                return "list" if pv[0] == "rows" else "object" if pv[0] == "wres" else None
+            return None
+
+        def const_key(kv):
+            return isinstance(kv, list) and len(kv) == 2 and isinstance(kv[0], list) and len(kv[0]) == 2 and kv[0][0] == "c" and isinstance(kv[0][1], str)
+
+        if isinstance(v, list) and len(v) == 2 and v[0] == "dict" and isinstance(v[1], list) and all(const_key(kv) for kv in v[1]):
+            return ("dict", {kv[0][1]: typ(kv[1]) for kv in v[1]})
+        if isinstance(v, list) and len(v) == 2 and v[0] == "l" and st.prov.get(v[1], MOUTH)[0] == "wres":
+            return ("dict", {"rowcount": "int"})
+        return ("unknown",)
+
+    def term(self, branch, st, path, op, extra_must=(), end_shape=None):
+        o = dict(branch=branch, path=path, op=op, end_shape=end_shape, p403=set(st.p403), indec=st.indec, must=list(st.must) + [x for x in extra_must if x not in st.must], called=set(st.called) | set(extra_must),
                  owed=set(st.owed), wrote=set(st.wrote), gates=set(st.gates))
         (self.dead_occ if self.dead else self.occ).setdefault(branch, []).append(o)
 
@@ -1085,7 +1144,7 @@ class Analyzer:
                     return fin(st)
             elif not (fx.top and last):
                 self.err("F44", path, "値の無い end は、main の最後の段にだけ置ける")
-            self.term(s["branch"], st, path, "end")
+            self.term(s["branch"], st, path, "end", end_shape=self.end_shape(s.get("v"), st) if "v" in s else ("none",))
             return None
         if op == "fail" and "branch" not in s:
             # 枝の無い fail = try が必ず捕まえる raise (応答にならない)。状態 code と error code は、図が持つ
@@ -1282,6 +1341,38 @@ class Analyzer:
             if k not in used and not d.get("removed") and not d.get("contract_at"):
                 self.err("F50", "/differs/%s" % k, "宣言 %s が、どの段も指さず、消した段も、契約の欄も挙げていない" % k)
 
+    def check_output(self, b, o):
+        """成功の枝へ行く end の値と、契約の応答の形 (outputs[枝の out]) が同じ事を言う。閉じた形 (open: false) は鍵が丁度同じ、開いた形は欄を全部含む。型は、分かる所を比べる。"""
+        if b.get("by") != "ok":
+            return
+        out = b.get("out")
+        od = (self.c.get("outputs") or {}).get(out) if out else None
+        if od is None:
+            self.err("F51", o["path"], "成功の枝 %s に、応答の形 (out) が無い" % b["key"])
+            return
+        shape = o.get("end_shape") or ("unknown",)
+        if od.get("media") == "empty":
+            if shape != ("none",):
+                self.err("F51", o["path"], "応答の形 %s は空 (media: empty) なのに、end が値を返す" % out)
+            return
+        if shape[0] != "dict":
+            self.err("F51", o["path"], "成功の end の値の鍵が、検査で決まらない (定数の鍵の dict か、書く式の結果にする)")
+            return
+        got = shape[1]
+        want = {f["name"]: f for f in od.get("fields") or []}
+        missing, extra = sorted(set(want) - set(got)), sorted(set(got) - set(want))
+        if missing or (extra and not od.get("open")):
+            self.err("F51", o["path"], "end が返す鍵 %s が、応答の形 %s の欄 %s と違う (open: %s)" % (sorted(got), out, sorted(want), bool(od.get("open"))))
+        for n in sorted(set(want) & set(got)):
+            t, ft = got[n], want[n].get("type")
+            if t is None or ft in (None, "any"):
+                continue
+            if t == "null":
+                if not want[n].get("nullable"):
+                    self.err("F51", o["path"], "end が欄 %s に null を返すが、応答の形は nullable: false" % n)
+            elif t != ft and not (t == "int" and ft == "float"):
+                self.err("F51", o["path"], "end が欄 %s に返す値の型 %s が、応答の形の型 %s と違う" % (n, t, ft))
+
     def cross(self):
         """契約との突き合わせ (道を流し終えた後の分)。"""
         c = self.c
@@ -1301,8 +1392,9 @@ class Analyzer:
             for o in occs:
                 op = o["op"]
                 by = b["by"]
-                okkind = {"end": by == "ok", "fail": by in ("state", "input") and b.get("built", True), "todo": b.get("built") is False,
-                          "raise": by == "state" and b.get("status") == 500, "check": by == "input", "gate": by == "gate"}[op]
+                built_ = b.get("built", True) is not False        # 図が作った終わり方 (todo 以外) へ行く枝は、契約も built: true と言う
+                okkind = {"end": by == "ok" and built_, "fail": by in ("state", "input") and built_, "todo": b.get("built") is False,
+                          "raise": by == "state" and b.get("status") == 500 and built_, "check": by == "input" and built_, "gate": by == "gate" and built_}[op]
                 if not okkind:
                     self.err("F30", o["path"], "段 %s の終わり方と、契約の枝 %s (by: %s・built: %s・status: %s) が合わない" % (op, bk, by, b.get("built"), b.get("status")))
                 if op == "todo":
@@ -1311,6 +1403,7 @@ class Analyzer:
                             self.err("F34", o["path"], "未訳の枝 %s の後ろで呼ぶ式 %s が、枝の must / may に無い" % (bk, k))
                 if op == "end":
                     ok_status.add(b.get("status"))
+                    self.check_output(b, o)
                 # 枝の「必ず呼ぶ式」を、その枝へ行く全部の道が呼ぶ
                 for k in b["must"]:
                     if k not in o["must"]:
@@ -1370,8 +1463,10 @@ class Analyzer:
                 if g is not None and g["kind"] in STEP_GATES and b["key"] not in self.occ:
                     self.err("F31", "/branches/%s" % b["key"], "契約の門の枝 %s が、図に無い (門 %s の段が無い)" % (b["key"], b["gate"]))
                 if g is not None and g is idg:
-                    if b["must"] != [FRAME_FIRST] or not set(b["may"]) <= {FRAME_UNAUTH}:
+                    if b["must"] != [FRAME_FIRST] or b["may"] != [FRAME_UNAUTH]:        # 券が無効なら、枠は必ず c.audit_auth を呼べる (may)。宣言から落とすと、書く監査を契約が言わない
                         self.err("F34", "/branches/%s" % b["key"], "身元の門の枝は、枠が呼ぶ式だけ (must: c.ctx・may: c.audit_auth)")
+                    if b.get("built") is not True:                                    # 身元の門の枝は、枠が必ず作る (流れの段ではないので、終わり方の突き合わせには出ない)
+                        self.err("F30", "/branches/%s" % b["key"], "身元の門の枝 %s は、枠が必ず作るのに、契約は built: %s" % (b["key"], b.get("built")))
             elif b["key"] not in self.occ and b["key"] not in self.dead_occ:
                 if b["key"] in self.caught_named:
                     self.err("F31", "/branches/%s" % b["key"], "契約の枝 %s の fail は、全部 try が捕まえる (応答にならない)。枝にせず、fail に status と code を書く" % b["key"])
@@ -1572,8 +1667,14 @@ def prov_to_src(p):
 
 
 # ───────────────────────── 入口 ─────────────────────────
+_SCHEMA_CACHE = None
+
+
 def load_schema():
-    return json.loads((HERE / "figure.schema.json").read_text(encoding="utf-8"))
+    global _SCHEMA_CACHE
+    if _SCHEMA_CACHE is None:
+        _SCHEMA_CACHE = json.loads((HERE / "figure.schema.json").read_text(encoding="utf-8"))
+    return _SCHEMA_CACHE
 
 
 def check_pair(contract, figure, common, schema=None):
@@ -1582,7 +1683,11 @@ def check_pair(contract, figure, common, schema=None):
     je = validate(figure, schema, schema)
     if je:
         return [("J", p or "/", m) for p, m in je], [], None
-    a = Analyzer(contract, json.loads(json.dumps(figure)), common)
+    # Shallow-copy only procs dicts (Analyzer attaches _mutates/_reads) instead of full JSON round-trip!
+    fig_copy = dict(figure)
+    if "procs" in figure:
+        fig_copy["procs"] = [dict(p) for p in figure["procs"]]
+    a = Analyzer(contract, fig_copy, common)
     a.run()
     return a.E, a.I, a
 

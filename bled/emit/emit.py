@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import struct
 
@@ -25,6 +26,8 @@ LIB_NAMES = [
     ("body_pre", 1, 1), ("body_is_dict", 1, 1), ("bchk", 8, 0), ("v_getitem", 2, 1), ("req_header", 2, 1), ("v_truthy", 1, 1), ("v_setitem", 3, 0),
     ("v_getattr_d", 4, 1), ("v_is_none", 1, 1), ("v_isinstance", 2, 1), ("v_leni", 1, 1), ("verr_add", 4, 0), ("v_iter", 1, 1), ("v_list_len", 1, 1), ("v_list_get", 2, 1),
     ("v_lt", 2, 1), ("v_gt", 2, 1), ("v_le", 2, 1), ("v_ge", 2, 1), ("v_builtin", 2, 1), ("v_in", 2, 1),
+    ("v_bool", 1, 1), ("v_add", 2, 1), ("v_neg", 1, 1), ("v_slice", 3, 1), ("v_str_of", 1, 1),
+    ("v_concat", 1, 1), ("v_first", 1, 1), ("v_col0", 1, 1), ("v_flit", 2, 1),
 ]
 # Method calls: one shared procedure per method, signature (receiver, list of arguments) -> value. Kept as roots so the built lib has them.
 # (encode and isoformat are left out: the shared procedures return a str where Python gives bytes / raises AttributeError on a str)
@@ -35,7 +38,8 @@ LIB_NAMES += [("m_" + m, 2, 1) for m in METHOD_PROCS]
 # (string hashing is randomized), so a value made from it has no single meaning yet.
 BUILTIN_OK = {"len": (1, 1), "int": (0, 1), "float": (0, 1), "str": (0, 1), "bool": (0, 1), "list": (0, 1), "dict": (0, 1), "tuple": (0, 1),
               "sorted": (1, 1), "min": (1, None), "max": (1, None), "sum": (1, 2), "any": (1, 1), "all": (1, 1), "abs": (1, 1), "round": (1, 2), "repr": (1, 1)}
-COND_KINDS = ("cmp", "not", "and", "or", "c")      # condition forms written by Emitter.cond (a raw 0 / 1, the shape both path readers give a condition)
+COND_KINDS = ("cmp", "not", "and", "or", "c", "isinst")      # condition forms written by Emitter.cond (a raw 0 / 1, the shape both path readers give a condition)
+ISINST_CODE = {"none": 1, "bool": 2, "int": 3, "float": 4, "str": 5, "list": 6, "dict": 7, "set": 10}
 CMP_CALL ={"==": "v_eq", "!=": "v_ne", "<": "v_lt", ">": "v_gt", "<=": "v_le", ">=": "v_ge", "in": "v_in"}     # if の比べ → 共有の部品 (読み手 lift_bin.CMPS と同じ対)。in = 「一覧に在る」(券の役の一覧に、役が在るか、に使う)
 BUILTIN_LEN = 1                 # 組み込み len の番号 (bled.flow.check_figure.BUILTINS["len"] と同じ。出し手が出せる組み込みは、長さだけ)
 _LIB = []
@@ -173,10 +177,17 @@ class Emitter:
                 self.push_str(v)
                 self.call("v_lit")
             elif isinstance(v, int):
+                if v < -0x80000000 or v > 0xFFFFFFFF:
+                    raise EmitError(_t("integer constant %d out of 32-bit range", "整数定数 %d が 32 bit 範囲外") % v)
                 self.op("PUSH", v & 0xFFFFFFFF)
                 self.call("v_int")
+            elif isinstance(v, float):
+                if not math.isfinite(v):
+                    raise EmitError(_t("non-finite float constant %r cannot be emitted", "有限でない浮動小数定数 %r") % v)
+                self.push_str(repr(v))
+                self.call("v_flit")
             else:
-                raise EmitError(_t("a constant of type %r cannot be emitted (only null, true / false, strings and integers)", "定数の型 %r") % type(v))
+                raise EmitError(_t("a constant of type %r cannot be emitted (only null, true / false, strings, integers and floats)", "定数の型 %r") % type(v))
         elif k == "l":
             self.op("LGET", self.local(ir[1]))
         elif k == "ctx":
@@ -265,7 +276,7 @@ class Emitter:
             self.op("PUSH", BUILTIN_LEN if ir[1] == "len" else BUILTINS[ir[1]])
             self.op("LGET", t)
             self.call("v_builtin")
-        elif k in ("cmp", "not"):
+        elif k in ("cmp", "not", "isinst"):
             self.cond(ir)                               # a condition as a value: true / false (the readers: v_bool of the condition)
             self.call("v_bool")
         elif k in ("and", "or"):
@@ -323,6 +334,53 @@ class Emitter:
             t = self.build_list(ir[3])
             self.op("LGET", t)
             self.call(name)
+        elif k == "gad":
+            self.ex(ir[1])
+            self.push_str(ir[2])
+            self.ex(ir[3])
+            self.call("v_getattr_d")
+        elif k == "sl":
+            self.ex(ir[1])
+            self.ex(ir[2])
+            self.ex(ir[3])
+            self.call("v_slice")
+        elif k == "bin":
+            if ir[1] != "+":
+                raise EmitError(_t("this emitter does not write the binary op %r", "この出し手が持たない二項演算 %r") % (ir[1],))
+            self.ex(ir[2])
+            self.ex(ir[3])
+            self.call("v_add")
+        elif k == "neg":
+            self.ex(ir[1])
+            self.call("v_neg")
+        elif k == "fn_str":
+            self.ex(ir[1])
+            self.call("v_str_of")
+        elif k == "fstr":
+            t = self.tmp()
+            self.call("v_list")
+            self.op("LSET", t)
+            for q in ir[1]:
+                self.op("LGET", t)
+                if isinstance(q, str):
+                    self.push_str(q)
+                    self.call("v_lit")
+                elif isinstance(q, list) and q and q[0] == "fmt":
+                    if len(q) > 2 and q[2]:
+                        raise EmitError(_t("f-string format specifier %r cannot be emitted yet", "書式指定付き f-string %r はまだ出せない") % (q[2],))
+                    self.ex(q[1])
+                    self.call("v_str_of")
+                else:
+                    raise EmitError(_t("unsupported f-string part %r", "未対応の f-string 部品 %r") % (q,))
+                self.call("v_push")
+            self.op("LGET", t)
+            self.call("v_concat")
+        elif k == "first":
+            self.ex(ir[1])
+            self.call("v_first")
+        elif k == "col0":
+            self.ex(ir[1])
+            self.call("v_col0")
         else:
             raise EmitError(_t("this emitter does not write the expression kind %r", "この出し手が持たない式の種類 %r") % (k,))
 
@@ -376,6 +434,14 @@ class Emitter:
                     self.code[j] = (self.code[j][0], (len(self.code) + self.base,))
                 self.op("PUSH", 0 if k == "and" else 1)
                 self.code[j2] = ("JMP", (len(self.code) + self.base,))
+            return
+        if k == "isinst":
+            code = ISINST_CODE.get(ir[2])
+            if code is None:
+                raise EmitError(_t("this emitter does not write isinstance kind %r", "この出し手が持たない isinstance 型 %r") % (ir[2],))
+            self.ex(ir[1])
+            self.op("PUSH", code)
+            self.call("v_isinstance")
             return
         if k == "c" and not isinstance(ir[1], (list, dict)):
             self.op("PUSH", 1 if ir[1] else 0)
@@ -567,10 +633,7 @@ class Emitter:
 
     def step_for(self, s):
         """繰り返し: 要素の並びを v_iter で取り、番号 i を 0 から 1 ずつ。lift_bin の loopc の読み方に合わせた形。"""
-        if not isinstance(s["to"], str):
-            raise EmitError(_t("this emitter writes a for loop with one name only (for %s in ...): loop over one name and take the parts with [0], [1]",
-                               "この出し手が出せる for は、名前 1 つだけ (for %s in ...)。名前 1 つで回し、[0]・[1] で取り出す") % ", ".join(map(str, s["to"])))
-        it, i =self.local("\0it%d" % self.ntmp), self.local("\0i%d" % self.ntmp)
+        it, i = self.local("\0it%d" % self.ntmp), self.local("\0i%d" % self.ntmp)
         self.ntmp += 1
         self.loop_source = s["in"][0] == "meth" and s["in"][1] == "items"     # only the outermost items() of the loop's source
         self.ex(s["in"])
@@ -589,15 +652,35 @@ class Emitter:
         self.op("LGET", it)
         self.op("LGET", i)
         self.call("v_list_get")
-        self.op("LSET", self.local(s["to"]))
+        if isinstance(s["to"], list):
+            el = self.tmp()
+            self.op("LSET", el)
+            for idx_t, vname in enumerate(s["to"]):
+                self.op("LGET", el)
+                self.ex(["c", idx_t])
+                self.call("v_getitem")
+                self.op("LSET", self.local(vname))
+        else:
+            self.op("LSET", self.local(s["to"]))
+        cont_slots, break_slots = [], []
+        loops = getattr(self, "_loops", None)
+        if loops is None:
+            loops = self._loops = []
+        loops.append((cont_slots, break_slots))
         for st in s["do"]:
             self.step(st)
+        loops.pop()
+        for idx_c in cont_slots:
+            self.code[idx_c] = (self.code[idx_c][0], (len(self.code) + self.base,))
         self.op("LGET", i)
         self.op("PUSH", 1)
         self.op("ADD")
         self.op("LSET", i)
         self.op("JMP", head + self.base)
-        self.code[j] = ("JZ", (len(self.code) + self.base,))
+        end_pc = len(self.code) + self.base
+        self.code[j] = ("JZ", (end_pc,))
+        for idx_b in break_slots:
+            self.code[idx_b] = (self.code[idx_b][0], (end_pc,))
 
     def step_gate(self, s):
         i = self.authz["gates"].index(s["gate"])
@@ -721,6 +804,16 @@ class Emitter:
                 self.code[j] = (jop, (len(self.code) + self.base,))
         elif op == "for":
             self.step_for(s)
+        elif op == "break":
+            if not getattr(self, "_loops", None):
+                raise EmitError(_t("break outside loop", "繰り返しの外の break"))
+            self._loops[-1][1].append(len(self.code))
+            self.op("JMP", None)
+        elif op == "continue":
+            if not getattr(self, "_loops", None):
+                raise EmitError(_t("continue outside loop", "繰り返しの外の continue"))
+            self._loops[-1][0].append(len(self.code))
+            self.op("JMP", None)
         elif op == "fail":
             br = next(b for b in self.c["branches"] if b["key"] == s["branch"])
             text = self.c["texts"][br["text"]]["s"] if not br["text"].startswith("c.") else self.common["texts"][br["text"][2:]]["s"]

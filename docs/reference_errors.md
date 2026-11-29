@@ -57,6 +57,11 @@ Letters: `J` = contract shape (schema); `S` = contract meaning; `F` = flow again
 | `S33` | target-tenant expression has no row-addressing argument from the scope input field | add the row-addressing argument that comes from the scope input field |
 | `S34` | pass null as {"null": true} | write a null argument as {"null": true} |
 | `S35` | a write expression does not say which roles may call it | write in the expression's roles the roles that may call it, taken from the roles of the role gate |
+| `S36` | a write expression's roles differ from the roles of the role gates it enforces | make the expression's roles the roles of the role gates it enforces; to let fewer roles make one write, add a narrower role gate and enforce it |
+| `S37` | the roles named in an expression's statement differ from the contract's role gates | name in bled.has_role(array[...]) exactly the roles of the contract's role gates |
+| `S38` | a read expression's select names differ from its cols | make the names of the select list (as ...) and cols the same, in the same order; give every computed column a name with as |
+| `S39` | a gate branch's audit differs from the audit the frame writes | write in the gate branch's audit the deny audit of that gate kind in the common table (login: c.unauth, role: c.permission_denied) |
+| `S40` | the expression numbers differ from expr_base + slot - 1 | run `bled emit` again so that the expression numbers come from expr_base and slot, and give expr_base an integer |
 | `F01` | unknown items remain | settle every item in `unknown` of the flow and empty the list |
 | `F02` | expression number band is not assigned | assign the expression number band for this operation |
 | `F03` | block is not decided | decide the open block in the flow |
@@ -90,6 +95,9 @@ Letters: `J` = contract shape (schema); `S` = contract meaning; `F` = flow again
 | `F47` | reraise outside a catch | move reraise inside a catch |
 | `F48` | success status must be a single code | give the success ending one status code |
 | `F50` | duplicate declaration id | give each declaration its own id |
+| `F51` | the success end's value differs from the contract's output shape | return from the success end a dict with constant keys (or the write result) that has exactly the fields of the output (open: true allows more), with the same types |
+| `F52` | a column read from a row is not in that expression's cols | read only the columns in the expression's cols, or add the column to the select list and to cols |
+| `F53` | a write result is read by a name other than rowcount | read rowcount from the result of a write expression |
 | `N01a` | an audit failure is swallowed | do not swallow the audit failure: let it fail the request |
 | `N01b` | a failure is swallowed and the flow goes on | do not swallow the failure: let the flow end in its failure branch |
 | `N02a` | a row-addressed write result is not checked before a success audit | check the write's row count before writing the success audit |
@@ -158,6 +166,7 @@ See `reference_figures` (rules `R1_exists` ... `R4_limit`: the table `fig_rule`)
 | `E23` | a value in keys is not a non-empty string | write every key value as a non-empty string |
 | `E24` | the org figure does not have exactly one root (a block without a parent) | give every block but one a parent |
 | `D1_pair` | the contracts (the operation contracts and the world contract) and the figures do not say the same for the named element and field | decide which side is right and change the other; the line gives the value and the place on the text side and the value in the figure |
+| `D2_roles` | an operation without a role gate lets every role in, but one of its write expressions allows fewer roles than all the roles the operation contracts name | give the write expression all of those roles, or add a role gate to the operation and make the expression enforce it |
 
 ## Stages of the bundle (`chain build`)
 

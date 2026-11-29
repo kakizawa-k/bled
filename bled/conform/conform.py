@@ -89,6 +89,7 @@ def check(contract, figure, raw, lib_names, exprno, common, budget=60000):
             E.append("式 %s の引数の数: 口の表 %d・契約 %d" % (key, nargs, len(cex[key]["args"])))
     # 入口
     mi = m.main_info()
+    res["main_info"] = mi
     trig = contract["trigger"]
     if mi["method"] != trig.get("method"):
         E.append("経路の method: 口 %r・契約 %r" % (mi["method"], trig.get("method")))

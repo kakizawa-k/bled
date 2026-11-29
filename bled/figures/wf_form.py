@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import functools
 import json
 
 TYPES_SIMPLE = {
@@ -18,9 +19,14 @@ TYPES_SIMPLE = {
 }
 
 
+@functools.lru_cache(maxsize=8)
+def _load_form_cached(path_str: str):
+    with open(path_str, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def load_form(path):
-    with open(path, encoding="utf-8") as source:
-        return json.load(source)
+    return _load_form_cached(str(path))
 
 
 FIELD_CLASSES = ("a", "b", "c", "d")          # a = 契約と突き合わせる / b = 図の中の決まりが読む / d = 強制されない宣言 (読む人の為。まだ、どの検査も強制しない)
@@ -225,12 +231,12 @@ def check_figures(form, figs):
                         E("E11", f"型が違う ({t2}): {tkey} {eid} {fn}")
             if tdef.get("fixed_id") and eid != tdef["fixed_id"]:
                 E("E21", f"id が決まっている ({tdef['fixed_id']}): {tkey} {eid}")
-            if tdef.get("singleton") and len(ids[tkey]) != 1:
-                E("E18", f"1 個でなければならない: {tkey} が {len(ids[tkey])} 個")
-    for fname, fdef in form["figures"].items():           # 1 個でなければならない要素は、0 個も誤り (消した図を通さない)
+    for fname, fdef in form["figures"].items():           # 1 個でなければならない要素は、0 個も複数個も誤り (重複エラーなし)
         for t, tdef in fdef["elements"].items():
-            if tdef.get("singleton") and figs.get(fname) is not None and not ids.get(f"{fname}.{t}"):
-                E("E18", f"1 個でなければならない: {fname}.{t} が 0 個")
+            if tdef.get("singleton") and figs.get(fname) is not None:
+                n_s = len(ids.get(f"{fname}.{t}", ()))
+                if n_s != 1:
+                    E("E18", f"1 個でなければならない: {fname}.{t} が {n_s} 個")
     # 組織図: 親子に輪が無い
     org = els.get("org.block", {})
     parent = {}

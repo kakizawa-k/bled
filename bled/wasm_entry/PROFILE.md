@@ -42,3 +42,17 @@ A port that the embedder does not grant stops the run.
 | wasi_snapshot_preview1.fd_seek | i32 i64 i32 i32 | i32 | declared stream (no position; reports not seekable) |
 | wasi_snapshot_preview1.fd_write | i32 i32 i32 i32 | i32 | declared output stream |
 | wasi_snapshot_preview1.proc_exit | i32 | - | end of run with a code |
+
+## Reserved extension seams (pre-OSS)
+
+The following extension namespaces and metadata hooks are reserved for optional
+capability-gated accelerators. By default, every import in these namespaces is
+still rejected (`import.undeclared`) unless an embedder explicitly declares and
+grants the capability:
+
+| seam | namespace / marker | default decision | purpose |
+|---|---|---|---|
+| CPU SIMD acceleration | `bled_simd.*` / `ext.simd` | reject (`import.undeclared` / `ext.simd`) | AVX2/FMA3 vector dispatch and future Wasm SIMD128 lowering |
+| GPU compute offload | `bled_gpu.*` | reject (`import.undeclared`) | Verified PTX (`nvcuda.dll`) and SPIR-V (`vulkan-1.dll`) kernels with GPU `t102` bounds-guard error slot |
+| Tensor / AI operators | `bled_tensor.*` | reject (`import.undeclared`) | Capability-gated GEMM, Q4_0/Q8_0 quantized matvec, RMSNorm, Softmax, SwiGLU |
+| Multi-asset seal | `BSL2` manifest | opt-in (`seams.py` + `seal.py`) | Ed25519 + anti-rollback floor over unit, weights, and GPU kernel bundles |

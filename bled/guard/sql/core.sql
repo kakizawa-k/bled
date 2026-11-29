@@ -52,7 +52,8 @@ CREATE TRIGGER exprs_pname BEFORE INSERT OR UPDATE ON bled.exprs FOR EACH ROW EX
 --  aud = audit kinds a write expression owes · sac = result column (1-based) by which a wa expression shows it wrote its audit · keep_a keep_c = keep arguments / result row for later binds
 CREATE TABLE bled.x_expr (query_no int PRIMARY KEY, kind text NOT NULL, req int[] NOT NULL DEFAULT '{}', rr int[] NOT NULL DEFAULT '{}', mx int NOT NULL DEFAULT 1,
   binds jsonb NOT NULL DEFAULT '[]', akinds jsonb, ac int[], emit text, aud text[] NOT NULL DEFAULT '{}', sac int, keep_a boolean NOT NULL DEFAULT false, keep_c boolean NOT NULL DEFAULT false,
-  max_rows int, idem text, roles text[] NOT NULL DEFAULT '{}');   -- max_rows / idem / roles: from the contract; kept so that guard check can compare them (the roles are enforced by the generated bled.gate_ok)
+  max_rows int, idem text, roles text[] NOT NULL DEFAULT '{}',
+  req_eq jsonb NOT NULL DEFAULT '[]', req_any jsonb NOT NULL DEFAULT '[]');   -- max_rows / idem / roles: from the contract; req_eq = [[expr_no, col_idx, val], ...]; req_any = [{e, r} | {e, c, v}, ...]
 -- request path (bled.req): one row per connection (pid). Neither the mouth role nor the executing role has any privilege on it (only definer functions touch it).
 -- The row is made by open for that transaction (xid). A row of another transaction, an aborted one or another connection fails the xid / pid match and is unusable.
 -- UNLOGGED: after a crash it is empty = "not opened" = refuse.
@@ -190,7 +191,7 @@ BEGIN
   o_ck := substr(q.opt, 2, 1) = '1';
   o_pm := substr(q.opt, 1, 1);
   SELECT e.kind AS k, e.gate_exempt AS gx, e.pname AS pn, e.prep AS pp, (x.query_no IS NOT NULL) AS hx, x.req AS xr, x.rr AS xrr, x.mx AS xmx, x.binds AS xb, x.akinds AS xak, x.ac AS xac, x.emit AS xem,
-         x.aud AS xaud, x.sac AS xsac, x.keep_a AS xka, x.keep_c AS xkc, x.roles AS xroles
+         x.aud AS xaud, x.sac AS xsac, x.keep_a AS xka, x.keep_c AS xkc, x.roles AS xroles, x.req_eq AS xreq_eq, x.req_any AS xreq_any
     INTO ex FROM bled.exprs e LEFT JOIN bled.x_expr x ON x.query_no = e.query_no WHERE e.query_no = p_no;
   IF NOT FOUND THEN RAISE EXCEPTION 'bled: unknown expression' USING ERRCODE = '42704'; END IF;
   IF o_ck THEN
@@ -215,6 +216,21 @@ BEGIN
     FOREACH qq IN ARRAY ex.xrr LOOP
       IF coalesce((st -> qq::text ->> 'r')::int, 0) < 1 THEN RAISE EXCEPTION 'bled: requires_rows violated (expr % needs a row from %)', p_no, qq USING ERRCODE = 'P0001'; END IF;   -- @M:requires_rows
     END LOOP;
+    IF coalesce(ex.xreq_eq, '[]'::jsonb) <> '[]'::jsonb THEN
+      found_ok := NULL;
+      SELECT true INTO found_ok FROM jsonb_array_elements(ex.xreq_eq) a(x)
+       WHERE (st -> (a.x ->> 0) -> 'c' ->> (a.x ->> 1)::int) IS DISTINCT FROM (a.x ->> 2) LIMIT 1;
+      IF found_ok IS TRUE THEN RAISE EXCEPTION 'bled: requires_col violated (expr %)', p_no USING ERRCODE = 'P0001'; END IF;   -- @M:requires_col
+    END IF;
+    IF coalesce(ex.xreq_any, '[]'::jsonb) <> '[]'::jsonb THEN
+      found_ok := NULL;
+      SELECT true INTO found_ok FROM jsonb_array_elements(ex.xreq_any) a(x)
+       WHERE CASE
+         WHEN a.x ? 'c' THEN (st -> (a.x ->> 'e') -> 'c' ->> (a.x ->> 'c')::int) IS NOT DISTINCT FROM (a.x ->> 'v')
+         WHEN coalesce((a.x ->> 'r')::boolean, false) THEN coalesce((st -> (a.x ->> 'e') ->> 'r')::int, 0) >= 1
+         ELSE st ? (a.x ->> 'e') END LIMIT 1;
+      IF found_ok IS NOT TRUE THEN RAISE EXCEPTION 'bled: requires_any violated (expr %)', p_no USING ERRCODE = 'P0001'; END IF;   -- @M:requires_any
+    END IF;
     allb := ex.xb;
     IF ex.k IN ('a', 'wa') AND octet_length(coalesce(p_args::text, '')) > 2048 THEN RAISE EXCEPTION 'bled: audit arguments larger than 2048 bytes (expr %)', p_no USING ERRCODE = 'P0001'; END IF;   -- @M:audit_size
     IF ex.k = 'a' THEN
@@ -321,7 +337,7 @@ BEGIN
   PERFORM bled._reset_state();   -- @M:reset
   tk := coalesce(p_ticket, '');
   IF p_query_no = 0 THEN
-    -- open: verify the ticket once, look at the gate once, build this request's path (one row of bled.req). Returns request id and time (the mouth puts them in its audit text).
+    -- open: verify the ticket once, build this request's path (one row of bled.req), then evaluate the gate while busy=true and clear busy.
     cl := bled._claims(tk);
     SELECT * INTO op FROM bled._open(tk, cl, NULL);      -- the row first: the gate reads the tenant and the user from it (gate window)
     IF cl IS NOT NULL THEN

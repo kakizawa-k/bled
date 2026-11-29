@@ -43,6 +43,17 @@ def _type_ok(v, t):
     raise ValueError("schema: 知らない type " + str(t))
 
 
+_PAT_CACHE: dict[str, re.Pattern] = {}
+
+
+def _pat(p: str) -> re.Pattern:
+    rx = _PAT_CACHE.get(p)
+    if rx is None:
+        rx = re.compile(p)
+        _PAT_CACHE[p] = rx
+    return rx
+
+
 def _path_fix(v):
     """形の違う経路を、許す形に書き直した例 (断る文に添える。機械は、これを採らない: 書く人が直す)。"""
     out = []
@@ -57,9 +68,10 @@ def _path_fix(v):
 def pattern_ok(pattern, v):
     """文字列 v が、形 (正規表現) に合うか。両端を留めた形 (^…$) は、文字列の**全体**に合う事 (fullmatch)。
     '$' は、末尾の改行の前にも合うので、search で見ると、末尾に改行を足した値 (経路・id・名前) が通る。頭だけを留めた形 (^/ 等) は、頭の一致。"""
+    rx = _pat(pattern)
     if pattern.endswith("$") and not pattern.endswith("\\$"):
-        return re.fullmatch(pattern, v) is not None
-    return re.search(pattern, v) is not None
+        return rx.fullmatch(v) is not None
+    return rx.search(v) is not None
 
 
 def text_fault(v):
@@ -115,11 +127,18 @@ def validate(v, sch, root, path="", errs=None):
         if "maxItems" in sch and len(v) > sch["maxItems"]:
             errs.append((path, "要素が %d 個より多い" % sch["maxItems"]))
         if sch.get("uniqueItems"):
-            seen = []
+            seen_set = set()
+            seen_unhash = []
             for x in v:
-                if x in seen:
-                    errs.append((path, "同じ要素 %r が 2 つ在る" % (x,)))
-                seen.append(x)
+                if isinstance(x, (str, int, float, bool, type(None))):
+                    key = (type(x), x)
+                    if key in seen_set:
+                        errs.append((path, "同じ要素 %r が 2 つ在る" % (x,)))
+                    seen_set.add(key)
+                else:
+                    if x in seen_unhash:
+                        errs.append((path, "同じ要素 %r が 2 つ在る" % (x,)))
+                    seen_unhash.append(x)
         if "items" in sch:
             for i, x in enumerate(v):
                 validate(x, sch["items"], root, "%s/%d" % (path, i), errs)
@@ -129,6 +148,7 @@ def validate(v, sch, root, path="", errs=None):
             if k not in v:
                 errs.append((path, "欄 %s が無い" % k))
         pn = sch.get("propertyNames")
+        pn_rx = _pat(pn["pattern"]) if (pn and "pattern" in pn) else None
         for k, x in v.items():
             if isinstance(k, str) and text_fault(k):
                 errs.append((path, "鍵 %r に、%s" % (k, text_fault(k))))
@@ -158,17 +178,80 @@ def validate(v, sch, root, path="", errs=None):
 
 
 # ───────────────────────── SQL の文を見る為の小道具 ─────────────────────────
+_DOLLAR_RE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
+
+
+
+_SEL_END = ("from", "where", "group", "order", "limit", "having", "union", "except", "intersect", "offset", "for", "window")
+_PLAIN_COL = re.compile(r"^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?$")
+
+
+def select_names(sql_lines):
+    """読む式の一番外側の select の列の名前 (DB が to_jsonb で行の鍵にする名前)。戻り = [名前 か None (名前が決まらない列)] か None (select が無い)。
+    文字列と註釈は落とし (strip_sql)、括弧の中 (副問い合わせ・関数の引数・WITH の中身) は見ない。"""
+    s = strip_sql(sql_lines)
+    depth, i, n, start = 0, 0, len(s), None
+    words = []                                     # (depth 0 の語, 位置)
+    while i < n:
+        ch = s[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0 and (ch.isalpha() or ch == "_") and (i == 0 or not (s[i - 1].isalnum() or s[i - 1] in "_.$")):
+            j = i
+            while j < n and (s[j].isalnum() or s[j] == "_"):
+                j += 1
+            words.append((s[i:j], i, j))
+            i = j
+            continue
+        i += 1
+    sel = next((w for w in words if w[0] == "select"), None)
+    if sel is None:
+        return None
+    end = next((w[1] for w in words if w[1] > sel[2] and w[0] in _SEL_END), n)
+    body = s[sel[2]:end].strip()
+    for lead in ("distinct ", "all "):
+        if body.startswith(lead):
+            body = body[len(lead):]
+    items, depth, cur = [], 0, []
+    for ch in body:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0:
+            items.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    items.append("".join(cur).strip())
+    out = []
+    for it in items:
+        m = re.search(r"(?:^|\s)as\s+\"?([a-z_][a-z0-9_]*)\"?\s*$", it)
+        if m and it[:m.start()].count("(") == it[:m.start()].count(")"):
+            out.append(m.group(1))
+        elif _PLAIN_COL.match(it):
+            out.append(it.split(".")[-1])
+        else:
+            out.append(None)
+    return out
+
+
 def strip_sql(lines, keep_strings=False):
-    """註釈 (-- と /* */) と文字列 ('…') を落とした文 (小文字) を返す。"""
+    """註釈 (-- と /* */ 入れ子含む) と文字列 ('…', E'…', $tag$…$tag$) を落とした文 (小文字) を返す。"""
     s = "\n".join(lines)
     out, i, n = [], 0, len(s)
     while i < n:
         c = s[i]
-        if c == "'":
+        if c == "'" or (c in ("E", "e") and i + 1 < n and s[i + 1] == "'" and (i == 0 or not (s[i - 1].isalnum() or s[i - 1] == "_"))):
+            is_esc = (c != "'")
             start = i
-            i += 1
+            i += 2 if is_esc else 1
             while i < n:
-                if s[i] == "'" and i + 1 < n and s[i + 1] == "'":
+                if is_esc and s[i] == "\\" and i + 1 < n:
+                    i += 2
+                elif s[i] == "'" and i + 1 < n and s[i + 1] == "'":
                     i += 2
                 elif s[i] == "'":
                     i += 1
@@ -176,12 +259,32 @@ def strip_sql(lines, keep_strings=False):
                 else:
                     i += 1
             out.append(s[start:i] if keep_strings else "''")
+        elif c == "$":
+            m = _DOLLAR_RE.match(s, i)
+            if m:
+                tag = m.group(0)
+                end = s.find(tag, m.end())
+                nxt = n if end < 0 else end + len(tag)
+                out.append(s[i:nxt] if keep_strings else "''")
+                i = nxt
+            else:
+                out.append(c)
+                i += 1
         elif s.startswith("--", i):
             while i < n and s[i] != "\n":
                 i += 1
         elif s.startswith("/*", i):
-            j = s.find("*/", i + 2)
-            i = n if j < 0 else j + 2
+            depth = 1
+            i += 2
+            while i < n and depth > 0:
+                if s.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif s.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
         else:
             out.append(c)
             i += 1
@@ -191,7 +294,14 @@ def strip_sql(lines, keep_strings=False):
 FORBIDDEN_WORDS = ["do", "perform", "loop", "raise", "exception", "declare", "create", "alter", "drop",
                    "execute", "call", "begin", "commit", "rollback", "grant", "revoke", "truncate", "copy",
                    "listen", "notify", "prepare", "set_config", "pg_advisory_lock", "pg_sleep"]
-WRITE_RE = re.compile(r"\b(insert\s+into|update\s+[a-z_\.\"]+(\s+(as\s+)?[a-z_][a-z_0-9]*)?\s+set|delete\s+from|merge\s+into)\b")
+FORBIDDEN_RE = re.compile(r"(?<![a-z0-9_\.])(" + "|".join(re.escape(w) for w in FORBIDDEN_WORDS) + r")(?![a-z0-9_])")
+WRITE_RE = re.compile(r"\b(insert\s+into|update\s+(?:only\s+)?[a-z_\.\"]+(\s+(as\s+)?[a-z_][a-z_0-9]*)?\s+set|delete\s+from|merge\s+into)\b")
+SQL_HEAD_RE = re.compile(r"\s*(with|select|insert|update|delete|merge)\b")
+FROM_JOIN_RE = re.compile(r"\b(?:from|join)\s+((?:public|bled|app)\.[a-z_][a-z0-9_]*)\b(?!\s*\()")
+WRITE_TBL_RE = re.compile(r"\b(?:insert\s+into|update\s+(?:only\s+)?|delete\s+from|merge\s+into)\s+((?:public|bled|app)\.[a-z_][a-z0-9_]*)\b")
+GATE_OK_RE = re.compile(r"bled\.gate_ok\('([a-z0-9_]+)'\)")
+HAS_ROLE_RE = re.compile(r"has_role\s*\(\s*array\s*\[([^\]]*)\]", re.I)      # the same pattern as bled.guard.gen_checks.lint
+ARG_USE_RE = re.compile(r"\$1\s*->>\s*(\d+)")
 
 
 def body_sha256(doc):
@@ -346,6 +456,7 @@ def semantic(doc, common, final=False):
     unaudited = set(common["tables"]["unaudited"])
 
     last_tx = max([e["tx"] for e in exprs] + [0])
+    authz_keys = [g["key"] for g in gates if gk.get(g["kind"], {}).get("authz")]
     # 式ごと
     for i, e in enumerate(exprs):
         w = "/exprs/%d" % i
@@ -427,6 +538,12 @@ def semantic(doc, common, final=False):
                 err("S14", w + "/sql", "書く式 (w) の文に、書く文が無い")
             if not e.get("roles"):                 # 書く式は、呼んでよい役を必ず書く (省いたら門と同じ、の既定は置かない: 書き漏れを黙って通さない)
                 err("S35", w + "/roles", "書く式 %s に roles (この式を呼んでよい役) が無い。直し方: roles に、この式を呼んでよい役を書く (門の roles の中から)" % e["key"])
+            else:                                  # S36 書く式の役 = その式が従う役の門の役 (全部を通る役 = 共通の部分)。門だけ・式だけを直すと、片方が古いまま判まで通っていた
+                role_sets = [set(g_.get("roles") or []) for g_ in doc["gates"] if g_.get("kind") == "role" and g_.get("key") in e["enforces"]]
+                if role_sets:
+                    want = sorted(set.intersection(*role_sets))
+                    if sorted(e["roles"]) != want:
+                        err("S36", w + "/roles", "書く式 %s の roles %s が、従う役の門の roles %s と違う" % (e["key"], sorted(e["roles"]), want))
             if e["scope"] == "shared" and idg is not None and not gk[idg["kind"]].get("may_write_shared"):
                 err("S12", w + "/scope", "身元の門 %s の操作は、tenant に閉じない表 (shared) を書けない" % idg["kind"])
         # S15 1 文・手続き無し
@@ -435,28 +552,34 @@ def semantic(doc, common, final=False):
             body_sql = body_sql[:-1]
         if ";" in body_sql:
             err("S15", w + "/sql", "文が 2 つ以上在る (; は末尾だけ)")
-        for word in FORBIDDEN_WORDS:
-            if re.search(r"(?<![a-z0-9_\.])%s(?![a-z0-9_])" % re.escape(word), body_sql):
-                err("S15", w + "/sql", "式に書けない語 %s" % word)
-        if not unwritten and not re.match(r"\s*(with|select|insert|update|delete)\b", body_sql):
+        for m in FORBIDDEN_RE.finditer(body_sql):
+            err("S15", w + "/sql", "式に書けない語 %s" % m.group(1))
+        if not unwritten and not SQL_HEAD_RE.match(body_sql):
             err("S15", w + "/sql", "式の頭が WITH・SELECT・INSERT・UPDATE・DELETE でない")
-        # S16 宣言した表が文に在る・文に在る public / bled の表が宣言に在る
+        # S16 宣言した表が文に在る・文に在る public / bled / app の表が宣言に在る
         for t in e["reads"] + e["writes"]:
-            if not unwritten and t.lower() not in sql:
+            if not unwritten and re.search(r"(?<![a-z0-9_])%s(?![a-z0-9_])" % re.escape(t.lower()), sql) is None:
                 err("S16", w, "宣言した表 %s が、式の文に無い" % t)
-        in_sql = set(re.findall(r"\b(?:from|join)\s+((?:public|bled)\.[a-z_][a-z0-9_]*)\b(?!\s*\()", sql))
-        in_sql_w = set(re.findall(r"\b(?:insert\s+into|update|delete\s+from)\s+((?:public|bled)\.[a-z_][a-z0-9_]*)\b", sql))
+        in_sql = set(FROM_JOIN_RE.findall(sql))
+        in_sql_w = set(WRITE_TBL_RE.findall(sql))
         for t in sorted(in_sql | in_sql_w):
             if t not in e["reads"] + e["writes"]:
                 err("S16", w, "式の文に在る表 %s が、reads / writes に無い" % t)
         for t in sorted(in_sql_w):
             if t not in e["writes"]:
                 err("S16", w, "式の文が書く表 %s が、writes に無い" % t)
+        # S38 読む式の select の列の名前 = cols (DB は、この名前を行の鍵にして返し、口は cols の名前で引く。片方だけ変えると、行の在る時だけ 500)
+        if e["rw"] == "r" and not unwritten:
+            names = select_names(e["sql"])
+            if names is not None and None in names:
+                err("S38", w + "/sql", "読む式 %s の select の %d 番目の列に名前が無い (as で名前を付ける)" % (e["key"], names.index(None) + 1))
+            elif names is not None and names != list(e["cols"]):
+                err("S38", w + "/cols", "読む式 %s の select の列の名前 %s が、cols %s と違う" % (e["key"], names, list(e["cols"])))
         if len(e["col_types"]) != len(e["cols"]):
             err("S07", w + "/col_types", "列の型 (col_types) の数 %d が、列 (cols) の数 %d と違う" % (len(e["col_types"]), len(e["cols"])))
         # S32 式が見る門
-        authz_keys = [g["key"] for g in gates if gk.get(g["kind"], {}).get("authz")]
-        in_sql_gates = re.findall(r"bled\.gate_ok\('([a-z0-9_]+)'\)", strip_sql(e["sql"], keep_strings=True))
+        sql_ks = strip_sql(e["sql"], keep_strings=True) if not unwritten else ""
+        in_sql_gates = GATE_OK_RE.findall(sql_ks)
         for g_ in e["enforces"]:
             if g_ not in authz_keys:
                 err("S32", w + "/enforces", "式が見る門 %s が、契約の権限の門に無い" % g_)
@@ -465,6 +588,12 @@ def semantic(doc, common, final=False):
         for g_ in in_sql_gates:
             if g_ not in e["enforces"]:
                 err("S32", w + "/enforces", "式の文が見る門 %s が、enforces に無い" % g_)
+        # S37 式の文に書いた役の一覧 (bled.has_role(array[...])) = 契約の役の門の役。DB の守りを作る時 (guard gen-checks の lint) にだけ見ていて、判を押す時は素通りだった
+        role_union = sorted({x for g_ in doc["gates"] if g_.get("kind") == "role" for x in g_.get("roles") or []})
+        for m_ in HAS_ROLE_RE.finditer(" ".join(e["sql"]) if not unwritten else ""):
+            got = sorted(x.strip().strip("'") for x in m_.group(1).split(",") if x.strip())
+            if got != role_union:
+                err("S37", w + "/sql", "式 %s の文が名指す役 %s が、契約の役の門の roles %s と違う" % (e["key"], got, role_union))
         if e["rw"] == "w":
             for g_ in authz_keys:
                 if g_ not in e["enforces"]:
@@ -488,7 +617,7 @@ def semantic(doc, common, final=False):
             if a["src"] == {"const": "\u0001N"}:
                 err("S34", "%s/args/%d" % (w, j), "引数に null を渡す時は、src を {\"null\": true} と書く (口と式の間の約束の文字列を、定数として書かない)")
         nargs = len(e["args"])
-        used = [int(x) for x in re.findall(r"\$1\s*->>\s*(\d+)", sql)]
+        used = [int(x) for x in ARG_USE_RE.findall(sql)]
         if used and max(used) >= nargs:
             err("S16", w + "/args", "式の文が引数 %d を使うが、宣言は %d 個" % (max(used), nargs))
         # S17 権限の条件
@@ -522,8 +651,7 @@ def semantic(doc, common, final=False):
             elif a.startswith("c."):
                 err("S18", w + "/audit_emit", "共通の監査の種類 %s は、共通の式だけが書く" % a)
             else:
-                raw = "\n".join(e["sql"])
-                if not unwritten and (("'%s'" % ad["action"]) not in raw or ("'%s'" % ad["category"]) not in raw):
+                if not unwritten and (("'%s'" % ad["action"].lower()) not in sql_ks or ("'%s'" % ad["category"].lower()) not in sql_ks):
                     err("S18", w + "/sql", "監査の種類 %s の category / action が、式の文に固定で書かれていない" % a)
         if (e["rw"] == "w" and bool(e["audit_emit"])) != ("audit_col" in e):
             err("S18", w + "/audit_col", "audit_col は、書く式 (w) が自分で監査も書く時にだけ要る")
@@ -659,12 +787,18 @@ def semantic(doc, common, final=False):
         emitted, emitted_tx = set(), set()
         for r, t in resolved:
             for a in t.get("audit_emit", []):
-                emitted.add(a if not r.startswith("c.") else "c." + a)
-                emitted_tx.add((a, t.get("tx")))
+                ak = a if not r.startswith("c.") else "c." + a
+                emitted.add(ak)
+                emitted_tx.add((ak, t.get("tx")))
         for r, t in writers:
             # 監査が null の枝 = 監査の要る表に 1 行も書かない枝 (書く式を呼んでも 0 行)。受け入れが DB の変更で確かめる
             if b["audit"] is not None and r in b["must"] and t["audit_need"] and not any((a, t["tx"]) in emitted_tx for a in t["audit_need"]):
                 err("S20", w, "書く式 %s が要る監査 %s を、同じ transaction (tx %d) で書く式を、この枝は呼ばない" % (r, t["audit_need"], t["tx"]))
+        if by == "gate":                       # S39 門が断る時に残す監査は、枠が書く物 (共通の表のその門の種類の deny の audit)。契約が別の事を言っても、binary は同じ監査を書く
+            gk_ = next((g_ for g_ in doc["gates"] if g_.get("key") == b.get("gate")), None)
+            deny_ = (gk.get(gk_["kind"], {}).get("deny") or [{}])[0] if gk_ is not None else {}
+            if gk_ is not None and b["audit"] != deny_.get("audit"):
+                err("S39", w + "/audit", "門 %s の枝の監査 %s が、枠が書く監査 %s (共通の表の門の種類 %s) と違う" % (b.get("gate"), b["audit"], deny_.get("audit"), gk_["kind"]))
         if b["audit"] is not None:
             a = b["audit"]
             if (c_audits.get(a[2:]) if a.startswith("c.") else doc["audits"].get(a)) is None:
@@ -778,14 +912,15 @@ def semantic(doc, common, final=False):
         if not pointer_exists(doc, p):
             err("S26", "/unknown", "未確認の印 %s が指す場所が無い" % p)
     # S27 受け入れの記録
-    h = body_sha256(doc)
-    for i, a in enumerate(doc["accept"]):
-        if a["rev"] > doc["rev"]:
-            err("S27", "/accept/%d" % i, "受け入れの版が、契約の版より新しい")
-        if a["rev"] == doc["rev"] and a["body_sha256"] != h:
-            err("S27", "/accept/%d" % i, "今の版の受け入れの記録の指紋が、契約の中身と違う (契約を変えたら rev を上げる)")
-        if a["built"] > a["known"]:
-            err("S27", "/accept/%d" % i, "作った枝が、分かっている枝より多い")
+    if doc["accept"]:
+        h = body_sha256(doc)
+        for i, a in enumerate(doc["accept"]):
+            if a["rev"] > doc["rev"]:
+                err("S27", "/accept/%d" % i, "受け入れの版が、契約の版より新しい")
+            if a["rev"] == doc["rev"] and a["body_sha256"] != h:
+                err("S27", "/accept/%d" % i, "今の版の受け入れの記録の指紋が、契約の中身と違う (契約を変えたら rev を上げる)")
+            if a["built"] > a["known"]:
+                err("S27", "/accept/%d" % i, "作った枝が、分かっている枝より多い")
 
     if exprs_unknown and exprs:
         err("S26", "/unknown", "式が 1 つでも入ったら、/exprs の印を外し、式ごとの印 (/exprs/番号/sql 等) にする")

@@ -6,9 +6,9 @@ DIR holds <id>.contract.json and <id>.exprno.json per operation (default: exampl
   the n-th contract (sorted by file name, 1-based), expression with number k in its exprno file and base b = contract["expr_base"] -> n*1000 + (k - b)
   common expressions c.<name> -> COMMON (c.ctx = 1, c.audit_perm = 3); their own rules are written in db/product.sql.
 Mapping of a contract expression to a rule row:
-  after [{expr, rows}]            rows true -> rr (must have returned a row), rows false -> req (must have been called)
+  after [{expr, rows|col}]        rows true or col -> rr (must have returned a row), rows false -> req (must have been called)
   max_calls                       mx
-  args with src ticket.tenant|user  binds 't' | 'u' (the argument must equal the ticket's tenant / user); other sources are free
+  args[].src                      ticket.tenant|user -> binds 't'|'u'; const/null -> binds 'k'; expr+arg -> binds 'a' (+ keep_a on target); expr+col -> binds 'c' (+ keep_c on target); input/mouth -> free
   audit_need (write expression)   aud = the "category|action" kinds it owes at commit
   audit_emit (audit expression)   akinds = the kinds it may write; the cause of each kind = every write expression of the contract that lists it in audit_need
 """
@@ -55,12 +55,44 @@ def build(contracts: list[tuple[dict, dict]]) -> dict[int, dict]:
         audits = c.get("audits") or {}
         kind_of = lambda a: f"{audits[a]['category']}|{audits[a]['action']}"      # noqa: E731
         writers = [e for e in c["exprs"] if e["rw"] == "w"]
+        ex_map = {e["key"]: e for e in c["exprs"]}
         keep_a, keep_c = set(), set()
         for e in c["exprs"]:
             n = dbno[e["key"]]
-            req, rr = [], []
+            req, rr, req_eq, req_any = [], [], [], []
             for a in e.get("after") or []:
-                (rr if a.get("rows") else req).append(ref(a["expr"]))
+                if "col" in a:
+                    tgt_key = a["expr"]
+                    if tgt_key.startswith("c."):
+                        raise ValueError(f"{c['id']}: expression {e['key']} after.col references common expression {tgt_key} (unsupported)")
+                    tgt = ex_map.get(tgt_key)
+                    if tgt is None:
+                        raise ValueError(f"{c['id']}: expression {e['key']} after references unknown expression {tgt_key}")
+                    cols = list(tgt.get("cols") or [])
+                    if a["col"] not in cols:
+                        raise ValueError(f"{c['id']}: expression {e['key']} after references unknown col {a['col']!r} of {tgt_key}")
+                    tgt_no = dbno[tgt_key]
+                    rr.append(tgt_no)
+                    req_eq.append([tgt_no, cols.index(a["col"]), a["eq"]])
+                    keep_c.add(tgt_no)
+                else:
+                    (rr if a.get("rows") else req).append(ref(a["expr"]))
+            for a in e.get("after_any") or []:
+                if "col" in a:
+                    tgt_key = a["expr"]
+                    if tgt_key.startswith("c."):
+                        raise ValueError(f"{c['id']}: expression {e['key']} after_any.col references common expression {tgt_key} (unsupported)")
+                    tgt = ex_map.get(tgt_key)
+                    if tgt is None:
+                        raise ValueError(f"{c['id']}: expression {e['key']} after_any references unknown expression {tgt_key}")
+                    cols = list(tgt.get("cols") or [])
+                    if a["col"] not in cols:
+                        raise ValueError(f"{c['id']}: expression {e['key']} after_any references unknown col {a['col']!r} of {tgt_key}")
+                    tgt_no = dbno[tgt_key]
+                    req_any.append({"e": tgt_no, "c": cols.index(a["col"]), "v": a["eq"]})
+                    keep_c.add(tgt_no)
+                else:
+                    req_any.append({"e": ref(a["expr"]), "r": bool(a.get("rows"))})
             binds = []
             for i, a in enumerate(e.get("args") or []):
                 s = a.get("src") or {}
@@ -77,16 +109,30 @@ def build(contracts: list[tuple[dict, dict]]) -> dict[int, dict]:
                     w = [w for w in c["exprs"][:c["exprs"].index(e)] if w["rw"] == "w" and any(a2.get("src") == s for a2 in w.get("args") or [])][-1]
                     binds.append([i, "a", ref(w["key"]), [a2.get("src") for a2 in w["args"]].index(s), None])
                     keep_a.add(ref(w["key"]))
-                elif "expr" in s and ("arg" in s or "col" in s):      # an argument / a result column of an earlier expression of this operation: taken by the database from the request's row
-                    src_e = next(x for x in c["exprs"] if x["key"] == s["expr"])
+                elif "expr" in s:
+                    tgt_key = s["expr"]
+                    if tgt_key.startswith("c."):
+                        raise ValueError(f"{c['id']}: expression {e['key']} arg {i} binds to common expression {tgt_key} (unsupported; common keep_a/keep_c live in product.sql)")
+                    tgt = ex_map.get(tgt_key)
+                    if tgt is None:
+                        raise ValueError(f"{c['id']}: expression {e['key']} arg {i} references unknown expression {tgt_key}")
+                    tgt_no = ref(tgt_key)
                     if "arg" in s:
-                        binds.append([i, "a", ref(s["expr"]), [x["name"] for x in src_e.get("args") or []].index(s["arg"]), None])
-                        keep_a.add(ref(s["expr"]))
+                        arg_names = [x["name"] for x in (tgt.get("args") or [])]
+                        if s["arg"] not in arg_names:
+                            raise ValueError(f"{c['id']}: expression {e['key']} arg {i} references unknown arg {s['arg']!r} of {tgt_key}")
+                        binds.append([i, "a", tgt_no, arg_names.index(s["arg"]), None])
+                        keep_a.add(tgt_no)
+                    elif "col" in s:
+                        cols = list(tgt.get("cols") or [])
+                        if s["col"] not in cols:
+                            raise ValueError(f"{c['id']}: expression {e['key']} arg {i} references unknown col {s['col']!r} of {tgt_key}")
+                        binds.append([i, "c", tgt_no, cols.index(s["col"]), None])
+                        keep_c.add(tgt_no)
                     else:
-                        binds.append([i, "c", ref(s["expr"]), (src_e.get("cols") or []).index(s["col"]), None])
-                        keep_c.add(ref(s["expr"]))
+                        raise ValueError(f"{c['id']}: expression {e['key']} arg {i} expr bind must name 'arg' or 'col'")
             roles = sorted(e.get("roles") or [])      # the roles the contract gives THIS expression (one source; the gates' enforces are not read)
-            r = dict(max_rows=int(e.get("max_rows", 0)), idem=str((c.get("idempotency") or {}).get("mode", "none")), roles=roles, kind=e["rw"], req=sorted(set(req)), rr=sorted(set(rr)), mx=int(e.get("max_calls", 1)), binds=binds, akinds=None, ac=None, emit=None,
+            r = dict(max_rows=int(e.get("max_rows", 0)), idem=str((c.get("idempotency") or {}).get("mode", "none")), roles=roles, kind=e["rw"], req=sorted(set(req)), rr=sorted(set(rr)), req_eq=req_eq, req_any=req_any, mx=int(e.get("max_calls", 1)), binds=binds, akinds=None, ac=None, emit=None,
                      aud=sorted(kind_of(a) for a in e.get("audit_need") or []), sac=None, keep_a=False, keep_c=False)
             if e["rw"] == "a":
                 ks = {}
@@ -194,14 +240,15 @@ def render(rows: dict[int, dict], exprs: dict[int, dict] | None = None, gate_sql
     if exprs:
         out.append("DELETE FROM bled.exprs WHERE query_no >= 1000;")
         out.append("INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES\n" + ",\n".join("(%d, '%s', %s, %s)" % (n, e["kind"], _dq(e["sql"]), _dq(e["descr"])) for n, e in sorted(exprs.items())) + ";")
-    out.append("INSERT INTO bled.x_expr (query_no, kind, req, rr, mx, binds, akinds, ac, emit, aud, sac, keep_a, keep_c, max_rows, idem, roles) VALUES")
+    out.append("INSERT INTO bled.x_expr (query_no, kind, req, rr, mx, binds, akinds, ac, emit, aud, sac, keep_a, keep_c, max_rows, idem, roles, req_eq, req_any) VALUES")
     vals = []
     for no in sorted(rows):
         r = rows[no]
-        vals.append("({no}, '{k}', {req}, {rr}, {mx}, {b}, {ak}, NULL, {em}, {aud}, NULL, {ka}, {kc}, {mr}, {idem}, {roles})".format(
+        vals.append("({no}, '{k}', {req}, {rr}, {mx}, {b}, {ak}, NULL, {em}, {aud}, NULL, {ka}, {kc}, {mr}, {idem}, {roles}, {req_eq}, {req_any})".format(
             no=no, k=r["kind"], req=_arr(r["req"]), rr=_arr(r["rr"]), mx=r["mx"], b=_json(r["binds"]),
             ak=_json(r["akinds"]) if r["akinds"] is not None else "NULL", em=("'" + r["emit"] + "'") if r["emit"] else "NULL",
-            aud=_txt_arr(r["aud"]), ka="true" if r["keep_a"] else "false", kc="true" if r["keep_c"] else "false", mr=r["max_rows"], idem=_dq(r["idem"]), roles=_txt_arr(r["roles"])))
+            aud=_txt_arr(r["aud"]), ka="true" if r["keep_a"] else "false", kc="true" if r["keep_c"] else "false", mr=r["max_rows"], idem=_dq(r["idem"]), roles=_txt_arr(r["roles"]),
+            req_eq=_json(r.get("req_eq") or []), req_any=_json(r.get("req_any") or [])))
     out.append(",\n".join(vals) + ";")
     out.append("RESET ROLE;")
     return "\n".join(out) + "\n"
