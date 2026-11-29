@@ -15,6 +15,285 @@ permissions:
   contents: read
 
 jobs:
+  layer2:
+    name: Layer 2 independent reference executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      BLED_LAYER2_PG: "1"
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: postgres
+      PGPASSWORD: bled-ci-only
+      POCL_MAX_PTHREAD_COUNT: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      JULIA_NUM_THREADS: "1"
+      DOTNET_GCHeapHardLimit: "0x10000000"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: bled-ci-only
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "3.5.4"
+      - name: Install reference interpreters, compilers and simulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends basex gnucobol iverilog ghdl lua5.4 php-cli php-xml ruby ocaml-nox swi-prolog-nox gfortran r-base-core gawk llvm pocl-opencl-icd erlang-base mono-mcs clojure texlive-latex-base
+          python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
+          npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0 quantum-circuit@0.9.252
+          echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
+      - name: Compare both executions with boundary oracles and published evidence
+        run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-evidence
+          path: |
+            layer2-ci.json
+          if-no-files-found: error
+
+  layer2-extended:
+    name: Additional language, shader and formal reference executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      DOTNET_GCHeapHardLimit: "0x10000000"
+      DOTNET_NOLOGO: "true"
+      DOTNET_PROCESSOR_COUNT: "2"
+      DOTNET_gcServer: "0"
+      ERL_FLAGS: "+S 2"
+      JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
+      OPENBLAS_NUM_THREADS: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      XDG_RUNTIME_DIR: /tmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install reference compilers, interpreters and Mesa
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gnucobol gnat gobjc fp-compiler elixir scala octave basex nix-bin glslang-tools spirv-cross mesa-vulkan-drivers libegl-mesa0
+          if ! command -v kotlinc >/dev/null; then sudo apt-get install -y kotlin; fi
+          sudo apt-get install -y --no-install-recommends elan
+          elan default leanprover/lean4:v4.19.0
+          python -m pip install ".[ingest]" moderngl==5.12.0 wgpu==0.24.0 amazon-braket-default-simulator==1.32.0 Mathics3==9.0.0 "setuptools<81" "numpy<2" "scipy<1.16"
+          npm install --prefix "$RUNNER_TEMP/abap-reference" @abaplint/transpiler-cli@2.14.41 @abaplint/runtime@2.14.41
+          echo "BLED_ABAP_TOOLS=$RUNNER_TEMP/abap-reference" >> "$GITHUB_ENV"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+          terraform_wrapper: false
+      - name: Fetch pinned reference artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bled-tools" "$RUNNER_TEMP/hcl-observer"
+          echo "$RUNNER_TEMP/bled-tools" >> "$GITHUB_PATH"
+          BLED_TLA_JAR="$RUNNER_TEMP/tla2tools-1.7.4.jar"
+          BLED_ALLOY_JAR="$RUNNER_TEMP/alloy-6.2.0.jar"
+          echo "BLED_TLA_JAR=$BLED_TLA_JAR" >> "$GITHUB_ENV"
+          echo "BLED_ALLOY_JAR=$BLED_ALLOY_JAR" >> "$GITHUB_ENV"
+          gh release download v1.7.4 --repo tlaplus/tlaplus --pattern tla2tools.jar --output "$BLED_TLA_JAR"
+          artifact=org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar
+          curl -fsSL --retry 2 "https://repo.maven.apache.org/maven2/$artifact" -o "$BLED_ALLOY_JAR" ||
+            curl -fsSL --retry 2 "https://maven-central.storage-download.googleapis.com/maven2/$artifact" -o "$BLED_ALLOY_JAR"
+          echo "6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d  $BLED_ALLOY_JAR" | sha256sum -c -
+          gh release download 4.4.1-stable --repo godotengine/godot --pattern Godot_v4.4.1-stable_linux.x86_64.zip --output "$RUNNER_TEMP/godot.zip"
+          unzip -p "$RUNNER_TEMP/godot.zip" Godot_v4.4.1-stable_linux.x86_64 > "$RUNNER_TEMP/bled-tools/godot4"
+          chmod +x "$RUNNER_TEMP/bled-tools/godot4"
+      - name: Build the HCL reference observer
+        run: |
+          cp repro/hcl-observe/main.go "$RUNNER_TEMP/hcl-observer/"
+          cd "$RUNNER_TEMP/hcl-observer"
+          go mod init bled-hcl-observe
+          go get github.com/hashicorp/hcl/v2@v2.23.0
+          go mod tidy
+          go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
+      - name: Run original and changed fixtures
+        run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-extended-evidence
+          path: |
+            extended.json
+          if-no-files-found: error
+
+  layer2-database:
+    name: Oracle PL/SQL and Neo4j Cypher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: bled-ci-only-A1
+          APP_USER: bled
+          APP_USER_PASSWORD: bled-ci-only
+        options: --health-cmd healthcheck.sh --health-interval 10s --health-timeout 5s --health-retries 24
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: none
+        ports: ["7687:7687"]
+        options: --health-cmd "cypher-shell 'RETURN 1'" --health-interval 10s --health-timeout 5s --health-retries 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[ingest]" neo4j==5.28.2
+      - run: python -X utf8 -B repro/layer2.py --suite database --check repro/layer2-results.json --out database.json
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-database-evidence
+          path: |
+            database.json
+  layer2-windows:
+    name: Microsoft Windows reference executions
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Power Query SDK and locate LocalDB
+        shell: pwsh
+        run: |
+          python -m pip install ".[ingest]"
+          $folder = Join-Path $env:RUNNER_TEMP "powerquery"
+          $zip = Join-Path $env:RUNNER_TEMP "pqtest.zip"
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/microsoft.powerquery.sdktools/2.160.2/microsoft.powerquery.sdktools.2.160.2.nupkg -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          (Join-Path $folder "tools") >> $env:GITHUB_PATH
+          $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
+      - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-windows-evidence
+          path: |
+            windows.json
+  layer2-metal:
+    name: Metal reference on macOS
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[ingest]"
+      - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-metal-evidence
+          path: |
+            metal.json
+  layer2-industrial:
+    name: Industrial and analog reference executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      BLED_OPENVAF_RELEASE: v24.0.2mob
+      BLED_MATIEC_REV: dd35fae5004b5c678a8e31d0afe96fd504f7166b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build MatIEC and install OpenVAF, ngspice and OpenModelica
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends autoconf automake bison flex ngspice python3-wxgtk4.0 python3-lxml python3-numpy xvfb xauth
+          python -m pip install ".[ingest]"
+          mkdir -p "$RUNNER_TEMP/industrial/bin"
+          cd "$RUNNER_TEMP/industrial"
+          curl -fsSL --retry 3 "https://github.com/beremiz/matiec/archive/$BLED_MATIEC_REV.tar.gz" | tar xz
+          cd "matiec-$BLED_MATIEC_REV"
+          autoreconf -fi
+          ./configure --prefix="$RUNNER_TEMP/industrial"
+          make -j4
+          cp iec2c "$RUNNER_TEMP/industrial/bin/"
+          echo "BLED_MATIEC_LIB=$PWD/lib" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/industrial"
+          curl -fsSL --retry 3 "https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/$BLED_OPENVAF_RELEASE/openvaf-r-$BLED_OPENVAF_RELEASE-linux-x86_64.tar.gz" | tar xz
+          install -m 755 "$(find . -type f -name openvaf-r | head -1)" bin/openvaf-r
+          curl -fsSL --retry 3 https://github.com/beremiz/beremiz/archive/7a0551ff132fc568e11357b60260fdf56d29c343.tar.gz | tar xz
+          echo "BLED_BEREMIZ=$PWD/beremiz-7a0551ff132fc568e11357b60260fdf56d29c343" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://github.com/imr/ngspice/archive/724dc77b9153dc75eaec474b1f7a44f1fcf5f362.tar.gz | tar xz
+          (
+            cd ngspice-724dc77b9153dc75eaec474b1f7a44f1fcf5f362
+            ./autogen.sh
+            ./configure --prefix="$RUNNER_TEMP/industrial" --enable-osdi --without-x --without-readline
+            make -j4 > "$RUNNER_TEMP/ngspice-build.log" || { tail -80 "$RUNNER_TEMP/ngspice-build.log"; exit 1; }
+            make install > /dev/null
+          )
+          docker pull openmodelica/openmodelica:v1.25.3-minimal
+          cat > bin/omc <<'SCRIPT'
+          #!/bin/sh
+          exec docker run --rm --network=none --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work openmodelica/openmodelica:v1.25.3-minimal omc "$@"
+          SCRIPT
+          chmod +x bin/omc
+          echo "$RUNNER_TEMP/industrial/bin" >> "$GITHUB_PATH"
+      - name: Extract the standalone LinuxCNC RS274 interpreter
+        shell: bash
+        run: |
+          scratch="$RUNNER_TEMP/rs274"
+          mkdir -p "$scratch/debs" "$scratch/root" "$scratch/bin"
+          timeout 180 docker run --rm --cpus=2 --memory=768m \
+            --mount "type=bind,source=$scratch/debs,target=/debs" \
+            --workdir /debs debian:bookworm-slim sh -exc '
+              apt-get -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update
+              apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 download \
+                linuxcnc-uspace libboost-python1.74.0 libpython3.11 \
+                libpython3.11-minimal libpython3.11-stdlib
+            '
+          for package in "$scratch/debs/"*.deb; do
+            dpkg-deb --extract "$package" "$scratch/root"
+          done
+          cat > "$scratch/bin/rs274" <<'SCRIPT'
+          #!/bin/sh
+          root="$(dirname "$0")/../root"
+          export LD_LIBRARY_PATH="$root/usr/lib/linuxcnc:$root/usr/lib:$root/usr/lib/x86_64-linux-gnu"
+          export PYTHONHOME="$root/usr"
+          exec "$root/usr/bin/rs274" "$@"
+          SCRIPT
+          chmod +x "$scratch/bin/rs274"
+          package="$(find "$scratch/debs" -maxdepth 1 -name 'linuxcnc-uspace_*.deb' -print -quit)"
+          test -f "$package"
+          dpkg-deb --field "$package" Package Version
+          echo "BLED_LINUXCNC_DEB=$package" >> "$GITHUB_ENV"
+          echo "$scratch/bin" >> "$GITHUB_PATH"
+      - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer2-industrial-evidence
+          path: |
+            industrial.json
+
   shipping:
     name: Rust and C shipping fees to Python and JavaScript
     runs-on: ubuntu-24.04
@@ -68,6 +347,14 @@ jobs:
       - name: Compare 64 Python forms with both published tables
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: python -X utf8 -B repro/decompile_forms.py --check-docs
+
+      - name: Compare all 82 layer-one source profiles with both tables
+        run: |
+          python -m pip install ".[ingest]"
+          python -X utf8 -B repro/layer1.py --check-docs
+          python -X utf8 -B repro/layer1.py --case cobol --out evidence
+          python -m bled ingest read cobol evidence/cobol/original.src -o field.json
+          python -m bled ingest verify cobol evidence/cobol/original.src field.json
 
   postgres:
     name: PostgreSQL ${{ matrix.postgres }} operation tests
