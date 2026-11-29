@@ -168,7 +168,7 @@
    "key": "gate_g1",
    "by": "gate",
    "gate": "g1",
-   "audit": null,
+   "audit": "c.unauth",
    "must": [
     "c.ctx"
    ],

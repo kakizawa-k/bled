@@ -49,7 +49,7 @@
    "change": "same"
   },
   {
-   "key": "g3",
+   "key": "g2",
    "kind": "role",
    "roles": [
     "admin"
@@ -90,7 +90,7 @@
    "writes": [],
    "args": [],
    "cols": [
-    "g3"
+    "g2"
    ],
    "col_types": [
     "text"
@@ -107,7 +107,7 @@
    "audit_need": [],
    "audit_emit": [],
    "sql": [
-    "select bled.has_role(array['admin'])::text as g3"
+    "select bled.has_role(array['admin'])::text as g2"
    ]
   },
   {
@@ -120,7 +120,7 @@
     "row"
    ],
    "enforces": [
-    "g3"
+    "g2"
    ],
    "reads": [
     "app.tickets"
@@ -160,7 +160,7 @@
    "audit_need": [],
    "audit_emit": [],
    "sql": [
-    "select status from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and bled.gate_ok('g3')"
+    "select status from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and bled.gate_ok('g2')"
    ]
   },
   {
@@ -173,7 +173,7 @@
     "row"
    ],
    "enforces": [
-    "g3"
+    "g2"
    ],
    "reads": [],
    "writes": [
@@ -215,7 +215,7 @@
    ],
    "audit_emit": [],
    "sql": [
-    "delete from app.ticket_messages where tenant_id = bled.tenant() and ticket_id::text = $1->>1 and bled.gate_ok('g3')"
+    "delete from app.ticket_messages where tenant_id = bled.tenant() and ticket_id::text = $1->>1 and bled.gate_ok('g2')"
    ],
    "roles": [
     "admin"
@@ -231,7 +231,7 @@
     "row"
    ],
    "enforces": [
-    "g3"
+    "g2"
    ],
    "reads": [],
    "writes": [
@@ -273,7 +273,7 @@
    ],
    "audit_emit": [],
    "sql": [
-    "delete from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and status = 'closed' and bled.gate_ok('g3')"
+    "delete from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and status = 'closed' and bled.gate_ok('g2')"
    ],
    "roles": [
     "admin"
@@ -380,7 +380,7 @@
    "key": "gate_g1",
    "by": "gate",
    "gate": "g1",
-   "audit": null,
+   "audit": "c.unauth",
    "must": [
     "c.ctx"
    ],
@@ -390,9 +390,9 @@
    "built": true
   },
   {
-   "key": "gate_g3",
+   "key": "gate_g2",
    "by": "gate",
-   "gate": "g3",
+   "gate": "g2",
    "audit": "c.permission_denied",
    "must": [
     "c.ctx",

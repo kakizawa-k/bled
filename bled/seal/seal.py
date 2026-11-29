@@ -86,12 +86,29 @@ def sign(payload, priv_path=None, seed=None):
         return ED.sign(seed, payload)
 
 
+def _ed_verify(pub, msg, sig):
+    if not isinstance(pub, (bytes, bytearray)) or len(pub) != 32 or not isinstance(sig, (bytes, bytearray)) or len(sig) != 64:
+        return False
+    try:
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from cryptography.exceptions import InvalidSignature
+        try:
+            ed25519.Ed25519PublicKey.from_public_bytes(bytes(pub)).verify(bytes(sig), msg)
+            return True
+        except InvalidSignature:
+            return False
+    except ImportError:
+        return ED.verify(pub, msg, sig)
+
+
 def verify_py(seal, pub, bundle_b=None, lib_b=None, floor_min=0):
     """手元の独立の実装 (OpenSSL) での確かめ。戻り = (0 = 載せてよい / 31・33・34・35 = 実行系と同じ終了コード, 文)。"""
     if len(seal) != SEAL_LEN or seal[:4] != MAGIC:
         return 31, t("no seal, or the seal has the wrong shape", "判が無い・形が違う")
+    if not isinstance(pub, (bytes, bytearray)) or len(pub) != 32:
+        return 34, t("the public key is not a valid Ed25519 key (32 bytes)", "公開鍵が Ed25519 の鍵 (32 byte) として読めない")
     try:
-        sig_ok = ED.verify(pub, seal[:PAYLOAD_LEN], seal[PAYLOAD_LEN:])
+        sig_ok = _ed_verify(pub, seal[:PAYLOAD_LEN], seal[PAYLOAD_LEN:])
     except (ValueError, TypeError, IndexError, AssertionError):          # a public key of the wrong length or shape
         return 34, t("the public key is not a valid Ed25519 key (32 bytes)", "公開鍵が Ed25519 の鍵 (32 byte) として読めない")
     if not sig_ok:
@@ -241,7 +258,7 @@ def verify_store(store, pub, floor_min=0):
         sig = (st / "MANIFEST.sig").read_bytes()
     except OSError:
         return (0, "ok") if "manifest" in VERIFY_FAULT else (36, t("the seal manifest is missing: seal again", "封の記録 (MANIFEST) が無い (押し直す)"))
-    if "sig" not in VERIFY_FAULT and (len(sig) != 64 or not ED.verify(pub, MANIFEST_MAGIC + sha(seal) + mj, sig)):
+    if "sig" not in VERIFY_FAULT and (len(sig) != 64 or not _ed_verify(pub, MANIFEST_MAGIC + sha(seal) + mj, sig)):
         return 34, t("the signature of the seal manifest does not match", "封の記録の署名が合わない")
     try:
         want = json.loads(mj.decode("utf-8"))["files"]
@@ -400,17 +417,40 @@ def _sign_store(store, version, floor, priv_path=None, ctx=None, admit_fn=None, 
     if C.gate_on("seal_snapshot") and store_read(store) != snap:
         return dict(ok=False, why=t("the store changed while it was being sealed (a file was written, added or removed after the sealing tool read it): nothing is sealed [fix: make sure nothing else writes to the store, then seal again]",
                                     "封を押している最中に、store が変わった (読んだ後で、file が書かれた・足された・消えた): 判を押さない [直し方: ほかの物が store に書かない様にして、押し直す]"))
-    payload = C.timed("seal_payload", lambda: make_payload(version, floor, sha(bund), sha(lib), expr_fingerprint(items), info["nmouths"]))
-    seal = payload + C.timed("seal_sign", lambda: sign(payload, priv_path))
+    bund_sha = sha(bund)
+    priv_seed = Path(priv_path or KEYS / "seal.priv").read_bytes()
+    payload = C.timed("seal_payload", lambda: make_payload(version, floor, bund_sha, sha(lib), expr_fingerprint(items), info["nmouths"]))
+    seal = payload + C.timed("seal_sign", lambda: sign(payload, seed=priv_seed))
     store = Path(store)
-    bj = json.dumps(dict(allow_off=info["allow_off"], nmouths=info["nmouths"], nroutes=info["nroutes"], blob_off=info["blob_off"], bundle_sha256=sha(bund).hex(), version=version, floor=floor)).encode("utf-8")
+    bj = json.dumps(dict(allow_off=info["allow_off"], nmouths=info["nmouths"], nroutes=info["nroutes"], blob_off=info["blob_off"], bundle_sha256=bund_sha.hex(), version=version, floor=floor)).encode("utf-8")
     (store / "BUNDLE.bin").write_bytes(bund)
     (store / "BUNDLE.json").write_bytes(bj)
     (store / "SEAL.bin").write_bytes(seal)
     files = store_files(store, snap)                        # 封の記録: 最初に読んだ byte の hash (置き場を読み直さない) + 今ここで書いた束の 2 file
-    files["BUNDLE.bin"], files["BUNDLE.json"] = sha(bund).hex(), sha(bj).hex()
+    files["BUNDLE.bin"], files["BUNDLE.json"] = bund_sha.hex(), sha(bj).hex()
     mj = json.dumps(dict(files=files), sort_keys=True, separators=(",", ":")).encode("utf-8")      # store の他の file (契約・流れ・路の表・許可の表 …) を、同じ鍵の署名で覆う
     (store / "MANIFEST.json").write_bytes(mj)
-    (store / "MANIFEST.sig").write_bytes(sign(MANIFEST_MAGIC + sha(seal) + mj, priv_path))
+    (store / "MANIFEST.sig").write_bytes(sign(MANIFEST_MAGIC + sha(seal) + mj, seed=priv_seed))
     info["declared_not_enforced"] = whole.not_enforced(store / "figures", files={k[len("figures/"):]: v for k, v in snap.items() if k.startswith("figures/") and not isinstance(v, str)})
     return dict(ok=True, why="", seal=seal, bundle=bund, info=info)
+
+
+def sign_bsl2(version, floor, assets, priv_path=None, seed=None):
+    """BSL2 multi-asset Ed25519 seal (units, AI model weights, GPU PTX/SPIR-V kernels, manifests).
+
+    assets: iterable of (kind_ascii, name_ascii, bytes_or_32B_sha256).
+    """
+    from bled.wasm_entry import seams as _S
+    norm = [(k, n, d if isinstance(d, bytes) and len(d) == 32 else sha(d)) for k, n, d in assets]
+    return _S.seal_bsl2(version, floor, norm, lambda p: sign(p, priv_path=priv_path, seed=seed))
+
+
+def verify_bsl2_py(sealed, pub, expected_assets=None, floor_min=0):
+    """Verify a BSL2 multi-asset Ed25519 seal. Returns (code, info_or_reason) with 0/31/33/34/35."""
+    from bled.wasm_entry import seams as _S
+    def _ver(payload, sig):
+        try:
+            return _ed_verify(pub, payload, sig)
+        except (ValueError, TypeError, IndexError, AssertionError):
+            return False
+    return _S.verify_bsl2(sealed, _ver, expected_assets=expected_assets, floor_min=floor_min)

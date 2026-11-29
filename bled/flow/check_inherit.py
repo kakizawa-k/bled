@@ -228,7 +228,7 @@ def range_covered(cond_exprs, body_local, fname, key, val):
 
 
 # ───────────────────────── 型の検査 ─────────────────────────
-def scan(contract, figure, common, sql_override=None):
+def scan(contract, figure, common, sql_override=None, flow_errors=None):
     """戻り = 当たった所の一覧 [{type, at, detail, fix}]。sql_override = 式の key → 文 (写した時の、道具の文で数える時)。"""
     hits = []
     liftable = set()
@@ -355,10 +355,13 @@ def scan(contract, figure, common, sql_override=None):
     wkeys = {e[1] for e in all_exprs if e[0] == "write"}
     if wkeys and not any(x["rw"] == "a" for x in contract["exprs"]) and any(exprs.get(k, {}).get("writes") for k in wkeys):
         hit("N05", "/exprs", "書く式 %s を呼ぶのに、監査の式が契約に無い" % sorted(wkeys))
-    try:
-        E, _i, _a = CF.check_pair(contract, figure, common)
-    except Exception:
-        E = []
+    if flow_errors is not None:
+        E = flow_errors
+    else:
+        try:
+            E, _i, _a = CF.check_pair(contract, figure, common)
+        except Exception:
+            E = []
     for code, where, msg in E:
         if code == "F38" and not any(x in msg or where == x for x in liftable):
             hit("N07", where, msg)
@@ -506,18 +509,16 @@ def null_derefs(steps, path, figure):
             expr(e[2], nn | ({t1} if t1 else set()), nullable, at)
             expr(e[3], nn | ({t0} if t0 else set()), nullable, at)
             return
-        for x in e[1:]:
-            if isinstance(x, list):
-                if x and isinstance(x[0], str) and x[0] in EXPR_KINDS:
-                    expr(x, nn, nullable, at)
+        def _walk_sub(node):
+            if isinstance(node, list):
+                if node and isinstance(node[0], str) and node[0] in EXPR_KINDS:
+                    expr(node, nn, nullable, at)
                 else:
-                    for y in x:
-                        if isinstance(y, list) and y and isinstance(y[0], str) and y[0] in EXPR_KINDS:
-                            expr(y, nn, nullable, at)
-                        elif isinstance(y, list):
-                            for z in y:
-                                if isinstance(z, list) and z and isinstance(z[0], str) and z[0] in EXPR_KINDS:
-                                    expr(z, nn, nullable, at)
+                    for item in node:
+                        _walk_sub(item)
+
+        for x in e[1:]:
+            _walk_sub(x)
 
     def block(steps, p, nn, nullable):
         nn, nullable = set(nn), set(nullable)

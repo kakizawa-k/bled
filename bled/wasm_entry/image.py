@@ -170,7 +170,9 @@ def emit_glue(uB, used, missing):
             a.reloc(21)
             a.raw('48 BE')
             a.reloc(22)
-            a.raw('C7 45 10 FF FF FF FF 48 89 65 08')
+            a.raw('C7 45 10')
+            a.i32(uB.max_depth + 1)
+            a.raw('48 89 65 08')
             for i in range(nin):
                 a.raw('49 8B 40 %02X 48 89 47 %02X' % (8 * i, 8 * i))
             a.raw('48 81 C7')
@@ -186,13 +188,12 @@ def emit_glue(uB, used, missing):
             a.raw('C3')
     return emit
 
-def mkctx(u, membase, ops, stack_cells, maxpages, fuel, frames=0):
+def mkctx(u, membase, ops, stack_cells, maxpages, fuel):
     ctx = [0] * 512
     ctx[0] = u.G + u.mem_min * 65536
-    ctx[2] = 4294967295 | u.max_depth << 32
+    ctx[2] = ((u.max_depth + 1) & 0xFFFFFFFF) | (u.max_depth << 32)
     ctx[3], ctx[4], ctx[6] = (u.mem_min, maxpages, membase)
-    ctx[10], ctx[11] = (fuel, ops + 8 * stack_cells)
-    ctx[14] = frames + (u.max_depth + 1) * native.FRAME
+    ctx[10], ctx[11], ctx[14] = (fuel, ops + 8 * stack_cells, ops)
     return struct.pack('<512Q', *ctx)
 
 def mktable(u, code_addr, pmap, size):
@@ -277,7 +278,7 @@ def build(uA, uB, out_path, fuel=1 << 62, stack_cells=1 << 20, entry='_start'):
         return BASE + state_rva + off
     A = _fn2
     ca, cb = (BASE + text_rva, BASE + text_rva + offB)
-    raw = mkctx(uA, A(o_memA), A(o_opsA), stack_cells, maxA, fuel, A(o_frA)) + mkctx(uB, A(o_memB), A(o_opsB), cellsB, uB.mem_min, 1 << 62, A(o_frB)) + mktable(uA, ca, pmA, tA) + mktable(uB, cb, pmB, tB) + uB.data + bytes(memB - len(uB.data)) + uA.data
+    raw = mkctx(uA, A(o_memA), A(o_opsA), stack_cells, maxA, fuel) + mkctx(uB, A(o_memB), A(o_opsB), cellsB, uB.mem_min, 1 << 62) + mktable(uA, ca, pmA, tA) + mktable(uB, cb, pmB, tB) + uB.data + bytes(memB - len(uB.data)) + uA.data
     addrA = {0: A(o_tA), 2: A(o_ctxA), 3: A(o_opsA), 4: A(o_frA), 20: A(o_ctxB), 21: A(o_opsB), 22: A(o_frB)}
     addrB = {0: A(o_tB), 2: A(o_ctxB), 3: A(o_opsB), 4: A(o_frB), 23: A(o_ctxA)}
     bx = {n: i for n, i in uB.exports}

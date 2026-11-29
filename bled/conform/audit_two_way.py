@@ -579,7 +579,7 @@ def run_suite(mod, good, cases, common, quiet=True, skip=()):
 
 
 def main(argv):
-    common_path = Path(argv[argv.index("--common") + 1]) if "--common" in argv else HERE.parent / "contract_tools" / "common.json"
+    common_path = Path(argv[argv.index("--common") + 1]) if "--common" in argv else HERE.parent / "contract" / "common.json"
     common = json.loads(common_path.read_text(encoding="utf-8"))
     if "--one" in argv:
         c, f, raw, names, exprno = conform.load_op(argv[argv.index("--one") + 1])

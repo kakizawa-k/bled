@@ -30,15 +30,20 @@ class Obj:
         self.items = list(items or [])
 
 
+_PRIM = (int, str, bool, type(None))
+
+
 def freeze(a):
+    if type(a) in _PRIM:
+        return a
     if isinstance(a, Obj):
         if a.kind == "list":
             return ("list", tuple(freeze(x) for x in a.items))
         return ("dict", tuple((freeze(k), freeze(v)) for k, v in a.items))
     if isinstance(a, tuple):
-        return tuple(freeze(x) for x in a)
+        return tuple(x if type(x) in _PRIM else freeze(x) for x in a)
     if isinstance(a, list):
-        return tuple(freeze(x) for x in a)
+        return tuple(x if type(x) in _PRIM else freeze(x) for x in a)
     if isinstance(a, float):
         return ("cf", repr(a))
     return a

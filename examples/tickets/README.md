@@ -64,11 +64,12 @@ These are limits of the package, not of the sample. Nothing in the package was c
 
 ## Database side (`db/product.sql`)
 
-`db/product.sql` (written by `gen.py` from the contracts) holds the hooks, the privileges and row policies of the mouth role, and the expressions. Two role gates
-need two keys (`g2` agent or admin, `g3` admin only) because `bled.gate_ok(key)` is one function for the whole world. `python -m bled demo --example tickets
---pg-bin <PostgreSQL bin dir> --work <new dir>` gets as far as: guard installed from these tables and expressions (`check all 0, sealed`), SCRAM login checks (3 of 3).
-It then stops: the HTTP scenario and route table in `bled/demo.py` are written for the notes example (it queries `app.notes`). `run_guard.py` asks that database, with
-the guard's own drift check, about contract faults (6 of 6 found; see its header for how to run it).
+`db/product.sql` holds the hooks, the privileges and row policies of the mouth role. The expressions of the operations, their rules and the role gate are
+generated from the contracts (`python -m bled.guard gen-checks`). The role gate is keyed `'<contract id>/<gate key>'`, so every operation may name its role gate
+`g2`, whatever roles it allows. `python -m bled demo --example tickets --pg-bin <PostgreSQL bin dir> --work <new dir>` installs the guard (`check all 0, sealed`),
+checks SCRAM logins (3 of 3) and sends 60 requests over HTTP to the reference runtime and the real database (other tenants' rows reached: 0). The attack set is
+written for the notes example and is skipped here. `run_guard.py` asks that database, with the guard's own drift check, about contract faults (6 of 6 found; see
+its header for how to run it).
 
 Findings from this step: (a) a `has_role(array[...])` inside the SQL of a read must equal the operation's own role gates, so row visibility that depends on the role cannot sit in
 one operation: it is split into 04/10 (own tickets) and 13/14 (desk). (b) the check of the installed database compares the roles in every expression's SQL with the union of the

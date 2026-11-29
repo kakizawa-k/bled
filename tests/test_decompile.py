@@ -745,6 +745,37 @@ class DecompileTest(unittest.TestCase):
         with self.assertRaises(FP.Unreadable):
             FP.from_python("def main():\n    z = 1e999\n", {})
 
+    def test_decompile_precision_edge_cases(self):
+        # 1. Negative zero (-0.0) survives round-trip cleanly (no UnaryOp failure)
+        flow_nz = copy.deepcopy(load_ops()[0]["flow"])
+        flow_nz["main"]["steps"].insert(0, {"op": "set", "to": "nz", "v": ["c", -0.0]})
+        src_nz, meta_nz, _ = TP.to_python(flow_nz)
+        back_nz = FP.from_python(src_nz, meta_nz)
+        self.assertEqual(TP.canon(back_nz), TP.canon(flow_nz))
+        # 2. Negative numeric literals and single-type except are accepted cleanly
+        edited = "def main():\n    x = -42\n    y = -1.5\n    try:\n        z = x\n    except KeyError:\n        z = 0\n"
+        fl = FP.from_python(edited, {})
+        self.assertEqual(fl["main"]["steps"][0]["v"], ["c", -42])
+        self.assertEqual(fl["main"]["steps"][1]["v"], ["c", -1.5])
+        self.assertEqual(fl["main"]["steps"][2]["catch"][0]["types"], ["KeyError"])
+        # 3. flow.one(...) expression round-trips cleanly without raw fallback
+        flow_one = copy.deepcopy(load_ops()[0]["flow"])
+        flow_one["main"]["steps"].insert(0, {"op": "set", "to": "x", "v": ["one", ["l", "xs"]]})
+        src_one, meta_one, stats_one = TP.to_python(flow_one)
+        self.assertEqual(stats_one["raw"], 0)
+        self.assertIn("flow.one(xs)", src_one)
+        self.assertEqual(TP.canon(FP.from_python(src_one, meta_one)), TP.canon(flow_one))
+        # 4. Asymmetric/reserved definitions must be refused with line-numbered Unreadable
+        for bad_src in (
+            "def main(*args):\n    pass\n",
+            "def main(**kw):\n    pass\n",
+            "def main():\n    for flow in xs:\n        pass\n",
+            "def main():\n    pass\n\ndef helper(flow):\n    return 1\n",
+            "def main():\n    try:\n        x = 1\n    except KeyError as flow:\n        pass\n",
+        ):
+            with self.assertRaises(FP.Unreadable, msg=bad_src):
+                FP.from_python(bad_src, {})
+
 
 if __name__ == "__main__":
     unittest.main()

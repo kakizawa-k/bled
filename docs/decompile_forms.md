@@ -1,6 +1,6 @@
 # Which Python-view forms reach a running Bled binary?
 
-On Windows x64 with CPython 3.12.13, all **64/64** fixtures read back as the same flow. The emitter produced **53** BLEX binaries. All **53** ran to the expected response in the reference VM. The public `bled emit` command wrote all **53** binaries, each byte-for-byte equal to the corresponding tested binary.
+On Windows x64 with CPython 3.12.13, all **64/64** fixtures read back as the same flow. The emitter produced **55** BLEX binaries. All **55** ran to the expected response in the reference VM. The public `bled emit` command wrote all **55** binaries, each byte-for-byte equal to the corresponding tested binary.
 
 Measured on 2026-11-28 on a working tree based on public commit `9369965` with support for bare procedure returns in the CLI. The earlier counts of 23/64 and 52/64 were recorded before and after the emitter was extended. The original 64 inputs could not be located. This table defines a new, reproducible inventory. Its counts apply to the specific snippets and inputs below. The relationship between individual rows and the historical suite is unknown.
 
@@ -34,7 +34,7 @@ The first command reruns every row and checks both published tables. The second 
 | 2 | `const.bool` | `value = False` | yes | yes | yes | yes |
 | 3 | `const.int` | `value = 17` | yes | yes | yes | yes |
 | 4 | `const.text` | `value = 'notes'` | yes | yes | yes | yes |
-| 5 | `const.float` | `value = 1.5` | yes | no | no | - |
+| 5 | `const.float` | `value = 1.5` | yes | yes | yes | yes |
 | 6 | `const.list` | `value = flow.c([3, 1])` | yes | no | no | - |
 | 7 | `local` | `x = 11`<br>`value = x` | yes | yes | yes | yes |
 | 8 | `attribute` | `value = user.tenant_id` | yes | yes | yes | yes |
@@ -82,7 +82,7 @@ The first command reruns every row and checks both published tables. The second 
 | 50 | `builtin.sum_start` | `value = sum([2, 5], 4)` | yes | no | no | - |
 | 51 | `for.name` | `value = 0`<br>`for x in [2, 7]:`<br>`value = x` | yes | yes | yes | yes |
 | 52 | `for.items` | `value = []`<br>`for pair in {'a': 3}.items():`<br>`value = [pair[0], pair[1]]` | yes | yes | yes | yes |
-| 53 | `for.unpack` | `value = 0`<br>`for a, b in [[2, 7]]:`<br>`value = b` | yes | no | no | - |
+| 53 | `for.unpack` | `value = 0`<br>`for a, b in [[2, 7]]:`<br>`value = b` | yes | yes | yes | yes |
 | 54 | `try.except` | `try:`<br>`value = {'a': 3}['missing']`<br>`except (KeyError,):`<br>`value = 'caught'` | yes | no | no | - |
 | 55 | `main.return` | `return {'items': [rows, 7]}` | yes | no | no | - |
 | 56 | `proc.call` | `value = fns.echo('ok')`<br>`def echo(x):`<br>`return x` | yes | yes | yes | yes |
@@ -98,5 +98,5 @@ The first command reruns every row and checks both published tables. The second 
 ## Reading the boundaries
 
 - **Procedure returns (56–57).** `bled emit` writes both the procedure returning a value and the procedure with a bare `return`. The latter returns JSON `null` to the caller. `main` still requires `flow.end` on its success path (55).
-- **Eleven cases stop at the emitter.** They are the float and list constants (5–6), object identity with two non-null operands (23–24), `str.startswith` (35), consuming `dict.items()` as a value (40), `sum` with a start value (50), tuple unpacking in a loop target (53), `try` (54), `return` in `main` (55), and the explicit `flow.commit()` expression (58).
+- **Nine cases stop at the emitter.** They are the list constant (6), object identity with two non-null operands (23–24), `str.startswith` (35), consuming `dict.items()` as a value (40), `sum` with a start value (50), `try` (54), `return` in `main` (55), and the explicit `flow.commit()` expression (58).
 - **Context changes the result.** Building a list (10), identity tests against `None` (21–22), and iterating over `items()` with one loop variable (52) all run. Row 54 uses the reader's tuple spelling, `except (KeyError,):`. The shorter `except KeyError:` was separately tried and refused at readback.

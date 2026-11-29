@@ -1,6 +1,6 @@
 # Python表現のどの形式をBledのバイナリで実行できるか
 
-Windows x64・CPython 3.12.13で、**64/64件**が元と同じフローに読み戻せました。内部の出し手は**53件**のBLEXバイナリを生成し、**53件すべて**が参照VMで期待した応答を返しました。公開コマンド `bled emit` も同じ**53件**を書き出し、それぞれ実行したバイナリとバイト単位で一致しました。
+Windows x64・CPython 3.12.13で、**64/64件**が元と同じフローに読み戻せました。内部の出し手は**55件**のBLEXバイナリを生成し、**55件すべて**が参照VMで期待した応答を返しました。公開コマンド `bled emit` も同じ**55件**を書き出し、それぞれ実行したバイナリとバイト単位で一致しました。
 
 測定日は2026-11-28、公開コミット `9369965` に手続き内の値なし `return` をCLIで受け付ける修正を加えて測定しました。過去の23/64と52/64は、出し手の拡張前と拡張後の記録です。当時の64入力の全一覧は特定できなかったため、今回は追試できる64ケースを新たに固定しました。結果は以下の入力と文脈での実測です。旧集計との行単位の対応は未確認です。
 
@@ -34,7 +34,7 @@ python -X utf8 -B repro/decompile_forms.py --json
 | 2 | `const.bool` | `value = False` | yes | yes | yes | yes |
 | 3 | `const.int` | `value = 17` | yes | yes | yes | yes |
 | 4 | `const.text` | `value = 'notes'` | yes | yes | yes | yes |
-| 5 | `const.float` | `value = 1.5` | yes | no | no | - |
+| 5 | `const.float` | `value = 1.5` | yes | yes | yes | yes |
 | 6 | `const.list` | `value = flow.c([3, 1])` | yes | no | no | - |
 | 7 | `local` | `x = 11`<br>`value = x` | yes | yes | yes | yes |
 | 8 | `attribute` | `value = user.tenant_id` | yes | yes | yes | yes |
@@ -82,7 +82,7 @@ python -X utf8 -B repro/decompile_forms.py --json
 | 50 | `builtin.sum_start` | `value = sum([2, 5], 4)` | yes | no | no | - |
 | 51 | `for.name` | `value = 0`<br>`for x in [2, 7]:`<br>`value = x` | yes | yes | yes | yes |
 | 52 | `for.items` | `value = []`<br>`for pair in {'a': 3}.items():`<br>`value = [pair[0], pair[1]]` | yes | yes | yes | yes |
-| 53 | `for.unpack` | `value = 0`<br>`for a, b in [[2, 7]]:`<br>`value = b` | yes | no | no | - |
+| 53 | `for.unpack` | `value = 0`<br>`for a, b in [[2, 7]]:`<br>`value = b` | yes | yes | yes | yes |
 | 54 | `try.except` | `try:`<br>`value = {'a': 3}['missing']`<br>`except (KeyError,):`<br>`value = 'caught'` | yes | no | no | - |
 | 55 | `main.return` | `return {'items': [rows, 7]}` | yes | no | no | - |
 | 56 | `proc.call` | `value = fns.echo('ok')`<br>`def echo(x):`<br>`return x` | yes | yes | yes | yes |
@@ -98,5 +98,5 @@ python -X utf8 -B repro/decompile_forms.py --json
 ## 結果の読み方
 
 - **手続きからの復帰（56–57行目）。** 値を指定した `return` と省略した `return` は、どちらも `bled emit` で書き出せます。省略すると呼び出し元に `null` を返します。`main` の成功経路は引き続き `flow.end` で終了します（55行目）。
-- **内部の出し手が拒否したのは11件です。** 小数とリストの定数（5–6）、どちらのオペランドも `None` でない同一性比較（23–24）、`str.startswith`（35）、`dict.items()` を値として使う式（40）、開始値付きの `sum`（50）、ループ変数へのタプルの展開（53）、`try`（54）、`main` 内の `return`（55）、明示的な `flow.commit()` 式（58）です。
+- **内部の出し手が拒否したのは9件です。** リストの定数（6）、どちらのオペランドも `None` でない同一性比較（23–24）、`str.startswith`（35）、`dict.items()` を値として使う式（40）、開始値付きの `sum`（50）、`try`（54）、`main` 内の `return`（55）、明示的な `flow.commit()` 式（58）です。
 - **同じ名前でも書き方で結果が変わります。** リストの構築（10）、`None` との同一性比較（21–22）、ループ変数を1つにして `items()` を反復する書き方（52）は実行できました。54行目は読み手が受け付ける `except (KeyError,):` を使っています。別途試した短い `except KeyError:` は読み戻しの段階で拒否されました。

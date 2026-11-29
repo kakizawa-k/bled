@@ -501,6 +501,9 @@ class Run:
             return ("h", ("c", v - (1 << 32) if v & 0x80000000 else v))
         return ("h", ("int", x[1]))
 
+    def L_v_flit(self, p, n):
+        return ("h", ("cf", repr(float(self.strarg(p, n)))))
+
     def L_v_getattr(self, x, p, n):
         return ("h", ("ga", self.A(x), self.strarg(p, n)))
 

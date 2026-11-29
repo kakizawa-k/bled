@@ -8,7 +8,7 @@ Layer 2 checks that an original implementation and Bled produce the same observa
 
 | Scope | Result |
 |---|---|
-| Python-view round trip | All 64 forms read back to the same flow. The emitter produced BLEX binaries for 53 forms. All 53 returned the expected response in the reference VM, and `bled emit` wrote byte-identical binaries. [64-form matrix](decompile_forms.md) |
+| Python-view round trip | All 64 forms read back to the same flow. The emitter produced BLEX binaries for 55 forms. All 55 returned the expected response in the reference VM, and `bled emit` wrote byte-identical binaries. [64-form matrix](decompile_forms.md) |
 | Layers 1 and 2 | Both source variants were imported for each of 82 profiles in 13 domains, and the structural change was checked. The original engines and Bled agreed in 77 profiles across 716 comparisons. Hosted CI covered 75 profiles and a separate Windows host covered CUDA and DAX. Independent original execution remains open for RPG, PL/I, Apex, SAS and VBA. [Engines and fixture scope](layer1-inputs.md) |
 | Layer 3 shipping example | The unit imported from each of Rust and C produced standalone Python and JavaScript. All four routes agreed with the original, the Bled VM and the expected fee on 142 input pairs. A discount of 100 yen on 5,100 yen gave free shipping. A discount of 101 yen gave a 600-yen fee. [Shipping specification and reproduction](../examples/shipping/README.md) |
 

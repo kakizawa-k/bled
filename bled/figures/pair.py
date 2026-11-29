@@ -176,10 +176,71 @@ def diff(contracts, world, figs, form=None):
         if sorted(sent.get(p.get("name"), set())) != sorted(p.get("allowed_data") or []):
             out.append(("correlation", "party %s" % p.get("name"), "allowed_data", sorted(p.get("allowed_data") or []), sorted(sent.get(p.get("name"), set())), "world contract: parties.allowed_data <-> operation contracts: egress[].data (the figure column shows what the operations send)"))
     wr, rd = wf_rules._usage(contracts)
+    for t in sorted({t for _b, t in wr | rd}):
+        put("relation", "table", {"name": t}, {"owner_block": owner.get(t)})
+    links = {}
+    for used, flag in ((rd, "read_allowed"), (wr, "write_allowed")):
+        for b, t in used:
+            o = owner.get(t)
+            if o and o != b:
+                links.setdefault((b, o), {"read_allowed": False, "write_allowed": False})[flag] = True
+    for (b, o), flags in sorted(links.items()):
+        put("relation", "link", {"from": b, "to": o}, flags)
+    for t in world.get("tables", []):
+        if "pii" in t:
+            put("correlation", "table", {"name": t.get("name")}, {"pii": t.get("pii")})
+    return g
+
+
+def diff(contracts, world, figs, form=None):
+    """文章の側 (操作の契約 + 世界の契約) が言う物と、図が言う物の、食い違い。戻り = [(図, 要素, 欄, 文章の側の値, 図の側の値, 文章の側の置き場)]。空なら、丁度同じ。"""
+    form = form or _form()
+    a, b = generate(contracts, world, form), project(figs, form)
+    where = {(fn, tn): "world contract: %s" % sec for sec, fn, tn in SECTIONS}
+    where.update({("org", "op"): "operation contracts: trigger, block", ("relation", "table"): "operation contracts: reads / writes; world contract: tables",
+                  ("relation", "link"): "operation contracts: reads / writes; world contract: tables.owner_block", ("correlation", "table"): "world contract: tables.pii"})
+    out = []
+    for fn in sorted(a):
+        for el in sorted(set(a[fn]) | set(b[fn])):
+            src = where.get((fn, el.split(" ", 1)[0]), "?")
+            x, y = a[fn].get(el), b[fn].get(el)
+            if x is None or y is None:
+                out.append((fn, el, "(element)", "says it" if x else "(none)", "says it" if y else "(none)", src))
+                continue
+            if x["keys"] != y["keys"]:
+                out.append((fn, el, "keys", x["keys"], y["keys"], src))
+            for f in sorted(set(x["fields"]) | set(y["fields"])):
+                if x["fields"].get(f) != y["fields"].get(f):
+                    out.append((fn, el, f, x["fields"].get(f), y["fields"].get(f), src))
+    # 世界の契約の中で、操作の契約と突き合わせる物: 外の相手に送ってよい data = その相手に送る操作の data の和 (丁度同じ)・表は、どれかの操作が触る
+    sent = {}
+    for c in contracts:
+        for g_ in c.get("egress", []):
+            sent.setdefault(g_.get("dest"), set()).update(g_.get("data") or [])
+    for p in world.get("parties", []):
+        if sorted(sent.get(p.get("name"), set())) != sorted(p.get("allowed_data") or []):
+            out.append(("correlation", "party %s" % p.get("name"), "allowed_data", sorted(p.get("allowed_data") or []), sorted(sent.get(p.get("name"), set())), "world contract: parties.allowed_data <-> operation contracts: egress[].data (the figure column shows what the operations send)"))
+    wr, rd = wf_rules._usage(contracts)
     used = {t for _b, t in wr | rd}
     for t in world.get("tables", []):
         if t.get("name") not in used:
             out.append(("relation", "table %s" % t.get("name"), "(element)", "world contract lists it", "no operation reads or writes it", "world contract: tables"))
+    return out
+
+
+def roles_diff(contracts):
+    """役の門の無い操作は、入口で役を絞らない (ログインした誰でも)。その書く式の役 = この世界の役の全部 = 操作の契約の全部が名指す役の和 (丁度同じ)。
+    1 つの操作の中の役の門と書く式の役は、契約の検査 (S36) が突き合わせる。ここは操作を跨ぐ所 (1 つの契約だけでは、全部の役が分からない)。
+    戻り = [(操作の id, 書く式の key, 書く式の役, 全部の役)]。空なら、食い違い無し。"""
+    every = sorted({x for c in contracts for g_ in c.get("gates", []) if g_.get("kind") == "role" for x in g_.get("roles") or []}
+                   | {x for c in contracts for e in c.get("exprs", []) if e.get("rw") == "w" for x in e.get("roles") or []})
+    out = []
+    for c in contracts:
+        if any(g_.get("kind") == "role" for g_ in c.get("gates", [])):
+            continue
+        for e in c.get("exprs", []):
+            if e.get("rw") == "w" and sorted(e.get("roles") or []) != every:
+                out.append((c.get("id"), e.get("key"), sorted(e.get("roles") or []), every))
     return out
 
 

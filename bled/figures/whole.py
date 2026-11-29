@@ -101,6 +101,10 @@ def pair_lines(figs, contracts, world):
     out = []
     for fn, el, field, x, y, src in pair.diff(contracts, world, figs):
         out.append("NG %s:%s D1_pair %s: the contracts say %s (%s); the figure says %s" % (fn, el, field, json.dumps(x, ensure_ascii=False, sort_keys=True), src, json.dumps(y, ensure_ascii=False, sort_keys=True)))
+    for op, key, have, every in pair.roles_diff(contracts):
+        out.append("NG org:op %s D2_roles exprs.%s.roles: the operation has no role gate, so every role may enter, but this write expression allows %s; "
+                   "every role the operation contracts name is %s [fix: give the write expression all of those roles, or add a role gate to the operation and enforce it]"
+                   % (op, key, json.dumps(have, ensure_ascii=False), json.dumps(every, ensure_ascii=False)))
     return out
 
 
@@ -132,7 +136,7 @@ def _check_figs(figs, contracts, skip=frozenset(), universe=None):
     contracts = good
     if universe is not None:
         universe = [c for c in universe if not wf_rules.contract_shape_error(c)]
-    jobs = {c.get("id"): c for c in contracts if c.get("id")}
+    jobs = {c.get("id"): c for c in (universe if universe is not None else contracts) if c.get("id")}
     for c in contracts:
         viol = wf_rules.check_contract(ix, c, jobs, skip=skip)
         if viol:

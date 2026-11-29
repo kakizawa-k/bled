@@ -11,7 +11,7 @@ def base(op_id, kind, title, method, path):
         "input": {"dialect": "strict", "body": {"media": "none", "required": False, "extra": "ignore", "max_bytes": 0}, "fields": []},
         "gates": [{"key": "g1", "kind": "login", "from": ["session"], "change": "same"}],
         "texts": {}, "audits": {}, "exprs": [],
-        "branches": [{"key": "gate_g1", "by": "gate", "gate": "g1", "audit": None, "must": ["c.ctx"], "may": ["c.audit_auth"], "built": True}],
+        "branches": [{"key": "gate_g1", "by": "gate", "gate": "g1", "audit": "c.unauth", "must": ["c.ctx"], "may": ["c.audit_auth"], "built": True}],
         "outputs": {}, "egress": [], "enqueues": [], "idempotency": {"mode": "na"},
         "limits": {"time_ms": 4000, "mem_kb": 256, "req_bytes": 8192, "resp_bytes": 262144, "db_calls": 16},
         "parts": [], "filled": {"input": "machine", "gates": "machine", "exprs": "machine", "branches": "machine", "outputs": "machine", "effects": "machine", "limits": "default"},

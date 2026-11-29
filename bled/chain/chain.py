@@ -99,9 +99,13 @@ def mouth_id(raw: bytes) -> int:
 def walk_steps(steps, fn):
     for s in steps:
         fn(s)
-        for k in ("then", "else", "body"):
+        for k in ("then", "else", "body", "do"):
             if isinstance(s.get(k), list):
                 walk_steps(s[k], fn)
+        if isinstance(s.get("catch"), list):
+            for h in s["catch"]:
+                if isinstance(h, dict) and isinstance(h.get("do"), list):
+                    walk_steps(h["do"], fn)
 
 
 def gate_match(contract, figure, common):
@@ -172,13 +176,13 @@ def role_match(contract, figure):
 
     def calls(x, out):
         if isinstance(x, list):
-            if len(x) >= 2 and x[0] in ("rows", "write", "audit") and isinstance(x[1], str):
+            if len(x) >= 2 and x[0] in ("rows", "write", "audit", "outbox", "enqueue") and isinstance(x[1], str):
                 out.append(x[1])
             for y in x:
                 calls(y, out)
         elif isinstance(x, dict):
             for kk, y in x.items():
-                if kk not in ("then", "else", "do", "body"):
+                if kk not in ("then", "else", "do", "body", "catch"):
                     calls(y, out)
 
     def walk(steps, live, at):
@@ -205,6 +209,12 @@ def role_match(contract, figure):
                 walk(s.get("else") or [], live, here + ".else")
             elif s.get("op") in ("for", "while"):
                 walk(s.get("do") or [], live, here + ".do")
+            elif s.get("op") == "try":
+                walk(s.get("do") or [], live, here + ".do")
+                for ci, h in enumerate(s.get("catch") or []):
+                    if isinstance(h, dict):
+                        walk(h.get("do") or [], live, "%s.catch[%d]" % (here, ci))
+                walk(s.get("else") or [], live, here + ".else")
             got = []
             calls({k_: v_ for k_, v_ in s.items()}, got)
             for key in got:
@@ -291,14 +301,25 @@ def admit(it, ctx, only=None, budget=None):
         mod, sch, com = CC, ctx.schema_rev2, ctx.common_rev2
         je = mod.validate(c, sch, sch)
         errs = [("J", p or "/", m) for p, m in je] if je else mod.semantic(c, com, False)
+        if not errs and c.get("exprs"):
+            # 式の番号: 番号の表 (exprno) は、契約の「番号 = expr_base + slot - 1」と丁度同じ。片方だけ変えると、DB の守りの番号がずれ (前の操作の帯にはみ出す)、
+            # expr_base が null なら出し手は 10000 と読み、DB の守りの導入は止まる
+            from bled.emit.emit import default_exprno
+            if not isinstance(c.get("expr_base"), int) or isinstance(c.get("expr_base"), bool):
+                errs = [("S40", "/expr_base", "式の番号の帯 expr_base が整数でない (%r)" % (c.get("expr_base"),))]
+            elif exprno != default_exprno(c):
+                errs = [("S40", "/exprs", "番号の表 %s が、契約の expr_base + slot - 1 %s と違う" % (json.dumps(exprno, sort_keys=True), json.dumps(default_exprno(c), sort_keys=True)))]
         return (NG, "; ".join("%s %s %s" % e for e in errs[:3])) if errs else (OK, "")
+
+    flow_errs_box = [None]
 
     def s_flow():
         E, _I, _a = CF.check_pair(c, f, ctx.common, ctx.figure_schema)
+        flow_errs_box[0] = E
         return (NG, "; ".join("%s %s %s" % e for e in E[:3])) if E else (OK, "")
 
     def s_inherit():
-        hits = CI.scan(c, f, ctx.common)
+        hits = CI.scan(c, f, ctx.common, flow_errors=flow_errs_box[0])
         return (NG, "; ".join("%s %s" % (h["type"], h["at"]) for h in hits[:3])) if hits else (OK, "")
 
     def s_reemit():
@@ -309,8 +330,12 @@ def admit(it, ctx, only=None, budget=None):
         ok, msg = REEMIT.check(c, f, raw, exprno, ctx.common)
         return (OK, "") if ok else (NG, msg)
 
+    main_info_box = [None]
+
     def s_conform():
         r = CONF.check(c, f, raw, names, exprno, ctx.common, budget=bud)
+        if "main_info" in r:
+            main_info_box[0] = r["main_info"]
         v = r["verdict"]
         if v == "ok":
             return OK, ""
@@ -337,7 +362,7 @@ def admit(it, ctx, only=None, budget=None):
     def s_route():
         """契約の経路の、最初の「{」より後の固定の部分の全部を、口が比べている事 (conform は、口が比べる文字列が契約に在る向きだけを見る)。
         出し手が、経路の最後の固定の部分を比べない binary を出す誤りは、この段だけが止める (出し直しの一致は、同じ出し手で出し直すので通る)。"""
-        mi = lift_bin.Mouth(raw, names, exprno).main_info()
+        mi = main_info_box[0] if main_info_box[0] is not None else lift_bin.Mouth(raw, names, exprno).main_info()
         after = re.split(r"\{[^}]*\}", c["trigger"].get("path", ""))[1:]
         miss = [p for p in after if p and not any(x == p or x.rstrip("/") == p.rstrip("/") for x in mi["literals"])]
         return (NG, "契約の経路の固定の部分 %s を、口が比べていない" % miss) if miss else (OK, "")
@@ -445,13 +470,14 @@ def unit_tag(key, cid, unit, cfp):
     return hmac.new(key, json.dumps([cid, unit, cfp]).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def load_since(since, ctx):
+def load_since(since, ctx, _cfp=None):
     """前の束 (build_store の出力) の、契約 id → 単位の指紋。検査の道具が違う・読めない時は、空 (全部を当て直す)。"""
     try:
         meta = json.loads((Path(since) / "STORE.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if not isinstance(meta, dict) or meta.get("checker_fp") != checker_fp(ctx):
+    cfp = _cfp if _cfp is not None else checker_fp(ctx)
+    if not isinstance(meta, dict) or meta.get("checker_fp") != cfp:
         return {}
     key = _since_key()
     if key is None or not isinstance(meta.get("mouths"), list):
@@ -498,8 +524,12 @@ def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit
     adm = admit_fn or admit
     out = Path(out_dir)
     admitted, rejected, results = [], [], {}
-    prev = load_since(since, ctx) if since else {}
+    admitted_by_mid: dict[int, dict] = {}
+    admitted_ops: set[str] = set()
+    cfp = checker_fp(ctx)
+    prev = load_since(since, ctx, _cfp=cfp) if since else {}
     units, reused = {}, 0
+    valid_contracts = []
     from bled.figures import wf_rules
     from bled.chain import onemap as ONEMAP
     # 1 対 1 の対応の表: 操作の名前 ⇄ 契約の id ⇄ 経路 ⇄ 口の id。1 対 1 でない物は、両方とも入れない (並べ方で勝つ方が変わらない様に)
@@ -510,6 +540,7 @@ def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit
         if why:
             rejected.append((it.get("op"), [("contract", NG, why)]))
             continue
+        valid_contracts.append(it["contract"])
         if id(it) in one_clash:
             rejected.append((it.get("op"), [("onemap", NG, one_clash[id(it)][0])]))
             continue
@@ -542,7 +573,7 @@ def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit
             if a["contract"]["id"] in per:
                 admitted.remove(a)
                 rejected.append((a["op"], [("whole", NG, "; ".join(per[a["contract"]["id"]][:2]))]))
-    wst, wmsg = timed("whole", lambda: run_whole([a["contract"] for a in admitted], whole_cmd, universe=[it["contract"] for it in items if not wf_rules.contract_shape_error(it.get("contract"))], say=say))
+    wst, wmsg = timed("whole", lambda: run_whole([a["contract"] for a in admitted], whole_cmd, universe=valid_contracts, say=say))
     if not gate_on("whole"):
         wst, wmsg = OK, ""
     # 断った物が 1 つでも在れば、組み立ては「良くない」(束を書かない): 断られた口を抜いた束が、黙って出来上がらない
@@ -551,12 +582,12 @@ def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit
         return res
     out.mkdir(parents=True, exist_ok=True)
     meta, pack, name_tabs, name_idx = [], [], [], {}
-    key, cfp = _since_key(create=True), checker_fp(ctx)
-    allow_all = b""
+    key = _since_key(create=True)
+    allow_buf = bytearray()
     for a in sorted(admitted, key=lambda x: mouth_id(x["raw"])):
         mid = mouth_id(a["raw"])
         allow = derive_allow(a["contract"], a["exprno"], ctx.common)
-        allow_all += allow_rows(mid, allow)
+        allow_buf += allow_rows(mid, allow)
         name = "m%08x" % mid
         nk = json.dumps(a["names"], sort_keys=True)
         if nk not in name_idx:                                # 共有の部品の名前の表は、口ごとに同じ物なので 1 つだけ持つ
@@ -564,6 +595,7 @@ def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit
             name_tabs.append(a["names"])
         pack.append(dict(name=name, contract=a["contract"], figure=a["figure"], exprno=a["exprno"], names=name_idx[nk], raw=a["raw"].hex()))
         meta.append(dict(name=name, mid=mid, op=a["op"], id=a["contract"]["id"], sha256=sha(a["raw"]), unit=units[a["op"]], tag=(unit_tag(key, a["contract"]["id"], units[a["op"]], cfp) if key else None), method=a["contract"]["trigger"].get("method"), path=a["contract"]["trigger"].get("path")))
+    allow_all = bytes(allow_buf)
     # 口の一式は、1 つの file (口ごとに 5 file 書くと、store が大きい時に、書く・読み戻すの時間が口の数より速く伸びる)
     timed("store_write", lambda: (out / "store.pack.json").write_text(json.dumps(dict(names=name_tabs, mouths=pack), ensure_ascii=False, sort_keys=True), encoding="utf-8"))
     (out / "lib.blex").write_bytes(lib_raw)

@@ -222,9 +222,11 @@ def check_set(ix: FigIndex, contracts, skip=frozenset()):
             if t not in used_tabs:
                 v.append(("relation:" + t, "R2_table_used", f"関係図の表を、どの契約も使わない: {t}"))
     if "R2_link_used" not in skip:
+        wr_pairs = {(b, ix.owner.get(t)) for b, t in wr_used}
+        rd_pairs = {(b, ix.owner.get(t)) for b, t in rd_used}
         for (frm, to), (r_ok, w_ok) in sorted(ix.links.items()):
-            w_use = any(b == frm and ix.owner.get(t) == to for b, t in wr_used)
-            r_use = any(b == frm and ix.owner.get(t) == to for b, t in rd_used)
+            w_use = (frm, to) in wr_pairs
+            r_use = (frm, to) in rd_pairs
             if w_ok and not w_use:
                 v.append((f"relation:{frm}->{to}", "R2_link_used", f"書いてよいと言う link を、どの契約も使わない: {frm}->{to}"))
             if r_ok and not r_use:                         # read_allowed is exact too: "write implies read" is a rule of the check, so the flag says only what is read on its own

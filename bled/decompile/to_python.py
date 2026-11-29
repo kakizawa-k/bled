@@ -11,6 +11,7 @@ still holds, and the fallback is counted in stats.
 The tables are data: no rule here depends on an operation name or an expression number."""
 import json
 import keyword
+import math
 import unicodedata
 
 RESERVED = {"flow", "db", "fns", "main"}
@@ -19,7 +20,7 @@ CMP_TXT = {"isnot": "is not", "notin": "not in"}
 DB_HEADS = {"rows": 4, "write": 3, "audit": 3, "outbox": 3, "enqueue": 3}
 NULLARY = ("ctx", "commit")
 # flow.<head>(...) expressions: head -> kinds of the arguments (E = expression, J = plain value)
-GENERIC = {"first": "E", "col0": "E", "str": "E", "neg": "E", "fmt": "EJ", "isinst": "EJ", "gad": "EJE",
+GENERIC = {"first": "E", "one": "E", "col0": "E", "str": "E", "neg": "E", "fmt": "EJ", "isinst": "EJ", "gad": "EJE",
            "sl": "EEE", "bin": "JEE", "role": "J"}
 STEP_GENERIC = ("end", "fail", "gate", "check", "authz", "todo")
 STEP_EXPR_KEYS = ("v", "det")
@@ -105,7 +106,9 @@ def X1(e):
         v = e[1]
         if FAULT == "const_trunc" and isinstance(v, str) and v:
             return repr(v[:-1])
-        plain_num = isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 and v != float("inf")
+        plain_num = (isinstance(v, (int, float)) and not isinstance(v, bool)
+                     and v >= 0 and v != float("inf")
+                     and not (isinstance(v, float) and math.copysign(1.0, v) < 0))
         if v is None or isinstance(v, (bool, str)) or plain_num:
             return repr(v)
         return "flow.c(%s)" % lit(v)
@@ -161,10 +164,12 @@ def body(steps, ind, path, meta, out):
 
 def S(s, ind, path, meta, out):
     n0 = len(out)
+    raw0 = STATS["raw"]
     try:
         S1(s, ind, path, meta, out)
     except (Fallback, IndexError, TypeError, KeyError, ValueError, AttributeError):
         del out[n0:]
+        STATS["raw"] = raw0
         STATS["raw_step"] += 1
         out.append(ind + "flow.raw_step(%s)" % lit(s))
 
@@ -289,7 +294,8 @@ def wrap(line, limit=LIMIT):
     for i, it in enumerate(items):
         comma = "," if (i < len(items) - 1 or trailing) else ""
         out += wrap(ind + "    " + it + comma, limit)
-    out.append(ind + line[c:])
+    tail = ind + line[c:]
+    out += wrap(tail, limit) if (len(tail) > limit and len(tail) < len(line)) else [tail]
     return out
 
 
@@ -332,10 +338,10 @@ def diffs(a, b, path="flow", out=None, limit=3):
     return out[:limit]
 
 
-def to_python(flow, verify=True):
+def to_python(flow, verify=True, wrap_lines=True):
     """Returns (source, meta, stats). See _to_python; a value that no form can carry (NaN, infinity) is refused."""
     try:
-        return _to_python(flow, verify)
+        return _to_python(flow, verify, wrap_lines)
     except Fallback:
         raise RoundTripError("a value of the flow (NaN, infinity) cannot be written in the Python view or in a flow "
                              "file: fix the flow file")
@@ -343,7 +349,7 @@ def to_python(flow, verify=True):
         raise RoundTripError("the flow is nested too deeply for the Python view")
 
 
-def _to_python(flow, verify):
+def _to_python(flow, verify, wrap_lines=True):
     """Returns (source, meta, stats). With verify (the default) the text is read back with from_python and must give
     the same flow; otherwise RoundTripError names the place that differs and nothing is returned."""
     STATS.update(raw=0, raw_step=0)
@@ -371,8 +377,11 @@ def _to_python(flow, verify):
             out.append("    flow.keys(%s)" % lit(extra))
         body(p["steps"], "    ", "procs/%d" % i, meta, out)
     lines = [HEADER, ""]
-    for ln in out:
-        lines += wrap(ln)
+    if wrap_lines:
+        for ln in out:
+            lines += wrap(ln)
+    else:
+        lines += out
     source = "\n".join(lines) + "\n"
     stats = dict(STATS)
     if verify:

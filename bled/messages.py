@@ -41,6 +41,11 @@ CODES = {
     "S31": "success branch status must be a single code",
     "S32": "gate enforcement is inconsistent between the contract and the statement",
     "S35": "a write expression does not say which roles may call it",
+    "S36": "a write expression's roles differ from the roles of the role gates it enforces",
+    "S37": "the roles named in an expression's statement differ from the contract's role gates",
+    "S38": "a read expression's select names differ from its cols",
+    "S39": "a gate branch's audit differs from the audit the frame writes",
+    "S40": "the expression numbers differ from expr_base + slot - 1",
     "S33": "target-tenant expression has no row-addressing argument from the scope input field",
     "S34": "pass null as {\"null\": true}",
     # flow (F)
@@ -61,6 +66,9 @@ CODES = {
     "F44": "step is only allowed at the top of main", "F45": "authz / gate step is misplaced or incomplete",
     "F46": "break / continue outside a loop", "F47": "reraise outside a catch", "F48": "success status must be a single code",
     "F50": "duplicate declaration id",
+    "F51": "the success end's value differs from the contract's output shape",
+    "F52": "a column read from a row is not in that expression's cols",
+    "F53": "a write result is read by a name other than rowcount",
     # inheritance rules (N)
     "N01a": "an audit failure is swallowed", "N01b": "a failure is swallowed and the flow goes on",
     "N02a": "a row-addressed write result is not checked before a success audit", "N02b": "write row count is missing from the success audit",
@@ -102,6 +110,21 @@ import re
 
 # 値を含む文の英訳 (実際に出る文から先に)。(正規表現, 英文の型)。{1} {2} … は、正規表現の群。
 PATTERNS = [
+    (r'^読む式 (\S+) の select の (\d+) 番目の列に名前が無い \(as で名前を付ける\)$', 'column {2} of the select list of read expression {1} has no name (give it one with as)'),
+    (r'^読む式 (\S+) の select の列の名前 (\[.*\]) が、cols (\[.*\]) と違う$', 'the select list of read expression {1} names {2}, but cols says {3}'),
+    (r'^門 (\S+) の枝の監査 (\S+) が、枠が書く監査 (\S+) \(共通の表の門の種類 (\S+)\) と違う$', 'the branch of gate {1} says audit {2}, but the frame writes {3} (common table, gate kind {4})'),
+    (r'^式の番号の帯 expr_base が整数でない \((.*)\)$', 'expr_base is not an integer ({1})'),
+    (r'^番号の表 (.*) が、契約の expr_base \+ slot - 1 (.*) と違う$', 'the expression numbers {1} differ from expr_base + slot - 1 {2}'),
+    (r'^成功の枝 (\S+) に、応答の形 \(out\) が無い$', 'success branch {1} has no output shape (out)'),
+    (r'^応答の形 (\S+) は空 \(media: empty\) なのに、end が値を返す$', 'output {1} is empty (media: empty), but the end returns a value'),
+    (r'^成功の end の値の鍵が、検査で決まらない \(定数の鍵の dict か、書く式の結果にする\)$', "the keys of the success end's value cannot be determined (return a dict with constant keys, or a write result)"),
+    (r'^end が返す鍵 (\[.*\]) が、応答の形 (\S+) の欄 (\[.*\]) と違う \(open: (\S+)\)$', 'the end returns keys {1}, but output {2} has fields {3} (open: {4})'),
+    (r'^end が欄 (\S+) に null を返すが、応答の形は nullable: false$', 'the end returns null for field {1}, but the output says nullable: false'),
+    (r'^end が欄 (\S+) に返す値の型 (\S+) が、応答の形の型 (\S+) と違う$', 'the end returns type {2} for field {1}, but the output says {3}'),
+    (r'^式 (\S+) の行から読む列 (\S+) が、その式の cols (\[.*\]) に無い$', 'column {2} read from a row of expression {1} is not in its cols {3}'),
+    (r'^書く式 (\S+) の結果から読む名前 (\S+) は、在るのは rowcount だけ$', 'the result of write expression {1} is read as {2}; it has only rowcount'),
+    (r'^式 (\S+) の列の型 (\[.*\]) が、契約の col_types (\[.*\]) と違う$', "the flow reads expression {1} with column types {2}, but the contract's col_types is {3}"),
+    (r'^身元の門の枝 (\S+) は、枠が必ず作るのに、契約は built: (\S+)$', 'identity gate branch {1} is always made by the frame, but the contract says built: {2}'),
     (r"^図が呼ぶ式 (\S+) が、契約に無い$", "the flow calls expression {1}, which is not in the contract"),
     (r"^式 (\S+) の引数は (\d+) 個だが、図は (\d+) 個を渡す$", "expression {1} takes {2} argument(s) but the flow passes {3}"),
     (r"^式 (\S+) の引数 (\S+) の出どころ: 契約は (.*)・図は (.*)$", "argument {2} of expression {1}: the contract says {3}, the flow gives {4}"),
@@ -119,6 +142,8 @@ PATTERNS = [
     (r"^文字列 '(.*)' が形 (.*) に合わない$", "string '{1}' does not match the pattern {2}"),
     (r"^(?:文字列|鍵) (.*) に、制御の字 \(改行・NUL 等\) が在る$", "the text {1} contains a control character (a line break, a tab, NUL ...): remove it"),
     (r"^(?:文字列|鍵) (.*) に、前後に空白が在る$", "the text {1} has white space at its start or end: remove it"),
+    (r"^式 (\S+) の文が名指す役 (\[.*\]) が、契約の役の門の roles (\[.*\]) と違う$", "the statement of expression {1} names roles {2}, but the contract's role gates allow {3}"),
+    (r"^書く式 (\S+) の roles (\[.*\]) が、従う役の門の roles (\[.*\]) と違う$", "write expression {1} has roles {2}, but the role gates it enforces allow {3}"),
     (r"^書く式 (\S+) に roles \(この式を呼んでよい役\) が無い。直し方: .*$", "write expression {1} has no roles (the roles allowed to call it). Fix: write in roles the roles that may call this expression, taken from the roles of the role gate"),
     (r"^経路 '(.*)' の形が違う。直し方: .*\(例: '(.*)'\)$", "the path '{1}' is not in the allowed shape. Fix: start with / and make each part between slashes either a name (letters, digits, . _ ~ -) or one {argument}; no trailing /, no //, no characters around an {argument} (for example '{2}')"),
     (r"^式 (\S+) の引数の数: 口の表 (\d+)・契約 (\d+)$", "argument count of expression {1}: mouth table {2}, contract {3}"),
@@ -341,16 +366,21 @@ FIXR = {
 }
 
 
+_SAY_SHAPE_RE = re.compile(r"^(ERROR )?(figure shape is wrong \(\d+\): )(E\d+) (.*)$")
+_SAY_MISS_RE = re.compile(r"^(ERROR )?(figure missing|figure unreadable): (.*)$")
+_SAY_NG_RE = re.compile(r"^(NG|ERROR) (\S+ \S+ )?(.*)$")
+
+
 def say(text):
     """検査の外の文 (図の形・全体の図・判・組む) を英語に。「NG <id> <条件> <説明>」の形は、説明だけを訳す。"""
     s = str(text)
-    m = re.match(r"^(ERROR )?(figure shape is wrong \(\d+\): )(E\d+) (.*)$", s)
+    m = _SAY_SHAPE_RE.match(s)
     if m:
         return (m.group(1) or "") + m.group(2) + m.group(3) + " " + say(m.group(4)) + t("  [fix: edit the element named after the colon so that it follows the figure form]", "")
-    m = re.match(r"^(ERROR )?(figure missing|figure unreadable): (.*)$", s)
+    m = _SAY_MISS_RE.match(s)
     if m:
         return s + t("  [fix: put org.json, relation.json, correlation.json and dependency.json in that directory; `bled new` writes a set]", "")
-    m = re.match(r"^(NG|ERROR) (\S+ \S+ )?(.*)$", s)
+    m = _SAY_NG_RE.match(s)
     if m and (m.group(1) == "NG" and m.group(2)):
         cond = m.group(2).split()[-1]
         fx = FIXR.get(cond)

@@ -30,6 +30,78 @@ class GenChecks(unittest.TestCase):          # no database needed
         self.assertEqual(a["akinds"]["notes|delete"]["after"], [{"e": 3001}])
         self.assertEqual(gen_checks.generate(), gen_checks.generate())      # deterministic
 
+    def test_binds_const_null_arg_col_and_keep_flags(self):
+        c = {
+            "id": "op_binds_demo",
+            "expr_base": 10000,
+            "idempotency": {"mode": "none"},
+            "gates": [],
+            "audits": {},
+            "exprs": [
+                {
+                    "key": "step1",
+                    "rw": "r",
+                    "args": [
+                        {"name": "tenant", "use": "key", "src": {"ticket": "tenant"}},
+                        {"name": "note_id", "use": "key", "src": {"input": "path.id"}},
+                    ],
+                    "cols": ["items", "owner_tag"],
+                    "after": [{"expr": "c.ctx", "rows": True}],
+                    "max_calls": 1,
+                    "max_rows": 10,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select 'ok'::text as items, 'v1'::text as owner_tag"],
+                },
+                {
+                    "key": "step2",
+                    "rw": "r",
+                    "args": [
+                        {"name": "fixed", "use": "value", "src": {"const": "published"}},
+                        {"name": "empty", "use": "value", "src": {"null": True}},
+                        {"name": "same_id", "use": "key", "src": {"expr": "step1", "arg": "note_id"}},
+                        {"name": "prev_tag", "use": "value", "src": {"expr": "step1", "col": "owner_tag"}},
+                    ],
+                    "cols": ["ok"],
+                    "after": [{"expr": "step1", "rows": True}],
+                    "max_calls": 1,
+                    "max_rows": 1,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select '1'::text as ok"],
+                },
+            ],
+        }
+        no = {"step1": 10000, "step2": 10001}
+        rows = gen_checks.build([(c, no)])
+        self.assertTrue(rows[1000]["keep_a"])
+        self.assertTrue(rows[1000]["keep_c"])
+        self.assertFalse(rows[1001]["keep_a"])
+        self.assertFalse(rows[1001]["keep_c"])
+        self.assertEqual(rows[1001]["binds"], [
+            [0, "k", None, None, "published"],
+            [1, "k", None, None, None],
+            [2, "a", 1000, 1, None],
+            [3, "c", 1000, 1, None],
+        ])
+        sql = gen_checks.render(rows)
+        self.assertIn("true, true, 10", sql)
+        # Unknown arg / col / expr must raise ValueError cleanly
+        bad_arg = json.loads(json.dumps(c))
+        bad_arg["exprs"][1]["args"][2]["src"] = {"expr": "step1", "arg": "no_such_arg"}
+        with self.assertRaises(ValueError):
+            gen_checks.build([(bad_arg, no)])
+        bad_col = json.loads(json.dumps(c))
+        bad_col["exprs"][1]["args"][3]["src"] = {"expr": "step1", "col": "no_such_col"}
+        with self.assertRaises(ValueError):
+            gen_checks.build([(bad_col, no)])
+        bad_expr = json.loads(json.dumps(c))
+        bad_expr["exprs"][1]["args"][2]["src"] = {"expr": "missing_expr", "arg": "note_id"}
+        with self.assertRaises(ValueError):
+            gen_checks.build([(bad_expr, no)])
+
 
 @unittest.skipUnless(HAVE, "set BLED_GUARD_PORT (and have psql) to run against PostgreSQL")
 class Guard(unittest.TestCase):
@@ -53,6 +125,18 @@ class Guard(unittest.TestCase):
 
     def test_check_clean(self):
         self.assertTrue(self.res["ok"], self.res)
+
+    def test_statement_that_does_not_prepare(self):
+        """the entrance prepares a statement only on its first call: a statement that does not parse used to pass install and check"""
+        self.assertEqual(install.statements_not_preparing(self.port, DB, ADMIN), [])
+        try:
+            pg.run_text(self.port, DB, ADMIN, "UPDATE bled.exprs SET sql = sql || 'x' WHERE query_no = (SELECT min(query_no) FROM bled.exprs WHERE query_no >= 1000)")
+            bad = install.statements_not_preparing(self.port, DB, ADMIN)
+            self.assertEqual(len(bad), 1, bad)
+            self.assertFalse(install.check(self.port, DB, ADMIN)["ok"])
+        finally:
+            install.install(self.port, DB, ADMIN, recreate=True)
+            self.__class__.key = pg.get_key(self.port, DB, ADMIN)
 
     def test_install_never_drops_by_default(self):
         other = "bled_guard_unmarked"
@@ -136,6 +220,234 @@ class Guard(unittest.TestCase):
         self.assertTrue(self.res["ok"], self.res)      # the fresh install: sealed, no state drift, no function or view left open to the mouth role
         self.assertEqual((self.res["state_drift"], self.res["mouth_exec_extra"]), (0, 0))
         self.assertGreaterEqual(sum(r["n"][k] for k in ("SAFE", "RED")), 50)
+
+    def test_aggregates_windows_and_grant_exec_bypass_closed(self):
+        # 1. Mouth role cannot run aggregates or window functions directly
+        for sql in ("SELECT count(1)", "SELECT sum(1)", "SELECT row_number() OVER ()", "SELECT rank() OVER ()"):
+            r = self.S([sql])[0]
+            self.assertTrue(r.error, sql)
+            self.assertEqual(r.sqlstate, "42501", (sql, r.msg))
+        # 2. Even if admin misconfigures GRANT bled_exec TO bled_port, direct reads outside api.call return 0 rows
+        pg.run_text(self.port, DB, ADMIN, "GRANT bled_exec TO bled_port")
+        try:
+            rs = pg.session(self.port, DB, ADMIN, [
+                "BEGIN", attack.PORT_AS, "SET ROLE bled_exec",
+                "SET LOCAL bled.tn = 't2'", "SET LOCAL app.tenant_id = 't2'",
+                "SELECT id FROM app.notes", "ROLLBACK"
+            ])
+            self.assertEqual(rs[5].rows, [], "direct SELECT outside api.call leaked rows: %r" % (rs[5].rows,))
+        finally:
+            pg.run_text(self.port, DB, ADMIN, "REVOKE bled_exec FROM bled_port")
+
+    def test_binds_const_null_arg_col_enforced_live(self):
+        """Live PG16 enforcement of gen_checks 'k' (const & null), 'a' (prior arg + keep_a), and 'c' (prior col + keep_c)."""
+        c = {
+            "id": "op_binds_live",
+            "expr_base": 10000,
+            "idempotency": {"mode": "none"},
+            "gates": [],
+            "audits": {},
+            "exprs": [
+                {
+                    "key": "producer",
+                    "rw": "r",
+                    "args": [
+                        {"name": "tenant", "use": "key", "src": {"ticket": "tenant"}},
+                        {"name": "note_id", "use": "key", "src": {"input": "path.id"}},
+                    ],
+                    "cols": ["col0", "col1"],
+                    "after": [{"expr": "c.ctx", "rows": True}],
+                    "max_calls": 2,
+                    "max_rows": 10,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select 'alpha'::text as col0, ('tag-' || ($1->>1))::text as col1"],
+                },
+                {
+                    "key": "consumer",
+                    "rw": "r",
+                    "args": [
+                        {"name": "fixed", "use": "value", "src": {"const": "strict-const"}},
+                        {"name": "must_null", "use": "value", "src": {"null": True}},
+                        {"name": "same_id", "use": "key", "src": {"expr": "producer", "arg": "note_id"}},
+                        {"name": "from_col", "use": "value", "src": {"expr": "producer", "col": "col1"}},
+                    ],
+                    "cols": ["ok"],
+                    "after": [{"expr": "producer", "rows": True}],
+                    "max_calls": 4,
+                    "max_rows": 1,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select 'ok'::text as ok"],
+                },
+            ],
+        }
+        # Map producer -> 9000, consumer -> 9001 via gen_checks.build + render-compatible insert
+        no = {"producer": 18000, "consumer": 18001}
+        rows = gen_checks.build([(c, no)])
+        self.assertIn(9000, rows)
+        self.assertIn(9001, rows)
+        self.assertTrue(rows[9000]["keep_a"] and rows[9000]["keep_c"])
+        r0, r1 = rows[9000], rows[9001]
+        setup_sql = (
+            "SET ROLE bled_owner;\n"
+            "DELETE FROM bled.x_expr WHERE query_no IN (9000, 9001);\n"
+            "DELETE FROM bled.exprs WHERE query_no IN (9000, 9001);\n"
+            "INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES\n"
+            " (9000, 'r', $q$select 'alpha'::text as col0, ('tag-' || ($1->>1))::text as col1$q$, 'producer'),\n"
+            " (9001, 'r', $q$select 'ok'::text as ok$q$, 'consumer');\n"
+            f"INSERT INTO bled.x_expr (query_no, kind, req, rr, mx, binds, akinds, ac, emit, aud, sac, keep_a, keep_c, max_rows, idem, roles) VALUES\n"
+            f" (9000, 'r', {gen_checks._arr(r0['req'])}, {gen_checks._arr(r0['rr'])}, {r0['mx']}, {gen_checks._json(r0['binds'])}, NULL, NULL, NULL, '{{}}'::text[], NULL, true, true, 10, 'none', '{{}}'::text[]),\n"
+            f" (9001, 'r', {gen_checks._arr(r1['req'])}, {gen_checks._arr(r1['rr'])}, {r1['mx']}, {gen_checks._json(r1['binds'])}, NULL, NULL, NULL, '{{}}'::text[], NULL, false, false, 1, 'none', '{{}}'::text[]);\n"
+            "RESET ROLE;\n"
+            "SELECT bled.fp_accept(); SELECT bled.net_seal();\n"
+        )
+        pg.run_text(self.port, DB, ADMIN, setup_sql)
+        try:
+            t = self.tk("t1", "u1")
+            # Valid call: const='strict-const', null=None, arg[1]='42', col[1]='tag-42'
+            ok = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9000, ["t1", "42"]),
+                         pg.call(t, 9001, ["strict-const", None, "42", "tag-42"])])
+            self.assertTrue(all(not x.error for x in ok), [x.msg for x in ok])
+            self.assertEqual(ok[3].rows[0][1], "ok")
+            # Forged binds (each of the 4 positions must be rejected with P0001 'binds violated')
+            for bad_args in (
+                ["wrong-const", None, "42", "tag-42"],
+                ["strict-const", "not-null", "42", "tag-42"],
+                ["strict-const", None, "99", "tag-42"],
+                ["strict-const", None, "42", "tag-99"],
+            ):
+                res = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9000, ["t1", "42"]),
+                              pg.call(t, 9001, bad_args)])
+                self.assertTrue(res[3].error, f"expected bind reject for {bad_args}")
+                self.assertEqual(res[3].sqlstate, "P0001", res[3].msg)
+                self.assertIn("binds violated", res[3].msg)
+        finally:
+            pg.run_text(self.port, DB, ADMIN,
+                        "SET ROLE bled_owner; DELETE FROM bled.x_expr WHERE query_no IN (9000, 9001); "
+                        "DELETE FROM bled.exprs WHERE query_no IN (9000, 9001); RESET ROLE; SELECT bled.fp_accept(); SELECT bled.net_seal();")
+
+    def test_after_col_eq_and_after_any_enforced_live(self):
+        """Live PG16 enforcement of gen_checks after[].col+eq (req_eq + keep_c) and after_any (req_any)."""
+        c = {
+            "id": "op_after_ext",
+            "expr_base": 10000,
+            "idempotency": {"mode": "none"},
+            "gates": [],
+            "audits": {},
+            "exprs": [
+                {
+                    "key": "chk_a",
+                    "rw": "r",
+                    "args": [{"name": "flag", "use": "value", "src": {"input": "query.flag"}}],
+                    "cols": ["status"],
+                    "after": [{"expr": "c.ctx", "rows": True}],
+                    "after_any": [],
+                    "max_calls": 2,
+                    "max_rows": 1,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select ($1->>0)::text as status"],
+                },
+                {
+                    "key": "chk_b",
+                    "rw": "r",
+                    "args": [],
+                    "cols": ["ok"],
+                    "after": [{"expr": "c.ctx", "rows": True}],
+                    "after_any": [],
+                    "max_calls": 2,
+                    "max_rows": 1,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select 'alt'::text as ok"],
+                },
+                {
+                    "key": "need_eq",
+                    "rw": "r",
+                    "args": [],
+                    "cols": ["done"],
+                    "after": [{"expr": "chk_a", "col": "status", "eq": "approved"}],
+                    "after_any": [],
+                    "max_calls": 2,
+                    "max_rows": 1,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select 'yes'::text as done"],
+                },
+                {
+                    "key": "need_any",
+                    "rw": "r",
+                    "args": [],
+                    "cols": ["done"],
+                    "after": [{"expr": "c.ctx", "rows": True}],
+                    "after_any": [
+                        {"expr": "chk_a", "col": "status", "eq": "vip"},
+                        {"expr": "chk_b", "rows": True},
+                    ],
+                    "max_calls": 2,
+                    "max_rows": 1,
+                    "enforces": [],
+                    "audit_need": [],
+                    "audit_emit": [],
+                    "sql": ["select 'any_ok'::text as done"],
+                },
+            ],
+        }
+        no = {"chk_a": 18100, "chk_b": 18101, "need_eq": 18102, "need_any": 18103}
+        rows = gen_checks.build([(c, no)])
+        self.assertTrue(rows[9100]["keep_c"])
+        self.assertEqual(rows[9102]["req_eq"], [[9100, 0, "approved"]])
+        self.assertEqual(rows[9103]["req_any"], [{"e": 9100, "c": 0, "v": "vip"}, {"e": 9101, "r": True}])
+        vals = []
+        for qn in (9100, 9101, 9102, 9103):
+            r = rows[qn]
+            vals.append(
+                f"({qn}, 'r', {gen_checks._arr(r['req'])}, {gen_checks._arr(r['rr'])}, {r['mx']}, "
+                f"{gen_checks._json(r['binds'])}, NULL, NULL, NULL, '{{}}'::text[], NULL, "
+                f"{'true' if r['keep_a'] else 'false'}, {'true' if r['keep_c'] else 'false'}, 1, 'none', '{{}}'::text[], "
+                f"{gen_checks._json(r['req_eq'])}, {gen_checks._json(r['req_any'])})"
+            )
+        setup_sql = (
+            "SET ROLE bled_owner;\n"
+            "DELETE FROM bled.x_expr WHERE query_no BETWEEN 9100 AND 9103;\n"
+            "DELETE FROM bled.exprs WHERE query_no BETWEEN 9100 AND 9103;\n"
+            "INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES\n"
+            " (9100, 'r', $q$select ($1->>0)::text as status$q$, 'chk_a'),\n"
+            " (9101, 'r', $q$select 'alt'::text as ok$q$, 'chk_b'),\n"
+            " (9102, 'r', $q$select 'yes'::text as done$q$, 'need_eq'),\n"
+            " (9103, 'r', $q$select 'any_ok'::text as done$q$, 'need_any');\n"
+            "INSERT INTO bled.x_expr (query_no, kind, req, rr, mx, binds, akinds, ac, emit, aud, sac, keep_a, keep_c, max_rows, idem, roles, req_eq, req_any) VALUES\n"
+            + ",\n".join(vals) + ";\nRESET ROLE;\nSELECT bled.fp_accept(); SELECT bled.net_seal();\n"
+        )
+        pg.run_text(self.port, DB, ADMIN, setup_sql)
+        try:
+            t = self.tk("t1", "u1")
+            # 1. after[].col+eq passes when status='approved', fails when status='denied'
+            ok_eq = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9100, ["approved"]), pg.call(t, 9102)])
+            self.assertTrue(all(not x.error for x in ok_eq), [x.msg for x in ok_eq])
+            bad_eq = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9100, ["denied"]), pg.call(t, 9102)])
+            self.assertTrue(bad_eq[3].error)
+            self.assertEqual(bad_eq[3].sqlstate, "P0001")
+            self.assertIn("requires_col violated", bad_eq[3].msg)
+            # 2. after_any passes via branch 1 (chk_a.status='vip') OR branch 2 (chk_b rows=true), fails when neither holds
+            ok_any1 = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9100, ["vip"]), pg.call(t, 9103)])
+            self.assertTrue(all(not x.error for x in ok_any1), [x.msg for x in ok_any1])
+            ok_any2 = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9101), pg.call(t, 9103)])
+            self.assertTrue(all(not x.error for x in ok_any2), [x.msg for x in ok_any2])
+            bad_any = self.S([pg.call(t, 0), pg.call(t, 1), pg.call(t, 9100, ["regular"]), pg.call(t, 9103)])
+            self.assertTrue(bad_any[3].error)
+            self.assertEqual(bad_any[3].sqlstate, "P0001")
+            self.assertIn("requires_any violated", bad_any[3].msg)
+        finally:
+            pg.run_text(self.port, DB, ADMIN,
+                        "SET ROLE bled_owner; DELETE FROM bled.x_expr WHERE query_no BETWEEN 9100 AND 9103; "
+                        "DELETE FROM bled.exprs WHERE query_no BETWEEN 9100 AND 9103; RESET ROLE; SELECT bled.fp_accept(); SELECT bled.net_seal();")
 
 
     # ── asked by the seal / check side (A) ──
