@@ -12,6 +12,7 @@ from layer3_domains import ADDITIONS, DOMAIN_RECORD, execute as execute_target
 from layer3_examples import EVIDENCE as INPUT_EVIDENCE, SCIENCE_EVIDENCE, EMBEDDED_EVIDENCE, BANKING_EVIDENCE, DOCUMENT_EVIDENCE, CONTACT_EVIDENCE, apply_examples
 import layer3_patterns
 import layer3_alternate_sources
+import layer3_net_runtime
 import layer3_vendor_net_inputs
 import layer3_sas_net_input
 from layer3_hdl_inputs import examples as hdl_examples
@@ -60,6 +61,18 @@ ISA_INPUTS = HERE / "layer3-isa-input-evidence.json"
 COBOL_INPUT = HERE / "layer3-cobol-input-evidence.json"
 DOMAIN_SOURCES = HERE / "layer3-domain-source-evidence.json"
 WORKSTATION_SOURCES = HERE / "layer3-workstation-source-evidence.json"
+
+
+def read_net_runtime_receipts(directory):
+    receipts = []
+    for path in sorted(directory.glob("*.json")):
+        if path.stat().st_size > 65536:
+            raise ValueError(f"{path.name}: net runtime record exceeds 64 KiB")
+        receipt = json.loads(path.read_text(encoding="utf8"))
+        if not isinstance(receipt, dict) or receipt.get("id") != path.stem:
+            raise ValueError(f"{path.name}: expected a net runtime record named after its source format")
+        receipts.append(receipt)
+    return receipts
 
 
 def workstation_source_examples():
@@ -316,7 +329,10 @@ def main():
     cells, pending_stats = layer3_alternate_sources.apply_pending(
         cells, pending_fixtures, records, domain_records, pattern_records + workstation,
         roundtrip_targets=roundtrips)
-    other_directions = other_behavior_directions(records, base_cells, suite_evidence, alternate_stats)
+    net_receipts = read_net_runtime_receipts(HERE / "layer3-net-runtime")
+    cells, net_matches = layer3_net_runtime.apply(
+        cells, net_receipts, primary_roundtrips, alternate_stats, pending_stats)
+    other_directions = other_behavior_directions(records, base_cells, suite_evidence, alternate_stats) | net_matches
     if any(cells[src][dest] != "✓" for src, dest in other_directions):
         raise ValueError("an additional observation lacks a measured direction")
     if args.write:
@@ -369,11 +385,14 @@ def main():
             previous, pending_fixtures, published, json.loads(DOMAIN_RECORD.read_text(encoding="utf8")),
             frozen_patterns + layer3_patterns.workstation_receipts([layer3_patterns.WORKSTATION_EVIDENCE]),
             roundtrip_targets=frozen_roundtrips)
+        previous, previous_net_matches = layer3_net_runtime.apply(
+            previous, net_receipts, published_primary, previous_stats, previous_pending)
         if pending_stats != previous_pending or primary_roundtrips != published_primary:
             raise ValueError("fresh target evidence differs for source-runtime-pending examples")
         if previous != cells:
             raise ValueError("fresh runtime results differ from the published matrix")
-        if other_behavior_directions(published, previous_base, previous_suites, previous_stats) != other_directions:
+        if (other_behavior_directions(published, previous_base, previous_suites, previous_stats)
+                | previous_net_matches) != other_directions:
             raise ValueError("fresh witnesses beyond the common predicate differ from the published results")
         # Tool patch versions can change. Render the checked-in edition with its
         # measured versions, after comparing every freshly observed direction.
@@ -381,7 +400,7 @@ def main():
     for ja in (False, True):
         path = ROOT / "docs" / ("layer3-matrix.ja.md" if ja else "layer3-matrix.md")
         body = render(rows, records, base_cells, historical, pattern_cells, cells, alternate_stats, pending_stats,
-                      primary_roundtrips, len(other_directions), ja)
+                      primary_roundtrips, len(other_directions), ja, net_receipts=net_receipts, net_matches=net_matches)
         if args.write:
             path.write_text(body, encoding="utf8")
         elif path.read_text(encoding="utf8") != body:
