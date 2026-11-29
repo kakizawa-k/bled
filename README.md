@@ -114,6 +114,7 @@ Start with [`docs/status.md`](docs/status.md) (what is open, with causes) and [`
 | [Source import and execution matrix](docs/layer1-inputs.md) | 82 source profiles, independent execution results and reproduction commands |
 | [Layer 3 by discipline](docs/layer3-matrix.md) | Generated fragments and independent runtime observations across 82 inputs and 82 outputs |
 | [Optional optimization at layer 2](docs/layer2-native.md) | Rule selection and original, previous and selected native timings across 82 profiles |
+| [Native runtime and change-review experiments](docs/research/README.md) | Application timings, memory, checked arithmetic, policy decisions and reproducible records |
 | `docs/reference_*.md` | every field, step, rule number, exit code and command |
 | `docs/measurement_rules.md`, `docs/playbook.md`, `docs/for_agents.md` | how numbers are produced and checked |
 | `docs/status.md`, `docs/faq.md`, `docs/reproduce.md` | status, questions, reproduction |
