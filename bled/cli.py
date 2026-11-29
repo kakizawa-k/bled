@@ -579,6 +579,25 @@ def build_parser():
     x = sub.add_parser("demo", help=t("a five-minute walk through the whole path with a throw-away PostgreSQL (--no-db: without)", "5 分で試せる通し (--no-db: DB なし)"))
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("options, see `bled demo --help`", "引数 (`bled demo --help`)"))
     x.set_defaults(fn=cmd_demo)
+    from bled.ingest import command as ingest_command
+    ingest = sub.add_parser("ingest", help=t("read source structure and run supported observations", "ソースの構造を読み取り、対応する処理を実行"))
+    actions = ingest.add_subparsers(dest="action", required=True)
+    export = actions.add_parser("export", help=t("emit a bounded target-language fragment", "対応する観測範囲で他形式のコードを書き出す"))
+    export.add_argument("unit")
+    export.add_argument("--to", required=True, dest="target")
+    export.add_argument("-o", "--output", required=True)
+    export.set_defaults(fn=ingest_command)
+    for action in ("read", "verify", "observe"):
+        cmd = actions.add_parser(action)
+        cmd.add_argument("language")
+        cmd.add_argument("source")
+        if action == "read":
+            cmd.add_argument("-o", "--output", required=True)
+        elif action == "observe":
+            cmd.add_argument("input", help=t("JSON file containing one observation input", "1回分の観測入力を書いたJSONファイル"))
+        else:
+            cmd.add_argument("unit")
+        cmd.set_defaults(fn=ingest_command)
     x = sub.add_parser("wasm", help=t("the WebAssembly entry: selftest / translate / verify / to-python / to-javascript", "WebAssembly の入口: selftest / translate / verify / to-python / to-javascript"))
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("command and its arguments, see `bled wasm --help`", "命令とその引数 (`bled wasm --help`)"))
     x.set_defaults(fn=cmd_wasm)

@@ -19,6 +19,7 @@ Documentation = "https://github.com/kakizawa-k/bled/tree/main/docs"
 Issues = "https://github.com/kakizawa-k/bled/issues"
 
 [project.optional-dependencies]
+ingest = ["lark==1.2.2", "tree-sitter==0.25.2", "tree-sitter-language-pack==0.9.0"]
 sign = ["cryptography"]
 
 [project.scripts]

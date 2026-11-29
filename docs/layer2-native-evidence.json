@@ -1,0 +1,872 @@
+{
+  "research_revision": "1662fe430cd82c240466fab040708bce54cb25ae",
+  "host": "Windows-11-10.0.26300-SP0",
+  "cpu": "Intel Core i9-14900K",
+  "python": "3.12.13",
+  "control_stage": 5,
+  "selected_stage": 13,
+  "archived_source_hosts": {
+    "original": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "original",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "extended": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "extended",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "database": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "database",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "windows": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "windows",
+      "run": "46161692240",
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "arch": "AMD64",
+      "cpu": "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD",
+      "python": "3.12.10",
+      "samples": 5
+    },
+    "apple": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "apple",
+      "run": "46161692240",
+      "os": "macOS-26.7.2-arm64-arm-64bit",
+      "arch": "arm64",
+      "cpu": "arm",
+      "python": "3.12.10",
+      "samples": 5
+    },
+    "industrial": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "industrial",
+      "run": "46161692240",
+      "os": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "python": "3.12.16",
+      "samples": 5
+    },
+    "workstation": {
+      "commit": "58a8b169d8311f6d6add26f7dcca754f9d325625",
+      "suite": "workstation",
+      "run": null,
+      "os": "Windows-11-10.0.26300-SP0",
+      "arch": "AMD64",
+      "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+      "python": "3.12.13",
+      "samples": 5
+    }
+  },
+  "stage_counts_faster_near_slower": {
+    "6": [
+      0,
+      81,
+      1
+    ],
+    "7": [
+      1,
+      79,
+      2
+    ],
+    "8": [
+      10,
+      71,
+      1
+    ],
+    "9": [
+      47,
+      34,
+      1
+    ],
+    "10": [
+      47,
+      34,
+      1
+    ],
+    "11": [
+      48,
+      34,
+      0
+    ],
+    "12": [
+      13,
+      69,
+      0
+    ],
+    "13": [
+      49,
+      31,
+      2
+    ],
+    "14": [
+      25,
+      56,
+      1
+    ]
+  },
+  "final_pair": {
+    "unit": "bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87",
+    "base_stage": 13,
+    "optimized_stage": 14,
+    "cases": {
+      "base/random/sum": {
+        "checksum": 143749,
+        "hits": 2305,
+        "ns": [
+          6720,
+          7206,
+          6838,
+          6718,
+          7080,
+          7209,
+          6978,
+          6966,
+          6726,
+          6964
+        ]
+      },
+      "base/random/store": {
+        "checksum": 143749,
+        "hits": 2305,
+        "ns": [
+          5127,
+          5127,
+          5371,
+          5372,
+          5496,
+          5084,
+          4890,
+          5015,
+          4892,
+          5134
+        ]
+      },
+      "base/sorted/sum": {
+        "checksum": 146741,
+        "hits": 2305,
+        "ns": [
+          6998,
+          7080,
+          8428,
+          7080,
+          7569,
+          7211,
+          7703,
+          7337,
+          6969,
+          6842
+        ]
+      },
+      "base/sorted/store": {
+        "checksum": 146741,
+        "hits": 2305,
+        "ns": [
+          4762,
+          5127,
+          5129,
+          4761,
+          4883,
+          4889,
+          4891,
+          5013,
+          5134,
+          4772
+        ]
+      },
+      "optimized/random/sum": {
+        "checksum": 143749,
+        "hits": 2305,
+        "ns": [
+          8303,
+          9033,
+          8430,
+          9290,
+          9773,
+          8558,
+          8322,
+          7943,
+          7701,
+          8082
+        ]
+      },
+      "optimized/random/store": {
+        "checksum": 143749,
+        "hits": 2305,
+        "ns": [
+          6105,
+          5742,
+          5370,
+          5616,
+          5373,
+          4890,
+          4522,
+          4766,
+          4890,
+          4891
+        ]
+      },
+      "optimized/sorted/sum": {
+        "checksum": 146741,
+        "hits": 2305,
+        "ns": [
+          7096,
+          7214,
+          7700,
+          7096,
+          7156,
+          6967,
+          7209,
+          7211,
+          6966,
+          7106
+        ]
+      },
+      "optimized/sorted/store": {
+        "checksum": 146741,
+        "hits": 2305,
+        "ns": [
+          4892,
+          4887,
+          5015,
+          4776,
+          4890,
+          5622,
+          4876,
+          5016,
+          5133,
+          4891
+        ]
+      }
+    }
+  },
+  "rechecks": [
+    {
+      "id": "vhdl",
+      "unit": "babcad6a792654ce7668348580878c4553d3cf32f5374ec788f0316a96d22ad9",
+      "workload": "launch",
+      "times": {
+        "base": [
+          5218800,
+          5237800,
+          4731400,
+          5054500,
+          4776300,
+          5076100,
+          5216400,
+          4947600,
+          5123300,
+          4932200,
+          4779400,
+          4932900,
+          4660700,
+          4729200,
+          4861200,
+          4583400,
+          4827200,
+          4673300,
+          4728500,
+          4362300,
+          4742300,
+          4560500,
+          4711800,
+          4521200,
+          4806600,
+          4826400,
+          4882700,
+          4990300,
+          4820400,
+          4399500
+        ],
+        "optimized": [
+          5420600,
+          5357300,
+          5721100,
+          5022900,
+          5192800,
+          5056800,
+          4891200,
+          4733500,
+          4516400,
+          5074000,
+          5252300,
+          5374700,
+          4826200,
+          4852000,
+          4759200,
+          4695300,
+          4779000,
+          5124700,
+          4490600,
+          4934200,
+          4941500,
+          4630400,
+          5462900,
+          5212000,
+          4808700,
+          4820800,
+          4895400,
+          5202000,
+          4781100,
+          4633300
+        ]
+      },
+      "unrounded_ns": {
+        "base": [
+          5218800.0,
+          5237800.0,
+          4731400.0,
+          5054500.0,
+          4776300.0,
+          5076100.0,
+          5216400.0,
+          4947600.0,
+          5123300.0,
+          4932200.0,
+          4779400.0,
+          4932900.0,
+          4660700.0,
+          4729200.0,
+          4861200.0,
+          4583400.0,
+          4827200.0,
+          4673300.0,
+          4728500.0,
+          4362300.0,
+          4742300.0,
+          4560500.0,
+          4711800.0,
+          4521200.0,
+          4806600.0,
+          4826400.0,
+          4882700.0,
+          4990300.0,
+          4820400.0,
+          4399500.0
+        ],
+        "optimized": [
+          5420600.0,
+          5357300.0,
+          5721100.0,
+          5022900.0,
+          5192800.0,
+          5056800.0,
+          4891200.0,
+          4733500.0,
+          4516400.0,
+          5074000.0,
+          5252300.0,
+          5374700.0,
+          4826200.0,
+          4852000.0,
+          4759200.0,
+          4695300.0,
+          4779000.0,
+          5124700.0,
+          4490600.0,
+          4934200.0,
+          4941500.0,
+          4630400.0,
+          5462900.0,
+          5212000.0,
+          4808700.0,
+          4820800.0,
+          4895400.0,
+          5202000.0,
+          4781100.0,
+          4633300.0
+        ]
+      }
+    },
+    {
+      "id": "hcl",
+      "unit": "dcce77c600a05e069d3797ba528101cfbb57981072f34d9b7d4016bcd8ad5831",
+      "workload": "resident",
+      "times": {
+        "base": [
+          11,
+          11,
+          12,
+          11,
+          11,
+          11,
+          14,
+          16,
+          12,
+          12,
+          11,
+          16,
+          12,
+          14,
+          12,
+          13,
+          11,
+          12,
+          11,
+          12,
+          13,
+          14,
+          14,
+          13,
+          12,
+          12,
+          12,
+          11,
+          11,
+          13
+        ],
+        "optimized": [
+          10,
+          11,
+          10,
+          11,
+          11,
+          10,
+          10,
+          11,
+          11,
+          10,
+          11,
+          11,
+          11,
+          10,
+          10,
+          11,
+          11,
+          10,
+          10,
+          12,
+          10,
+          11,
+          10,
+          11,
+          10,
+          11,
+          11,
+          10,
+          11,
+          11
+        ]
+      },
+      "unrounded_ns": {
+        "base": [
+          10.902899371716964,
+          11.444636133713278,
+          12.158535608427462,
+          11.44442155617354,
+          11.451073459905471,
+          11.443992401094059,
+          14.305455419370343,
+          16.102971469770317,
+          12.159036289353521,
+          12.162111900756457,
+          11.44427850448038,
+          16.453090488779026,
+          12.156962039802703,
+          14.310033073551459,
+          11.80913184788455,
+          12.874366280999302,
+          11.445422918025658,
+          11.805841658941874,
+          11.444636133713278,
+          12.15932239273984,
+          12.874151703459562,
+          13.589982376031402,
+          13.589338643412184,
+          13.237073849006077,
+          12.159608496126161,
+          12.166403451551252,
+          11.805770133095296,
+          11.206025909522666,
+          11.113757567434568,
+          12.887169407537108
+        ],
+        "optimized": [
+          10.024776553255284,
+          11.091298451608473,
+          10.015049038120415,
+          10.727804099289319,
+          10.728376306061959,
+          10.016479555052014,
+          10.067119854430597,
+          10.729306142067497,
+          10.728304780215378,
+          10.013546995342237,
+          10.88759284054886,
+          10.734312951328091,
+          10.722582712488984,
+          10.01991279568785,
+          10.014333779654615,
+          10.731451917464895,
+          10.74582861262746,
+          10.015978874125954,
+          10.374537943031093,
+          11.933229191700713,
+          10.013475469495656,
+          10.729663771300396,
+          10.013046314416178,
+          10.728662409448278,
+          10.013260891955918,
+          11.088938098671337,
+          10.738246872889988,
+          10.39599569700507,
+          10.743396733843742,
+          10.733311589475973
+        ]
+      }
+    }
+  ],
+  "units": {
+    "bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87": {
+      "base": "a15995cbf0ae764e800d340213d61970d68c21df960d2af251304c85778de96a",
+      "optimized": "958749dd0b810d7905f2083984176275383d2c871a86b1de485fecf464fcb674"
+    },
+    "274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a": {
+      "base": "e4a08010d392b7f18e2a6d81f550698a46d2c414d9b0e0ca4b6f744c8a93c673",
+      "optimized": "620bf7baf141e9aa4d45d252a29e5675839cab597834dd0be5a34b5fe2122fcb"
+    },
+    "f552f3307b87d8825cfdfd308f64cc912e12c004a74e35de9dabf5c0fc0a5e50": {
+      "base": "722c6f996865a253dcb26ffa44e7a70c3782aa7c43d2d2bccb6e00c3399cc77a",
+      "optimized": "0979d6b056988515f67186f9355878989849e1414185a603b6afe798e9ba6b96"
+    },
+    "b4e1b4d36821873d0cd3a03754573c7daf8de0b7845d666247e6de4020170674": {
+      "base": "11c0683602fda0ed9db4562edebe91329e00a9b2271fd56f3d7741b721007dd1",
+      "optimized": "d071be2a3bb4b75441d8696f146ba01512019471f9adbff9c2639a6c529d252b"
+    },
+    "579fd56423993ae72eb049eb50692d9daac87bf368148c148beebfb46a1208e4": {
+      "base": "eb15c3bbabd1076696629179e3d0f03fefdcd355f4d849fa24bb3f852dee1587",
+      "optimized": "f385a6181539886292d48b4c6c9e4d8fd4c4adf29b39e1cb403909dbf0636a75"
+    },
+    "7b6d295a20a037604e827dd678e795870f539428c1432f8fe6eb0b2c383311c8": {
+      "base": "a380e6ee35236bbb374f3da6ec32c4c05273d315635c647dfca8b09a1448f65a",
+      "optimized": "24b5da9f20580fcc523b8bd2b4ae886a6558b2f231b8f7c67d66a2415694d2a2"
+    },
+    "2518810e4533719c99dd6dd91941c3b6fb91834a2ee20c7d981f1c2928cf3f3d": {
+      "base": "1d2de9458893caf223ecb63cc1fd95176419392e53b10d723c96e69161e6ac02",
+      "optimized": "88b5b1795948f4b7db97c20fcefe11597dbd359fc11efc1046ba4575bffd7e6a"
+    },
+    "65616f36bbdfb960e782c6445467294cb8abe8b240fbfbcffecc9f351b37140a": {
+      "base": "8fd524a0dd67da132e15aba9d134b54787c6b7874b1e485a70166539a17dd778",
+      "optimized": "22edd241fda58ee34faa6952b5aca18a34bba49f9208f63a070f713d3b684817"
+    },
+    "1b19516ae3f2e88df84ca3cd0615d0a9f8bc2f3b7b7c9cea80972dfa9083394b": {
+      "base": "a54bb9d6be962e343c2421006aaffc8d2c72cc2330d03f857149ee181fbecf68",
+      "optimized": "3ce179a890784c48c6150af916f8813d09d4c9f016f027c2802f4f0f8ecf5268"
+    },
+    "2fa30f9b0476f927459f92e88f4a98869bd44233bd00599fac02da7058331b12": {
+      "base": "670eae28a3e58fcef96babbcbb1e3e4c6724df3f224c68b541750da1d052cae8",
+      "optimized": "f92950ef790d90ae75f20822a54a479ed7e1fa417493b589a62992b82c12b72c"
+    },
+    "dea35514c79b48197f849f1ece7a65782d8d55f0a8f1475f25a8182352dd0d0d": {
+      "base": "8e9f4caa4905926fa63c8fe56447cd970ac55d879c74dc5ef390d25079a55535",
+      "optimized": "d0db8139488f46c19b3f637eefc333e4e440be5e9b6916ecaaa494d13480fa45"
+    },
+    "48115bfc14c9ed82ae67eaad0481156b269f5a6b3f7fde8b5a4dc9a4f044ff18": {
+      "base": "dc880bcff1f14fddcae9378cebffcca14eac0570d241d231ccb2bbf45fe3a64a",
+      "optimized": "7963ff6b945b73731ca307354c88e7099cacb0fd621a6646bd81013b441d49e6"
+    },
+    "3916c2336f0a47e22026a607286538443de13a77adfcf2e579ea7b9256dca86c": {
+      "base": "58886e446e529ec7b535df12da95fca81a4939536ed7a84dcae7e236990c280c",
+      "optimized": "ff22d496c4d6929f91f2b52ec2daf31fa534a48ef71d6abd86d308f7090f8a81"
+    },
+    "cc2fad34361235375ef70b9bebf37f3047465a007c6f7e1f0c24cf2f7d5c579b": {
+      "base": "24703d74912638a0afc3787ad7732e96aaf5239a5343bb26a37087fd39949d60",
+      "optimized": "fd7e3822a3e2df7c962f8f492883cb8a125606139ad28aa128d6419da4840a0e"
+    },
+    "5a91dce91e0489c2b7312143ee53a2fb8dc8398de4958ab3af1def037f12444b": {
+      "base": "0b39fc4589661ea9f90c431ad013126e0f44b65adacbc68dbb083760ebed989b",
+      "optimized": "fe6cfd8c2c76c59f40e6c5844d47309f0bf7eae191030a2f1826f7af3086b771"
+    },
+    "ab069efe9e4d44fec4d5cc9644d1ebe6ce2d55d8a99ec5d024a8b200c503d342": {
+      "base": "b9130c1d5ef66547bd7a57ec7f48d3e1499684e1dc05157cf90ddbe9b037b2d4",
+      "optimized": "ce1b4e3a930cdc8d9f52257faaf6d97234ccbc01c956bb262cabc40fe26021c8"
+    },
+    "bca6729cc2243100e5868443e4476e380ffc2e728afca5e0ea25e92c99af9aab": {
+      "base": "a399a0447eef9d07d8e89ed7abaf8fc9d7a90753b33bb5fe1af150b1db7bc093",
+      "optimized": "349fae90de7d791c7769213eeeac6cc628b61fda9fd0f900831498b5dd04b916"
+    },
+    "ae106e55b432c961c7698e0fc36d976b6800cdba3afb2f8e1ea2995ed2d77ac8": {
+      "base": "ec07d0c0be9ea0efd1dfdebcd6c24f693604d71707216a5326d8e99e760608eb",
+      "optimized": "4e23f825b2828e5ebfb2736fa8e13db866e41a5ab3187b7e5777d9986986bd51"
+    },
+    "483e86cabfb737754762b50e818dba74c4ba1f2a0a34fb491b6ed3c37094a4c7": {
+      "base": "61106be340d0cca57ec1d668144832662bfece82b982964fc7173e9bf0a74e43",
+      "optimized": "ab0e77f2dbbc9cd2807d9ad3a6c3919b1e3b9597ec5ec228ddc6d40bada9b339"
+    },
+    "dbacba0419311d734a6a7e70cd6b3bc29b0b43ba22c1c4c32f29a2e0319d7395": {
+      "base": "85b18389bd2e317ca801ed815a7a15ea74f8db09d602d6228c0edd2728b26412",
+      "optimized": "b2356d4f65d7ccda206b3232ab2877c61665f4f682bbdda3443a9daf80990918"
+    },
+    "c678f4c43ec66ea624e414157fe355a36ee667bfe66b379a82389c68c956d110": {
+      "base": "837bce228f37badd9efbe61e6e3a1eb192a2c1ad1ae996056ebaaa19bb14fa67",
+      "optimized": "aee8e9cb6b8f14fbae094cd8b68706ebb3e06a2450cd4916450ffdc7a990d1c2"
+    },
+    "d4c6f0792b9134a157c1e21d6366692a2c3678ec834f01d9d3d8fc9b7e818f66": {
+      "base": "697d31b3560cab862bca532de1804b58b52bd2c9923d9c2058ef54a3189cfd0e",
+      "optimized": "7619117ed847ce3b28792ce9cfecb83b1f0685c77d90f7654425a59921598176"
+    },
+    "ed84736fd352708d1043d62400bcd54471c61786159c247765926c7d21f2981d": {
+      "base": "b510f41ed9f1f3fe28b4b76ebcb7d2a029c0a547bf1e9c2d9c9edd130ffef81d",
+      "optimized": "c705914075a88655133d844f6b820c97f584aa8775c589ce76fd4cbc9488d1c5"
+    },
+    "528d5493248a023409da83c50aec2602abbff2a22a5c049c317ee1c08c781398": {
+      "base": "6af3e19230c0b0a2c5a0368bf289c2f357595b2c4577d4ee9d204ea20e344715",
+      "optimized": "986216d6335dad36079ec1d6679956b960063cb1369254b410e7546ba46bfa2d"
+    },
+    "56e2145330357bb5a1b78c0d456c744c5596b29f643c86db2e35e4c8b9e55ec9": {
+      "base": "720b09f44ba93716090c7bc19040e8071462683ed688be6d99dd6d1da0504df3",
+      "optimized": "97f1a94e5c480d4381577ddc7213ae21fe6bb08ec6361119412af98f4eb25e7d"
+    },
+    "de634dc0152975d3fbb70397457c9e53ddb775309b8a2443b57ba536e60c1e91": {
+      "base": "ad6c2148ddc6ef1427e7f9ababfd5de81264ae4e9c8b9f0fe4373980fc1ecbc0",
+      "optimized": "b162ddaac67c1587ea7a3a346cc8b3ea96ac2fbcc109f8f397d2a645038015a7"
+    },
+    "54f981b1ccc93850cc3ded85dca71ee134f8c316a11ad5a37660f1bcbf1fc939": {
+      "base": "0eeb59748f239c1fa073c97cd867ed7bfaba5b1a1e2194c0f646fd8c893a42a9",
+      "optimized": "dc35e1a8f63dac502846f9a2ad73e06624022a8c5b60b8ef090b2224bad98a23"
+    },
+    "7efa8a7f07ede40e6d3b3de05da9e04eb1edb170d4e4382dd4fa7be843ed885d": {
+      "base": "a02159f8ddcbfe7de61d68b9fb555558d2f0289fb8bcca6342a52a6a5f9df8d8",
+      "optimized": "0942d5ecdce2fb828219e6c0ab3e6b7fa0d6c23a9662ffe46d5b46005def1052"
+    },
+    "d1fcd842f8752ff734aa93607a7c32ceaf13816d57ca031c69c7b025d2df5a15": {
+      "base": "10f856e25f22d6b6a59cdaa3847073af28d726e6726100242523f463cf6de8d4",
+      "optimized": "14c0eea5f5b70c6feee8b666a6c9ccc8a87cefdf1b0c88eb3d19b6954243896c"
+    },
+    "13f3b7323763ef9efd741d98bae345d2000f2f2d7d83d7e44ea4f1557c31aec9": {
+      "base": "1a8023fb76b30277637095d54ebf401bf73364ee0ebe1414d51ce0a43cc9c247",
+      "optimized": "a23090b491dea2410d2bda571205e38923f835d4e18e8a84647af1314f58eb20"
+    },
+    "737543dcfd82c1006598e660810427fd87c4d64f22031b48a9c82793ab9f22ed": {
+      "base": "8df0a9d4defafdfe3b73a81bc728114803ee89aaad209f84a2e4292fa7f9cbac",
+      "optimized": "c06dae088cbd097de0cdfe7ee4f1f92d755802ba2139c59412e5ca5ea738d8ec"
+    },
+    "a6476b7cad57fbbbae12f741751a76bfb0b6d2d6b20b7101220c7d5ee9dc73ec": {
+      "base": "cd86bd73255622fdd80e30e558a28ed6efee6fc37fc99469bcc7f599dae6f527",
+      "optimized": "3e3627515c10d01405f391402738cf6933ef4c656305932875401ce767d5887f"
+    },
+    "babcad6a792654ce7668348580878c4553d3cf32f5374ec788f0316a96d22ad9": {
+      "base": "cc44dc0aae15a31e2118000d4a296e884676431396cd71a4b23c395aafd63a5d",
+      "optimized": "93cc5eff96b38a890f382bd78bcf92dd1312485564cfa1a33c93c945ca0c8cb9"
+    },
+    "0f0c4677579e7e2c399da7d0eba5a5b4dc0817e7519c1c4d552e6b70a045e746": {
+      "base": "add302a1845e037b9bab5644f8e4f8497fe52d1593cf639bed034cb8e1422d33",
+      "optimized": "23aa58ec98e73a845dfcd0ebc987d385a19a783b896a9d0521d67a294c30f97a"
+    },
+    "db2a6b9812145044c24ff052e768e2e29fdb07077656e8d5638eb232b7381e3a": {
+      "base": "13186bc14a5eb63081714c8d3ecb1b10775b173834740776597172149fb4be7b",
+      "optimized": "6bb93e61a38a4fa80c6840ecb5f4b1fa4454412a4548753fa48b8eecb5328db5"
+    },
+    "1beb8e87d622a3832e7e87d2882ac4bc0315eccdb27708202bbf6cfeb0b9d665": {
+      "base": "68410ecb69017c9592d26a8b2d0515e05300f40838c9456b968d1c0c676c4709",
+      "optimized": "a4f869de60693d73096ee1ea6f2ef2faac3237df8265b21c58dae3fe4319fd27"
+    },
+    "f142cdf132e8a781b9f537173df6ca040ef25aa166fbabe5629163fc9046ede5": {
+      "base": "3f15c569d7c52260588390fe22e9554bd7178f8103188e7c59d0da9c35f480f0",
+      "optimized": "20fc71e2ef35075d61c568c0ea513ada61182d80e09b49c55c8c10f3617f2195"
+    },
+    "788c72da7bb65f60f4c395f9ebfb3a85fea8c61fce15083cba8ffb003f190d80": {
+      "base": "ff772ffea3c256a08be94b36e931fb06406162e841d9ea952ed435b9a772f397",
+      "optimized": "f2b298f78f5b4072c2d808f52b65de19b4488d84c0d9de3bdb4caa495d38e8dd"
+    },
+    "6faa6829a4dfb077b6b9a81675c9f00fcf62201af26648fb9dbadb02ba23073b": {
+      "base": "4d934f452d045c364cc474a8a8ad0c01a08918e4d5b5eec8d3911b64372ee113",
+      "optimized": "1d504665dc4d8016754491622edd17b4022459e2971c488386761bf35cb14b8a"
+    },
+    "3e647c4350bb3b722b31b476ef386aba61cd9f6137069365b52b90f62f7e28f3": {
+      "base": "02ba3523c02826a130fd4735bf62d3e4a78bc7e8251510e45fb1af64cfa6affb",
+      "optimized": "f073d5d993d13be70de4574c5148e4cb1de582efecdbbb9d0a8a95c39b4ee914"
+    },
+    "3a17c23ecae578945ed86d8a351f371f9324f6a2a6898ecbe8be860e1afa184c": {
+      "base": "e90bc65c44043617917ccd98aad8b0edda367e5e2548f7a0368eb30e99c2e69f",
+      "optimized": "76e12486f2e0928582bb20d584f732c7fc528c5086ab37945b62293f39c8e1fb"
+    },
+    "43025c7be680a084fcda7c54cf86613d2665d94c95ef975f84405821dfd7bbf7": {
+      "base": "fd8da71be9aa7852bf60c068c4325502fe15f4009ef5142c0ffd6bc70d8e1919",
+      "optimized": "bf7b7c549d337c21ade5b6d934c51d7333a0953fd5f9cec5c890d6566ae135ab"
+    },
+    "09bf0d913b70686a928373f0c9501c3db812acf10dca899dbab7ae713bfe0613": {
+      "base": "1d07a59a302995435eb2ee8536dd50b6ae5dca1d356ac701d1b1ebdd792a6031",
+      "optimized": "7f1c5970e98b24b4cb1567c87252c6cd486deb40c2b40413e014c88138c3b9c4"
+    },
+    "7f9ebbd91717897436d4c490ffc9207bfb8af62d87bfcb981504c491dbb1f562": {
+      "base": "eb930a7a4d7f0cc63c6d31ce94c0cc363f8a3dd9bd216bc638dbcd5524e61e80",
+      "optimized": "b12740a6890d31c14678811e5d72610186455a29775300a097d12c7ba8ef120c"
+    },
+    "0cec83f404358b6c82137de0a608c4b199769c1589c1221ed411d44e0b59d725": {
+      "base": "b435161de684546d64e52a705c63bac9483100019d5d16cfe1cea9d6f611aa25",
+      "optimized": "f1ff62f0634db02293af6796289cd18e248aad2d2144cadd35efd0d0d5b1c56f"
+    },
+    "97e30a3f1a49c815314694c24f495e7fa4a9019ae4496a0b4d3327afd098ee3d": {
+      "base": "b7acbfebede6bf6fdb820353e4c639638df020d3380237086ee4286c316f80e4",
+      "optimized": "f4821168ca65fa4178c0a61cfd30941883ebb9915e6e8d62049a8ab4afaee68c"
+    },
+    "dcce77c600a05e069d3797ba528101cfbb57981072f34d9b7d4016bcd8ad5831": {
+      "base": "5a0cf2457cf5a7222dd6aadaaf16ee55ab9d2ab672db5e78806a146b757fa6ef",
+      "optimized": "e85974435f977ac30bcc53b158acc041773abad6573b8bfc5483564309507aef"
+    },
+    "b9f415f14d33c4020600e00d5d58c7c876886033bec253938eb7e9feb19f2c76": {
+      "base": "0ef4e90fdbcb519d64370d5b045fb59754da8a03facf3b4574053ac1798d4675",
+      "optimized": "a6c912711d6977a3332099f7f7704b4c2676cbb5cc43cba60ed3dbbc6511c109"
+    },
+    "57169658584de3e72c9a0d5a67f52ca2c00f017ab7dfa1b302aa1b0be431405d": {
+      "base": "feb39ad994e9e6e4b241b2551be63c66d9ce0876923ac8a92a5ab7bbdb97d850",
+      "optimized": "90370a7c987861f88bd85331585fa1b7bd5790f1942e0c17ee5a4a707c8ed7ab"
+    },
+    "d1af234afbb2dc40727b2042fc11a97d95cfc667e76f9fcc1f0c228ca14f454d": {
+      "base": "e0163100cc6cc60a32e0bec30c7d4515f17fbe3dfd76bbbe6a81708c166cc941",
+      "optimized": "5eeec61ff200fb44d5a02ceee1257a1da44416db0c425494ec73be04e7f267ec"
+    },
+    "ec43bce39c42ff3520ec1e360384969a8873d4ce418d48ec30b9425a7219d53d": {
+      "base": "803fd0afc79240055751f5cc050de1959a74a4f50c5bfab9c283dff129a44e74",
+      "optimized": "12152548b9833242567252288c008c3a59828520ee732fc37136f27b1e04e902"
+    },
+    "c9671fa87bad5110e9f860dfb97591572a2d9ccd819a738ccc783d0d606613f4": {
+      "base": "c7696bd1e50755e3647ac664a9c6ef64ba5c08d9100f339625421a0a2cf1f1f3",
+      "optimized": "26b2f253bac93d86f0097f2034501de8b174d7c19f4c0013d4c199671d272caf"
+    },
+    "9273761aba3d5ad2788eb8c5b96a70551c88ab18e3fd54c430292063e8c44a1e": {
+      "base": "01de31f6e76dce0f4213944f31aafc781c51291b4a8405a65bd0bbd6a34c171e",
+      "optimized": "84d694906ec0a2eded1fb1fb12c3cb550b11b10eef39228c9ae3667ba95adf37"
+    },
+    "d9c625c2eb28fa31714c121d962062f723e4046a494ba773bced191adba6aa22": {
+      "base": "56afc95a262698a87a8ae58d0fd785a74f5382b4e5eacc5c648c24d101c42a7f",
+      "optimized": "29bafbd4d290cb859263c8fb6eacefb42fc50c8db2ead849cabc4e5d9a75f6eb"
+    },
+    "4c0dd80d8183725514413b2e714d319e9149c05b83b32934ef54ef9c4bd0620d": {
+      "base": "b2e02afbfd52e929838d7f8ce422be0828ea324852c097283afeb5ada14a6f8e",
+      "optimized": "7fc3850383bff8dd3d75ab19835164f98ef461353c2078db4792a050033a997a"
+    },
+    "c77fae1f1ec84ae4a414a70278d884c9b1b979fe7ef3131c8ae89d29864853e6": {
+      "base": "c2fead01d17e9f3932eab4b9960ed380f6f8ee5f3c16b5be8110933078191d82",
+      "optimized": "608ea444aead2a357014dc0c2242ec6d6378a7b5afe20e545e5bc85c11a14071"
+    },
+    "8266411ef77044874ef8b62f0b0d66d731ff593383473b73b854c2faad2c4c52": {
+      "base": "de7d14f74fb862e06f01f783580b41c6fc481f2f7b8963b927e2261ea5c45792",
+      "optimized": "6bcc1cd810709a28c2e4a2f44f886feba5263346816af89a302ad190a7eef59f"
+    },
+    "354d101eb4107461b80c558dcd091dfa885ae10908801d1db2f2cea2e9b02484": {
+      "base": "65e804b64fcd043d2f656b5422fed4be0dfffeb77f52c45c51da2013675726e5",
+      "optimized": "f51638bed54515456cfdb7d35265139aa907cb324c84a8a8bb44782d7f80f326"
+    },
+    "77398c549878216f00d0e30b00802e43cfbf82bb8f3ad9af3c66685214cb43cb": {
+      "base": "48e2ed321841e73331ba6c6349f859f21c9843ac4e977001120ec58a87c0fe12",
+      "optimized": "4e304bf956d7099a754a3a3b12c7ac58aa35949c293ffd392d8495fed2a6a84b"
+    },
+    "2bb75eb44dec4145e45c7b02fed5ef507af4aff6722a191f1b8355f4c82fefac": {
+      "base": "bbc52ca1fbe20bab037953eef16ccbd2a7254b02bd3212c0eb67be77e8215f09",
+      "optimized": "26f5d7cc06562947171b821d6a2170f088a90c24daceaf05d0f3967af8bbd5f4"
+    },
+    "465f7cf18b5c64e0ba3f706dec09488f3980b63ab7eacd613dbdc591bc1e5082": {
+      "base": "5ed3f6f1e0d0240187698ffdc9eb3b6c8a7b9b80c8026d08beaa6472314a324e",
+      "optimized": "2322593f6a48d42d338f1e8bcfc77079ca7c3c8dcbebb9820f3e12970307e6f1"
+    },
+    "7bd923affd7037b9c8257e67d73a66f3131b1b26c44e4c6d5087483c4c6fcc44": {
+      "base": "f5eff8945dcd879fd8adfd6d1a9cf05a8402fb85ff8fac8deab4c33765fa5e0e",
+      "optimized": "e919d42533d3c239bf00cdab5a825fd72f8dac4a387f6db8d4c9fa35dc63c24f"
+    }
+  },
+  "cases": [
+    {"id":"javascript","kind":"predicate","workload":"threshold4096","source_sha256":["513ba2fc187477b1029d7d807f4bc62dc5c97f980441131b15d30392434b09b7","ce8a544ca697243c1532e984c01b6666891963acf61a407c474a34654067ed0a"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37039500,36642300,36589100,37654500,37391100]},{"repeats":4096,"elapsed_ns":[36717800,37214100,37138500,37024500,37156600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28659300,27513800,26978200,29031800,27029800]},{"repeats":4096,"elapsed_ns":[28337200,28378500,29022900,28256200,26535500]}],"original":{"origin":"same_host","engine":"v24.18.0","ns":[63800,64500,63000,73400,63400]}},
+    {"id":"typescript","kind":"predicate","workload":"threshold4096","source_sha256":["ab62c10ffe5218729e6417ec207de3bc009c101f143ec695dc3bac9af2aa1186","1ca3a0ffe6525ba8c6374b81c03cdaf9f4a8856f66ec0b69e96b460b146bf281"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36673500,38523700,37700300,37544400,38526000]},{"repeats":4096,"elapsed_ns":[38034500,38067800,37151900,37606000,39027000]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27577400,29943500,27870700,27152500,27359100]},{"repeats":4096,"elapsed_ns":[28746400,27529500,29162600,29080900,27707000]}],"original":{"origin":"same_host","engine":"v24.18.0","ns":[64800,63600,63200,80600,63800]}},
+    {"id":"python","kind":"predicate","workload":"threshold4096","source_sha256":["daf73c217f7a2dd96f768386bc5094bf47aef2b781d85bf2c6060b8c072fc94f","84d1191dc49eae297ce90999fc93781ddca42552c908c3d698596a55851c2fa4"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37127000,36452100,38140600,37632700,37053000]},{"repeats":4096,"elapsed_ns":[36039800,37706000,39667400,35565100,46112800]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28018300,28461300,26682100,27292600,28658400]},{"repeats":4096,"elapsed_ns":[26613400,29039100,26463300,27516400,28290800]}],"original":{"origin":"same_host","engine":"Python 3.12.13","ns":[474100,461200,613000,461900,462800]}},
+    {"id":"java","kind":"predicate","workload":"threshold4096","source_sha256":["b877c095f9466dc941e5bce255886381dbdba1ca16f1b1e7c4bc2e4123cd6ac0","4a71a136d2c5262415304fb4aba712c8eb981bf49dcdf96b3873f26a4f5a286a"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37253400,36779500,49571400,37241900,37248100]},{"repeats":4096,"elapsed_ns":[36652500,37978700,36910100,38039900,37091500]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27240800,28521000,27430700,27644200,27758000]},{"repeats":4096,"elapsed_ns":[27519400,27156900,28162700,27899000,27812300]}],"original":{"origin":"same_host","engine":"java 25 2025-09-16 LTS","ns":[85500,85600,85300,85400,84900]}},
+    {"id":"csharp","kind":"predicate","workload":"threshold4096","source_sha256":["a9d6cdd48c3124bcc360fdaf569f469ef46b976cadd055f8f1f0eae6c9841cab","a3f9e9984adc4d8341ba2314b0d1be6252ce5f26f6fea1c07d453da7af8f939d"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37134000,37439600,39058700,37988500,37656700]},{"repeats":4096,"elapsed_ns":[37415900,37800200,38375400,37713500,37928700]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[29614600,27223500,27666100,27853200,28194000]},{"repeats":4096,"elapsed_ns":[27742600,27517500,29032000,28896300,27196600]}],"original":{"origin":"archived","suite":"original","engine":"Mono C# compiler version 6.8.0.105 / Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)","ns":[30500,29700,29200,47400,28900]}},
+    {"id":"php","kind":"predicate","workload":"threshold4096","source_sha256":["2d742d7ffa5d17c03bc5db19ea5325f3d338747a5311e52e505d691c148d2f63","a10a61ba21340f1997ed75a8a4071ed80590db64c0c90a09892bc52e2916adf6"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[38040200,38718700,37232700,37194800,39498800]},{"repeats":4096,"elapsed_ns":[37609600,37053200,36574400,37573700,37948600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[29522400,27227200,28522000,28034700,27534800]},{"repeats":4096,"elapsed_ns":[27544500,27533700,27365600,27385500,26845600]}],"original":{"origin":"archived","suite":"original","engine":"PHP 8.3.6 (cli) (built: Nov 18 2026 23:42:07) (NTS)","ns":[706984,709851,698962,724713,717161]}},
+    {"id":"ruby","kind":"predicate","workload":"threshold4096","source_sha256":["830958ac74e8cf407f473f54b1e55de81130a9bdfdd3299e3f071f9380057fd0","994074eb7536d840bd439b119d12fbe8dcd757bdf3e7d66ede69f4c7859d2866"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37388700,37684300,37411500,37329100,36703400]},{"repeats":4096,"elapsed_ns":[39401900,38565900,37541700,37163900,37704100]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[29030000,28535200,28879000,30531800,27012000]},{"repeats":4096,"elapsed_ns":[27527600,28295500,27461500,27645100,27532800]}],"original":{"origin":"archived","suite":"original","engine":"ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]","ns":[308383,302173,310011,298157,300622]}},
+    {"id":"go","kind":"predicate","workload":"threshold4096","source_sha256":["7d7aaa5423709945c33cdf94633c043b192240641186c1345ecabcf505d8481a","204c72d9d5a6912da2252114beb785a62628f82a871c7fd8d899a8d61e1cd9fa"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36344800,37932800,37531300,36689100,37523200]},{"repeats":4096,"elapsed_ns":[38004900,38727100,38293000,37615700,37623600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27538900,28346200,27805100,27010800,28518200]},{"repeats":4096,"elapsed_ns":[27608900,28292500,27608700,28170700,28612600]}],"original":{"origin":"archived","suite":"original","engine":"go version go1.26.11 linux/amd64","ns":[6874,6319,5958,5904,5692]}},
+    {"id":"c","kind":"predicate","workload":"threshold4096","source_sha256":["661b65b08cc7d458870ed845a49e83a70761546eedae11695b22879dc5cde30b","39bb04b671779cb3606cf3654fa0a4dcb15a5484852055ca39a84c3ed20b3691"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[39062700,38409400,40684500,39542700,40161900]},{"repeats":4096,"elapsed_ns":[36415700,36878700,37660300,36987200,37381800]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27545600,26516600,28120400,27076600,28016900]},{"repeats":4096,"elapsed_ns":[28121100,27977500,27971100,28014900,27662900]}],"original":{"origin":"same_host_batched","engine":"Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35224 for x64","blocks":[{"engine":"Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35224 for x64","checksum":143749,"repeats":16384,"elapsed_ns":[28380100,28037200,29219100,28117400,28252000]},{"engine":"Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35224 for x64","checksum":143749,"repeats":16384,"elapsed_ns":[28450900,29481300,29094600,30583000,28726800]}]}},
+    {"id":"cpp","kind":"predicate","workload":"threshold4096","source_sha256":["4a5849d72547b2a0a2e4d5c60892d23cb2f341e34fbd18962c586e84c1e550af","46edbb9b62af96ca682a205d276a22b759a059e733bb18363f5a7d86a7b070a7"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37723300,37812800,35324500,37997800,37067100]},{"repeats":4096,"elapsed_ns":[38291000,37531200,37313200,37079300,36765000]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28165800,27174100,27481800,27388900,27541000]},{"repeats":4096,"elapsed_ns":[27774000,27523200,27538200,28020700,28040100]}],"original":{"origin":"same_host_batched","engine":"Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35224 for x64","blocks":[{"engine":"Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35224 for x64","checksum":143749,"repeats":16384,"elapsed_ns":[53163500,52330800,53226000,59845000,53093200]},{"engine":"Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35224 for x64","checksum":143749,"repeats":16384,"elapsed_ns":[57413200,64040500,65003800,50920700,53621300]}]}},
+    {"id":"rust","kind":"predicate","workload":"threshold4096","source_sha256":["729e065b118d152009f88dd4aa28109b80480443e7d435c2d7377817f8221a84","a93cfa27e459e5e3d3c9d260a7e25a8e53ef7e225e744757c0345f0ade8ba821"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37540300,36774500,38044500,36148400,37251700]},{"repeats":4096,"elapsed_ns":[38558300,40314500,37043300,37044400,38055400]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27512600,27222500,28080800,28137300,28645900]},{"repeats":4096,"elapsed_ns":[27020200,28632100,27512700,28014900,27032300]}],"original":{"origin":"same_host_batched","engine":"rustc 1.94.1 (e408947bf 2026-03-25)","blocks":[{"engine":"rustc 1.94.1 (e408947bf 2026-03-25)","checksum":143749,"repeats":16384,"elapsed_ns":[31866300,32280900,32408700,32234000,31931600]},{"engine":"rustc 1.94.1 (e408947bf 2026-03-25)","checksum":143749,"repeats":16384,"elapsed_ns":[31655500,34025600,32505400,32843800,32586300]}]}},
+    {"id":"ada","kind":"predicate","workload":"threshold4096","source_sha256":["dace04d871defddc96f64dfa42a8856395f8f60d6ae4aef6f9efdb34c2b75b67","571f7517fedcddfe96c6a6260c689395beca8657acd1178be25fbe79dd021865"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36766900,38011300,37039900,37025000,36834500]},{"repeats":4096,"elapsed_ns":[37533100,36515100,37372800,36718100,38053400]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27038900,28611400,27542400,28020000,28539300]},{"repeats":4096,"elapsed_ns":[28175000,27637700,27856400,27868000,27066900]}],"original":{"origin":"archived","suite":"extended","engine":"GNATMAKE 13.3.0","ns":[14121,13955,13906,13832,13791]}},
+    {"id":"x86","kind":"add32","workload":"resident","source_sha256":["a141f3777b7a0d662bdc29680291a38fd67f874cfd58af15e212d38e5659feb8","0495a35d35c4d356f9d7f88fd230a091e525b8286b3f23206dfe76deaec3693d"],"variants":["f552f3307b87d8825cfdfd308f64cc912e12c004a74e35de9dabf5c0fc0a5e50","b4e1b4d36821873d0cd3a03754573c7daf8de0b7845d666247e6de4020170674"],"boundary_outputs":[[7,8,4294967294,4294967295,0,6],[8,9,4294967295,0,1,7]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[29706600,31085000,28500100,26521100,26555400]},{"repeats":2796160,"elapsed_ns":[28016700,29039300,31994600,28025700,27628800]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[20966900,19933200,19662500,19010900,23515600]},{"repeats":2796160,"elapsed_ns":[19864000,20010600,21018300,18554500,22036100]}],"original":{"origin":"archived","suite":"original","engine":"Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4","ns":[705472,665207,641193,649390,643338]}},
+    {"id":"arm","kind":"add32","workload":"resident","source_sha256":["c660ea8da7214ce9d320a02787c6e99338e34e2decf8fda804f5a10d8ee667c1","327584df36ef5b95d2d3339ca236dc967f517c95d7b1facacb6d7da10d90f862"],"variants":["579fd56423993ae72eb049eb50692d9daac87bf368148c148beebfb46a1208e4","7b6d295a20a037604e827dd678e795870f539428c1432f8fe6eb0b2c383311c8"],"boundary_outputs":[[7,8,4294967294,4294967295,0,6],[8,9,4294967295,0,1,7]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[28015400,28045300,27520300,28902300,29549300]},{"repeats":2796160,"elapsed_ns":[29294400,27191300,29562700,29772500,25001500]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[21009000,21447800,22585900,24573800,21893900]},{"repeats":2796160,"elapsed_ns":[18000200,19091400,18509200,22999900,18999100]}],"original":{"origin":"archived","suite":"original","engine":"Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4","ns":[686384,660226,623218,655955,641751]}},
+    {"id":"riscv","kind":"add32","workload":"resident","source_sha256":["12d0b6c3ec5bdb3fe93d4bb26d2ecadcd0ca11c9ebf61c76116f421ecbebafff","d09e49c87dc29a36476312363dffb454a63490a2555778376b83990fcb2cb78a"],"variants":["2518810e4533719c99dd6dd91941c3b6fb91834a2ee20c7d981f1c2928cf3f3d","65616f36bbdfb960e782c6445467294cb8abe8b240fbfbcffecc9f351b37140a"],"boundary_outputs":[[7,8,4294967294,4294967295,0,6],[8,9,4294967295,0,1,7]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[24991300,29001200,27013000,27513300,26000100]},{"repeats":2796160,"elapsed_ns":[25993000,29000700,27000800,29476300,27000000]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[19516800,23517100,20118000,19999400,20008900]},{"repeats":2796160,"elapsed_ns":[23276300,22007200,19516700,22007000,18991800]}],"original":{"origin":"archived","suite":"original","engine":"Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4","ns":[634559,626344,610908,623742,613989]}},
+    {"id":"swift","kind":"predicate","workload":"threshold4096","source_sha256":["39d2f1dd51af9ad0d1cdf164cf340a88591d1d48d1cf700cfdf0b5b83ecde67f","d363d9e5f6f9cfb9a4af9245d649a7b4b207edd0fc2bab591e0b91e6677d4871"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[38512100,38001100,36998300,38517800,37991400]},{"repeats":4096,"elapsed_ns":[38001700,38998400,37507000,36506200,37700200]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27527400,27991200,28000200,28005900,27510100]},{"repeats":4096,"elapsed_ns":[28003800,28012900,27000000,28000500,28028500]}],"original":{"origin":"archived","suite":"original","engine":"Swift version 6.4.3 (swift-6.4.3-RELEASE)","ns":[6253,5465,5060,4591,4347]}},
+    {"id":"kotlin","kind":"predicate","workload":"threshold4096","source_sha256":["22dfd1426eb9517fbca929daf7ed3338cd7ee410f8b692dd349bc68c23acac42","f7bf601dd20b98c8518664504593bf45cc6f449f8498e653cb234bcc698bcafd"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36504900,37999900,36534700,37010000,37835600]},{"repeats":4096,"elapsed_ns":[38999900,36506100,37213300,37001400,37530300]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27008800,27498300,28008600,27993600,28011500]},{"repeats":4096,"elapsed_ns":[27503500,28013400,28008500,26992700,28002600]}],"original":{"origin":"archived","suite":"extended","engine":"info: kotlinc-jvm 2.4.21 (JRE 17.0.21.1+2)","ns":[98346,92556,117047,92740,92879]}},
+    {"id":"objc","kind":"predicate","workload":"threshold4096","source_sha256":["3816e7352e6c098d7b90fec9c9f6b8bb50a288e783eb7c747855abc01cdfe489","2503f0f4389dc15faebca72e292d18048b473dd79fbd03f600d28e2accd9092b"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37000300,37017500,38000100,37999900,39392500]},{"repeats":4096,"elapsed_ns":[38012200,38000200,37506600,36509700,38000900]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28008000,27997100,27872500,27999500,28000400]},{"repeats":4096,"elapsed_ns":[28000000,28001300,27503600,28008400,28000600]}],"original":{"origin":"archived","suite":"extended","engine":"gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0","ns":[27920,27846,28235,28240,28218]}},
+    {"id":"dart","kind":"predicate","workload":"threshold4096","source_sha256":["3547a73cd64721acb10647fab60ddbf4dc4274314e421d4250d2824367400035","7a959622940d9501ecef41d26d3a1e17f8a0b0a4d884af1cf8956676e74c86b7"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37353500,37516700,36999500,37520300,37712600]},{"repeats":4096,"elapsed_ns":[37998700,37507700,36998600,36990400,37519600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28008800,27992200,28001800,27505300,27001300]},{"repeats":4096,"elapsed_ns":[28000200,29996300,28506800,28999100,28114000]}],"original":{"origin":"archived","suite":"original","engine":"Dart SDK version: 3.5.4 (stable) (Wed Oct 16 16:18:51 2024 +0000) on \"linux_x64\"","ns":[14582,13245,11412,9174,7450]}},
+    {"id":"pascal","kind":"predicate","workload":"threshold4096","source_sha256":["fdee8b40857bb6777eb9c37458d4c9acdf7b03fe53d8f574dc396d4e563de47b","2e62b2b668f9770def3eb2399bbd7c5024910aa8cdd9dd2761c98641cca5db75"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36992900,37012800,38505800,37003600,36552100]},{"repeats":4096,"elapsed_ns":[38003900,36518200,38521500,36504800,37224400]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27001100,28015700,28104700,27001700,27997000]},{"repeats":4096,"elapsed_ns":[26991400,27999600,27002200,27514700,26991300]}],"original":{"origin":"archived","suite":"extended","engine":"3.2.2","ns":[10000,8000,10000,8000,10000]}},
+    {"id":"cobol","kind":"rounded","workload":"launch","source_sha256":["dfa5d9d72e12339d9eecd7adf2c0382539d01c5be021d879e141800ff00b0009","949105c39394abdc3d3fc192fb13f394179598195d43cf073132a0a76a39b310"],"variants":["1b19516ae3f2e88df84ca3cd0615d0a9f8bc2f3b7b7c9cea80972dfa9083394b","2fa30f9b0476f927459f92e88f4a98869bd44233bd00599fac02da7058331b12"],"boundary_outputs":[["0.00","0.00","0.01","12.35","9999999.99","overflow","overflow","overflow"],["0.00","0.00","0.01","12.35","9999999.99","10000000.00","10000000.00","overflow"]],"base_blocks":[{"repeats":1,"elapsed_ns":[4816900,4409500,4481600,4726100,5164500]},{"repeats":1,"elapsed_ns":[5090600,4938700,4795100,4574300,4431400]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[4717400,4754500,4624000,4748600,5014700]},{"repeats":1,"elapsed_ns":[4769300,4686300,4687300,4646300,4901300]}],"original":{"origin":"archived","suite":"original","engine":"cobc (GnuCOBOL) 3.1.2.0","ns":[5623845,5420096,5707926,5494075,5388882]}},
+    {"id":"rpg","kind":"decimal-fit","workload":"resident","source_sha256":["5654a60d9b73003edbf7e951745979f2efc82c2b046503a8dd7f3a7db0507957","63755b3aaf95058765d6880aa97375a629e9ed3a4850f6e917fe4749ac3c34e1"],"variants":["dea35514c79b48197f849f1ece7a65782d8d55f0a8f1475f25a8182352dd0d0d","48115bfc14c9ed82ae67eaad0481156b269f5a6b3f7fde8b5a4dc9a4f044ff18"],"boundary_outputs":[[true,true,false,false,false,false],[true,true,true,true,false,false]],"base_blocks":[{"repeats":43690,"elapsed_ns":[24000400,23001300,23000000,23508200,24002500]},{"repeats":43690,"elapsed_ns":[23998800,23023500,24008600,22991300,23999400]}],"optimized_blocks":[{"repeats":43690,"elapsed_ns":[24014900,22505100,23999300,23000300,23999200]},{"repeats":43690,"elapsed_ns":[24008600,24005100,24048300,24208600,23999800]}],"original":{"origin":"unavailable"}},
+    {"id":"pli","kind":"decimal-fit","workload":"resident","source_sha256":["1a4833fc1d6ef22b866ab8ba85273c65db954da1f7224e1695203fcdecfb0750","2a7938f911659094c422299b60bd133bf81c8f8f9f8ca51182da905a79f52cf7"],"variants":["dea35514c79b48197f849f1ece7a65782d8d55f0a8f1475f25a8182352dd0d0d","48115bfc14c9ed82ae67eaad0481156b269f5a6b3f7fde8b5a4dc9a4f044ff18"],"boundary_outputs":[[true,true,false,false,false,false],[true,true,true,true,false,false]],"base_blocks":[{"repeats":43690,"elapsed_ns":[24002000,23997600,24518800,24009100,23991700]},{"repeats":43690,"elapsed_ns":[24510200,23999600,24001200,24999000,24089300]}],"optimized_blocks":[{"repeats":43690,"elapsed_ns":[24502800,23996500,24000300,24008400,25525200]},{"repeats":43690,"elapsed_ns":[24002300,24998000,24507600,23999500,24001100]}],"original":{"origin":"unavailable"}},
+    {"id":"abap","kind":"predicate","workload":"launch","source_sha256":["dea9748eb3e83e23329b9d57c6f92f0b75c42be9f5c8dd40188fda5719b5a773","b2bc73bb2e5dcffba287831f815ff9bf8e837dbea8313dcccb1ee4407c5d9409"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":1,"elapsed_ns":[4544900,4415100,4696300,4504100,4716300]},{"repeats":1,"elapsed_ns":[5665100,5348900,5025300,4896000,6595800]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[4724400,4512900,4352900,4340800,4593600]},{"repeats":1,"elapsed_ns":[5127400,5390500,7035900,4870200,5150200]}],"original":{"origin":"archived","suite":"extended","engine":"abaplint transpiler/runtime 2.14.41","ns":[116848232,117147082,116777645,116835093,116938725]}},
+    {"id":"apex","kind":"predicate","workload":"resident","source_sha256":["0b5726ac6c376b0f1a4a7571f6dcd57a01d2bcde600c368f410ee15380c0466a","49e5b000d1b265e12dc1e482f037b3462e70135010252d626a34b74fc4c9905e"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[34001700,31506600,29508200,32076100,32517500]},{"repeats":2796160,"elapsed_ns":[32000600,33508800,31999200,33009700,30995100]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[22521200,20008700,21991000,23000000,24002000]},{"repeats":2796160,"elapsed_ns":[27000800,26001200,29004200,22586600,27000600]}],"original":{"origin":"unavailable"}},
+    {"id":"vba","kind":"predicate","workload":"resident","source_sha256":["e6e3a28972669460a61714155779e83b7d7368a40e44ee57b1fa1b1824634513","e64afbbb5507c3dc9c3c9ffda406d59492b9d6189fddbd26947957b6acb8fdc8"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[30510600,33001000,31507200,32026400,28996900]},{"repeats":2796160,"elapsed_ns":[30000400,31000200,29561700,30000000,27999800]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[23040200,23990600,24002000,24008300,22995500]},{"repeats":2796160,"elapsed_ns":[20303800,22553000,23000200,22008100,20994800]}],"original":{"origin":"unavailable"}},
+    {"id":"erlang","kind":"predicate","workload":"threshold4096","source_sha256":["3491b583d72b29e4f312b7c8b38b734844490e338d1b4c3c299440ddec80a189","a514e8a1bf91e375609187375483cddb818f810d102acfc6864acae4da31655f"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36517600,37003200,37732100,36514500,36992600]},{"repeats":4096,"elapsed_ns":[36998700,37001800,36509300,36998400,37021300]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28000500,28012500,26508100,28000900,26998400]},{"repeats":4096,"elapsed_ns":[27995400,27516800,27500300,27052400,27953900]}],"original":{"origin":"archived","suite":"original","engine":"Erlang/OTP 25","ns":[77487,74125,74249,73397,74336]}},
+    {"id":"elixir","kind":"predicate","workload":"threshold4096","source_sha256":["01a275c579ef7bead0f16c147fa0d0d07c8540107a5aa4b28a9816dfa45bcf6f","a9a5375726774a5901729d0f6b0705cbca6f87e8e166baf2a55cfcf38cdee64b"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36524200,38000800,37001900,38655200,36003500]},{"repeats":4096,"elapsed_ns":[36998200,36999600,36508800,37000000,37010500]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27507000,27003900,27006600,27497500,27002300]},{"repeats":4096,"elapsed_ns":[28023800,28498800,27002500,27997100,27009800]}],"original":{"origin":"archived","suite":"extended","engine":"Elixir 1.14.0 (compiled with Erlang/OTP 24)","ns":[78881,74790,83147,83267,74892]}},
+    {"id":"scala","kind":"predicate","workload":"threshold4096","source_sha256":["db658dab49edd1c3d5faeeb89e9efd7c1544756320df54830cd550dd7b5fe5e4","ea4f994d973a620ee47d885e75b2a6c6d382d98e8ce9f5967e13feab21434a99"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37020600,35999800,37017300,36531800,36976400]},{"repeats":4096,"elapsed_ns":[36000800,37105500,36500400,37007300,36006400]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27002400,27509500,26518700,27999200,26999500]},{"repeats":4096,"elapsed_ns":[26999500,27002200,30509000,27001000,26504200]}],"original":{"origin":"archived","suite":"extended","engine":"Scala code runner version 2.11.12 -- Copyright 2002-2017, LAMP/EPFL","ns":[174220,194451,173750,174033,175029]}},
+    {"id":"clojure","kind":"predicate","workload":"threshold4096","source_sha256":["f8ac5b4a0b0a0ccbfb530c1b929e5d0bf98a7cbaa4029e93fe33293b8abad37a","6497bb860347bef609d3dd0ff4ede1a3964ca9c4211072962bb488ae8d573a49"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36500700,39003100,36515200,37001000,37000400]},{"repeats":4096,"elapsed_ns":[37995600,36002400,36507800,36524200,37023900]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27001200,26999100,26999100,26506200,28002300]},{"repeats":4096,"elapsed_ns":[27507700,26991600,26999900,27999300,26528200]}],"original":{"origin":"archived","suite":"original","engine":"1.11.1","ns":[1081263,1073481,1096608,985489,971382]}},
+    {"id":"haskell","kind":"predicate","workload":"threshold4096","source_sha256":["49e28486fc8461583ffa97cc14bfa9bcc3dce4d3f438160d535f8b166af8c193","20338728705b77fbbe27df603418745bea3738754ba237a0a2a149bf58e22780"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36514200,36000200,37602100,36909800,35999200]},{"repeats":4096,"elapsed_ns":[37522800,37001200,39249000,39447100,37999200]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27002800,27365100,28511400,30999400,34006400]},{"repeats":4096,"elapsed_ns":[27518900,27000500,29004400,26945400,27020100]}],"original":{"origin":"archived","suite":"extended","engine":"runghc 9.14.1","ns":[1941594,2219905,2005551,2020111,2055684]}},
+    {"id":"fsharp","kind":"predicate","workload":"threshold4096","source_sha256":["89befc977bf2999754b10e4ef62d7c7858244620b6dbb4c9f2f3abaf04f162c5","01b52572f70514840fd8916917bb795cb5cb0e04dc0f7db6f8aeefa74b92d582"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36509000,37005200,37122000,37510900,37002700]},{"repeats":4096,"elapsed_ns":[38000500,37513800,38007900,36998000,37516700]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[26783500,27000400,26999100,26518800,27999700]},{"repeats":4096,"elapsed_ns":[28189500,28001300,27003100,28112100,28519200]}],"original":{"origin":"archived","suite":"extended","engine":"11.0.100","ns":[12798,10207,8679,7657,6936]}},
+    {"id":"ocaml","kind":"predicate","workload":"threshold4096","source_sha256":["89befc977bf2999754b10e4ef62d7c7858244620b6dbb4c9f2f3abaf04f162c5","01b52572f70514840fd8916917bb795cb5cb0e04dc0f7db6f8aeefa74b92d582"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[38000700,36514500,40997500,36999900,37514800]},{"repeats":4096,"elapsed_ns":[38002200,38002500,39523400,39002200,39134600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27509100,28001000,28511800,27089300,27998800]},{"repeats":4096,"elapsed_ns":[28002500,28998100,28009000,32514300,27997000]}],"original":{"origin":"archived","suite":"original","engine":"The OCaml toplevel, version 4.14.1","ns":[154018,154018,154018,152111,154018]}},
+    {"id":"fortran","kind":"predicate","workload":"threshold4096","source_sha256":["a87f7108031d1a734dbde88936aa5705937c86a84b45ab52af06dc891a534041","c4855bd695ea02bebd06cfc18d5809a7fa8b0105348bdd99b39ced6b30af629e"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37998200,39515900,37003600,40229900,38818600]},{"repeats":4096,"elapsed_ns":[37521000,37004400,37516100,38001500,38018600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27999700,29510400,28272600,27997400,28112700]},{"repeats":4096,"elapsed_ns":[28007500,30512700,29999900,32012100,29535200]}],"original":{"origin":"archived","suite":"original","engine":"GNU Fortran (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0","ns":[11265,9418,7783,6710,6218]}},
+    {"id":"r","kind":"predicate","workload":"threshold4096","source_sha256":["77709d381786187558d497498a99eadfc5141dbf61eb69c3f88699647418c1a3","89f1d387bfe02c4ac96f90f4a125782148b0299f82206e00837990135f76ed03"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[39005700,39516100,36998500,39509700,40001100]},{"repeats":4096,"elapsed_ns":[37996400,36534700,38997700,41006700,39989500]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27999900,29004300,27493700,27995000,28001500]},{"repeats":4096,"elapsed_ns":[27999100,28521700,28995600,28005300,28008500]}],"original":{"origin":"archived","suite":"original","engine":"Rscript (R) version 4.3.3 (2024-02-29)","ns":[18000,17000,18000,19000,19000]}},
+    {"id":"julia","kind":"predicate","workload":"threshold4096","source_sha256":["c28973a3cc9f8fbac4f935a72f58144e263883428a4c8edf1c41c5d4c037d0c7","753dfd8354fb0916634ae35cdaee0c304ed51a7893cca79909bf09042404a5e0"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[38005300,37509400,37000100,38042300,36997400]},{"repeats":4096,"elapsed_ns":[37512400,39001600,37513500,41000500,38002200]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27010100,27438300,28003400,28000900,27516900]},{"repeats":4096,"elapsed_ns":[27003100,27237300,28002300,28998400,28537000]}],"original":{"origin":"archived","suite":"original","engine":"julia version 1.13.4","ns":[4330,4046,3982,3888,3858]}},
+    {"id":"matlab","kind":"predicate","workload":"threshold4096","source_sha256":["743c439dcc12980084ff311e135db1f08b7d80e702fd02e9266cc6efbf17ec5f","858d9c4855dfae316e7645a5433fa845db9154ee4d25a0f0569b9576c077f2ef"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37101000,39002300,40513600,40000500,38003100]},{"repeats":4096,"elapsed_ns":[38555300,37957800,37515000,39005900,38004300]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28002500,27506100,27000500,29002700,27940000]},{"repeats":4096,"elapsed_ns":[28503800,28000600,28000900,28514400,28004700]}],"original":{"origin":"archived","suite":"extended","engine":"GNU Octave, version 8.4.0","ns":[17290,17300,19009,17440,17400]}},
+    {"id":"sas","kind":"filter-rows","workload":"resident","source_sha256":["509f8e83bfce7e9910de49b4cb08eda830d998db04442c70740220f89a94b39e","74c050d73607c53c8238eb2f29fa9beab6b7f38b5a83691ed4e223a3333941f0"],"variants":["3916c2336f0a47e22026a607286538443de13a77adfcf2e579ea7b9256dca86c","cc2fad34361235375ef70b9bebf37f3047465a007c6f7e1f0c24cf2f7d5c579b"],"boundary_outputs":[[[],[{"id":"A","amount":7},{"id":"C","amount":8}]],[[],[{"id":"C","amount":8}]]],"base_blocks":[{"repeats":524288,"elapsed_ns":[22014000,21034200,22028700,22021700,21019900]},{"repeats":524288,"elapsed_ns":[21024600,21020600,22032700,21007800,22040300]}],"optimized_blocks":[{"repeats":524288,"elapsed_ns":[21015400,22026100,22011400,22552300,22124300]},{"repeats":524288,"elapsed_ns":[22535700,22017000,21015300,23029200,21030900]}],"original":{"origin":"unavailable"}},
+    {"id":"wolfram","kind":"predicate","workload":"resident","source_sha256":["6c9059dcca42b12109cd58646bfe2ff0e3f352b4393cc0981bbefa54483995ea","4ab4b00e3f4150cddedd9f2de7ef1208dcd90a398816a2906f3b9c7ef4e03078"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[31032100,29526600,30546700,29520700,31160600]},{"repeats":2796160,"elapsed_ns":[29520300,30566200,31283500,28521600,29519900]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[22521400,26019600,24038300,25017400,25546000]},{"repeats":2796160,"elapsed_ns":[20019500,20037300,23664800,23013900,22020600]}],"original":{"origin":"archived","suite":"extended","engine":"Mathics3 9.0.0","ns":[1780748,1831532,1786709,1821756,1931667]}},
+    {"id":"sql","kind":"select","workload":"resident","source_sha256":["a606baafd0e5878d1f75a3bcc0db7d5983dc9a7f1ce5e8c0f307f259b5e474a5","4b1ed3e7d3c78e74afa79bd5e74acbb4f086392cce64e7a738b35dcfb74acf12"],"variants":["5a91dce91e0489c2b7312143ee53a2fb8dc8398de4958ab3af1def037f12444b","ab069efe9e4d44fec4d5cc9644d1ebe6ce2d55d8a99ec5d024a8b200c503d342"],"boundary_outputs":[[[],["A","A","B","E"]],[[],["B","E"]]],"base_blocks":[{"repeats":131072,"elapsed_ns":[15542700,15649300,15531300,15658000,15500600]},{"repeats":131072,"elapsed_ns":[15508900,16209700,15462000,16524300,16012500]}],"optimized_blocks":[{"repeats":131072,"elapsed_ns":[15043600,15510400,15031300,16030000,15034400]},{"repeats":131072,"elapsed_ns":[15014400,15511400,16024000,15511600,15520200]}],"original":{"origin":"archived","suite":"original","engine":"SQLite 3.45.1","ns":[8479,6598,5232,5398,5161]}},
+    {"id":"plsql","kind":"subtract","workload":"resident","source_sha256":["a31433bb489f8e2ef7cfc9f22e60d0c2a751e4b6ea67442e9c59be52d1570443","e87a659f3fb1c0520f96fb50217b5bb5c51de5dd31432d1ed03e58fafc290e24"],"variants":["bca6729cc2243100e5868443e4476e380ffc2e728afca5e0ea25e92c99af9aab","ae106e55b432c961c7698e0fc36d976b6800cdba3afb2f8e1ea2995ed2d77ac8"],"boundary_outputs":[[-8,-7,-1,0,1],[-9,-8,-2,-1,0]],"base_blocks":[{"repeats":3355392,"elapsed_ns":[27525000,27518800,29539100,28545700,28009900]},{"repeats":3355392,"elapsed_ns":[29036400,28053400,27106000,28538800,28546600]}],"optimized_blocks":[{"repeats":3355392,"elapsed_ns":[18513500,22594100,21026500,18011100,23032300]},{"repeats":3355392,"elapsed_ns":[25528200,20019700,22523400,22021200,21028600]}],"original":{"origin":"archived","suite":"database","engine":"Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for F\nree","ns":[484053,497335,477317,497129,514206]}},
+    {"id":"tsql","kind":"subtract","workload":"resident","source_sha256":["ad09c047c2e0d61f957d774a41acaba7a7ce2ce31a8de08f27534b8d442e1663","3798d8101fad7bbf5ec52329bfe55ae7267d190a9b97cac2368fc00220646f50"],"variants":["bca6729cc2243100e5868443e4476e380ffc2e728afca5e0ea25e92c99af9aab","ae106e55b432c961c7698e0fc36d976b6800cdba3afb2f8e1ea2995ed2d77ac8"],"boundary_outputs":[[-8,-7,-1,0,1],[-9,-8,-2,-1,0]],"base_blocks":[{"repeats":3355392,"elapsed_ns":[28520400,26520800,31536500,29534200,28532200]},{"repeats":3355392,"elapsed_ns":[29525400,29036500,29533600,27022800,30157400]}],"optimized_blocks":[{"repeats":3355392,"elapsed_ns":[19021500,23535700,25548000,19018400,21015500]},{"repeats":3355392,"elapsed_ns":[21529000,24031300,24023200,20526800,20016300]}],"original":{"origin":"archived","suite":"windows","engine":"Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)","ns":[970200,948200,998100,1013100,971900]}},
+    {"id":"plpgsql","kind":"subtract","workload":"resident","source_sha256":["1b57c878668a12f493e99c01be8ecbb85598c86898a41914eb47103c6d9caf4c","00b73fa761df31fd2ae6c08e346d0f7364b93dfe993655d09c4eeb989a528ae9"],"variants":["bca6729cc2243100e5868443e4476e380ffc2e728afca5e0ea25e92c99af9aab","ae106e55b432c961c7698e0fc36d976b6800cdba3afb2f8e1ea2995ed2d77ac8"],"boundary_outputs":[[-8,-7,-1,0,1],[-9,-8,-2,-1,0]],"base_blocks":[{"repeats":3355392,"elapsed_ns":[27529900,27234700,27525500,26525300,25290600]},{"repeats":3355392,"elapsed_ns":[27593300,27605300,29024400,27031100,27558900]}],"optimized_blocks":[{"repeats":3355392,"elapsed_ns":[23163000,25204400,26422500,25530500,26597900]},{"repeats":3355392,"elapsed_ns":[20031200,20532600,20852100,22017800,21978400]}],"original":{"origin":"archived","suite":"original","engine":"PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)","ns":[303202,255722,184962,165571,166908]}},
+    {"id":"dax","kind":"fee","workload":"resident","source_sha256":["31a5c8e7d710e041ebd2c5aad1cbc0735e50dc4a888930f95e63a6b1988a99f9","0ae707a738237b21cfee4d85d5d4849a81348236a0b922740dfda601d8287804"],"variants":["483e86cabfb737754762b50e818dba74c4ba1f2a0a34fb491b6ed3c37094a4c7","dbacba0419311d734a6a7e70cd6b3bc29b0b43ba22c1c4c32f29a2e0319d7395"],"boundary_outputs":[[6,6,0,0,0],[6,6,6,0,0]],"base_blocks":[{"repeats":3355392,"elapsed_ns":[43798800,42681300,44048200,42990600,41942900]},{"repeats":3355392,"elapsed_ns":[43072700,44001700,44077400,43016900,43001700]}],"optimized_blocks":[{"repeats":3355392,"elapsed_ns":[35221500,36724100,36056800,35536500,35107600]},{"repeats":3355392,"elapsed_ns":[35008000,34502800,34504700,35000200,38999200]}],"original":{"origin":"archived","suite":"workstation","engine":"Excel Data Model DAX 16.0.20625","ns":[13709900,14639700,13406300,12050000,22104100]}},
+    {"id":"powerquery","kind":"fee","workload":"launch","source_sha256":["d080ea2f7c97490d92f1a5d1c61bdfc302aaaf961b3742e73be356c78b8d5fb1","b3bc12423412406a314700afe50136eeac26a8ca2f833afd8224582202a9c492"],"variants":["483e86cabfb737754762b50e818dba74c4ba1f2a0a34fb491b6ed3c37094a4c7","dbacba0419311d734a6a7e70cd6b3bc29b0b43ba22c1c4c32f29a2e0319d7395"],"boundary_outputs":[[6,6,0,0,0],[6,6,6,0,0]],"base_blocks":[{"repeats":1,"elapsed_ns":[5764100,4888800,4815000,5270100,5243200]},{"repeats":1,"elapsed_ns":[4762400,4711600,4624800,4692000,4598800]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[5733000,5281200,4951500,4924700,5060700]},{"repeats":1,"elapsed_ns":[5051100,4735100,4528900,4814200,5000900]}],"original":{"origin":"archived","suite":"windows","engine":"Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff","ns":[2846589600,2870727100,2864311600,2945315200,3283445600]}},
+    {"id":"cypher","kind":"graph-nodes","workload":"resident","source_sha256":["80dea1dd52c476364976a6a5610c342c682cab44c7ca3d6b9eef59ed131fb61a","e34ec518ae195d4d2051baf85c8983ccd010ef98ab16ea2fd2181b633d9cfecd"],"variants":["5a91dce91e0489c2b7312143ee53a2fb8dc8398de4958ab3af1def037f12444b","ab069efe9e4d44fec4d5cc9644d1ebe6ce2d55d8a99ec5d024a8b200c503d342"],"boundary_outputs":[[[],["A","C"]],[[],["C"]]],"base_blocks":[{"repeats":131072,"elapsed_ns":[15342400,15999800,16001800,15000600,15000400]},{"repeats":131072,"elapsed_ns":[14999800,16003200,16053900,16001300,14998600]}],"optimized_blocks":[{"repeats":131072,"elapsed_ns":[15002400,16509100,14998400,16001900,15455400]},{"repeats":131072,"elapsed_ns":[15000200,16007300,14998900,16005400,14495700]}],"original":{"origin":"archived","suite":"database","engine":"Neo4j/5.26.34","ns":[6663810,5872769,7359087,10357825,5428311]}},
+    {"id":"sparql","kind":"bindings","workload":"resident","source_sha256":["abd378ebe3f694d0a2a3393a126358e95d66ccd5cafc509022aee4c12d882f63","5fdebf13bb89196307a7ffb0cf96b7cdd854cac74d491a89afb33aa820289485"],"variants":["c678f4c43ec66ea624e414157fe355a36ee667bfe66b379a82389c68c956d110","d4c6f0792b9134a157c1e21d6366692a2c3678ec834f01d9d3d8fc9b7e818f66"],"boundary_outputs":[[[],["urn:a","urn:a"]],[[],["urn:a"]]],"base_blocks":[{"repeats":131072,"elapsed_ns":[33000200,31998300,33130900,32000400,31999500]},{"repeats":131072,"elapsed_ns":[31999000,32009000,32500200,32001200,30997600]}],"optimized_blocks":[{"repeats":131072,"elapsed_ns":[31997300,33091100,32991200,32000100,32204700]},{"repeats":131072,"elapsed_ns":[32508300,32000400,32999500,32512700,33001100]}],"original":{"origin":"archived","suite":"original","engine":"rdflib 7.1.4","ns":[307485,290642,263870,256857,257115]}},
+    {"id":"cuda","kind":"block-store","workload":"resident","source_sha256":["9594e2b28c85f1a986af244d15a1b9c7cef81b79d73782004c5282af635eac53","6c922c2cdd57143a11ef37fb40e47cd486513ea7bb754d320749c5cc4cfc4a9f"],"variants":["ed84736fd352708d1043d62400bcd54471c61786159c247765926c7d21f2981d","528d5493248a023409da83c50aec2602abbff2a22a5c049c317ee1c08c781398"],"boundary_outputs":[[[7,2,3,4],[7,7,-1,4,2]],[[8,2,3,4],[8,8,-1,4,2]]],"base_blocks":[{"repeats":524288,"elapsed_ns":[25000500,25002700,28272100,25999800,23000800]},{"repeats":524288,"elapsed_ns":[27506200,26003900,24999800,25000100,25557300]}],"optimized_blocks":[{"repeats":524288,"elapsed_ns":[25998600,24998600,24004600,25015700,24000800]},{"repeats":524288,"elapsed_ns":[25999700,25000100,25001900,26035600,25999900]}],"original":{"origin":"archived","suite":"workstation","engine":"NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0","ns":[114600,88400,108700,105100,97800]}},
+    {"id":"opencl","kind":"store","workload":"resident","source_sha256":["015b6bd7d84697779b212802570391add885567682c1998a77d92bb4cffa6e72","0e9f68812cd1172a16cddab1344f115d3f6a7c8b3120ba981d8a73c423e7567e"],"variants":["56e2145330357bb5a1b78c0d456c744c5596b29f643c86db2e35e4c8b9e55ec9","de634dc0152975d3fbb70397457c9e53ddb775309b8a2443b57ba536e60c1e91"],"boundary_outputs":[[[7,-1,0,4],[-3,7,7,7]],[[8,-1,0,4],[-3,8,8,8]]],"base_blocks":[{"repeats":524288,"elapsed_ns":[22997900,22518300,23002500,22999600,22998000]},{"repeats":524288,"elapsed_ns":[24002000,23074900,23999500,24000400,24999600]}],"optimized_blocks":[{"repeats":524288,"elapsed_ns":[24007000,23505400,23057000,22944500,21998400]},{"repeats":524288,"elapsed_ns":[23000500,22514200,22999500,23005700,22994000]}],"original":{"origin":"archived","suite":"original","engine":"Portable Computing Language 5.0+debian (CPU)","ns":[141619,153233,150969,145435,121458]}},
+    {"id":"glsl","kind":"position","workload":"resident","source_sha256":["235d4c72e1e1f4fda552cbd1210a03fbb0aa93c3f2ee980a3028cdc8acc73515","4355c8f7097f4b05f1bdc9291ea62ac3f58763e5710e21e0ee40a3c0c585f27a"],"variants":["54f981b1ccc93850cc3ded85dca71ee134f8c316a11ad5a37660f1bcbf1fc939","7efa8a7f07ede40e6d3b3de05da9e04eb1edb170d4e4382dd4fa7be843ed885d"],"boundary_outputs":[[[[7.0,7.0,7.0,7.0]],[[7.0,7.0,7.0,7.0],[7.0,7.0,7.0,7.0]]],[[[8.0,8.0,8.0,8.0]],[[8.0,8.0,8.0,8.0],[8.0,8.0,8.0,8.0]]]],"base_blocks":[{"repeats":2097152,"elapsed_ns":[42860700,41577700,40013900,40507600,39999900]},{"repeats":2097152,"elapsed_ns":[40992300,42104900,41221500,41995600,42082700]}],"optimized_blocks":[{"repeats":2097152,"elapsed_ns":[39990500,39002500,40517400,40000300,39533300]},{"repeats":2097152,"elapsed_ns":[41082900,39982500,39003900,39024300,40016600]}],"original":{"origin":"archived","suite":"extended","engine":"moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5","ns":[102541,88826,33208,32103,34537]}},
+    {"id":"hlsl","kind":"pixel","workload":"resident","source_sha256":["f6fd89f37cf7a7b94658691d68818cf533ad53377b0db74fcf20bb6769d60796","0e993cb8bf12c1ab8ec81e47701211f5b8c3a06887e028c8bbc8d4591e746627"],"variants":["d1fcd842f8752ff734aa93607a7c32ceaf13816d57ca031c69c7b025d2df5a15","13f3b7323763ef9efd741d98bae345d2000f2f2d7d83d7e44ea4f1557c31aec9"],"boundary_outputs":[[[[7.0,0.0,0.0,1.0]],[[7.0,0.0,0.0,1.0],[7.0,0.0,0.0,1.0]]],[[[8.0,0.0,0.0,1.0]],[[8.0,0.0,0.0,1.0],[8.0,0.0,0.0,1.0]]]],"base_blocks":[{"repeats":2097152,"elapsed_ns":[40989200,40004500,39051000,38992900,40239900]},{"repeats":2097152,"elapsed_ns":[39999700,41395900,39999500,40500300,39998800]}],"optimized_blocks":[{"repeats":2097152,"elapsed_ns":[40004900,41019800,38999500,38717200,38507600]},{"repeats":2097152,"elapsed_ns":[41509600,39000900,40530300,39000000,38999900]}],"original":{"origin":"archived","suite":"extended","engine":"moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 / Glslang Version: 11:15.1.0","ns":[306692,182287,240697,397547,240890]}},
+    {"id":"wgsl","kind":"invocations","workload":"resident","source_sha256":["c505166ab587f7b2a326f6df2a001bec6afe0bca42096232b8a98146006b6113","d193465d35fbef7a892110e224a1cbf5f95116c096aa8999f41c430f5793a784"],"variants":["737543dcfd82c1006598e660810427fd87c4d64f22031b48a9c82793ab9f22ed","a6476b7cad57fbbbae12f741751a76bfb0b6d2d6b20b7101220c7d5ee9dc73ec"],"boundary_outputs":[[0,7,21],[0,8,24]],"base_blocks":[{"repeats":5592384,"elapsed_ns":[30583700,27730500,32308700,31963400,29131100]},{"repeats":5592384,"elapsed_ns":[30000700,30999800,29002500,31099300,28000200]}],"optimized_blocks":[{"repeats":5592384,"elapsed_ns":[17509100,18000000,17999300,17998600,18003800]},{"repeats":5592384,"elapsed_ns":[17995500,18511900,17992500,18210200,17999900]}],"original":{"origin":"archived","suite":"extended","engine":"wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits)","ns":[1233307,925115,984437,971215,875286]}},
+    {"id":"metal","kind":"grid-store","workload":"resident","source_sha256":["d9dfb2bd0d0498e8af5045325e2ad0a50acc284bcc159cabfae8d3238a259d4c","59fd509886796077957122f3dadcc85695ad5dae42edaf6bded63f6314612351"],"variants":["ed84736fd352708d1043d62400bcd54471c61786159c247765926c7d21f2981d","528d5493248a023409da83c50aec2602abbff2a22a5c049c317ee1c08c781398"],"boundary_outputs":[[[7,2,3,4],[7,7,7,7,2]],[[8,2,3,4],[8,8,8,8,2]]],"base_blocks":[{"repeats":524288,"elapsed_ns":[25510800,28000800,24998100,25000000,25514600]},{"repeats":524288,"elapsed_ns":[25001000,26039900,26000900,23998600,25005300]}],"optimized_blocks":[{"repeats":524288,"elapsed_ns":[24690400,26998200,25001500,25507700,25001000]},{"repeats":524288,"elapsed_ns":[24998800,25000900,24505100,24000100,30000200]}],"original":{"origin":"archived","suite":"apple","engine":"Metal / Apple Paravirtual device / 26.7.2","ns":[1271042,1247167,1184250,1141458,1109333]}},
+    {"id":"lua","kind":"predicate","workload":"threshold4096","source_sha256":["1df5f009ee5e6b956355c6e43c32a46cdadd55f36377a55c39dff3bc86aacf11","275c8be6867d8b485f6fd5eb473a3d5bfb412847f259c4fbbf7ac97b9e979115"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36515400,37507400,36999800,36001200,37918900]},{"repeats":4096,"elapsed_ns":[39311100,43000000,41511000,41108100,38997600]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27998800,28003800,28505300,28073000,29000200]},{"repeats":4096,"elapsed_ns":[28513300,30998400,29512000,34007000,28511900]}],"original":{"origin":"archived","suite":"original","engine":"Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio","ns":[227000,241000,269000,227000,233000]}},
+    {"id":"gdscript","kind":"predicate","workload":"threshold4096","source_sha256":["c39f83025fd5d50bbb2a6a1af32a836fe8a8506bf8e9113f7d808db882e694d7","68b41995b242a49675b5602624f88f0ce261c58d13528e23deb02ec71a2e3a76"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[36511800,37936000,37428900,37528700,37999300]},{"repeats":4096,"elapsed_ns":[37906600,38336600,36999100,37005900,37504400]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[26999600,26992700,28044600,28998000,27001100]},{"repeats":4096,"elapsed_ns":[29001500,28002800,27505100,29001700,28998200]}],"original":{"origin":"archived","suite":"extended","engine":"4.4.1.stable.official.49a5bc7b6","ns":[627000,634000,632000,628000,628000]}},
+    {"id":"verilog","kind":"edge","workload":"launch","source_sha256":["6e10ab1b0811bc455dff7dc5e109940e7fb4245fa2164799ec24cae24f7e5d4c","7c4bf39e7953efea460900b64925ca5eb6844e65a990b339df723759cd95f9e2"],"variants":["babcad6a792654ce7668348580878c4553d3cf32f5374ec788f0316a96d22ad9","0f0c4677579e7e2c399da7d0eba5a5b4dc0817e7519c1c4d552e6b70a045e746"],"boundary_outputs":[[[0,0,0,1,1,0]],[[1,1,1,0,0,0]]],"base_blocks":[{"repeats":1,"elapsed_ns":[6231300,5510800,5084800,5023100,5200000]},{"repeats":1,"elapsed_ns":[5001300,4882300,4704900,4747900,4594800]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[5431300,5069200,5509500,6338700,7127200]},{"repeats":1,"elapsed_ns":[5064800,5091400,5659500,5472900,5450900]}],"original":{"origin":"archived","suite":"original","engine":"Icarus Verilog version 12.0 (stable) ()","ns":[8032354,7808405,7659881,7640107,7456710]}},
+    {"id":"systemverilog","kind":"edge","workload":"launch","source_sha256":["1fbb8b48af3d711c4fc2a8a6b1ed72b08d55685aba1e99256e003d6c301455f4","54fee286f5fcda5401ac50189d84048862f5326ac3c72ec88f293d4b4e3e484c"],"variants":["babcad6a792654ce7668348580878c4553d3cf32f5374ec788f0316a96d22ad9","0f0c4677579e7e2c399da7d0eba5a5b4dc0817e7519c1c4d552e6b70a045e746"],"boundary_outputs":[[[0,0,0,1,1,0]],[[1,1,1,0,0,0]]],"base_blocks":[{"repeats":1,"elapsed_ns":[4827300,4588200,4857900,4726200,4769400]},{"repeats":1,"elapsed_ns":[4724400,4474900,4656000,5528300,4923000]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[4444300,4387300,4596400,5312200,5119900]},{"repeats":1,"elapsed_ns":[5179900,5124800,4680700,5130200,4734400]}],"original":{"origin":"archived","suite":"original","engine":"Icarus Verilog version 12.0 (stable) ()","ns":[8342274,7860772,7601746,7438451,7566783]}},
+    {"id":"vhdl","kind":"edge","workload":"launch","source_sha256":["a0cf92313e6634f0bf13511dc8560f2c689749d26ec232ea9a57ed61f206ca8e","0902914ea0a7aaf2a4d1c032755eeb0512d68f5c76022614789d61af9680b190"],"variants":["babcad6a792654ce7668348580878c4553d3cf32f5374ec788f0316a96d22ad9","0f0c4677579e7e2c399da7d0eba5a5b4dc0817e7519c1c4d552e6b70a045e746"],"boundary_outputs":[[[0,0,0,1,1,0]],[[1,1,1,0,0,0]]],"base_blocks":[{"repeats":1,"elapsed_ns":[5131500,5334500,5175600,4956400,5151100]},{"repeats":1,"elapsed_ns":[5499300,4818300,4988900,4731500,5009400]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[7173900,5731900,6239100,7654800,5708900]},{"repeats":1,"elapsed_ns":[6675800,6328000,6416200,5795600,5627100]}],"original":{"origin":"archived","suite":"original","engine":"GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2.1) [Dunoon edition]","ns":[20298930,21117993,21253408,21325810,21345395]}},
+    {"id":"verilogams","kind":"current","workload":"launch","source_sha256":["b84eb7bc4b72e75919401d82389f2d71929ac7de93b3287e43bbf121c859ebd5","a29664f7c2726eb7cb67ad518bcdbf208b297297c34830fa144b16177203ab7b"],"variants":["737543dcfd82c1006598e660810427fd87c4d64f22031b48a9c82793ab9f22ed","a6476b7cad57fbbbae12f741751a76bfb0b6d2d6b20b7101220c7d5ee9dc73ec"],"boundary_outputs":[[-14,0,21],[-16,0,24]],"base_blocks":[{"repeats":1,"elapsed_ns":[5083600,5740900,5432400,5198500,5399400]},{"repeats":1,"elapsed_ns":[5760100,6999900,6847600,7233000,8319600]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[4888400,5392600,4961500,5317100,5904300]},{"repeats":1,"elapsed_ns":[5778800,5724800,6019900,6369300,5836500]}],"original":{"origin":"archived","suite":"industrial","engine":"OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program","ns":[9592496,9440600,9392983,9449196,9420662]}},
+    {"id":"ladder","kind":"rung","workload":"resident","source_sha256":["74299c39b8cd172db3df28ad9789b84fd89ca9878001ffc1aef038b9efed4d5f","bcfcca68f9ab0b6757f6e421e6f6823061043bed5b0958be01a43a4051d84acb"],"variants":["db2a6b9812145044c24ff052e768e2e29fdb07077656e8d5638eb232b7381e3a","1beb8e87d622a3832e7e87d2882ac4bc0315eccdb27708202bbf6cfeb0b9d665"],"boundary_outputs":[[[{"Motor":false},{"Motor":true},{"Motor":true}]],[[{"Motor":true},{"Motor":false},{"Motor":true}]]],"base_blocks":[{"repeats":4194304,"elapsed_ns":[21998200,20003400,21298400,20011000,20509700]},{"repeats":4194304,"elapsed_ns":[20992400,22008300,20990900,21004500,20515400]}],"optimized_blocks":[{"repeats":4194304,"elapsed_ns":[18508100,19512000,20000100,20000600,17999000]},{"repeats":4194304,"elapsed_ns":[19504900,18003900,19002800,18502500,19001400]}],"original":{"origin":"archived","suite":"industrial","engine":"Beremiz 1.5.1 + MatIEC dd35fae5004b","ns":[3572,2871,2003,1931,1814]}},
+    {"id":"st","kind":"predicate","workload":"resident","source_sha256":["c7aeb8135d0f5d0cc556e743fc606dafa2bdbc31418b65c1cfa76f8b4d388783","487289d0fd2a4b64e90b671d477ec9783b83cd57f6ab1e185091056a20feec9c"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":2796160,"elapsed_ns":[32002200,31040100,31512800,28998700,35000600]},{"repeats":2796160,"elapsed_ns":[37000700,31024100,33000200,29998500,31507200]}],"optimized_blocks":[{"repeats":2796160,"elapsed_ns":[21888400,22000800,18999100,22000900,23504900]},{"repeats":2796160,"elapsed_ns":[22999900,24008600,25508300,23998400,23000500]}],"original":{"origin":"archived","suite":"industrial","engine":"matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b","ns":[3128,2266,1955,2004,1922]}},
+    {"id":"gcode","kind":"move","workload":"resident","source_sha256":["b5daa4782f32dc4836beddf1f37223175a0e126050416e31fa2d16e0e567101c","72e771fed5c61503817c5f417a6adfe17b70acf5335704a6a5ab674efcb08dd1"],"variants":["f142cdf132e8a781b9f537173df6ca040ef25aa166fbabe5629163fc9046ede5","788c72da7bb65f60f4c395f9ebfb3a85fea8c61fce15083cba8ffb003f190d80"],"boundary_outputs":[[[7,-2,120],[0,3,120]],[[8,-2,120],[1,3,120]]],"base_blocks":[{"repeats":2097152,"elapsed_ns":[13008200,13993900,13999300,15008500,13993300]},{"repeats":2097152,"elapsed_ns":[13000000,13009600,13999300,13001000,14002900]}],"optimized_blocks":[{"repeats":8388608,"elapsed_ns":[49017100,51000800,48114300,48000600,48002900]},{"repeats":8388608,"elapsed_ns":[49507200,48512300,48000000,48224800,52999500]}],"original":{"origin":"archived","suite":"original","engine":"pygcode 0.2.1","ns":[1394413,1285369,1251469,1252795,1263899]}},
+    {"id":"modelica","kind":"derivative","workload":"launch","source_sha256":["c0a989807e5b08984be00b34a014e9012593835a4fb39d573a0508cec9000312","6ef60265d81051c5380c131c985ac8c7ceb6455010409712c83e558a183da61e"],"variants":["737543dcfd82c1006598e660810427fd87c4d64f22031b48a9c82793ab9f22ed","a6476b7cad57fbbbae12f741751a76bfb0b6d2d6b20b7101220c7d5ee9dc73ec"],"boundary_outputs":[[-14,0,21],[-16,0,24]],"base_blocks":[{"repeats":1,"elapsed_ns":[13331600,13594100,13540300,13407700,14299700]},{"repeats":1,"elapsed_ns":[14548600,15195500,14010700,14597700,14180900]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[16175400,13504200,13800200,13704800,13410500]},{"repeats":1,"elapsed_ns":[13716300,15121000,18512100,24584300,19083000]}],"original":{"origin":"archived","suite":"industrial","engine":"OpenModelica 1.25.3","ns":[349950378,350180606,349805237,351326370,350951035]}},
+    {"id":"bash","kind":"echo-if","workload":"launch","source_sha256":["5ef05d2d5add5d2983b7b4ef2ccd604c71beeba401333d02af363919d6e01ac8","5be8d07d3bb8fad4418c441b008574339f4c8e76f9f0210cfb2062958e4d80c0"],"variants":["6faa6829a4dfb077b6b9a81675c9f00fcf62201af26648fb9dbadb02ba23073b","3e647c4350bb3b722b31b476ef386aba61cd9f6137069365b52b90f62f7e28f3"],"boundary_outputs":[[[],[],["free"],["free"],["free"],["free"]],[[],[],[],["free"],["free"],["free"]]],"base_blocks":[{"repeats":1,"elapsed_ns":[28165500,29098200,31019300,31435600,31505200]},{"repeats":1,"elapsed_ns":[30168600,29852500,30582400,29441500,27168500]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[30758000,33926400,28866500,28613100,27753600]},{"repeats":1,"elapsed_ns":[32112600,30514700,35756100,28736000,30483700]}],"original":{"origin":"archived","suite":"original","engine":"GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)","ns":[31446323,30747853,30647344,30371092,30870457]}},
+    {"id":"powershell","kind":"predicate","workload":"threshold4096","source_sha256":["e67fa68580a1dec67c1fa4ee14c3a409c4967407a31dd6f969ff7f4b0e696e63","0499b473ab11050a74f1a27be6cf71dbd0cf35af0ca86cd2602ddcf1994c7b84"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37511800,38992500,38221800,37999600,37000500]},{"repeats":4096,"elapsed_ns":[38004900,37374100,37000000,37521300,36506700]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[27999200,28540400,28499100,28000300,27003200]},{"repeats":4096,"elapsed_ns":[28165500,27508900,27999900,27999700,27004600]}],"original":{"origin":"same_host","engine":"PowerShell 7.6.9","ns":[4662000,4244700,4164400,4254500,4561900]}},
+    {"id":"perl","kind":"predicate","workload":"threshold4096","source_sha256":["e0f47762be22f6f702fde23957e3fd97e611ee2d82b9bae573c9b7fa17748764","c4adba3e409f4e9f2a043d088e08684b3afd22e07662f3026545b0690522b055"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[38001500,37093800,37013800,36505400,38200900]},{"repeats":4096,"elapsed_ns":[36701500,37999300,39513800,38999800,35999000]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[30013300,27004200,27505500,27009700,27510500]},{"repeats":4096,"elapsed_ns":[27999100,26513800,27997800,28999400,28012200]}],"original":{"origin":"archived","suite":"original","engine":"Perl v5.38.2","ns":[384482,399505,410832,419374,411249]}},
+    {"id":"awk","kind":"awk","workload":"launch","source_sha256":["17f273b3b609763e24955ffe862d853478c1ccf7a0aeb3a463244c036349fc2c","81a3bf1ca2e37392d92bea33169d1231d247a8b4222c03467c32912688166d6b"],"variants":["3a17c23ecae578945ed86d8a351f371f9324f6a2a6898ecbe8be860e1afa184c","43025c7be680a084fcda7c54cf86613d2665d94c95ef975f84405821dfd7bbf7"],"boundary_outputs":[[[],["A","B","A"]],[[],["B"]]],"base_blocks":[{"repeats":1,"elapsed_ns":[10467600,9350200,10220500,10450700,9898100]},{"repeats":1,"elapsed_ns":[13664600,11182000,12129200,10675400,10456500]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[9791700,10068100,9635900,10047100,9483900]},{"repeats":1,"elapsed_ns":[9505200,8919400,8520000,8688000,8916300]}],"original":{"origin":"archived","suite":"original","engine":"GNU Awk 5.2.1, API 3.2, PMA Avon 8-g1, (GNU MPFR 4.2.1, GNU MP 6.3.0)","ns":[10142453,10162960,9734639,9743360,9540150]}},
+    {"id":"make","kind":"outdated","workload":"launch","source_sha256":["13bf0931faa10eb0dee7fa3d4d3b1455e15b056b928601b1b7d94a6d067b0da6","5a47ff4531ee37eac06459d5da978e551e3d4569e5219d133febeb55f947cf70"],"variants":["09bf0d913b70686a928373f0c9501c3db812acf10dca899dbab7ae713bfe0613","7f9ebbd91717897436d4c490ffc9207bfb8af62d87bfcb981504c491dbb1f562"],"boundary_outputs":[[true,false,true,false],[true,false,false,true]],"base_blocks":[{"repeats":1,"elapsed_ns":[18941900,20015800,20378000,18787900,18370500]},{"repeats":1,"elapsed_ns":[17312500,17308000,19825100,18046300,18201800]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[18409500,18587700,18171000,19151000,19776400]},{"repeats":1,"elapsed_ns":[17795300,17387200,18299800,17269900,21321900]}],"original":{"origin":"archived","suite":"original","engine":"GNU Make 4.3","ns":[19699244,19654772,19683345,19810880,19779944]}},
+    {"id":"cmake","kind":"variable","workload":"launch","source_sha256":["e0a3ac322d2b4dfefd4df82d04957ca91ed71ed55aadad7184a66aa536854f68","e57395ea312a94127e496987211116949e35cc3db80cf9f81a1c73b0910d83b6"],"variants":["0cec83f404358b6c82137de0a608c4b199769c1589c1221ed411d44e0b59d725","97e30a3f1a49c815314694c24f495e7fa4a9019ae4496a0b4d3327afd098ee3d"],"boundary_outputs":[["7",null,null],["8",null,null]],"base_blocks":[{"repeats":1,"elapsed_ns":[5958700,6811700,7236400,6142200,6340600]},{"repeats":1,"elapsed_ns":[6389300,4927600,4765800,4554600,4976700]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[5726700,6318200,5285900,5183300,5887700]},{"repeats":1,"elapsed_ns":[10846000,8018600,6216300,7907300,5387700]}],"original":{"origin":"archived","suite":"extended","engine":"cmake version 3.31.6","ns":[7864787,7550843,7484839,7531887,7514183]}},
+    {"id":"hcl","kind":"attribute","workload":"resident","source_sha256":["02de8309bc24faa6443c7006f9d471d39c1f0b722b062b04d9943b4f8946abba","caa882f8683f9f91bf01bd9f237ddd36016958818ef75ceba132391ff8edc960"],"variants":["dcce77c600a05e069d3797ba528101cfbb57981072f34d9b7d4016bcd8ad5831","b9f415f14d33c4020600e00d5d58c7c876886033bec253938eb7e9feb19f2c76"],"boundary_outputs":[[null,7,null],[null,8,null]],"base_blocks":[{"repeats":1398096,"elapsed_ns":[15999200,16000500,15506200,14999400,16001000]},{"repeats":1398096,"elapsed_ns":[16508600,16000200,16000900,16000200,15998400]}],"optimized_blocks":[{"repeats":1398096,"elapsed_ns":[15000600,13998600,15000300,14013100,15048000]},{"repeats":1398096,"elapsed_ns":[29002500,28001200,29001300,27510400,27998400]}],"original":{"origin":"archived","suite":"extended","engine":"dep\tgithub.com/hashicorp/hcl/v2\tv2.23.0\th1:Fphj1/gCylPxHutVSEOf2fBOh1VE4AuLV7+kbJf3qos=","ns":[868,445,344,440,302]}},
+    {"id":"nix","kind":"attribute","workload":"launch","source_sha256":["0e39901d084bb45ab4b53138d06917d67f5bad6b5ea7760a4a820835cf53f411","d1e2f781863464e049e13ec760b8ad65273285245c952e1aa18ee79a086c7757"],"variants":["dcce77c600a05e069d3797ba528101cfbb57981072f34d9b7d4016bcd8ad5831","b9f415f14d33c4020600e00d5d58c7c876886033bec253938eb7e9feb19f2c76"],"boundary_outputs":[[null,7,null],[null,8,null]],"base_blocks":[{"repeats":1,"elapsed_ns":[5247200,5154400,5055800,4682700,5092400]},{"repeats":1,"elapsed_ns":[5057200,5221700,5623800,5330100,5885400]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[4732100,4879400,5244200,4566100,4605600]},{"repeats":1,"elapsed_ns":[4809900,4817400,4844400,4718400,4665900]}],"original":{"origin":"archived","suite":"extended","engine":"nix-instantiate (Nix) 2.18.1","ns":[20186293,20150546,20024639,19939100,20011506]}},
+    {"id":"html","kind":"cell","workload":"resident","source_sha256":["6cd0153e839f29dbb88501c79540f156cdd455e65dcc08be1e0d6c94aeae8c78","f1f2d8311af05c1e19bb01d325e451d69d8d04fffad518985ef027714497e538"],"variants":["57169658584de3e72c9a0d5a67f52ca2c00f017ab7dfa1b302aa1b0be431405d","d1af234afbb2dc40727b2042fc11a97d95cfc667e76f9fcc1f0c228ca14f454d"],"boundary_outputs":[[[7,"Total"],null,null],[[8,"Total"],null,null]],"base_blocks":[{"repeats":1398096,"elapsed_ns":[22007600,22991700,24001400,22002700,22527300]},{"repeats":1398096,"elapsed_ns":[16000200,17002800,15509300,16000400,16000000]}],"optimized_blocks":[{"repeats":1398096,"elapsed_ns":[13997600,15000700,15002700,14506100,13999400]},{"repeats":1398096,"elapsed_ns":[15019000,14001300,13997600,16002200,14998900]}],"original":{"origin":"archived","suite":"original","engine":"jsdom 26.1.0","ns":[267423,376814,167409,128095,121646]}},
+    {"id":"css","kind":"margin","workload":"resident","source_sha256":["3622402faddfbf56f57b0726b73343acc93d369f1b2c0929bc6b169f3b076c38","18855734140b2616a13863a7debb28b2583251c280179a5257e9269461391d65"],"variants":["ec43bce39c42ff3520ec1e360384969a8873d4ce418d48ec30b9425a7219d53d","c9671fa87bad5110e9f860dfb97591572a2d9ccd819a738ccc783d0d606613f4"],"boundary_outputs":[[2,7,11],[2,8,11]],"base_blocks":[{"repeats":349524,"elapsed_ns":[23025300,23000700,22999900,23000400,23000600]},{"repeats":349524,"elapsed_ns":[22291100,22991700,23001300,22999600,23005000]}],"optimized_blocks":[{"repeats":349524,"elapsed_ns":[22506100,23001500,23000200,21998900,22003100]},{"repeats":349524,"elapsed_ns":[25051400,23999600,21999900,23000100,24004400]}],"original":{"origin":"archived","suite":"original","engine":"jsdom 26.1.0","ns":[387992,438193,3980066,372011,292881]}},
+    {"id":"latex","kind":"counter","workload":"launch","source_sha256":["2d86245a51bb725ac16df4bd3b1a2dbbacd71efdf78b2dd55bd5fa939db2b7b9","a24973eeb9bad2af80cb1da5beed328474ad749e85c9064d0bc4c59e75d6875b"],"variants":["9273761aba3d5ad2788eb8c5b96a70551c88ab18e3fd54c430292063e8c44a1e","d9c625c2eb28fa31714c121d962062f723e4046a494ba773bced191adba6aa22"],"boundary_outputs":[[-1,6,7,8],[0,7,8,9]],"base_blocks":[{"repeats":1,"elapsed_ns":[6641700,6382600,6404400,6242200,6420300]},{"repeats":1,"elapsed_ns":[15973100,15463500,7142800,17565900,13067000]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[7877200,6765300,7064600,6155500,6289600]},{"repeats":1,"elapsed_ns":[8398700,7271000,7366800,9801900,6770500]}],"original":{"origin":"archived","suite":"original","engine":"pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)","ns":[119852015,169842831,119847859,169806048,119714145]}},
+    {"id":"xslt","kind":"first-text","workload":"resident","source_sha256":["9e4d234662dd4e745844c94f0118572e1a626abf0a64c107643476f74b18535d","cb451406b8ecefca6946ad1382551d6a2d2068441483b11a8358d4c27394bc73"],"variants":["4c0dd80d8183725514413b2e714d319e9149c05b83b32934ef54ef9c4bd0620d","c77fae1f1ec84ae4a414a70278d884c9b1b979fe7ef3131c8ae89d29864853e6"],"boundary_outputs":[["","A"," A & B "],["","C"," A & B "]],"base_blocks":[{"repeats":87381,"elapsed_ns":[37522500,37003500,37306700,38000400,36521000]},{"repeats":87381,"elapsed_ns":[36992700,35520000,36008900,35990600,36421200]}],"optimized_blocks":[{"repeats":87381,"elapsed_ns":[36008400,35999200,36514000,34999100,34003900]},{"repeats":87381,"elapsed_ns":[35333600,36008700,35000600,34511000,34990700]}],"original":{"origin":"archived","suite":"original","engine":"libxslt 1.1.43","ns":[76236,66189,63949,65965,63884]}},
+    {"id":"xpath","kind":"nodes","workload":"resident","source_sha256":["6c61e36ec2a6e2cfd1d68be970bc0ff45e19e95916cbdd0aae99dcc0825bc460","8918eb93e60908709c139498bab9d52f773ea1b6b8f0f71573ed1b73b1e23105"],"variants":["8266411ef77044874ef8b62f0b0d66d731ff593383473b73b854c2faad2c4c52","354d101eb4107461b80c558dcd091dfa885ae10908801d1db2f2cea2e9b02484"],"boundary_outputs":[[[],["A","C"],[" A & B "]],[[],["C"],[" A & B "]]],"base_blocks":[{"repeats":87381,"elapsed_ns":[36580700,37000000,36000900,37762000,37001500]},{"repeats":87381,"elapsed_ns":[37001200,37048500,35504900,40003800,38544400]}],"optimized_blocks":[{"repeats":87381,"elapsed_ns":[38134100,37044600,34982600,36130200,35001800]},{"repeats":87381,"elapsed_ns":[38247600,35003600,36020700,35505400,36003100]}],"original":{"origin":"archived","suite":"original","engine":"libxml2 2.13.8","ns":[23822,20647,19398,19239,18610]}},
+    {"id":"xquery","kind":"nodes","workload":"launch","source_sha256":["1ec05dd3fba5d852332bc5d5e407daef30ba6792b359fe8d17b88b722526beac","fed6af3325f786b632100e3868ca1364017c0e72b4ce6de2f69f87e2ecd39c6f"],"variants":["8266411ef77044874ef8b62f0b0d66d731ff593383473b73b854c2faad2c4c52","354d101eb4107461b80c558dcd091dfa885ae10908801d1db2f2cea2e9b02484"],"boundary_outputs":[[[],["A","C"],[" A & B "]],[[],["C"],[" A & B "]]],"base_blocks":[{"repeats":1,"elapsed_ns":[16811200,15653300,16078200,14648100,15431600]},{"repeats":1,"elapsed_ns":[14066100,13886700,13767400,13453000,13671400]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[14987100,15204000,13891700,15314000,13588800]},{"repeats":1,"elapsed_ns":[13497800,13289200,13738100,13425300,14686000]}],"original":{"origin":"archived","suite":"extended","engine":"BaseX 10.5-1","ns":[2069678708,2023924441,2022690214,2020731052,2023486370]}},
+    {"id":"tla","kind":"predicate","workload":"launch","source_sha256":["2f3bcfe6d76876dcb7cd9d21afccf6a0a6460cce9a49ef190ba54142126716df","7725b26addef54f46e964c16ee01d93b6e747df48e1aa2ba9264b47cbc3b4cac"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":1,"elapsed_ns":[4378400,4506000,4411000,4271500,4647800]},{"repeats":1,"elapsed_ns":[4738100,4614200,4264200,4259800,4478000]}],"optimized_blocks":[{"repeats":1,"elapsed_ns":[4756600,4670700,4669100,4417700,4444200]},{"repeats":1,"elapsed_ns":[4248900,4791500,5183700,4899100,5034900]}],"original":{"origin":"archived","suite":"extended","engine":"tla2tools-1.7.4.jar sha256 936a262061c91469","ns":[823889122,824004559,774539166,774944894,774903566]}},
+    {"id":"alloy","kind":"bounded-predicate","workload":"resident","source_sha256":["9154890c13a2759abc296fa0643a3f2781092ae5d8ecac21d29368dcb4f39b77","532920636c73c47cc2eb260a6e28f3af639a27cfc9d9c4ba7468d60a7a0b09da"],"variants":["77398c549878216f00d0e30b00802e43cfbf82bb8f3ad9af3c66685214cb43cb","2bb75eb44dec4145e45c7b02fed5ef507af4aff6722a191f1b8355f4c82fefac"],"boundary_outputs":[[false,false,true,true,true],[false,false,false,true,true]],"base_blocks":[{"repeats":3355392,"elapsed_ns":[34020500,33997900,34001400,35066100,36000700]},{"repeats":3355392,"elapsed_ns":[35508100,36000600,36997900,35514000,35358900]}],"optimized_blocks":[{"repeats":3355392,"elapsed_ns":[29998000,30510700,30005100,29669700,29009600]},{"repeats":3355392,"elapsed_ns":[33101100,31000100,31000300,32002400,30031900]}],"original":{"origin":"archived","suite":"extended","engine":"alloy-6.2.0.jar sha256 6037cbeee0e8423c","ns":[18175553,13686933,10099731,13685524,11095328]}},
+    {"id":"prolog","kind":"predicate","workload":"threshold4096","source_sha256":["80a9655d8e5473e283bf43799466341ecdab87fffd079322e00440102cbf3aaf","fce24d86f1e8d6d208b627d88c8c8e68523ab9d5131a2afd871ba548f9bb947d"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37017800,38013900,36001200,37868200,37137800]},{"repeats":4096,"elapsed_ns":[37006700,37078900,37999900,37508100,38507100]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28001100,27999800,27507400,27998600,27008100]},{"repeats":4096,"elapsed_ns":[27000000,27999500,27506400,27015900,28363800]}],"original":{"origin":"archived","suite":"original","engine":"SWI-Prolog version 9.0.4 for x86_64-linux","ns":[847816,853300,845432,851154,856400]}},
+    {"id":"lean","kind":"predicate","workload":"threshold4096","source_sha256":["8da8133d3fa90fe2ce50e82c71625a6a2ec5a61740c37f3e5e689cdea2cbed5c","8269145fcc497546f400d9d30f14f958b48cfa0a00a41be098dde7dbaace8996"],"variants":["bca4bf1c09669899dfa216d969e5d44ceacfe8133859f7e4a3af29794c787e87","274fcbb4576e0b7449f6f8e7bef6089b57b8c6a9b0a779e2e384920fe5e57f7a"],"boundary_outputs":[[false,false,true,true,true,true],[false,false,false,true,true,true]],"base_blocks":[{"repeats":4096,"elapsed_ns":[37046800,37000200,38000100,38028800,37000000]},{"repeats":4096,"elapsed_ns":[37001700,39505600,37001200,38004200,38507700]}],"optimized_blocks":[{"repeats":4096,"elapsed_ns":[28008100,27993400,28506700,28000900,28067800]},{"repeats":4096,"elapsed_ns":[29000200,29003800,28506700,28999500,28000400]}],"original":{"origin":"archived","suite":"extended","engine":"Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)","ns":[1016448,1016912,1034917,990718,991902]}},
+    {"id":"openqasm","kind":"quantum","workload":"resident","source_sha256":["4c7cacc94f3ec33b23d63cf110d0bd95ce5476d739b69e02bb1a5ba1cd2defc1","a95ab16bbd86233f0e5b84d8a97a85f9cf35936e4f3dd1655e580399525ef6d7"],"variants":["465f7cf18b5c64e0ba3f706dec09488f3980b63ab7eacd613dbdc591bc1e5082","7bd923affd7037b9c8257e67d73a66f3131b1b26c44e4c6d5087483c4c6fcc44"],"boundary_outputs":[[[0,0],[0,"out-of-range"],[0,"out-of-range"]],[[0,0],[0,0],[0,"out-of-range"]]],"base_blocks":[{"repeats":5592384,"elapsed_ns":[39503200,39000200,38993600,38507500,39000300]},{"repeats":5592384,"elapsed_ns":[39383600,38003000,38508400,39999000,39510700]}],"optimized_blocks":[{"repeats":5592384,"elapsed_ns":[36999000,34520500,36508800,33352500,35509700]},{"repeats":5592384,"elapsed_ns":[37000700,35101900,34001600,36009600,34207000]}],"original":{"origin":"archived","suite":"extended","engine":"amazon-braket-default-simulator 1.32.0","ns":[4717059,4309457,4308465,4580023,4186448]}}
+  ]
+}
