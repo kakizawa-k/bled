@@ -34,7 +34,7 @@ HELP = {
     "lib build": ("build the shared library of mouths and its names table from source", "python -m bled lib build --out lib.blex", "0 = built"),
     "measure": ("measurement tools: init, freeze, holdout, mutants, memwatch, selftest", "python -m bled measure selftest", "0 = ok; see the tool's own message"),
     "guard": ("the database-side guard: install, check, attack, gen-checks", "python -m bled guard install --port 5440 --db demo", "0 = ok, 1 = a check or an attack was not as expected, 2 = cannot run"),
-    "wasm": ("the WebAssembly entry: selftest, translate, verify", "python -m bled wasm selftest", "0 = ok, 1 = a check failed"),
+    "wasm": ("the WebAssembly entry: selftest, translate, verify, to-python", "python -m bled wasm selftest", "0 = ok, 1 = a check failed"),
     "decompile": ("turn a flow into readable Python and back: to-python, to-flow, run", "python -m bled decompile to-python examples/notes/op_0000000a03.flow.json", "0 = ok, 1 = refused (the line and the reason are printed)"),
     "scan": ("scan a directory for words that must not be published", "python -m bled scan docs", "0 = no hit, 1 = hits"),
 }

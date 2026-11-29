@@ -15,6 +15,20 @@ permissions:
   contents: read
 
 jobs:
+  shipping:
+    name: Rust shipping fee to Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: 1.94.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: rustup toolchain install 1.94.1 --profile minimal --target wasm32-unknown-unknown
+      - run: python -X utf8 -B repro/rust_shipping.py
+
   selftest:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

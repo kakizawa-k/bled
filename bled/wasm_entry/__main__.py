@@ -61,6 +61,10 @@ def main(argv=None):
     tr.add_argument("-o", "--output", required=True)
     ve = sub.add_parser("verify")
     ve.add_argument("unit")
+    py = sub.add_parser("to-python", help="write Python for a pure u32 comparison and selection")
+    py.add_argument("unit")
+    py.add_argument("--entry", required=True)
+    py.add_argument("-o", "--output", required=True)
     ru = sub.add_parser("run")
     ru.add_argument("unit")
     ru.add_argument("--native", action="store_true")
@@ -98,6 +102,14 @@ def main(argv=None):
             return 0
         if a.cmd == "run":
             return _run(a)
+        if a.cmd == "to-python":
+            from pathlib import Path
+            from bled.decompile.to_python import to_python
+            from .to_flow import selection_flow
+            unit = core.unpack(Path(a.unit).read_bytes())
+            source, _, _ = to_python(selection_flow(unit, a.entry))
+            Path(a.output).write_text(source, encoding="utf-8")
+            return 0
         if a.cmd == "build-exe":
             return _build(a)
     except core.Reject as e:
