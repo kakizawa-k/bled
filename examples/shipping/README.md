@@ -63,4 +63,27 @@ The adapter reads the selected export from the verified unit. It takes its const
 
 Pass one or two Python integers in the unsigned 32-bit range (0 through 4,294,967,295). The caller chooses the export name and this unsigned interpretation. The adapter supports argument-slot reads and writes, constants, wrapping subtraction, unsigned less-than, equality, and the binary instruction sequence for selecting one of two values. Subtraction is reduced modulo 2³², preserving the intermediate value even when the discount exceeds the subtotal. Other layouts, including loops, calls and memory accesses, are refused. Source variable names and comments cannot be recovered.
 
+## Layer 4: place an order through the generated shipping module
+
+[The Rust order CLI](order.rs) accepts a subtotal and a discount in whole yen. The native mode calls the existing Rust fee function. The Python mode starts a fresh isolated CPython process for one order and calls the function generated from that same Rust source. Both modes use the same Rust code to calculate the invoice: subtract the discount with a floor of zero, then add the returned fee. The receipt is printed only after the fee call succeeds. Bled is needed at generation time. The Python worker runs with its site packages disabled.
+
+| Subtotal | Discount | After discount | Fee (both modes) | Invoice (both modes) |
+|---:|---:|---:|---:|---:|
+| 5,100 | 99 | 5,001 | 0 | 5,001 |
+| 5,100 | 100 | 5,000 | 0 | 5,000 |
+| 5,100 | 101 | 4,999 | 600 | 5,599 |
+| 5,100 | 5,101 | 0 | 600 | 600 |
+
+On Windows x64 with Rust 1.94.1 and CPython 3.13.12, all 142 input pairs produced the expected fee **and** invoice through both modes. With a missing Python executable the order returned exit code 1, wrote `shipping_python_start_failed` to stderr and left stdout empty. A missing module and an invalid fee reply also produced no receipt, with distinct errors. A test module returning 17 yen changed the receipt to a 17-yen fee and a 5,016-yen invoice on the 101-yen discount case. This checks that the Rust caller uses the worker's actual reply.
+
+Run `python -X utf8 -B repro/order_shipping.py` from the repository root with the Rust `wasm32-unknown-unknown` target installed. It rebuilds the order CLI and generated Python module in a temporary directory. To place one order manually, first generate `fee.py` with the Rust commands above, then run:
+
+```sh
+rustc --edition=2021 examples/shipping/order.rs -o order
+./order native 5100 101
+./order python 5100 101 python fee.py
+```
+
+This example covers a synchronous local subprocess and one receipt per invocation. It does not measure checkout throughput or exercise payment, persistence or recovery.
+
 [日本語](README.ja.md)
