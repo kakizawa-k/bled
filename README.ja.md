@@ -108,6 +108,7 @@ python -m bled demo
 | `docs/concept.ja.md`・`docs/architecture.ja.md`・`docs/guarantee.ja.md`・`docs/guard.ja.md` | 作り |
 | `docs/translate.ja.md`・`docs/inherit.ja.md`・`docs/decompile.ja.md`・`docs/whole_figures.ja.md`・`docs/gpu.ja.md` | ほかの道具と測り |
 | [元の言語の取り込みと実行結果](docs/layer1-inputs.ja.md) | 82件の入力例、元の処理系とBledの比較結果、再現手順 |
+| [レイヤー3の分野別変換表](docs/layer3-matrix.ja.md) | 82入力×82出力の生成と独立した処理系での観測結果 |
 | [レイヤー2の任意最適化](docs/layer2-native.ja.md) | 規則の採否と、元処理系・従来版・採用版の82件の実行時間 |
 | `docs/reference_*.ja.md` | 欄・段・規則の番号・終了 code・命令の全部 |
 | `docs/measurement_rules.ja.md`・`docs/playbook.ja.md`・`docs/for_agents.ja.md` | 数の出し方と確かめ方 |

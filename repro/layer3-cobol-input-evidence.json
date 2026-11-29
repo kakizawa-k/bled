@@ -1,0 +1,32 @@
+[
+  {
+    "language": "cobol",
+    "kind": "subtract",
+    "source_runtime": "cobc (GnuCOBOL) 3.1.2.0",
+    "source_sha256": [
+      "d592dc0504d1c57873230048eb974f413e00d250b8f69ed33dac0af1c7c85deb",
+      "45187a947b26795946f7ab7620ccba17d9268a38de468aff26fd334c1f2d033b"
+    ],
+    "unit_sha256": [
+      "8eee7153b8a10eef947067f767deca8fa763efdf05acf1b993a4aecda058a593",
+      "cd8edc5cea080779b1e7c99b1bd9e1484f851392da954dc91ebef619e8037c99"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  }
+]
