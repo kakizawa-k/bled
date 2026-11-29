@@ -6,6 +6,11 @@ pub extern "C" fn shipping_fee(subtotal: u32) -> u32 {
     if subtotal >= 5_000 { 0 } else { 600 }
 }
 
+#[no_mangle]
+pub extern "C" fn discounted_shipping_fee(subtotal: u32, discount: u32) -> u32 {
+    shipping_fee(subtotal.saturating_sub(discount))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
     for subtotal in std::env::args().skip(1) {

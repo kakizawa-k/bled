@@ -61,7 +61,7 @@ def main(argv=None):
     tr.add_argument("-o", "--output", required=True)
     ve = sub.add_parser("verify")
     ve.add_argument("unit")
-    py = sub.add_parser("to-python", help="write Python for a pure u32 comparison and selection")
+    py = sub.add_parser("to-python", help="write Python for supported u32 subtraction, comparison and selection")
     py.add_argument("unit")
     py.add_argument("--entry", required=True)
     py.add_argument("-o", "--output", required=True)

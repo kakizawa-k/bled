@@ -92,6 +92,8 @@ def R(n):
         return ["cmp", op, a, b]
     if isinstance(n, ast.BoolOp):
         return ["and" if isinstance(n.op, ast.And) else "or", [R(v) for v in n.values]]
+    if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Sub, ast.Mod)):
+        return ["bin", "-" if isinstance(n.op, ast.Sub) else "%", R(n.left), R(n.right)]
     if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
         return R(n.operand) if FAULT == "r_not_drop" else ["not", R(n.operand)]
     if isinstance(n, ast.IfExp):
