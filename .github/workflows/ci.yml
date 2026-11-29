@@ -54,14 +54,146 @@ jobs:
           python -m pip install ".[ingest]" lxml==5.4.0 unicorn==2.1.4 pygcode==0.2.1 rdflib==7.1.4 pyopencl==2025.2.6
           npm install --prefix "$RUNNER_TEMP/layer2-js" jsdom@26.1.0 quantum-circuit@0.9.252
           echo "NODE_PATH=$RUNNER_TEMP/layer2-js/node_modules" >> "$GITHUB_ENV"
+      - name: Compare literal table structure across XSLT, HTML and scripts
+        run: python -X utf8 -B repro/layer3_examples.py --documents --out document-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-document-examples
+          path: document-receipts.json
+      - name: Compare standalone query, machine and scripting targets
+        env:
+          JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
+        run: python -X utf8 -B repro/layer3_patterns.py --portable --out pattern-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-patterns
+          path: pattern-receipts.json
+      - name: Execute build scripts, Lua tables and XML queries in Ruby and PHP
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-build make-comparison record-lua xml-dynamic predicate-html gcode-travel --out scripts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-script-patterns
+          path: scripts.json
+          if-no-files-found: error
+      - name: Run signed net amounts in SQLite and RDFLib
+        run: python -X utf8 -B repro/layer3_query_inputs.py --targets sql sparql --out query-inputs.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-query-inputs
+          path: query-inputs.json
+          if-no-files-found: error
+      - name: Run original document, script and compiled examples
+        env:
+          JAVA_TOOL_OPTIONS: "-Xmx384m -XX:+UseSerialGC -XX:CompressedClassSpaceSize=48m -XX:ReservedCodeCacheSize=64m"
+        run: |
+          python -X utf8 -B repro/layer3_gcode_increment.py --out gcode-source.json
+          python -X utf8 -B repro/layer3_query_comparison_inputs.py --out query-conditions.json
+          python -X utf8 -B repro/layer3_isa_comparison_inputs.py --out isa-conditions.json
+          python -X utf8 -B repro/layer3_shell_predicate_inputs.py --out shell-conditions.json
+          python -X utf8 -B repro/layer3_script_record_inputs.py --out script-orders.json
+          python -X utf8 -B repro/layer3_xml_amount_inputs.py --out xml-amounts.json
+          python -X utf8 -B repro/layer3_html_query_inputs.py --out html-orders.json
+          python -X utf8 -B repro/layer3_style_inputs.py --out html-source.json
+          python -X utf8 -B repro/layer3_cnc_inputs.py --out rust-cnc.json
+          python -X utf8 -B repro/layer3_bitfield_inputs.py --out c-five-bit.json
+          python -X utf8 -B repro/layer3_quantum_inputs.py --out js-quantum.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-host-inputs
+          path: |
+            html-source.json
+            html-orders.json
+            xml-amounts.json
+            script-orders.json
+            shell-conditions.json
+            gcode-source.json
+            isa-conditions.json
+            query-conditions.json
+            rust-cnc.json
+            c-five-bit.json
+            js-quantum.json
+          if-no-files-found: error
+      - name: Execute native COBOL, ISA and OpenCL subtraction sources
+        run: |
+          python -X utf8 -B repro/layer3_cobol_inputs.py --out cobol-source.json
+          python -X utf8 -B repro/layer3_isa_inputs.py --out isa-sources.json
+          python -X utf8 -B repro/layer3_compute_inputs.py --targets opencl --out opencl-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-subtraction-inputs
+          path: |
+            cobol-source.json
+            isa-sources.json
+            opencl-source.json
+          if-no-files-found: error
+      - name: Run original HDL, COBOL, LaTeX, OpenCL, PostgreSQL and XSLT comparisons
+        run: |
+          python -X utf8 -B repro/layer3_circuit_numeric_inputs.py --targets verilog systemverilog vhdl cobol latex --out circuit-numeric-inputs.json
+          python -X utf8 -B repro/layer3_kernel_flag_inputs.py --targets opencl --out opencl-flag-input.json
+          python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets plpgsql xslt --out postgres-xslt-inputs.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-original-comparison-inputs
+          path: |
+            circuit-numeric-inputs.json
+            opencl-flag-input.json
+            postgres-xslt-inputs.json
+          if-no-files-found: error
+      - name: Simulate signed subtraction from three circuit sources
+        run: python -X utf8 -B repro/layer3_hdl_inputs.py --out hdl-inputs.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-hdl-inputs
+          path: hdl-inputs.json
+          if-no-files-found: error
+      - name: Compile integer, Boolean and physical calculations in C# and Fortran
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-fortran-csharp scalar-hdl --out fortran-csharp.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-fortran-csharp
+          path: fortran-csharp.json
+          if-no-files-found: error
+      - name: Measure standalone PL/pgSQL predicates
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-postgres --out postgres-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-postgres-patterns
+          path: postgres-patterns.json
+      - name: Compile embedded sources and execute the assembled target instructions
+        run: python -X utf8 -B repro/layer3_examples.py --embedded --out embedded-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-embedded-examples
+          path: embedded-receipts.json
+          if-no-files-found: error
+      - name: Run generated scalar functions in R and Julia
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-r-julia --out scalar-r-julia.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-r-julia
+          path: scalar-r-julia.json
+          if-no-files-found: error
+      - name: Compare R and Julia science inputs with Bled, SQLite and GNU awk
+        run: python -X utf8 -B repro/layer3_examples.py --science --out science-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-science-examples
+          path: science-receipts.json
+          if-no-files-found: error
       - name: Compare both executions with boundary oracles and published evidence
         run: python -X utf8 -B repro/layer2.py --suite original --check repro/layer2-results.json --out layer2-ci.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py layer2-ci.json --out layer3-layer2-ci.json
+      - name: Execute the generated opencl observation
+        run: python -X utf8 -B repro/layer3_domains.py --targets opencl --out domain-opencl.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-evidence
           path: |
             layer2-ci.json
+            layer3-layer2-ci.json
+            domain-opencl.json
           if-no-files-found: error
 
   layer2-extended:
@@ -97,6 +229,67 @@ jobs:
         with:
           terraform_version: "1.15.8"
           terraform_wrapper: false
+      - name: Observe eligibility from the original Terraform, Nix and Make configurations
+        run: python -X utf8 -B repro/layer3_config_predicate_inputs.py --out config-conditions.json
+      - name: Evaluate generated expressions in Terraform and Nix
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-hcl predicate-nix record-hcl record-nix scalar-nix --out hcl-predicates.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-hcl-predicates
+          path: |
+            hcl-predicates.json
+            config-conditions.json
+          if-no-files-found: error
+      - name: Run the original WGSL subtraction kernel on WebGPU
+        env:
+          PYTHONFAULTHANDLER: "1"
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_compute_inputs.py --targets wgsl --out wgsl-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-wgsl-input
+          path: wgsl-source.json
+          if-no-files-found: error
+      - name: Run generated MATLAB scalar functions in GNU Octave
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-matlab --out scalar-matlab.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-scalar-matlab
+          path: scalar-matlab.json
+          if-no-files-found: error
+      - name: Compile and run scalar methods in Java, Kotlin and Scala
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-jvm --out jvm-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-jvm-patterns
+          path: jvm-patterns.json
+      - name: Compare standalone WGSL compute predicates
+        env:
+          PYTHONFAULTHANDLER: "1"
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-wgsl --out wgsl-patterns.json
+      - name: Run original shader classifications on Mesa and WebGPU
+        env:
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_shader_comparison_inputs.py --out shader-conditions.json
+      - name: Compare standalone GLSL and HLSL pixel predicates
+        env:
+          PYTHONFAULTHANDLER: "1"
+          LP_NUM_THREADS: "1"
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-graphics --out graphics-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-wgsl-patterns
+          path: |
+            wgsl-patterns.json
+            graphics-patterns.json
+            shader-conditions.json
+      - name: Compare native banking sources, Bled and standalone outputs
+        run: python -X utf8 -B repro/layer3_examples.py --banking --out banking-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-banking-examples
+          path: banking-receipts.json
       - name: Fetch pinned reference artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -115,6 +308,19 @@ jobs:
           gh release download 4.4.1-stable --repo godotengine/godot --pattern Godot_v4.4.1-stable_linux.x86_64.zip --output "$RUNNER_TEMP/godot.zip"
           unzip -p "$RUNNER_TEMP/godot.zip" Godot_v4.4.1-stable_linux.x86_64 > "$RUNNER_TEMP/bled-tools/godot4"
           chmod +x "$RUNNER_TEMP/bled-tools/godot4"
+      - name: Evaluate closed Alloy integer expressions and measure OpenQASM circuits
+        run: |
+          python -X utf8 -B repro/layer3_alloy_scalar_input.py --out alloy-scalar-input.json
+          python -X utf8 -B repro/layer3_openqasm_comparison.py --out openqasm-source.json
+          python -X utf8 -B repro/layer3_patterns.py --families predicate-alloy predicate-openqasm --out formal-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-formal-integers
+          path: |
+            alloy-scalar-input.json
+            openqasm-source.json
+            formal-patterns.json
+          if-no-files-found: error
       - name: Build the HCL reference observer
         run: |
           cp repro/hcl-observe/main.go "$RUNNER_TEMP/hcl-observer/"
@@ -125,12 +331,15 @@ jobs:
           go build -o "$RUNNER_TEMP/bled-tools/bled-hcl-observe" .
       - name: Run original and changed fixtures
         run: python -X utf8 -B repro/layer2.py --suite extended --check repro/layer2-results.json --out extended.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py extended.json --out layer3-extended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-extended-evidence
           path: |
             extended.json
+            layer3-extended.json
           if-no-files-found: error
 
   layer2-database:
@@ -157,7 +366,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]" neo4j==5.28.2
+      - name: Run a parameterized net amount in Neo4j
+        env:
+          BLED_LAYER2_DBS: "1"
+        run: |
+          python -X utf8 -B repro/layer3_query_inputs.py --targets cypher --out cypher-input.json
+          python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets cypher --out cypher-comparison-input.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-cypher-input
+          path: |
+            cypher-input.json
+            cypher-comparison-input.json
+          if-no-files-found: error
+      - name: Measure standalone Oracle and Neo4j predicates
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-database --out database-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-database-patterns
+          path: database-patterns.json
       - run: python -X utf8 -B repro/layer2.py --suite database --check repro/layer2-results.json --out database.json
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py database.json --out layer3-database.json
         env:
           BLED_LAYER2_DBS: "1"
           BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
@@ -167,6 +403,18 @@ jobs:
           name: layer2-database-evidence
           path: |
             database.json
+            layer3-database.json
+      - name: Probe the original Oracle PL/SQL comparison
+        env:
+          BLED_LAYER2_DBS: "1"
+          BLED_ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+        run: python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets plsql --out plsql-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-oracle-comparison
+          path: plsql-source.json
+          if-no-files-found: error
+
   layer2-windows:
     name: Microsoft Windows reference executions
     runs-on: windows-latest
@@ -187,13 +435,45 @@ jobs:
           (Join-Path $folder "tools") >> $env:GITHUB_PATH
           $localdb = Get-ChildItem "C:/Program Files/Microsoft SQL Server/*/Tools/Binn/SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($localdb) { $localdb.DirectoryName >> $env:GITHUB_PATH }
+      - name: Run generated scalar calculations in SQL Server and Power Query
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-tsql scalar-powerquery --out scalar-windows.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-scalar-windows
+          path: scalar-windows.json
+          if-no-files-found: error
+      - name: Measure CSS opacity and stacking order in headless Chrome
+        run: python -X utf8 -B repro/layer3_css_comparison_inputs.py --out css-source.json
+      - name: Evaluate the original Power Query comparison
+        run: python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets powerquery --out powerquery-comparison-input.json
+      - name: Run generated predicates in SQL Server, Power Query and CSS
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-windows predicate-css --out windows-predicates.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-windows-predicates
+          path: |
+            windows-predicates.json
+            css-source.json
+            powerquery-comparison-input.json
+          if-no-files-found: error
       - run: python -X utf8 -B repro/layer2.py --suite windows --check repro/layer2-results.json --out windows.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py windows.json --out layer3-windows.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-windows-evidence
           path: |
             windows.json
+            layer3-windows.json
+      - name: Probe the original SQL Server T-SQL comparison
+        run: python -X utf8 -B repro/layer3_native_comparison_inputs.py --targets tsql --out tsql-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-tsql-comparison
+          path: tsql-source.json
+          if-no-files-found: error
+
   layer2-metal:
     name: Metal reference on macOS
     runs-on: macos-latest
@@ -204,13 +484,38 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ".[ingest]"
+      - name: Run an input Metal subtraction kernel on the device
+        run: python -X utf8 -B repro/layer3_gpu_inputs.py --targets metal --out metal-input.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-metal-input
+          path: metal-input.json
+          if-no-files-found: error
+      - name: Compare integer predicates on the Metal device
+        run: python -X utf8 -B repro/layer3_patterns.py --families predicate-metal --out predicate-metal.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-metal-predicates
+          path: predicate-metal.json
+          if-no-files-found: error
       - run: python -X utf8 -B repro/layer2.py --suite apple --check repro/layer2-results.json --out metal.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py metal.json --out layer3-metal.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-metal-evidence
           path: |
             metal.json
+            layer3-metal.json
+      - name: Probe the original Metal comparison kernel
+        run: python -X utf8 -B repro/layer3_kernel_flag_inputs.py --targets metal --out metal-flag-input.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-metal-comparison
+          path: metal-flag-input.json
+          if-no-files-found: error
+
   layer2-industrial:
     name: Industrial and analog reference executions
     runs-on: ubuntu-24.04
@@ -287,12 +592,312 @@ jobs:
           echo "BLED_LINUXCNC_DEB=$package" >> "$GITHUB_ENV"
           echo "$scratch/bin" >> "$GITHUB_PATH"
       - run: python -X utf8 -B repro/layer2.py --suite industrial --check repro/layer2-results.json --out industrial.json
+      - name: Execute emitted target fragments in the native reference tools
+        run: python -X utf8 -B repro/layer3_evidence.py industrial.json --out layer3-industrial.json
+      - name: Measure the two-terminal conductance in OpenModelica and ngspice
+        run: python -X utf8 -B repro/layer3_patterns.py --families conductance-modelica scalar-modelica predicate-analog --out conductance-modelica.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-conductance-modelica
+          path: conductance-modelica.json
+      - name: Simulate the source Modelica terminal conductance
+        run: |
+          python -X utf8 -B repro/layer3_modelica_inputs.py --out modelica-source.json
+          python -X utf8 -B repro/layer3_analog_comparison.py --out analog-source.json
+          python -X utf8 -B repro/layer3_circuit_numeric_inputs.py --targets modelica --out modelica-comparison-input.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-modelica-input
+          path: |
+            modelica-source.json
+            analog-source.json
+            modelica-comparison-input.json
+          if-no-files-found: error
+      - name: Observe original and emitted comparisons in PLCopen Ladder and standalone RS274
+        run: |
+          python -X utf8 -B repro/layer3_ladder_comparison.py --out ladder-comparison-input.json
+          python -X utf8 -B repro/layer3_gcode_flag.py --out rs274-comparison-input.json
+          python -X utf8 -B repro/layer3_patterns.py --families predicate-gcode ladder-comparison --out industrial-comparison-patterns.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-industrial-comparisons
+          path: |
+            ladder-comparison-input.json
+            rs274-comparison-input.json
+            industrial-comparison-patterns.json
+          if-no-files-found: error
+      - name: Compile signed scalar functions in MatIEC
+        run: python -X utf8 -B repro/layer3_patterns.py --families scalar-st --out scalar-st.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-scalar-st
+          path: scalar-st.json
+          if-no-files-found: error
+      - name: Compare a C contact with PLCopen Ladder, Structured Text and scripts
+        run: python -X utf8 -B repro/layer3_examples.py --contacts --out contact-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-contact-examples
+          path: contact-receipts.json
+      - name: Execute the generated st observation
+        run: python -X utf8 -B repro/layer3_domains.py --targets st --out domain-st.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: layer2-industrial-evidence
           path: |
             industrial.json
+            layer3-industrial.json
+            domain-st.json
+
+  layer3-domains:
+    name: Non-predicate domain output executions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fp-compiler ocaml-interp gfortran
+      - run: python -m pip install ".[ingest]" lxml==5.4.0
+      - name: Execute generated Swift and TypeScript programs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/layer3-ts" typescript@5.9.3
+          BLED_TYPESCRIPT_TSC="$RUNNER_TEMP/layer3-ts/node_modules/typescript/bin/tsc" python -X utf8 -B repro/layer3_patterns.py --families scalar-swift-ts --out swift-ts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-swift-ts
+          path: swift-ts.json
+          if-no-files-found: error
+      - name: Compare JavaScript, Swift and OCaml inputs with Bled and emitted queries
+        run: python -X utf8 -B repro/layer3_examples.py --out input-example-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-input-examples
+          path: input-example-receipts.json
+          if-no-files-found: error
+      - run: python -X utf8 -B repro/layer3_domains.py --targets python javascript sql pascal ocaml fortran xpath xslt --out domain-receipts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer3-domain-evidence
+          path: domain-receipts.json
+          if-no-files-found: error
+
+  layer3:
+    name: Layer 3 ordered pairs and bilingual tables
+    needs: [layer2, layer2-extended, layer2-database, layer2-windows, layer2-metal, layer2-industrial, layer3-domains]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[ingest]"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: layer2-*-evidence
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer2-evidence
+          path: evidence/original
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-domain-evidence
+          path: evidence/new
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-input-examples
+          path: evidence/inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-science-examples
+          path: evidence/science
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-embedded-examples
+          path: evidence/embedded
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-banking-examples
+          path: evidence/banking
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-document-examples
+          path: evidence/documents
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-contact-examples
+          path: evidence/contacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-hcl-predicates
+          path: evidence/predicate-hcl
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-windows-predicates
+          path: evidence/predicate-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-r-julia
+          path: evidence/scalar-r-julia
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-scalar-matlab
+          path: evidence/scalar-matlab
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-metal-predicates
+          path: evidence/layer3-metal-predicates
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-scalar-windows
+          path: evidence/layer3-scalar-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-fortran-csharp
+          path: evidence/layer3-fortran-csharp
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-hdl-inputs
+          path: evidence/hdl-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-swift-ts
+          path: evidence/swift-ts
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-script-patterns
+          path: evidence/script-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-oracle-comparison
+          path: evidence/oracle-comparison
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-tsql-comparison
+          path: evidence/tsql-comparison
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-metal-comparison
+          path: evidence/metal-comparison
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-formal-integers
+          path: evidence/formal
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-scalar-st
+          path: evidence/scalar-st
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-query-inputs
+          path: evidence/layer3-query-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-cypher-input
+          path: evidence/layer3-cypher-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-subtraction-inputs
+          path: evidence/layer3-subtraction-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-wgsl-input
+          path: evidence/layer3-wgsl-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-host-inputs
+          path: evidence/layer3-host-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-metal-input
+          path: evidence/layer3-metal-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-modelica-input
+          path: evidence/layer3-modelica-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-original-comparison-inputs
+          path: evidence/original-comparisons
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-industrial-comparisons
+          path: evidence/industrial-comparisons
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-patterns
+          path: evidence/patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-database-patterns
+          path: evidence/database-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-postgres-patterns
+          path: evidence/postgres-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-wgsl-patterns
+          path: evidence/wgsl-patterns
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-jvm-patterns
+          path: evidence/jvm
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer3-conductance-modelica
+          path: evidence/conductance
+      - run: >-
+          python -X utf8 -B repro/layer3.py --collect evidence --domain-evidence
+          evidence/new/domain-receipts.json evidence/original/domain-opencl.json
+          evidence/layer2-industrial-evidence/domain-st.json
+          --input-evidence evidence/inputs/input-example-receipts.json
+          --science-evidence evidence/science/science-receipts.json
+          --embedded-evidence evidence/embedded/embedded-receipts.json
+          --banking-evidence evidence/banking/banking-receipts.json
+          --document-evidence evidence/documents/document-receipts.json
+          --contact-evidence evidence/contacts/contact-receipts.json
+          --hdl-input-evidence evidence/hdl-inputs/hdl-inputs.json
+          --domain-source-evidence evidence/layer3-modelica-input/modelica-source.json evidence/layer3-host-inputs/html-source.json
+          evidence/layer3-host-inputs/script-orders.json evidence/layer3-host-inputs/xml-amounts.json evidence/layer3-host-inputs/html-orders.json evidence/layer3-host-inputs/rust-cnc.json evidence/layer3-host-inputs/c-five-bit.json evidence/layer3-host-inputs/js-quantum.json evidence/layer3-metal-input/metal-input.json
+          evidence/predicate-windows/css-source.json evidence/predicate-hcl/config-conditions.json evidence/wgsl-patterns/shader-conditions.json evidence/layer3-host-inputs/shell-conditions.json
+          evidence/layer3-host-inputs/gcode-source.json evidence/layer3-host-inputs/isa-conditions.json evidence/layer3-host-inputs/query-conditions.json
+          evidence/layer3-modelica-input/analog-source.json evidence/formal/openqasm-source.json
+          evidence/original-comparisons/circuit-numeric-inputs.json evidence/original-comparisons/opencl-flag-input.json
+          evidence/original-comparisons/postgres-xslt-inputs.json evidence/layer3-cypher-input/cypher-comparison-input.json
+          evidence/predicate-windows/powerquery-comparison-input.json evidence/layer3-modelica-input/modelica-comparison-input.json
+          evidence/formal/alloy-scalar-input.json evidence/industrial-comparisons/ladder-comparison-input.json
+          evidence/industrial-comparisons/rs274-comparison-input.json
+          evidence/oracle-comparison/plsql-source.json evidence/tsql-comparison/tsql-source.json evidence/metal-comparison/metal-flag-input.json
+          --isa-input-evidence evidence/layer3-subtraction-inputs/isa-sources.json
+          --cobol-input-evidence evidence/layer3-subtraction-inputs/cobol-source.json
+          --compute-input-evidence evidence/layer3-subtraction-inputs/opencl-source.json evidence/layer3-wgsl-input/wgsl-source.json
+          --query-input-evidence evidence/layer3-query-inputs/query-inputs.json evidence/layer3-cypher-input/cypher-input.json
+          --pattern-evidence evidence/patterns/pattern-receipts.json
+          evidence/database-patterns/database-patterns.json evidence/postgres-patterns/postgres-patterns.json
+          evidence/wgsl-patterns/wgsl-patterns.json evidence/wgsl-patterns/graphics-patterns.json
+          evidence/jvm/jvm-patterns.json evidence/conductance/conductance-modelica.json
+          evidence/predicate-hcl/hcl-predicates.json
+          evidence/predicate-windows/windows-predicates.json
+          evidence/scalar-r-julia/scalar-r-julia.json
+          evidence/scalar-matlab/scalar-matlab.json
+          evidence/layer3-metal-predicates/predicate-metal.json
+          evidence/layer3-scalar-windows/scalar-windows.json
+          evidence/layer3-fortran-csharp/fortran-csharp.json
+          evidence/formal/formal-patterns.json evidence/scalar-st/scalar-st.json evidence/swift-ts/swift-ts.json evidence/script-patterns/scripts.json
+          evidence/industrial-comparisons/industrial-comparison-patterns.json
+      - run: python -X utf8 -B repro/layer3_controls.py
+      - name: Check net amount writers and pending target evidence with the fragment parser
+        run: python -X utf8 -B -m unittest tests.test_vendor_net_exports tests.test_layer3_pending
+      - name: Check collection and publication of native net amount records
+        run: python -X utf8 -B -m unittest tests.test_sas_net_runtime tests.test_layer3_net_runtime tests.test_layer3_net_publication
 
   shipping:
     name: Rust and C shipping fees to Python and JavaScript

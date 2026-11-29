@@ -1,0 +1,326 @@
+[
+  {
+    "language": "c",
+    "kind": "rung",
+    "source_runtime": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "source_sha256": [
+      "e073e35803ce23660a76824bbe39b458632f04e71db134fd532bee27ff243d2b",
+      "fd3963b58e57b50756bfbcaecf1d73063c0a803b37b126904299e0ef8502e5a1"
+    ],
+    "unit_sha256": [
+      "b44247bf5dff190dd87732c375d92b3b04862c40939df003b045ff4dede31522",
+      "90db11484be11e41fcd2f9a3f39c01a61543bd9a481de9661267d4ba8b915b12"
+    ],
+    "inputs_sha256": "bdc2871d363e17f2ae060bab85056bbda58a07045ea4ff28f6da0008fecbde1b",
+    "source_values": [
+      [
+        [
+          {
+            "Motor": false
+          },
+          {
+            "Motor": true
+          },
+          {
+            "Motor": false
+          },
+          {
+            "Motor": true
+          }
+        ],
+        [
+          {
+            "Motor": true
+          },
+          {
+            "Motor": true
+          },
+          {
+            "Motor": false
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "Motor": false
+          },
+          {
+            "Motor": false
+          },
+          {
+            "Motor": true
+          },
+          {
+            "Motor": true
+          }
+        ],
+        [
+          {
+            "Motor": false
+          },
+          {
+            "Motor": false
+          },
+          {
+            "Motor": true
+          }
+        ]
+      ]
+    ],
+    "targets": {
+      "ladder": {
+        "output": [
+          "74299c39b8cd172db3df28ad9789b84fd89ca9878001ffc1aef038b9efed4d5f",
+          "bcfcca68f9ab0b6757f6e421e6f6823061043bed5b0958be01a43a4051d84acb"
+        ],
+        "runtime": "Beremiz 1.5.1 + MatIEC dd35fae5004b",
+        "values": [
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ]
+          ]
+        ]
+      },
+      "st": {
+        "output": [
+          "743a918c7e4f8150483fc43d82e236839c604a73a43c2b086c58c4e5a9c12036",
+          "03feee624607a24d1c60efac2972e9f079153e1b123613e9a0c9b2e327e9c62d"
+        ],
+        "runtime": "matiec version 0.1 / dd35fae5004b5c678a8e31d0afe96fd504f7166b",
+        "values": [
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ]
+          ]
+        ]
+      },
+      "python": {
+        "output": [
+          "6783a2e071da7011eb041cffbe3324f2840c877a3bc42424373f3c1b0e95c747",
+          "10e9f5814b46b9904c9841db6dd7356f1bfe0c2fca565f324c8b8966eac9f816"
+        ],
+        "runtime": "CPython 3.12.16",
+        "values": [
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ]
+          ]
+        ]
+      },
+      "javascript": {
+        "output": [
+          "63ee969af28207d7e67ca521414a22022b46c8da4f7ca460c6cf257f9b09633d",
+          "cf4b8140daaba62d92522c165f0ecfe0443ffb0cfbe2175f2859f3096dcd142e"
+        ],
+        "runtime": "javascript v22.23.5",
+        "values": [
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": false
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              },
+              {
+                "Motor": true
+              }
+            ],
+            [
+              {
+                "Motor": false
+              },
+              {
+                "Motor": false
+              },
+              {
+                "Motor": true
+              }
+            ]
+          ]
+        ]
+      }
+    }
+  }
+]

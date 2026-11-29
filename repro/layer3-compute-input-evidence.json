@@ -1,0 +1,62 @@
+[
+  {
+    "language": "opencl",
+    "kind": "subtract",
+    "source_runtime": "Portable Computing Language 5.0+debian (CPU)",
+    "source_sha256": [
+      "7db3917d96101e61a987441c933a2c9f62758db251bafa79aa0fad0c33715e74",
+      "9066ac2ba310e93aec95b8365faed1bfc924f3eca77c31cb4c566aa769eb21b8"
+    ],
+    "unit_sha256": [
+      "cd7580ff81005c44bad6f46d60ec77e041aad712ce6a7524e97db13ab4a96ab5",
+      "4e83c7cad7c4f9fad877bb8a4a15f7d8c8666fe82dccf1c006dcddc80005843e"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "wgsl",
+    "kind": "subtract",
+    "source_runtime": "wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits)",
+    "source_sha256": [
+      "f5957f44ebf0b925a6661383f4372fe7f1e613406523b07d8cacdc6f25abac6e",
+      "b688b7388a3e2ef4086e12d4d53013597704b340932ad0e66814de940045903e"
+    ],
+    "unit_sha256": [
+      "0122189e8775f4fe1854e879ee5c3c44310e9d6f2ee1418ec3e4a802a7e5de1a",
+      "8fc4cd690b1a8b78dcfae05e2d01184eabc5f2f140eef817466deacaf1cf7893"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  }
+]

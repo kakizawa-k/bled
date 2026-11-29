@@ -1,0 +1,32 @@
+[
+  {
+    "language": "cuda",
+    "kind": "subtract",
+    "source_runtime": "NVIDIA NVRTC 12.9 / NVIDIA GeForce RTX 4090 / CUDA driver API 13030 / CuPy 13.6.0",
+    "source_sha256": [
+      "0aa69a7e63cbb731133493fae45ffdf9d33cc04c0d90bbf8e3f89bb1fee2fae2",
+      "5396b50a9e9f5345f843efe7041f39287a6e6dd3cc3f5a0bcaaae86ebaa9477c"
+    ],
+    "unit_sha256": [
+      "09f421d1dc5e11277f075c8f400df210b3b1d1b9da8e391a1f19c0645552cf1f",
+      "6173f76e41ab046b93fb87f0043c59e999e562de86797d171ddb89c45a67c92e"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  }
+]

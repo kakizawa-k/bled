@@ -1,0 +1,11 @@
+[
+  {
+    "language": "c",
+    "kind": "rung",
+    "source": "#include <stdbool.h>\nbool motor(bool Start, bool Enable) { return ~; }",
+    "targets": ["ladder", "st", "python", "javascript"],
+    "operands": ["Start", "Enable"],
+    "inputs": [[{"Start": false, "Enable": false}, {"Start": true, "Enable": false}, {"Start": false, "Enable": true}, {"Start": true, "Enable": true}], [{"Start": true, "Enable": false}, {"Start": true, "Enable": false}, {"Start": false, "Enable": true}]],
+    "expected": [[[{"Motor": false}, {"Motor": true}, {"Motor": false}, {"Motor": true}], [{"Motor": true}, {"Motor": true}, {"Motor": false}]], [[{"Motor": false}, {"Motor": false}, {"Motor": true}, {"Motor": true}], [{"Motor": false}, {"Motor": false}, {"Motor": true}]]]
+  }
+]

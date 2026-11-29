@@ -1,0 +1,23 @@
+[
+  {
+    "language": "c", "kind": "register-field", "targets": ["x86", "arm", "riscv"],
+    "source": "#include <stdint.h>\nuint32_t field(uint32_t word) { return (word >> ~) & 31u; }",
+    "operands": ["4", "12"],
+    "inputs": [0, 15, 16, 496, 512, 4095, 4096, 126976, 131072, 2147483648, 4294967295],
+    "expected": [[0, 0, 1, 31, 0, 31, 0, 0, 0, 0, 31], [0, 0, 0, 0, 0, 0, 1, 31, 0, 0, 31]]
+  },
+  {
+    "language": "cpp", "kind": "ring-next", "targets": ["x86", "arm", "riscv"],
+    "source": "#include <cstdint>\nconstexpr std::uint32_t next_slot(std::uint32_t head) { return (head + 1u) & ~; }",
+    "operands": ["7", "15"],
+    "inputs": [0, 6, 7, 8, 14, 15, 16, 2147483647, 2147483648, 4294967294, 4294967295],
+    "expected": [[1, 7, 0, 1, 7, 0, 1, 0, 1, 7, 0], [1, 7, 8, 9, 15, 0, 1, 0, 1, 15, 0]]
+  },
+  {
+    "language": "rust", "kind": "decode-u16", "targets": ["x86", "arm", "riscv"],
+    "source": "fn sample(bytes: [u8; 2]) -> u16 { u16::~(bytes) }",
+    "operands": ["from_le_bytes", "from_be_bytes"],
+    "inputs": [[0, 0], [1, 0], [0, 1], [52, 18], [18, 52], [128, 0], [0, 128], [255, 1], [255, 255]],
+    "expected": [[0, 1, 256, 4660, 13330, 128, 32768, 511, 65535], [0, 256, 1, 13330, 4660, 32768, 128, 65281, 65535]]
+  }
+]
