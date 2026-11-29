@@ -37,16 +37,24 @@ The Rust [shipping.rs](shipping.rs) and C [shipping.c](shipping.c) files impleme
 | 5,100 | 101 | 4,999 | 600 |
 | 5,100 | 5,101 | 0 | 600 |
 
-With Clang for the native and wasm32 targets and the WebAssembly linker installed, run:
+With Node.js (CI uses 22), Clang for the native and wasm32 targets, and the WebAssembly linker installed, run:
 
 ```sh
 python -X utf8 -B repro/discount_shipping.py --clang clang
 ```
 
-Each source is compiled for the host and for WebAssembly. Both Wasm modules go through the same Bled translator and Python writer. The two generated files run in separate isolated CPython processes. On 142 input pairs, including the table, unsigned extremes and randomized threshold-adjacent cases, the script compares all six results (native, Bled VM and Python for each language) with the expected fee. To keep the generated Rust translation, change the entry name in the commands above to `discounted_shipping_fee`. For C, replace the compilation step with the following command and use the same `translate` and `to-python` commands.
+For each source, both writers consume the flow lifted from the same verified Bled unit. The script runs the four generated files in separate CPython and Node.js processes and checks each against its native source, the Bled VM and the expected fee. It reports a count for each route. The [five-layer status table](../../docs/translate.md) records the scope.
+
+To keep the files, run these commands from the repository root. Use the Rust compilation line or substitute the commented Clang line for C. The remaining commands apply to both.
 
 ```sh
-clang --target=wasm32-unknown-unknown -std=c11 -Os -ffreestanding -nostdlib -Wl,--no-entry -Wl,--export=discounted_shipping_fee examples/shipping/shipping.c -o shipping.wasm
+rustc --edition=2021 --crate-type=cdylib --target wasm32-unknown-unknown -C opt-level=s -C panic=abort examples/shipping/shipping.rs -o shipping.wasm
+# clang --target=wasm32-unknown-unknown -std=c11 -Os -ffreestanding -nostdlib -Wl,--no-entry -Wl,--export=discounted_shipping_fee examples/shipping/shipping.c -o shipping.wasm
+python -m bled wasm translate shipping.wasm -o shipping.unit
+python -m bled wasm to-python shipping.unit --entry discounted_shipping_fee -o fee.py
+python -m bled wasm to-javascript shipping.unit --entry discounted_shipping_fee -o fee.mjs
+python -c "from fee import discounted_shipping_fee; print(discounted_shipping_fee(5100, 101))"
+node --input-type=module -e "import {discounted_shipping_fee} from './fee.mjs'; console.log(discounted_shipping_fee(5100, 101))"
 ```
 
 ## What the bridge accepts

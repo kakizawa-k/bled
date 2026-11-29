@@ -61,10 +61,11 @@ def main(argv=None):
     tr.add_argument("-o", "--output", required=True)
     ve = sub.add_parser("verify")
     ve.add_argument("unit")
-    py = sub.add_parser("to-python", help="write Python for supported u32 subtraction, comparison and selection")
-    py.add_argument("unit")
-    py.add_argument("--entry", required=True)
-    py.add_argument("-o", "--output", required=True)
+    for command, language in (("to-python", "Python"), ("to-javascript", "JavaScript ES modules")):
+        writer = sub.add_parser(command, help=f"write {language} for supported u32 operations")
+        writer.add_argument("unit")
+        writer.add_argument("--entry", required=True)
+        writer.add_argument("-o", "--output", required=True)
     ru = sub.add_parser("run")
     ru.add_argument("unit")
     ru.add_argument("--native", action="store_true")
@@ -102,12 +103,14 @@ def main(argv=None):
             return 0
         if a.cmd == "run":
             return _run(a)
-        if a.cmd == "to-python":
+        if a.cmd in ("to-python", "to-javascript"):
             from pathlib import Path
             from bled.decompile.to_python import to_python
             from .to_flow import selection_flow
+            from .to_javascript import to_javascript
             unit = core.unpack(Path(a.unit).read_bytes())
-            source, _, _ = to_python(selection_flow(unit, a.entry))
+            flow = selection_flow(unit, a.entry)
+            source = to_python(flow)[0] if a.cmd == "to-python" else to_javascript(flow)
             Path(a.output).write_text(source, encoding="utf-8")
             return 0
         if a.cmd == "build-exe":

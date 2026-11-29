@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   shipping:
-    name: Rust and C shipping fees to Python
+    name: Rust and C shipping fees to Python and JavaScript
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -27,6 +27,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: rustup toolchain install 1.94.1 --profile minimal --target wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: python -X utf8 -B repro/rust_shipping.py
       - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
       - run: python -X utf8 -B repro/discount_shipping.py --clang clang-18

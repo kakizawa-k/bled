@@ -69,7 +69,7 @@ python -X utf8 -B -m bled --help
 | `python -m bled measure` | measurement tools: init / freeze / holdout / mutants / memwatch / selftest |
 | `python -m bled guard` | the database-side guard: install / check / attack / selfmod / gen-checks |
 | `python -m bled demo` | a five-minute walk through the whole path with a throw-away PostgreSQL (--no-db: without) |
-| `python -m bled wasm` | the WebAssembly entry: selftest / translate / verify / to-python |
+| `python -m bled wasm` | the WebAssembly entry: selftest / translate / verify / to-python / to-javascript |
 | `python -m bled scan` | scan for words that must not be published |
 
 ### 引数

@@ -1,8 +1,14 @@
+import base64
+import json
+import shutil
 import unittest
 
 from bled.decompile.to_python import to_python
+from bled.measure.memcap import run_capped
+from bled.measure.memwatch import under_pressure
 from bled.wasm_entry import core
 from bled.wasm_entry.to_flow import selection_flow
+from bled.wasm_entry.to_javascript import to_javascript
 
 
 def module(instructions, arity=1):
@@ -45,3 +51,22 @@ class SelectionFlow(unittest.TestCase):
             selection_flow(unit, "fee")
         with self.assertRaisesRegex(core.Reject, "python.export"):
             selection_flow(unit, "absent")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to execute JavaScript")
+    def test_both_writers_preserve_unsigned_underflow_and_equality(self):
+        for instructions, arity, args, expected in [
+                ("20 00 20 01 6b", 2, [0, 1], 4294967295),
+                ("41 25 41 08 20 00 41 0d 46 1b", 1, [13], 37)]:
+            with self.subTest(instructions=instructions):
+                flow = selection_flow(module(instructions, arity), "fee")
+                namespace = {}
+                exec(to_python(flow)[0], namespace)
+                self.assertEqual(namespace["fee"](*args), expected)
+                # Import the emitted module so the test also exercises its public export.
+                encoded = base64.b64encode(to_javascript(flow).encode()).decode()
+                source = (f'const {{fee}} = await import("data:text/javascript;base64,{encoded}");'
+                          f'console.log(JSON.stringify(fee(...{json.dumps(args)})))')
+                self.assertFalse(under_pressure())
+                r = run_capped(["node", "--jitless", "--input-type=module", "-e", source], 2, 30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(json.loads(r.stdout), expected)

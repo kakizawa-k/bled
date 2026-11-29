@@ -1,4 +1,4 @@
-"""Compare native, Bled VM and standalone Python fees from the Rust and C sources."""
+"""Compare native and Bled VM fees with standalone CPython and Node.js for each source."""
 import argparse
 import json
 import os
@@ -37,10 +37,11 @@ def build(work, language, clang):
 
 def compare(work, language, clang, cases):
     library, wasm = build(work, language, clang)
-    unit, python = wasm.with_suffix(".unit"), wasm.with_suffix(".py")
+    unit, python, javascript = (wasm.with_suffix(s) for s in (".unit", ".py", ".mjs"))
     cli = [sys.executable, "-X", "utf8", "-B", "-m", "bled", "wasm"]
     run([*cli, "translate", wasm, "-o", unit], ROOT)
     run([*cli, "to-python", unit, "--entry", ENTRY, "-o", python], ROOT)
+    run([*cli, "to-javascript", unit, "--entry", ENTRY, "-o", javascript], ROOT)
     # Separate processes keep the native library lifetime local and check that
     # the generated module imports and runs in ordinary isolated CPython.
     outputs = []
@@ -52,10 +53,16 @@ def compare(work, language, clang, cases):
                   "; print(json.dumps([f(a, d) for a, d in json.loads(pairs)]))")
         values = run([sys.executable, "-I", "-B", "-c", driver, artifact, ENTRY, json.dumps(cases)], work)
         outputs.append(json.loads(values))
+    driver = ("const [url, name, pairs] = process.argv.slice(1);"
+              "const fee = (await import(url))[name];"
+              "console.log(JSON.stringify(JSON.parse(pairs).map(([a, d]) => fee(a, d))));")
+    values = run(["node", "--jitless", "--input-type=module", "-e", driver,
+                  javascript.as_uri(), ENTRY, json.dumps(cases)], work)
+    outputs.append(json.loads(values))
     vm = core.VM(core.unpack(unit.read_bytes()))
     entry = vm.entry(ENTRY)
-    return [(native, vm.call(entry, [a, d])[0], generated)
-            for (a, d), native, generated in zip(cases, *outputs, strict=True)]
+    return [(native, vm.call(entry, [a, d])[0], py, js)
+            for (a, d), native, py, js in zip(cases, *outputs, strict=True)]
 
 
 def main():
@@ -70,16 +77,21 @@ def main():
         cases.append((rng.randint(0, U32_MAX), rng.randint(0, U32_MAX)))
     print(run(["rustc", "--version"], ROOT))
     print(run([args.clang, "--version"], ROOT).splitlines()[0])
+    print("Node.js", run(["node", "--version"], ROOT))
     with TemporaryDirectory() as tmp:
         results = [compare(Path(tmp), language, args.clang, cases) for language in ("Rust", "C")]
-    print("subtotal  discount  Rust/native VM Python  C/native VM Python")
+    print("subtotal  discount  Rust/native VM Python JavaScript  C/native VM Python JavaScript")
     for i, ((subtotal, discount), rust, c) in enumerate(zip(cases, *results, strict=True)):
         expected = 0 if max(0, subtotal - discount) >= 5000 else 600
-        if any(type(v) is not int or v != expected for v in (*rust, *c)):
-            raise ValueError(f"{subtotal=} {discount=} {expected=} Rust {rust} C {c}")
+        for language, values in (("Rust", rust), ("C", c)):
+            for target, value in zip(("native", "Bled VM", "Python", "JavaScript"), values, strict=True):
+                if type(value) is not int or value != expected:
+                    raise ValueError(f"{language} -> {target}: {subtotal=} {discount=} {expected=} got {value!r}")
         if i < len(EDGES):
             print(subtotal, discount, *rust, *c)
-    print(f"{len(cases)} input pairs matched all six results and the fee rule")
+    for language in ("Rust", "C"):
+        for target in ("Python", "JavaScript"):
+            print(f"{language} -> {target}: {len(cases)}/{len(cases)} matched native, Bled VM and the fee rule")
 
 
 if __name__ == "__main__":

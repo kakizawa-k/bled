@@ -579,7 +579,7 @@ def build_parser():
     x = sub.add_parser("demo", help=t("a five-minute walk through the whole path with a throw-away PostgreSQL (--no-db: without)", "5 分で試せる通し (--no-db: DB なし)"))
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("options, see `bled demo --help`", "引数 (`bled demo --help`)"))
     x.set_defaults(fn=cmd_demo)
-    x = sub.add_parser("wasm", help=t("the WebAssembly entry: selftest / translate / verify / to-python", "WebAssembly の入口: selftest / translate / verify / to-python"))
+    x = sub.add_parser("wasm", help=t("the WebAssembly entry: selftest / translate / verify / to-python / to-javascript", "WebAssembly の入口: selftest / translate / verify / to-python / to-javascript"))
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("command and its arguments, see `bled wasm --help`", "命令とその引数 (`bled wasm --help`)"))
     x.set_defaults(fn=cmd_wasm)
     x = sub.add_parser("decompile", help=t("flow <-> readable Python: to-python / to-flow / run", "流れ ⇄ 読める Python: to-python / to-flow / run"))
