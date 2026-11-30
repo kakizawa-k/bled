@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bled</title>
-<meta name="description" content="Bled: a research-stage way to build web backends whose code an AI model writes. Contracts and diagrams are the source of truth; only binaries re-emitted exactly from them run. Apache License 2.0.">
+<meta name="description" content="Bled: a research-stage language for building software that runs correctly no matter who wrote the code, without depending on code review or on the code being correct. Contracts and diagrams are the single source of truth; only binaries re-emitted exactly from them run. Apache License 2.0.">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700;800;900&amp;display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
@@ -59,14 +59,20 @@ html{scroll-behavior:smooth}
 </nav>
 <div style="display:flex;flex-direction:column;align-items:flex-start;gap:20px;padding-top:28px">
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px">
-<span class="mono" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 14px;border:1px solid #3A4A6B;border-radius:999px;background:#0C1424;color:#DCE6F5"><i class="blink" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EE6C8"></i>v0.0.1 ・ 研究の段階 ・ 本番に使わない ・ Apache-2.0</span>
-<span class="mono" style="font-size:13.5px;letter-spacing:.04em;color:#FFC93C">AI が code を書く backend の、作り方</span>
+<span class="mono" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 14px;border:1px solid #3A4A6B;border-radius:999px;background:#0C1424;color:#DCE6F5"><i class="blink" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EE6C8"></i>v0.0.1 ・ 研究の段階 ・ Apache-2.0</span>
+<span class="mono" style="font-size:13.5px;letter-spacing:.04em;color:#FFC93C">誰が書いた code でも、code の検査や正しさに依存せずに正しく動く software を作る為の言語</span>
 </div>
-<h1 class="dp h1"><span style="display:block">人は契約を書く。</span><span style="display:block;color:#FFC93C">AI は binary を書く。</span></h1>
+<h1 class="dp h1"><span style="display:block">正しさは契約と図に。</span><span style="display:block;color:#FFC93C">binary は機械が作る。</span></h1>
 </div>
 <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:40px 64px">
 <div style="flex:1 1 480px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:28px">
-<p style="font-size:18.5px;line-height:1.9;color:#C3CFE2;max-width:33em">Bled (ブレド) は、AI の model が code を書く web の backend の、作り方です。model の code は、書いた契約より多くの事が出来ません。契約と流れから出し直して丁度同じ binary だけに封をし、server は封の在る組だけを起こします。口が誤っていても、契約に無い事は DB の中の決まりが断ります。</p>
+<p style="font-size:18.5px;line-height:1.9;color:#C3CFE2;max-width:33em">Bled (ブレド) は、誰が書いた code でも、code の検査や正しさに依存せずに正しく動く software を作る為の言語です。正しさは契約と図の 1 か所に集め、そこを人と AI で作り、人が管理します。code と binary はそこから機械が作り、1 byte でも違えば動きません。だから見るのは契約と図だけです。</p>
+<dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px 24px;margin:0;max-width:42em">
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">なぜ作ったか</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">自分たちの開発で、code の review と試験の詰まりが頻発し、開発が鈍りました。だから、code に依らずに動く物を作ろうと考えました。</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">どう動くか</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">契約と図 → 機械が code と binary を作る → 契約と図から出し直した物と 1 byte でも違えば、動かない。</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">何が違うか</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">シンプルなのに強い。形は使う人の system から機械が抽出して生まれ、在り得る物の一覧を持たない。正しさを出すのは契約と図だけ。全部を自前で持ち、C・Rust などの中身は翻訳コンパイルで受け継ぐ。</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">どこへ向かうか</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">Bled 1 つで、今のインターネットの上の物を何から何まで。物差しは、今の計算機の作りの上で原理的にこれ以上削れない所。版 0.0.1 は、まだそこに届いていません (README の「目指す形と、今」)。</dd></div>
+</dl>
 <div style="display:flex;flex-wrap:wrap;gap:12px">
 <a href="#how-ja" style="display:inline-flex;align-items:center;min-height:56px;padding:0 32px;border-radius:999px;background:#FFC93C;color:#060A12;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 10px 36px rgba(255,201,60,.28)">しくみを見る</a>
 <a href="https://github.com/kakizawa-k/bled" style="display:inline-flex;align-items:center;min-height:56px;padding:0 32px;border-radius:999px;border:1px solid #3A4A6B;background:#0C1424;color:#EAF0FA;font-weight:700;font-size:17px;text-decoration:none">GitHub で見る</a>
@@ -92,12 +98,12 @@ html{scroll-behavior:smooth}
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <div class="dp" style="display:flex;align-items:baseline;gap:10px;font-size:50px;line-height:1.05;letter-spacing:-.03em;white-space:nowrap"><span>35,429</span><span style="font-size:30px;color:#5EE6C8">→ 0</span></div>
-<p style="font-size:14px;line-height:1.7;color:#9FB0CB">23 操作の、契約と流れの全部の値の書き換え。元の binary と一緒に入れて、通った数は 0。</p>
+<p style="font-size:14px;line-height:1.7;color:#9FB0CB">23 操作の、契約と処理手順の全部の値の書き換え。元の binary と一緒に入れて、通った数は 0。</p>
 </div>
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <div class="dp" style="display:flex;align-items:baseline;gap:10px;font-size:50px;line-height:1.05;letter-spacing:-.03em;white-space:nowrap"><span>267</span><span style="font-size:30px;color:#5EE6C8">→ 0</span></div>
-<p style="font-size:14px;line-height:1.7;color:#9FB0CB">DB の側の守りへの、攻めの種類 (続けて 2 回)。通った数は 0。</p>
+<p style="font-size:14px;line-height:1.7;color:#9FB0CB">DB 防御への、攻めの種類 (続けて 2 回)。通った数は 0。</p>
 </div>
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
@@ -107,11 +113,11 @@ html{scroll-behavior:smooth}
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <div class="dp" style="display:flex;align-items:baseline;gap:10px;font-size:50px;line-height:1.05;letter-spacing:-.03em;white-space:nowrap"><span>1</span><span style="font-size:30px;color:#5EE6C8">byte</span></div>
-<p style="font-size:14px;line-height:1.7;color:#9FB0CB">封をした束を 1 byte 変えると、実行系は起きない (終了 code 33)。</p>
+<p style="font-size:14px;line-height:1.7;color:#9FB0CB">承認一式を 1 byte 変えると、実行系は起きない (終了 code 33)。</p>
 </div>
 
 </div>
-<p style="margin-top:12px;font-size:13px;line-height:1.7;color:#8496B3">調整役が、作り手の見ていない乱数の種で、この木の commit を 1 つずつ書き出して流し直した数です (2026-11-27 夜)。</p>
+<p style="margin-top:12px;font-size:13px;line-height:1.7;color:#8496B3">再検証役が、実装役の見ていない乱数の種で、この木の commit を 1 つずつ書き出して流し直した数です (2026-11-27 夜)。</p>
 </div>
 <div aria-hidden="true" class="mono" style="position:relative;overflow:hidden;border-top:1px solid #1E2A42;padding:12px 0;font-size:12.5px;letter-spacing:.06em;color:#4F6183;white-space:nowrap"><div class="tape" style="display:inline-flex"><span>42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  </span><span>42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  </span></div></div>
 </header>
@@ -235,8 +241,8 @@ html{scroll-behavior:smooth}
 <div class="wrap" style="display:flex;flex-direction:column;gap:40px">
 <div style="display:flex;flex-direction:column;gap:14px;max-width:1000px">
 <div class="mono" style="font-size:13px;letter-spacing:.14em;font-weight:500;color:#FFC93C">02 / THE BINARY</div>
-<h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">口は、人ではなく AI が書く binary です。</h2>
-<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">人の目に合わせた文法は持ちません。人が読むのは契約と図で、binary は、契約と流れから出し直した物と 1 byte も違わなければ通りません。口は SQL を送れず、契約に在る式を番号で呼ぶ事しか出来ません。</p>
+<h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">操作プログラムは、契約から機械が作る binary です。</h2>
+<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">人の目に合わせた文法は持ちません。人が見るのは契約と図だけで、binary は、契約と図から出し直した物と 1 byte でも違えば通りません。誰が書いた code かに依りません。操作プログラムは SQL を送れず、契約に在る DB 問い合わせを番号で呼ぶ事しか出来ません。</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:18px">
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;display:flex;flex-direction:column;overflow:hidden">
@@ -258,7 +264,7 @@ html{scroll-behavior:smooth}
 <p style="padding:14px 20px;font-size:13px;line-height:1.7;color:#9FB0CB;border-top:1px solid #1E2A42">見本 notes の「DELETE /notes/{id}」の契約から、欄を抜き出した物です。</p>
 </div>
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;display:flex;flex-direction:column;overflow:hidden;border-color:#FFC93C">
-<div style="padding:16px 20px;border-bottom:1px solid #1E2A42;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:baseline;gap:12px"><span class="mono" style="font-size:13px;color:#FFC93C">02</span><h3 class="dp" style="font-size:19px;line-height:1.4">口 (AI が書く binary)</h3></div><span class="mono" style="font-size:12px;color:#8496B3">op_0000000a03.mouth.blex</span></div>
+<div style="padding:16px 20px;border-bottom:1px solid #1E2A42;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:baseline;gap:12px"><span class="mono" style="font-size:13px;color:#FFC93C">02</span><h3 class="dp" style="font-size:19px;line-height:1.4">操作プログラム (契約から機械が作る binary)</h3></div><span class="mono" style="font-size:12px;color:#8496B3">op_0000000a03.mouth.blex</span></div>
 <div style="flex:1;padding:18px 20px;display:flex;flex-direction:column;gap:14px">
 <div class="mono" style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;font-size:12.5px;line-height:1;text-align:center">
 <span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">42</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">4c</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">45</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">58</span>
@@ -310,7 +316,7 @@ html{scroll-behavior:smooth}
 
 <div style="padding:22px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <h3 class="dp" style="font-size:17.5px;line-height:1.45;color:#FFC93C">自前の実行系</h3>
-<p style="font-size:14.5px;line-height:1.75;color:#C3CFE2">主の実行系は、機械語で直に書いています (今は Windows x64 だけ)。封は、何かを読む前に、機械語で確かめます。</p>
+<p style="font-size:14.5px;line-height:1.75;color:#C3CFE2">主の実行系は、機械語で直に書いています (普通に使えるのは今は Windows x64。Linux x86-64 は入れる途中)。封は、何かを読む前に、機械語で確かめます。</p>
 </div>
 
 <div style="padding:22px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
@@ -499,7 +505,7 @@ html{scroll-behavior:smooth}
 <div style="display:flex;flex-direction:column;gap:14px;max-width:1000px">
 <div class="mono" style="font-size:13px;letter-spacing:.14em;font-weight:500;color:#FFC93C">05 / STATUS</div>
 <h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">土台は動きます。手伝ってほしいのは、最適化と広さです。</h2>
-<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">版 0.0.1・研究の段階 (2026-11-27 時点)。本番には使わないでください。土台は動きます: 契約と図を正本にする事・正本から出し直して丁度同じ binary だけを通す事・封をした置き場・DB の側の守り・既に在る C の code (CPython を含む) を決まった規則の変換で使う事。出来ていないのは、主に最適化と広さです。</p>
+<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">版 0.0.1・研究の段階 (2026-11-27 時点)。土台は動きます: 契約と図を正本にする事・正本から出し直して丁度同じ binary だけを通す事・封をした置き場・DB の側の守り・既に在る C の code (CPython を含む) を決まった規則の変換で使う事。出来ていないのは、主に最適化と広さです。</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:18px">
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:18px;border-color:#2E8F7B">
@@ -534,7 +540,7 @@ html{scroll-behavior:smooth}
 
 <li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>公開した64ケースのうち64件を読み戻し、53件を参照VMで実行。CLIでも同じ53件を書き出せた。関門 21 個のうち 10 個は、まだ出し直しとの比べでなく、形や一覧の照合。</span></li>
 
-<li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>ほかの機械: 機械語の実行系は Windows x64 だけ。2 回目の CI では Windows と Linux が通り、macOS は測定ツールの自己検査で停止。</span></li>
+<li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>ほかの機械: 機械語の実行系を普通に使えるのは今は Windows x64 で、Linux x86-64 は入れる途中。2 回目の CI では Windows と Linux が通り、macOS は測定ツールの自己検査で停止。</span></li>
 
 <li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>DB の側の守りは、管理者の側の変更 (設定・付与・組み込みの関数の差し替え) を見付けて入口を閉じるが、防ぎはしない。監査の行の自由な欄の key は、まだ縛っていない。</span></li>
 
@@ -560,12 +566,12 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">WebAssembly と同じ物ですか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">いいえ。WebAssembly は、既に在る C の code を受け継ぐ時に通る途中の形で、主の実行系は機械語で書いた Bled 自身の物です。Bled が足すのは sandbox ではありません。どの binary を動かしてよいかを決める鎖 (契約と図・検査・封) と、DB の側の守りです。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">いいえ。Bled の binary は独自の形に固定し、WebAssembly の上には作りません。WebAssembly は、C や Python と同じく、取り込む元の言葉の 1 つとしてだけ読みます。主の実行系は機械語で書いた Bled 自身の物です。Bled が足すのは sandbox ではありません。どの binary を動かしてよいかを決める鎖 (契約と図・検査・封) と、DB の側の守りです。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">形式手法 (TLA+ や Coq) とは、どう違いますか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">それより弱く、そう明言しています。証明は 1 つも在りません。代わりに差し出すのは費用です。binary は model が書き、契約と流れは人が読め、検査は毎回、機械が流します。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">それより弱く、そう明言しています。証明は 1 つも在りません。代わりに差し出すのは費用です。binary は契約から機械が作り、人は契約と図だけを見て、検査は毎回、機械が流します。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -585,7 +591,7 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">誰が、どう作りましたか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">Bled は、言語模型を使って作りました。構想・目標・受け入れの基準は著者が決め、設計の案は 1 つずつ著者が採るか退けるかを決めました。実装・実験と測り・敵対の読み・文書の最初の下書きは、言語模型の agent が、役ごとに別の文脈で行いました: 調整役は Claude Fable 5.2、作り手・攻め手・読み手は Claude Opus 5.5 と Claude Sonnet 5.5 の agent です (Anthropic の模型)。全部が同じ系統の模型で、これは証拠の限りです。内容の責任は、著者が負います。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">構想・設計・基準・判断は、全部、著者が行いました。AI は、著者が決めた設計の実装と、確かめ・実験・測りを手伝いました。code の大半と文書の最初の下書きは AI の担当が書き、役ごとに別の文脈で動きました: 再検証役は Claude Fable 5.2、実装役・攻撃役・査読役は Claude Opus 5.5 と Claude Sonnet 5.5 の agent です (Anthropic の模型)。全部が同じ系統の模型で、これは証拠の限りです。内容の責任は、著者が負います。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -641,14 +647,20 @@ html{scroll-behavior:smooth}
 </nav>
 <div style="display:flex;flex-direction:column;align-items:flex-start;gap:20px;padding-top:28px">
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px">
-<span class="mono" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 14px;border:1px solid #3A4A6B;border-radius:999px;background:#0C1424;color:#DCE6F5"><i class="blink" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EE6C8"></i>v0.0.1 · research stage · not for production · Apache-2.0</span>
-<span class="mono" style="font-size:13.5px;letter-spacing:.04em;color:#FFC93C">A way to build backends whose code an AI model writes</span>
+<span class="mono" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 14px;border:1px solid #3A4A6B;border-radius:999px;background:#0C1424;color:#DCE6F5"><i class="blink" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EE6C8"></i>v0.0.1 · research stage · Apache-2.0</span>
+<span class="mono" style="font-size:13.5px;letter-spacing:.04em;color:#FFC93C">A language for software that runs correctly whoever wrote the code</span>
 </div>
-<h1 class="dp h1"><span style="display:block">People write the contract.</span><span style="display:block;color:#FFC93C">AI writes the binary.</span></h1>
+<h1 class="dp h1"><span style="display:block">Correctness lives in contracts and diagrams.</span><span style="display:block;color:#FFC93C">A machine makes the binary.</span></h1>
 </div>
 <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:40px 64px">
 <div style="flex:1 1 480px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:28px">
-<p style="font-size:18.5px;line-height:1.9;color:#C3CFE2;max-width:33em">Bled is a way to build a web backend whose code is written by an AI model. The model&#x27;s code cannot do more than its contract allows. Only binaries that are re-emitted exactly from their contract and flow are sealed, and the server starts only a sealed set. Even when a mouth is wrong, rules inside the database refuse what the contract does not allow.</p>
+<p style="font-size:18.5px;line-height:1.9;color:#C3CFE2;max-width:33em">Bled is a language for building software that runs correctly no matter who wrote the code, without depending on code review or on the code being correct. Correctness is gathered in one place, the contracts and diagrams; people and AI write them together, and people manage them. The code and the binary are made from them by machine, and if one byte differs, nothing runs. So the contracts and diagrams are all you need to look at.</p>
+<dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px 24px;margin:0;max-width:42em">
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">Why we built it</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">In our own development, code review and testing kept jamming and development slowed down. So we set out to build something that runs without depending on the code.</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">How it works</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">Contracts and diagrams → a machine makes the code and the binary → if it differs by one byte from what the contracts and diagrams re-emit, it does not run.</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">What is different</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">Simple, and strong because it is simple. The shape is extracted by machine from your system, with no list of what might exist. Only the contracts and diagrams produce correctness. Bled owns everything, inheriting the substance of C, Rust and others by translating compilation.</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">Where it is heading</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">Anything on today’s internet, with Bled alone. The yardstick is the point, on today’s computer design, beyond which nothing more can be cut in principle. Version 0.0.1 is not there yet (see “The aim, and where it is today” in the README).</dd></div>
+</dl>
 <div style="display:flex;flex-wrap:wrap;gap:12px">
 <a href="#how-en" style="display:inline-flex;align-items:center;min-height:56px;padding:0 32px;border-radius:999px;background:#FFC93C;color:#060A12;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 10px 36px rgba(255,201,60,.28)">See how it works</a>
 <a href="https://github.com/kakizawa-k/bled" style="display:inline-flex;align-items:center;min-height:56px;padding:0 32px;border-radius:999px;border:1px solid #3A4A6B;background:#0C1424;color:#EAF0FA;font-weight:700;font-size:17px;text-decoration:none">View on GitHub</a>
@@ -674,12 +686,12 @@ html{scroll-behavior:smooth}
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <div class="dp" style="display:flex;align-items:baseline;gap:10px;font-size:50px;line-height:1.05;letter-spacing:-.03em;white-space:nowrap"><span>35,429</span><span style="font-size:30px;color:#5EE6C8">→ 0</span></div>
-<p style="font-size:14px;line-height:1.7;color:#9FB0CB">Rewrites of every value of the contracts and flows of 23 operations, each entered next to the original binary. Passed: 0.</p>
+<p style="font-size:14px;line-height:1.7;color:#9FB0CB">Rewrites of every value of the contracts and processing steps of 23 operations, each entered next to the original binary. Passed: 0.</p>
 </div>
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <div class="dp" style="display:flex;align-items:baseline;gap:10px;font-size:50px;line-height:1.05;letter-spacing:-.03em;white-space:nowrap"><span>267</span><span style="font-size:30px;color:#5EE6C8">→ 0</span></div>
-<p style="font-size:14px;line-height:1.7;color:#9FB0CB">Kinds of attack on the database-side guard, twice in a row. Got through: 0.</p>
+<p style="font-size:14px;line-height:1.7;color:#9FB0CB">Kinds of attack on the DB defence, twice in a row. Got through: 0.</p>
 </div>
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
@@ -689,11 +701,11 @@ html{scroll-behavior:smooth}
 
 <div style="padding:26px 26px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <div class="dp" style="display:flex;align-items:baseline;gap:10px;font-size:50px;line-height:1.05;letter-spacing:-.03em;white-space:nowrap"><span>1</span><span style="font-size:30px;color:#5EE6C8">byte</span></div>
-<p style="font-size:14px;line-height:1.7;color:#9FB0CB">Change one byte of a sealed bundle and the runtime does not start (exit code 33).</p>
+<p style="font-size:14px;line-height:1.7;color:#9FB0CB">Change one byte of an approved bundle and the runtime does not start (exit code 33).</p>
 </div>
 
 </div>
-<p style="margin-top:12px;font-size:13px;line-height:1.7;color:#8496B3">Numbers re-run by the coordinator, each on an export of one commit of this tree, with random seeds the builders never saw (2026-11-27, night).</p>
+<p style="margin-top:12px;font-size:13px;line-height:1.7;color:#8496B3">Numbers re-run by the re-verifier, each on an export of one commit of this tree, with random seeds the implementers never saw (2026-11-27, night).</p>
 </div>
 <div aria-hidden="true" class="mono" style="position:relative;overflow:hidden;border-top:1px solid #1E2A42;padding:12px 0;font-size:12.5px;letter-spacing:.06em;color:#4F6183;white-space:nowrap"><div class="tape" style="display:inline-flex"><span>42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  </span><span>42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  42  4c  45  58  01  00  1f  00  45  ef  1e  5b  80  f6  01  00  69  03  00  00  d8  01  00  00  97  94  15  c2  a0  83  c3  3c  4a  31  ae  ff  4a  ae  a0  a0  d6  fc  28  35  a8  e7  eb  b7  f3  53  cc  f9  53  8f  fc  86  </span></div></div>
 </header>
@@ -817,8 +829,8 @@ html{scroll-behavior:smooth}
 <div class="wrap" style="display:flex;flex-direction:column;gap:40px">
 <div style="display:flex;flex-direction:column;gap:14px;max-width:1000px">
 <div class="mono" style="font-size:13px;letter-spacing:.14em;font-weight:500;color:#FFC93C">02 / THE BINARY</div>
-<h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">A mouth is a binary that a model writes, not a person.</h2>
-<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">It has no syntax tuned for human eyes. People read the contract and the diagrams; a binary passes only if it is identical, byte for byte, to what its contract and flow re-emit. A mouth cannot send SQL; it can only call, by number, the expressions its contract lists.</p>
+<h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">An operation program is a binary that a machine makes from the contract.</h2>
+<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">It has no syntax tuned for human eyes. People look only at the contracts and diagrams; a binary passes only if it is identical, byte for byte, to what they re-emit, whoever wrote the code. An operation program cannot send SQL; it can only call, by number, the DB queries its contract lists.</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:18px">
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;display:flex;flex-direction:column;overflow:hidden">
@@ -840,7 +852,7 @@ html{scroll-behavior:smooth}
 <p style="padding:14px 20px;font-size:13px;line-height:1.7;color:#9FB0CB;border-top:1px solid #1E2A42">Fields picked from the contract of DELETE /notes/{id} in the notes sample.</p>
 </div>
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;display:flex;flex-direction:column;overflow:hidden;border-color:#FFC93C">
-<div style="padding:16px 20px;border-bottom:1px solid #1E2A42;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:baseline;gap:12px"><span class="mono" style="font-size:13px;color:#FFC93C">02</span><h3 class="dp" style="font-size:19px;line-height:1.4">Mouth (the binary a model writes)</h3></div><span class="mono" style="font-size:12px;color:#8496B3">op_0000000a03.mouth.blex</span></div>
+<div style="padding:16px 20px;border-bottom:1px solid #1E2A42;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:baseline;gap:12px"><span class="mono" style="font-size:13px;color:#FFC93C">02</span><h3 class="dp" style="font-size:19px;line-height:1.4">Operation program (the binary a machine makes from the contract)</h3></div><span class="mono" style="font-size:12px;color:#8496B3">op_0000000a03.mouth.blex</span></div>
 <div style="flex:1;padding:18px 20px;display:flex;flex-direction:column;gap:14px">
 <div class="mono" style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;font-size:12.5px;line-height:1;text-align:center">
 <span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">42</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">4c</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">45</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">58</span>
@@ -892,7 +904,7 @@ html{scroll-behavior:smooth}
 
 <div style="padding:22px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <h3 class="dp" style="font-size:17.5px;line-height:1.45;color:#FFC93C">Its own runtime</h3>
-<p style="font-size:14.5px;line-height:1.75;color:#C3CFE2">The main runtime is written directly as machine code (Windows x64 only today). It verifies the seal in machine code before it loads anything.</p>
+<p style="font-size:14.5px;line-height:1.75;color:#C3CFE2">The main runtime is written directly as machine code (for normal use on Windows x64 today; Linux x86-64 is being added). It verifies the seal in machine code before it loads anything.</p>
 </div>
 
 <div style="padding:22px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
@@ -1081,7 +1093,7 @@ html{scroll-behavior:smooth}
 <div style="display:flex;flex-direction:column;gap:14px;max-width:1000px">
 <div class="mono" style="font-size:13px;letter-spacing:.14em;font-weight:500;color:#FFC93C">05 / STATUS</div>
 <h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">The foundation works. Help is wanted with optimisation and breadth.</h2>
-<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">Version 0.0.1, research stage (as of 2026-11-27). Not for production use. The foundation works: contracts and diagrams as the source of truth, binaries admitted only if the source re-emits them byte for byte, a sealed store, a database-side guard, and existing C code (CPython included) reused by rule-based translation. What is not done is mostly optimisation and breadth.</p>
+<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">Version 0.0.1, research stage (as of 2026-11-27). The foundation works: contracts and diagrams as the source of truth, binaries admitted only if the source re-emits them byte for byte, a sealed store, a database-side guard, and existing C code (CPython included) reused by rule-based translation. What is not done is mostly optimisation and breadth.</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:18px">
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:18px;border-color:#2E8F7B">
@@ -1116,7 +1128,7 @@ html{scroll-behavior:smooth}
 
 <li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>Of 64 published cases, 64 read back, 53 ran on the reference VM, and the CLI wrote all 53 binaries. 10 of the 21 registered gates still match forms or lists instead of comparing with a re-emission.</span></li>
 
-<li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>Other machines: the machine-code runtime is Windows x64 only. Windows and Linux passed the second CI run. The macOS job stopped in the measurement-tool self-test.</span></li>
+<li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>Other machines: the machine-code runtime is for normal use on Windows x64 today; Linux x86-64 is being added. Windows and Linux passed the second CI run. The macOS job stopped in the measurement-tool self-test.</span></li>
 
 <li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>The database-side guard detects changes made by an administrator (settings, grants, replaced built-in functions) and closes the entry; it does not prevent them. The keys of an audit row&#x27;s free-form field are not bound yet.</span></li>
 
@@ -1142,12 +1154,12 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Is this just WebAssembly?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">No. WebAssembly is the intermediate form that existing C code passes through when it is inherited; the main runtime is Bled&#x27;s own, written in machine code. What Bled adds is not a sandbox. It is the chain that decides which binary may run (contract and diagrams, checks, seal) and the database-side guard.</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">No. Bled&#x27;s binary has its own fixed format and is not built on WebAssembly. WebAssembly is read only as one of the source languages to take in, like C or Python. The main runtime is Bled&#x27;s own, written in machine code. What Bled adds is not a sandbox. It is the chain that decides which binary may run (contract and diagrams, checks, seal) and the database-side guard.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">How is this different from formal methods such as TLA+ or Coq?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">It is weaker, and says so. Nothing here is a proof. What it offers instead is cost: a model writes the binary, a person can read the contract and flow, and a machine runs the checks every time.</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">It is weaker, and says so. Nothing here is a proof. What it offers instead is cost: a machine makes the binary from the contract, people look only at the contracts and diagrams, and a machine runs the checks every time.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -1167,7 +1179,7 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Who made it, and how?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">Bled was built with language models. The authors set the vision, the goals and the acceptance criteria, and approved or rejected every design proposal. The implementation, the experiments and measurements, the adversarial readings and the first drafts of the documents were produced by language-model agents, each role in a separate context: the coordinator was Claude Fable 5.2, and the builders, attackers and readers were Claude Opus 5.5 and Claude Sonnet 5.5 agents (models by Anthropic). All roles were played by models of one family, which is a limit of the evidence. The authors take responsibility for the content.</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">The vision, the design, the criteria and the decisions are all the authors&#x27;. AI helped with implementing the design the authors decided, and with checking, experiments and measurement. Most of the code and the first drafts of the documents were written by AI agents, each role in a separate context: the re-verifier was Claude Fable 5.2, and the implementers, attackers and reviewers were Claude Opus 5.5 and Claude Sonnet 5.5 agents (models by Anthropic). All roles were played by models of one family, which is a limit of the evidence. The authors take responsibility for the content.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -1223,14 +1235,20 @@ html{scroll-behavior:smooth}
 </nav>
 <div style="display:flex;flex-direction:column;align-items:flex-start;gap:20px;padding-top:28px">
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px">
-<span class="mono" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 14px;border:1px solid #3A4A6B;border-radius:999px;background:#0C1424;color:#DCE6F5"><i class="blink" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EE6C8"></i>v0.0.1 · 研究阶段 · 请勿用于生产 · Apache-2.0</span>
-<span class="mono" style="font-size:13.5px;letter-spacing:.04em;color:#FFC93C">一种由 AI 模型编写代码的后端构建方法</span>
+<span class="mono" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 14px;border:1px solid #3A4A6B;border-radius:999px;background:#0C1424;color:#DCE6F5"><i class="blink" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EE6C8"></i>v0.0.1 · 研究阶段 · Apache-2.0</span>
+<span class="mono" style="font-size:13.5px;letter-spacing:.04em;color:#FFC93C">一种无论代码由谁编写、都不依赖代码检查与代码本身的正确性即可正确运行的软件构建语言</span>
 </div>
-<h1 class="dp h1"><span style="display:block">人写契约，</span><span style="display:block;color:#FFC93C">AI 写二进制。</span></h1>
+<h1 class="dp h1"><span style="display:block">正确性集中于契约与图，</span><span style="display:block;color:#FFC93C">二进制由机器生成。</span></h1>
 </div>
 <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:40px 64px">
 <div style="flex:1 1 480px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:28px">
-<p style="font-size:18.5px;line-height:1.9;color:#C3CFE2;max-width:33em">Bled 是一种构建 Web 后端的方法，其代码由 AI 模型编写。模型写出的代码做不了契约之外的事：只有依据契约与流程重新生成、且完全一致的二进制才会被封印，服务器只启动带封印的那一组。即使“口”有错，契约之外的操作也会被数据库内部的规则拒绝。</p>
+<p style="font-size:18.5px;line-height:1.9;color:#C3CFE2;max-width:33em">Bled 是一种语言，用来构建无论代码由谁编写、都不依赖代码检查与代码本身的正确性即可正确运行的软件。正确性集中在契约与图这一处，由人与 AI 共同编写、由人管理。代码与二进制由机器从中生成，哪怕相差 1 个字节也不会运行。因此只需查看契约与图。</p>
+<dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px 24px;margin:0;max-width:42em">
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">为什么做它</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">在我们自己的软件开发中，代码评审与测试频繁卡住，开发因此变慢。于是我们决定做一个不依赖代码也能正确运行的东西。</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">如何运作</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">契约与图 → 机器生成代码与二进制 → 与从契约与图重新生成的结果哪怕相差 1 个字节，也不会运行。</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">有何不同</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">简单，正因为简单而强大。形态由机器从使用者的系统中抽取而来，不持有“可能出现之物”的清单。正确性只来自契约与图。一切自有，C、Rust 等的内涵通过翻译编译继承下来。</dd></div>
+<div><dt style="font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#FFC93C">走向何方</dt><dd style="margin:4px 0 0;font-size:15px;line-height:1.75;color:#C3CFE2">只用 Bled，就能构建当今互联网之上的一切。衡量标准是：在当今计算机的构造上，原理上已无法再削减的极限。0.0.1 版尚未到达那里（见 README 的“目标与现状”）。</dd></div>
+</dl>
 <div style="display:flex;flex-wrap:wrap;gap:12px">
 <a href="#how-zh" style="display:inline-flex;align-items:center;min-height:56px;padding:0 32px;border-radius:999px;background:#FFC93C;color:#060A12;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 10px 36px rgba(255,201,60,.28)">了解工作方式</a>
 <a href="https://github.com/kakizawa-k/bled" style="display:inline-flex;align-items:center;min-height:56px;padding:0 32px;border-radius:999px;border:1px solid #3A4A6B;background:#0C1424;color:#EAF0FA;font-weight:700;font-size:17px;text-decoration:none">在 GitHub 查看</a>
@@ -1399,8 +1417,8 @@ html{scroll-behavior:smooth}
 <div class="wrap" style="display:flex;flex-direction:column;gap:40px">
 <div style="display:flex;flex-direction:column;gap:14px;max-width:1000px">
 <div class="mono" style="font-size:13px;letter-spacing:.14em;font-weight:500;color:#FFC93C">02 / THE BINARY</div>
-<h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">“口”是由 AI、而不是由人来写的二进制。</h2>
-<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">它没有为人眼优化的语法。人阅读的是契约与图；二进制只有与依据契约和流程重新生成的结果逐字节一致才会通过。“口”无法发送 SQL，只能按编号调用契约中列出的式。</p>
+<h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">操作程序是由机器依据契约生成的二进制。</h2>
+<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">它没有为人眼优化的语法。人只查看契约与图；二进制只有与依据它们重新生成的结果逐字节一致才会通过，与代码由谁编写无关。操作程序无法发送 SQL，只能按编号调用契约中列出的数据库查询。</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:18px">
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;display:flex;flex-direction:column;overflow:hidden">
@@ -1422,7 +1440,7 @@ html{scroll-behavior:smooth}
 <p style="padding:14px 20px;font-size:13px;line-height:1.7;color:#9FB0CB;border-top:1px solid #1E2A42">取自示例 notes 中 DELETE /notes/{id} 的契约，只摘录了部分字段。</p>
 </div>
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;display:flex;flex-direction:column;overflow:hidden;border-color:#FFC93C">
-<div style="padding:16px 20px;border-bottom:1px solid #1E2A42;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:baseline;gap:12px"><span class="mono" style="font-size:13px;color:#FFC93C">02</span><h3 class="dp" style="font-size:19px;line-height:1.4">口（AI 写的二进制）</h3></div><span class="mono" style="font-size:12px;color:#8496B3">op_0000000a03.mouth.blex</span></div>
+<div style="padding:16px 20px;border-bottom:1px solid #1E2A42;display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:baseline;gap:12px"><span class="mono" style="font-size:13px;color:#FFC93C">02</span><h3 class="dp" style="font-size:19px;line-height:1.4">操作程序（机器依据契约生成的二进制）</h3></div><span class="mono" style="font-size:12px;color:#8496B3">op_0000000a03.mouth.blex</span></div>
 <div style="flex:1;padding:18px 20px;display:flex;flex-direction:column;gap:14px">
 <div class="mono" style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;font-size:12.5px;line-height:1;text-align:center">
 <span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">42</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">4c</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">45</span><span style="padding:9px 0;border-radius:6px;background:#FFC93C;color:#060A12;font-weight:700">58</span>
@@ -1474,7 +1492,7 @@ html{scroll-behavior:smooth}
 
 <div style="padding:22px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
 <h3 class="dp" style="font-size:17.5px;line-height:1.45;color:#FFC93C">自有的运行时</h3>
-<p style="font-size:14.5px;line-height:1.75;color:#C3CFE2">主运行时直接用机器码写成（目前仅 Windows x64）。它在读取任何内容之前，先用机器码验证封印。</p>
+<p style="font-size:14.5px;line-height:1.75;color:#C3CFE2">主运行时直接用机器码写成（目前可正常使用的是 Windows x64，Linux x86-64 正在加入）。它在读取任何内容之前，先用机器码验证封印。</p>
 </div>
 
 <div style="padding:22px 24px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset -1px 0 0 #1E2A42,inset 0 -1px 0 #1E2A42">
@@ -1663,7 +1681,7 @@ html{scroll-behavior:smooth}
 <div style="display:flex;flex-direction:column;gap:14px;max-width:1000px">
 <div class="mono" style="font-size:13px;letter-spacing:.14em;font-weight:500;color:#FFC93C">05 / STATUS</div>
 <h2 class="dp" style="font-size:clamp(30px,3.5vw,50px);line-height:1.2">基础已经可以运行。需要帮助的是优化与覆盖面。</h2>
-<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">版本 0.0.1，研究阶段（截至 2026-11-27）。请勿用于生产环境。基础已经可以运行：以契约与图为正本；只接收由正本重新生成且逐字节一致的二进制；带封印的存储；数据库侧防护；以及通过基于规则的转换复用现有 C 代码（包括 CPython）。尚未完成的主要是优化与覆盖面。</p>
+<p style="font-size:17px;line-height:1.85;color:#9FB0CB;max-width:46em">版本 0.0.1，研究阶段（截至 2026-11-27）。基础已经可以运行：以契约与图为正本；只接收由正本重新生成且逐字节一致的二进制；带封印的存储；数据库侧防护；以及通过基于规则的转换复用现有 C 代码（包括 CPython）。尚未完成的主要是优化与覆盖面。</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:18px">
 <div style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:18px;border-color:#2E8F7B">
@@ -1698,7 +1716,7 @@ html{scroll-behavior:smooth}
 
 <li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>64 个公开用例均可读回，53 个可在参考虚拟机中运行，命令行工具可输出相同的 53 个二进制文件。21 道关卡中有 10 道仍是形式或清单比对，而不是与重新生成的结果比对。</span></li>
 
-<li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>其他机器：机器码运行时目前只支持 Windows x64；第二次 CI 运行中，Windows 和 Linux 均通过，macOS 在测量工具的自检步骤失败。</span></li>
+<li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>其他机器：机器码运行时目前可正常使用的是 Windows x64，Linux x86-64 正在加入；第二次 CI 运行中，Windows 和 Linux 均通过，macOS 在测量工具的自检步骤失败。</span></li>
 
 <li style="display:flex;gap:12px;font-size:14.5px;line-height:1.75;color:#DCE6F5"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:4px;fill:none;stroke:#FF8A6B;stroke-width:2.4;stroke-linecap:round"><path d="M4 9h10"></path></svg><span>数据库侧防护能发现管理员一侧的改动（设置、授权、替换内置函数）并关闭入口，但并不能阻止这些改动。审计记录中自由字段的键尚未约束。</span></li>
 
@@ -1724,12 +1742,12 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">这不就是 WebAssembly 吗？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">不是。WebAssembly 只是继承现有 C 代码时经过的中间形式；主运行时是 Bled 自己用机器码写成的。Bled 增加的并不是沙箱，而是一条决定“哪个二进制可以运行”的链（契约与图、检查、封印），以及数据库一侧的防护。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">不是。Bled 的二进制采用自有的固定格式，不建立在 WebAssembly 之上。WebAssembly 与 C、Python 一样，只作为被导入的源语言之一来读取。主运行时是 Bled 自己用机器码写成的。Bled 增加的并不是沙箱，而是一条决定“哪个二进制可以运行”的链（契约与图、检查、封印），以及数据库一侧的防护。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">它和形式化方法（如 TLA+、Coq）有什么不同？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">它比形式化方法弱，我们也明确这样说。这里没有任何证明。它提供的是成本上的优势：二进制由模型来写，契约和流程人可以读，检查每次都由机器执行。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">它比形式化方法弱，我们也明确这样说。这里没有任何证明。它提供的是成本上的优势：二进制由机器依据契约生成，人只查看契约与图，检查每次都由机器执行。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -1749,7 +1767,7 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">是谁、用什么方式做出来的？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">Bled 是借助语言模型构建的。愿景、目标和验收标准由作者确定，每一项设计方案都由作者逐一决定采纳或否决。实现、实验与测量、对抗性审阅以及文档初稿，由语言模型智能体按角色在各自独立的上下文中完成：协调者为 Claude Fable 5.2，构建方、攻击方与审阅方为 Claude Opus 5.5 和 Claude Sonnet 5.5 智能体（Anthropic 的模型）。所有角色都由同一系列的模型担任，这是证据的局限。内容由作者负责。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">构想、设计、标准与判断全部由作者完成。AI 协助实现作者确定的设计，并协助验证、实验与测量。大部分代码和文档初稿由 AI 智能体编写，各角色在各自独立的上下文中工作：再验证者为 Claude Fable 5.2，实现者、攻击者与审阅者为 Claude Opus 5.5 和 Claude Sonnet 5.5 智能体（Anthropic 的模型）。所有角色都由同一系列的模型担任，这是证据的局限。内容由作者负责。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
