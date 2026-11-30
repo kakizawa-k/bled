@@ -78,14 +78,39 @@ Full dated list: [`docs/status.md`](docs/status.md). Questions: [`docs/faq.md`](
 
 The foundation works: contracts and diagrams as the source of truth, binaries admitted only if the source re-emits them byte for byte, a sealed store, a database-side guard, and existing C code (CPython included) reused by rule-based translation. What is not done is mostly optimisation and breadth. We would like help with it.
 
-- **Speed.** The translated CPython is about 5 times slower than the original on our slowest test row (1.3 s against 0.26 s). A faster machine-code generator exists as a candidate (about 0.7 s), but it does not pass every acceptance check yet, so it is not in this tree.
+- **Speed.** On our slowest test row the translated CPython takes about 0.7 s against 0.26 s for the original, with version 28 of the machine-code backend now in this tree (measured 2026-11-29 on one Windows x64 machine). Two acceptance checks of that backend are still open (see [`docs/status.md`](docs/status.md)).
 - **Whole existing backends.** Translated code has no threads, processes or sockets yet, and native extensions written in Rust pass only in part.
-- **The emitter** refused 11 of the 64 published probes. See the [form-by-form results](docs/decompile_forms.md).
+- **The emitter** refused 9 of the 64 published probes. See the [form-by-form results](docs/decompile_forms.md).
 - **Other machines.** The performance measurements come from one Windows x64 machine. Comparable measurements on Linux and macOS are still open.
 - **Breaking it.** A technical report that lists every break found so far, with its count, is in preparation; until it is out, [`docs/status.md`](docs/status.md) says what is open. A new break is the most useful contribution; [`SECURITY.md`](SECURITY.md) says how to report one.
 - **A baseline, and people.** Nobody has measured yet whether contracts and diagrams are easier to review than code, or compared the same operations written in a conventional language behind the same guard.
 
 Start with [`docs/status.md`](docs/status.md) (what is open, with causes) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Where Bled is going
+
+Bled starts as a backend language, but the idea is not tied to backends. Any program that can be written down as contracts and diagrams can be checked, translated and made faster in the same way, and code already written in other languages can cross over through WebAssembly. The aim is one language that reaches as far as Python does today: server backends, infrastructure, devices and network protocols, and AI workloads. Like Python, it would get there mostly by taking over the libraries that already exist in C, Rust and Python rather than by rewriting them. Unlike Python, every program would stay under the same checks and run faster than the code it replaces.
+
+This is a direction, not a description of this repository. The table says what exists now and what comes next.
+
+| Area | Now, in this repository | Next |
+|---|---|---|
+| Web backends (HTTP operations over PostgreSQL) | contracts, flows, emitter, signed store, database-side guard, two examples | move one real product end to end, with all of its operations and scheduled jobs |
+| Reusing existing code | C and CPython 3.12 through WebAssembly (188 instruction kinds on 294,908 inputs, 0 mismatches); 82 source formats read and run on small functions (layers 1 to 3) | third-party Python packages with native parts (research builds already import most of the modules that product uses); threads, sockets and database drivers in translated code |
+| Translating between languages | Rust and C functions emitted as standalone Python and JavaScript, checked against the originals (layer 4 example) | whole modules, with their state and errors |
+| Speed | machine code for Windows x64; the slowest test row takes about 0.7 s against 0.26 s in CPython; real Rust applications run 2 to 3 times slower than optimised Rust | faster than what it replaces: first twice as fast as CPython, then on a par with Rust and Go |
+| Platforms | machine code on Windows x64; the reference runtime anywhere Python 3.12 runs | Linux x86-64 and ARM machine code |
+| Infrastructure, devices and protocols | none yet | operating-system services, network protocols and microcontroller targets, each with contracts for time, memory and faults |
+| AI workloads | none in this repository | models and their inputs and outputs under the same contracts and seal |
+
+### What we check before claiming each step
+
+- **Trust.** The decision to seal must stop depending on hand-written checking rules. This is in progress: every value is written in one place and the rest is made from it, the decision is to make everything again and compare bytes, and that small core is written twice, independently. See Known open issues.
+- **Same behaviour for a real product.** The moved product, touched the same way as the original, gives the same results on recorded requests.
+- **Speed.** It is measured on Linux and Windows against the code it replaces, with the same inputs, before any speed claim.
+- **Outside review.** An independent audit or a public reward for breaks comes before any claim of production use.
+- **Cost of writing.** We measure how long a contract takes to write and to review, against the code review of the same change.
+- **Each new area.** Its own failures (real time, memory limits, hardware faults) are written as contracts before code.
 
 ## Which commands run where
 
