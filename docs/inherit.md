@@ -62,6 +62,6 @@ The units can be turned into x86-64 machine code by rules alone and run by the m
 | The share of instructions the comparison passed is 81.1% | not stated | 85% (the line) |
 | The Python body's executable: opening OS files at run time (today it uses the picture taken at build time); putting values in registers | not stated | not set |
 | The Linux executable (the builder's count†) | not stated | not set |
-| The same body on the 163-row library: 78 rows equal the original†; the hand-written route has 14 | 69 rows need libraries with machine-code extensions that are not inherited yet (images 31, XML 10, cryptography 7, TLS 7, numbers 6, others); 8 rows differ (OS differences 2, an error number 1, a version difference 1, set ordering 4); 8 rows need a repaired comparison tool | not set |
+| On the 163-row library, 38 rows do not yet give the original's result (125 do, with the extension libraries taken in: zlib, OpenSSL 3.0.16, libffi and others; machine code and the WebAssembly runtime differ on 0 of 159 rows over 7,050 inputs) | not yet broken down for this count | not set |
 
 Machine code and the WebAssembly runtime disagree on 0 of 159 rows (4,427 inputs)†.
