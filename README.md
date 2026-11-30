@@ -42,10 +42,51 @@ The claim should not run ahead of the evidence. The four sections above describe
 |---|---|---|
 | Where correctness comes from | Only the contracts and diagrams. The verdict is given by a judging port written in Bled's binary | The verdict that leads to an approval signature is still given by check rules written by hand in Python. Being rebuilt toward the judging port ([open issues](#known-open-issues-not-hidden)) |
 | Lists | None | Lists of possible things remain in the contract form, the checks, the runtime and the DB defence. Removing them is in progress |
-| Extraction | From your system, by machine, all of it correct | The path that extracts contracts and diagrams from an existing system is being built (not in this repository yet) |
+| Extraction | From your system, by machine, all of it correct | Taking in existing code and running it exists (125 of the 163 rows of a Python library test give the original's result). Drawing contracts and diagrams out by machine is being built |
 | Owning everything | Tools, binary and database, all in Bled | The tools run on Python 3.12. Taking in existing code goes through WebAssembly. The only database is PostgreSQL 16 |
 | Where it runs | Every computer of today's design | The machine-code runtime is for regular use on Windows x64. Linux x86-64 is being built |
 | Production | Anyone can use it in production | Research stage. Outside audit not yet done |
+
+## Common questions
+
+**Is this just WebAssembly?**
+
+No. Bled's binary has its own fixed format and is not built on WebAssembly. WebAssembly is read only as one of the source languages to take in, like C or Python. The main runtime is Bled's own, written in machine code. What Bled adds is not a sandbox. It is the check pipeline that decides which binary may run (contracts and diagrams, checks, approval signature) and the database guard.
+
+**How is this different from formal methods such as TLA+ or Coq?**
+
+They aim at different things. Formal methods show, with proofs a person writes, that a model or code has a property. Bled writes no proofs. It gathers correctness in one place, the contracts and diagrams; a machine makes the binary from them, and if one byte differs, nothing runs. A machine runs the checks every time. So the software behaves as the contracts and diagrams say, without depending on code review or on the code being correct. Bled's guarantee is this check pipeline and the approval signature, not a proof.
+
+**Why a binary? Why not generate Python or Go that people can read?**
+
+So that the only thing that runs is what a machine made from the contracts and diagrams. That an operation program cannot send a database query its contract does not list becomes a property of the binary's format and of the checks, not the result of a review. People look at the contracts and diagrams, not at the code.
+
+**Does an approval-signed binary mean the binary is correct?**
+
+It is the binary the contracts and diagrams describe. The approval signature marks that the binary was made from the contracts and diagrams by machine and passed every check in the check pipeline. Whether the contracts and diagrams are what you want is for people to look at and sign. That one place, the contracts and diagrams, is where Bled gathers correctness.
+
+**Can I move my Python or Go backend to it?**
+
+The parts for moving it already run. Their accuracy today is below; raising it is where most of the work is now.
+
+- Taking in existing code as it is: the bodies of C and CPython 3.12.10 are turned into a Bled executable by fixed rules. Of the 163 rows of a Python library test, 125 give the same result as the original.
+- The translating compiler into Bled's own form: 8 of the same 163 rows give the original's result.
+- Copy and compare, end to end (copy, compare, switch over): all 4 operations pass.
+- Condition expressions from 82 languages, Go included, are taken in and give the same results as the original implementations.
+
+Drawing the contracts and diagrams out of an existing system by machine is what we are building now. When moving, defects found in the original are not carried over; what was fixed is kept as a declared difference. The original system keeps running until what was moved passes the comparison.
+
+**Who made it, and how?**
+
+The vision, the design, the criteria and the decisions are all the authors'. AI helped with implementing the design the authors decided, and with checking, experiments and measurement. Most of the code and the first drafts of the documents were written by AI agents, each role in a separate context: the re-verifier was Claude Fable 5.2, and the implementers, attackers and reviewers were Claude Opus 5.5 and Claude Sonnet 5.5 agents (models by Anthropic). All roles were played by models of one family, which is a limit of the evidence. The authors take responsibility for the content.
+
+**May I use it, redistribute it, or use it commercially?**
+
+Yes, under the Apache License 2.0, as it is or changed, commercial use included. The one condition: say that it comes from us. Ship LICENSE and NOTICE with every copy, and carry the NOTICE line “Based on Bled (https://github.com/kakizawa-k/bled) by Blendix Inc. M&K.”
+
+**Is there a paper?**
+
+A technical report is in preparation. Until then, cite this repository as given in CITATION.cff.
 
 ## Try it (about 2 seconds, no database needed)
 
@@ -286,10 +327,51 @@ Bled を 1 つ採れば、今のインターネットの上で成り立つ物 (s
 |---|---|---|
 | 正しさの出どころ | 契約と図だけ。合否は、Bled の binary で書いた判定ポートが出す | 承認署名に至る合否は、まだ Python で手で書いた検査の決まりが出している。判定ポートへ作り直す途中 ([開いている所](#分かっている開いている所-隠さない)) |
 | 一覧 | 持たない | 契約の形・検査・実行系・DB 防御の中に、在り得る物の一覧が残っている。無くす形を作っている途中 |
-| 抽出 | 使う人の system から、機械で全部正しく | 既存の system から契約と図を抽出する道は、作っている途中 (この repository には、まだ無い) |
+| 抽出 | 使う人の system から、機械で全部正しく | 既存の code を取り込んで動かす所までは在る (Python の library の試験 163 行のうち 125 行が元と同じ結果)。契約と図を機械で起こす所は、作っている途中 |
 | 自前 | 道具も binary も DB も、全部 Bled で | 道具は Python 3.12 の上で動く。既存コードの取り込みは WebAssembly を経る道。DB は PostgreSQL 16 だけ |
 | 動く所 | 今の計算機の全部 | 機械語の実行系を普通に使えるのは Windows x64。Linux x86-64 は作っている途中 |
 | 本番 | 誰でも本番に使える | 研究の段階。外の監査はこれから |
+
+## よくある問い
+
+**WebAssembly と同じ物ですか？**
+
+いいえ。Bled の binary は独自の形に固定し、WebAssembly の上には作りません。WebAssembly は、C や Python と同じく、取り込む元の言葉の 1 つとしてだけ読みます。主の実行系は、機械語で書いた Bled 自身の物です。Bled が足すのは sandbox ではありません。どの binary を動かしてよいかを決める検査工程 (契約と図・検査・承認署名) と、DB 防御です。
+
+**形式手法 (TLA+ や Coq) とは、どう違いますか？**
+
+狙う所が違います。形式手法は、模型や code が性質を満たす事を、人が証明を書いて示します。Bled は証明を書きません。正しさを契約と図の 1 か所に集め、binary はそこから機械が作り、1 byte でも違えば動きません。検査は毎回、機械が流します。だから code の検査や正しさに依存せず、契約と図のとおりに動きます。Bled の保証は、この検査工程と承認署名の事で、証明ではありません。
+
+**なぜ binary なのですか？ 人が読める Python や Go では駄目ですか？**
+
+動く物を、契約と図から機械が作った物だけにする為です。契約に無い DB 問い合わせを操作プログラムが送れない事を、review の結果ではなく、binary の形と検査の性質にします。人が見るのは契約と図で、code ではありません。
+
+**承認署名の在る binary は、正しい binary ですか？**
+
+契約と図のとおりの binary です。承認署名は、binary が契約と図から機械で作られ、検査工程を全部通った印です。契約と図が望みどおりかは、人が見て署名します。Bled が正しさを集めるのは、その契約と図の 1 か所です。
+
+**今の Python や Go の backend を、移せますか？**
+
+移すための部品は動いています。今の精度は次のとおりで、ここを上げるのが、今一番力を入れている所です。
+
+- 既存の code をそのまま取り込む道: C と CPython 3.12.10 の本体を、決まった規則で Bled の実行 file に変えます。Python の library の試験 163 行のうち、125 行が元と同じ結果です。
+- Bled の形に訳す翻訳の compile: 同じ 163 行のうち、8 行が元と同じ結果です。
+- 写して比べる道: 写す・比べる・切り替えるを端から端まで流し、4 操作の全部が通ります。
+- Go を含む 82 の言語の条件式を取り込み、元の処理系と同じ結果です。
+
+既存の system から契約と図を機械で起こす所は、今作っています。移す時は、元の不具合を持ち込まず、直した所は申告した差として残します。元の system は、移した物が比べを通るまで動かし続けます。
+
+**誰が、どう作りましたか？**
+
+構想・設計・基準・判断は、全部、著者が行いました。AI は、著者が決めた設計の実装と、確かめ・実験・測りを手伝いました。code の大半と文書の最初の下書きは AI の担当が書き、役ごとに別の文脈で動きました: 再検証役は Claude Fable 5.2、実装役・攻撃役・査読役は Claude Opus 5.5 と Claude Sonnet 5.5 の agent です (Anthropic の模型)。全部が同じ系統の模型で、これは証拠の限りです。内容の責任は、著者が負います。
+
+**使ったり、配ったり、商用で使えますか？**
+
+はい。Apache License 2.0 の下で、そのままでも変えても、商用も含めて使えます。条件は 1 つ: 私たちの物から来ている、と書く事。LICENSE と NOTICE を一緒に配り、NOTICE の 1 行「Based on Bled (https://github.com/kakizawa-k/bled) by Blendix Inc. M&K.」を運んでください。
+
+**論文は在りますか？**
+
+技術報告を準備中です。それまでは、この repository を CITATION.cff の形で引いてください。
 
 ## 試す (約 2 秒・DB は要らない)
 

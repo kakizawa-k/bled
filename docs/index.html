@@ -566,27 +566,29 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">WebAssembly と同じ物ですか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">いいえ。Bled の binary は独自の形に固定し、WebAssembly の上には作りません。WebAssembly は、C や Python と同じく、取り込む元の言葉の 1 つとしてだけ読みます。主の実行系は機械語で書いた Bled 自身の物です。Bled が足すのは sandbox ではありません。どの binary を動かしてよいかを決める鎖 (契約と図・検査・封) と、DB の側の守りです。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">いいえ。Bled の binary は独自の形に固定し、WebAssembly の上には作りません。WebAssembly は、C や Python と同じく、取り込む元の言葉の 1 つとしてだけ読みます。主の実行系は、機械語で書いた Bled 自身の物です。Bled が足すのは sandbox ではありません。どの binary を動かしてよいかを決める検査工程 (契約と図・検査・承認署名) と、DB 防御です。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">形式手法 (TLA+ や Coq) とは、どう違いますか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">それより弱く、そう明言しています。証明は 1 つも在りません。代わりに差し出すのは費用です。binary は契約から機械が作り、人は契約と図だけを見て、検査は毎回、機械が流します。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">狙う所が違います。形式手法は、模型や code が性質を満たす事を、人が証明を書いて示します。Bled は証明を書きません。正しさを契約と図の 1 か所に集め、binary はそこから機械が作り、1 byte でも違えば動きません。検査は毎回、機械が流します。だから code の検査や正しさに依存せず、契約と図のとおりに動きます。Bled の保証は、この検査工程と承認署名の事で、証明ではありません。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">なぜ binary なのですか? 人が読める Python や Go では駄目ですか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">口が SQL を送れない事、契約に無い式を呼べない事を、レビューの結果ではなく、形と検査の性質にする為です。人が読む為には、契約と図と、読み戻しの道具が在ります。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">動く物を、契約と図から機械が作った物だけにする為です。契約に無い DB 問い合わせを操作プログラムが送れない事を、review の結果ではなく、binary の形と検査の性質にします。人が見るのは契約と図で、code ではありません。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
-<summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">封の在る binary は、正しい binary ですか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">いいえ。検査の鎖を通り、その結果に署名が付いた、という意味です。契約そのものが誤っている事は在り得ます。契約が人の望みどおりかは、ここでは誰も確かめません。</p>
+<summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">承認署名の在る binary は、正しい binary ですか?</summary>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">契約と図のとおりの binary です。承認署名は、binary が契約と図から機械で作られ、検査工程を全部通った印です。契約と図が望みどおりかは、人が見て署名します。Bled が正しさを集めるのは、その契約と図の 1 か所です。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">今の Python や Go の backend を、移せますか?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">まだです。翻訳の compile が元と同じ結果に届くのは、Python の試験 163 行のうち 8 行です。設計では、写しが同じ入力で同じに動くまで元の system を動かし続け、元は最後まで残します。</p>
+<p style="padding:2px 0 8px;font-size:15px;line-height:1.85;color:#C3CFE2">移すための部品は動いています。今の精度は次のとおりで、ここを上げるのが、今一番力を入れている所です。</p>
+<ul style="margin:0 0 8px;padding-left:1.4em;list-style:disc;font-size:15px;line-height:1.85;color:#C3CFE2"><li>既存の code をそのまま取り込む道: C と CPython 3.12.10 の本体を、決まった規則で Bled の実行 file に変えます。Python の library の試験 163 行のうち、125 行が元と同じ結果です。</li><li>Bled の形に訳す翻訳の compile: 同じ 163 行のうち、8 行が元と同じ結果です。</li><li>写して比べる道: 写す・比べる・切り替えるを端から端まで流し、4 操作の全部が通ります。</li><li>Go を含む 82 の言語の条件式を取り込み、元の処理系と同じ結果です。</li></ul>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">既存の system から契約と図を機械で起こす所は、今作っています。移す時は、元の不具合を持ち込まず、直した所は申告した差として残します。元の system は、移した物が比べを通るまで動かし続けます。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -1154,27 +1156,29 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Is this just WebAssembly?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">No. Bled&#x27;s binary has its own fixed format and is not built on WebAssembly. WebAssembly is read only as one of the source languages to take in, like C or Python. The main runtime is Bled&#x27;s own, written in machine code. What Bled adds is not a sandbox. It is the chain that decides which binary may run (contract and diagrams, checks, seal) and the database-side guard.</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">No. Bled's binary has its own fixed format and is not built on WebAssembly. WebAssembly is read only as one of the source languages to take in, like C or Python. The main runtime is Bled's own, written in machine code. What Bled adds is not a sandbox. It is the check pipeline that decides which binary may run (contracts and diagrams, checks, approval signature) and the database guard.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">How is this different from formal methods such as TLA+ or Coq?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">It is weaker, and says so. Nothing here is a proof. What it offers instead is cost: a machine makes the binary from the contract, people look only at the contracts and diagrams, and a machine runs the checks every time.</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">They aim at different things. Formal methods show, with proofs a person writes, that a model or code has a property. Bled writes no proofs. It gathers correctness in one place, the contracts and diagrams; a machine makes the binary from them, and if one byte differs, nothing runs. A machine runs the checks every time. So the software behaves as the contracts and diagrams say, without depending on code review or on the code being correct. Bled's guarantee is this check pipeline and the approval signature, not a proof.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Why a binary? Why not generate Python or Go that people can read?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">So that a mouth cannot send SQL or call an expression its contract does not list, as a property of the format and the checks, not of review. For reading, people have the contract, the diagrams and the read-back tool.</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">So that the only thing that runs is what a machine made from the contracts and diagrams. That an operation program cannot send a database query its contract does not list becomes a property of the binary's format and of the checks, not the result of a review. People look at the contracts and diagrams, not at the code.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
-<summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Does a sealed binary mean the binary is correct?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">No. It means a chain of checks passed and a signature was made over the result. The contract itself can be wrong, and nothing here checks that a contract says what a person wanted.</p>
+<summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Does an approval-signed binary mean the binary is correct?</summary>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">It is the binary the contracts and diagrams describe. The approval signature marks that the binary was made from the contracts and diagrams by machine and passed every check in the check pipeline. Whether the contracts and diagrams are what you want is for people to look at and sign. That one place, the contracts and diagrams, is where Bled gathers correctness.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">Can I move my Python or Go backend to it?</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">Not yet. The translating compiler reaches the original&#x27;s result on 8 of 163 rows of a Python test library. The design keeps the existing system running until a copy behaves the same on the same inputs, and the original stays until the end.</p>
+<p style="padding:2px 0 8px;font-size:15px;line-height:1.85;color:#C3CFE2">The parts for moving it already run. Their accuracy today is below; raising it is where most of the work is now.</p>
+<ul style="margin:0 0 8px;padding-left:1.4em;list-style:disc;font-size:15px;line-height:1.85;color:#C3CFE2"><li>Taking in existing code as it is: the bodies of C and CPython 3.12.10 are turned into a Bled executable by fixed rules. Of the 163 rows of a Python library test, 125 give the same result as the original.</li><li>The translating compiler into Bled's own form: 8 of the same 163 rows give the original's result.</li><li>Copy and compare, end to end (copy, compare, switch over): all 4 operations pass.</li><li>Condition expressions from 82 languages, Go included, are taken in and give the same results as the original implementations.</li></ul>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">Drawing the contracts and diagrams out of an existing system by machine is what we are building now. When moving, defects found in the original are not carried over; what was fixed is kept as a declared difference. The original system keeps running until what was moved passes the comparison.</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
@@ -1742,27 +1746,29 @@ html{scroll-behavior:smooth}
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">这不就是 WebAssembly 吗？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">不是。Bled 的二进制采用自有的固定格式，不建立在 WebAssembly 之上。WebAssembly 与 C、Python 一样，只作为被导入的源语言之一来读取。主运行时是 Bled 自己用机器码写成的。Bled 增加的并不是沙箱，而是一条决定“哪个二进制可以运行”的链（契约与图、检查、封印），以及数据库一侧的防护。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">不是。Bled 的二进制采用独立的固定格式，不构建在 WebAssembly 之上。WebAssembly 与 C、Python 一样，只作为被接收的源语言之一来读取。主运行时是 Bled 自己用机器码编写的。Bled 增加的不是沙箱，而是决定哪个二进制可以运行的检查流程（契约与图、检查、批准签名）以及 DB 防御。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">它和形式化方法（如 TLA+、Coq）有什么不同？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">它比形式化方法弱，我们也明确这样说。这里没有任何证明。它提供的是成本上的优势：二进制由机器依据契约生成，人只查看契约与图，检查每次都由机器执行。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">两者的目标不同。形式化方法由人编写证明，来表明模型或代码具有某种性质。Bled 不编写证明。它把正确性集中在契约与图这一处，二进制由机器从中生成，哪怕相差 1 个字节也不会运行。检查每次都由机器执行。因此，它不依赖代码检查与代码本身的正确性，而是按照契约与图运行。Bled 的保证指的是这条检查流程与批准签名，而不是证明。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">为什么是二进制？生成人能读的 Python 或 Go 不行吗？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">为了让“口”无法发送 SQL、无法调用契约之外的式——这是格式与检查本身的性质，而不是评审的结果。人要阅读时，有契约、图和读回工具。</p>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">为了让运行的只有机器从契约与图生成的东西。操作程序无法发送契约中没有的 DB 查询，这一点由二进制的格式与检查的性质保证，而不是审查的结果。人查看的是契约与图，而不是代码。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
-<summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">有封印的二进制，就是正确的二进制吗？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">不是。它只表示通过了一条检查链，并对结果做了签名。契约本身可能写错；契约是否符合人的本意，这里没有任何东西去检查。</p>
+<summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">带有批准签名的二进制，就是正确的二进制吗？</summary>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">它是与契约和图一致的二进制。批准签名表示该二进制由机器从契约与图生成，并通过了检查流程中的全部检查。契约与图是否符合期望，由人查看并签名。Bled 集中正确性的地方，就是契约与图这一处。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
 <summary class="dp" style="min-height:44px;padding:12px 0;font-size:18px;line-height:1.5;font-weight:700">能把现有的 Python 或 Go 后端迁移过来吗？</summary>
-<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">还不能。翻译编译目前在 Python 测试库的 163 行中，只有 8 行能得到与原版相同的结果。按照设计，在副本对相同输入表现一致之前，原系统一直保持运行，并保留到最后。</p>
+<p style="padding:2px 0 8px;font-size:15px;line-height:1.85;color:#C3CFE2">迁移所需的部件已经在运行。目前的精度如下，提高精度正是现在投入最多的地方。</p>
+<ul style="margin:0 0 8px;padding-left:1.4em;list-style:disc;font-size:15px;line-height:1.85;color:#C3CFE2"><li>原样接收现有代码：按固定规则把 C 与 CPython 3.12.10 的主体转换为 Bled 可执行文件。Python 库测试的 163 行中，125 行与原版结果相同。</li><li>翻译为 Bled 自身形式的翻译编译器：同样的 163 行中，8 行与原版结果相同。</li><li>复制并比对的完整路径（复制、比对、切换）：4 个操作全部通过。</li><li>接收包括 Go 在内的 82 种语言的条件表达式，结果与原处理系统相同。</li></ul>
+<p style="padding:2px 0 18px;font-size:15px;line-height:1.85;color:#C3CFE2">由机器从现有系统中提取契约与图的部分，正在构建中。迁移时，不带入在原系统中发现的缺陷，修正之处作为申报差异保留。原系统会一直运行，直到迁移后的系统通过比对。</p>
 </details>
 
 <details style="background:#0C1424;border:1px solid #1E2A42;border-radius:20px;min-width:0;border-radius:16px;padding:6px 24px">
