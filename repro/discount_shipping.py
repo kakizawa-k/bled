@@ -65,16 +65,21 @@ def compare(work, language, clang, cases):
             for (a, d), native, py, js in zip(cases, *outputs, strict=True)]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--clang", default="clang", help="Clang executable with native and wasm32 targets")
-    args = parser.parse_args()
+def order_cases():
     rng = random.Random(5100)
     cases = EDGES.copy()
     for _ in range(64):
         subtotal = rng.randint(5002, U32_MAX)
         cases.append((subtotal, subtotal - rng.randint(4998, 5002)))
         cases.append((rng.randint(0, U32_MAX), rng.randint(0, U32_MAX)))
+    return cases
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--clang", default="clang", help="Clang executable with native and wasm32 targets")
+    args = parser.parse_args()
+    cases = order_cases()
     print(run(["rustc", "--version"], ROOT))
     print(run([args.clang, "--version"], ROOT).splitlines()[0])
     print("Node.js", run(["node", "--version"], ROOT))
