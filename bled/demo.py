@@ -323,7 +323,12 @@ def db_part(a, work, items, store, pub, started, summary, tools) -> int:
     port = free_port([a.pg_port] if getattr(a, "pg_port", None) else [5479] + list(range(5480, 5500)))
     started["stage"] = "pg_ctl start"
     started["pg"] = (pgctl, pgdata)
-    r = subprocess.run([pgctl, "start", "-D", str(pgdata), "-l", str(work / "pg.log"), "-w", "-t", "60", "-o", "-p %d -c listen_addresses=127.0.0.1 -c max_connections=30 -c shared_buffers=32MB" % port],
+    # All clients use loopback TCP. A system socket directory may be missing or owned
+    # by a different account even when initdb and pg_ctl are available to this user.
+    options = ("-p %d -c listen_addresses=127.0.0.1 -c unix_socket_directories= "
+               "-c max_connections=30 -c shared_buffers=32MB") % port
+    r = subprocess.run([pgctl, "start", "-D", str(pgdata), "-l", str(work / "pg.log"),
+                        "-w", "-t", "60", "-o", options],
                        stdin=subprocess.DEVNULL, stdout=logf, stderr=logf, timeout=120)
     if r.returncode:
         raise RuntimeError("pg_ctl start failed (see %s)" % (work / "pg_tools.log"))

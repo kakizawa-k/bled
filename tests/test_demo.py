@@ -70,6 +70,24 @@ class DemoNoDb(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(demo.run(["--pg-bin", td]), 2)
 
+    def test_demo_needs_no_system_socket_directory(self):
+        opts = []
+
+        def run_tool(command, **kwargs):
+            if "start" in command:
+                opts.extend(command[command.index("-o") + 1].split())
+                return mock.Mock(returncode=1)
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(demo, "exe", side_effect=lambda _, tool: tool), \
+                mock.patch.object(demo, "free_port", return_value=5498), \
+                mock.patch.object(demo.subprocess, "run", side_effect=run_tool):
+            rc, out = run_demo()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("listen_addresses=127.0.0.1", opts)
+        self.assertIn("unix_socket_directories=", opts)
+        self.assertIn("work dir removed", out)
+
     def test_wrong_tamper_result_fails_the_demo(self):
         with mock.patch.object(demo, "tamper_refused", return_value=(False, "unexpected")):
             rc, out = run_demo("--no-db")
