@@ -2,6 +2,7 @@
 """標準の unittest で、selftest と同じ中身を流す。実行: python -m unittest discover -s tests"""
 import sys
 import unittest
+import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -55,9 +56,11 @@ class BledSelfTest(unittest.TestCase):
         from bled.runtime import control
         if not control.supported():
             self.skipTest('INFO: runtime requires Windows x64 or Linux x86-64')
-        n = len(selftest.RES)
-        selftest.t_runtime(self.items, self.ctx)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            selftest.t_runtime(self.items, self.ctx)
         self.assertTrue(self.last()[1], self.last()[0])
+        self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)], [])
 
     def test_i_lib(self):
         selftest.t_lib(self.items, self.ctx)

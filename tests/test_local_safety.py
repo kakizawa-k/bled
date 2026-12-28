@@ -114,6 +114,25 @@ class LocalSafety(unittest.TestCase):
             kill.assert_not_called()
         self.assertEqual(marker.read_text(encoding="ascii"), "42")
 
+    def test_stop_rechecks_only_worker_starts_without_a_matching_exit(self):
+        from bled.runtime import launcher
+        (self.root / "mp_dev.pid").write_text("412", encoding="ascii")
+        (self.root / "mp_dev.log").write_text(
+            "S1 421\nX1 421 33\n"       # exited before a restart
+            "S1 422\nX2 422 0\n"        # different slot, keep the earlier start
+            "S1 423\nX1 423 0\nS1 423\n"  # PID reused
+            "S2 424\nX2 424 0\n",       # the last worker in this slot has exited
+            encoding="ascii")
+        with mock.patch.object(proc, "RUN", self.root), \
+                mock.patch.object(launcher, "pid_alive", return_value=False) as alive, \
+                mock.patch.object(launcher, "_sweep", return_value=[]) as sweep, \
+                mock.patch.object(launcher, "port_open", return_value=False), \
+                mock.patch.object(osplat.P, "kill") as kill:
+            launcher.stop("dev")
+            kill.assert_not_called()
+            sweep.assert_called_once_with("dev")
+            self.assertEqual({c.args[0] for c in alive.call_args_list}, {412, 422, 423})
+
     def test_unusable_ports_warn_before_startup(self):
         if not osplat.P.supported():
             self.skipTest("native runtime unavailable")

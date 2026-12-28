@@ -60,6 +60,7 @@ def up(a):
                              env=env, **osplat.P.detach_kw())
     try:
         pf.write_text(str(p.pid), encoding="utf-8")
+        proc.reap_on_exit(p)
         if not proc.wait_port(a.db_port, True, 15) or p.poll() is not None:
             print(t("the fake database did not start", "偽の DB が起きない"), file=sys.stderr)
             down(a)

@@ -91,6 +91,16 @@ def wait_port(port: int, up: bool = True, secs: float = 20.0) -> bool:
     return False
 
 
+def reap_on_exit(child):
+    """Wait for our own child if this Python process outlives it.
+
+    A separate CLI invocation can still stop the service by its checked PID.
+    The waiting thread must not keep the command that started it alive.
+    """
+    import threading
+    threading.Thread(target=child.wait, name="bled-wait-%d" % child.pid, daemon=True).start()
+
+
 def pid_alive(pid: int) -> bool:
     from bled.runtime import osplat
     return osplat.P.alive(pid)

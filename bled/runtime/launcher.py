@@ -75,6 +75,7 @@ def start(workers=8, port=8473, exe=None, tag='main', mut='', kill_on_close=Fals
         p = subprocess.Popen([pexe], stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, **osplat.P.detach_kw())
     (proc.RUN / ('mp_%s.pid' % tag)).write_text(str(p.pid))
     (proc.RUN / ('mp_%s.port' % tag)).write_text(str(port))
+    proc.reap_on_exit(p)
     t0 = time.time()
     while time.time() - t0 < wait:
         if port_open(port):
@@ -122,13 +123,21 @@ def stop(tag='main'):
         raise ValueError(t("Supervisor PID does not match this run. No signal sent.",
                            "この起動先と親の PID が合わない。停止信号は送っていない。"))
     # 親を先に止める (起こし直されないように)・次に働き手 (log の pid の中で、今も生きていて image が bled_ の物だけ)
-    allw = set(d['workers'].values())
+    # The supervisor records each exit before restarting that slot. Avoid probing
+    # old PIDs that may have been reassigned. The image checks and final sweep
+    # below also cover children that were still starting when the log was read.
+    pending = set(d['workers'].items())
     f = logpath(tag)
     if f.exists():
         for ln in f.read_text(errors='replace').splitlines():
-            m = re.match(r'^S\d+ (\d+)$', ln)
+            m = re.fullmatch(r'S(\d+) (\d+)', ln)
             if m:
-                allw.add(int(m.group(1)))
+                pending.add((m.group(1), int(m.group(2))))
+                continue
+            m = re.fullmatch(r'X(\d+) (\d+) \d+', ln)
+            if m:
+                pending.discard((m.group(1), int(m.group(2))))
+    allw = {pid for _, pid in pending}
     for who, pid in [(t('parent', '親'), d['sup'])] + [(t('worker', '働き手'), p) for p in sorted(allw)]:
         if pid_alive(pid) and _image_ok(pid, tag, parent=pid == d["sup"]):
             osplat.P.kill(pid)
