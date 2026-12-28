@@ -2,7 +2,7 @@
 
     python run_checks.py [--seed N|fresh] [--quick] [--only L1,L2] [--json out.json]
 
-Needs the folder that holds the `bled` package on PYTHONPATH.
+Use the Python environment that has Bled installed, or put the checkout on PYTHONPATH.
 Output: one PASS / FAIL / FINDING / INFO line per check, then a summary. Exit code 1 when anything FAILs.
 
 Who runs it with which seed:

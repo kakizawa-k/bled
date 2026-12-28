@@ -1,5 +1,7 @@
 # Status, line by line
 
+> This page preserves dated measurements. For the current commands and supported platforms, see the [quick start](quickstart.md) and [installation guide](install.md).
+
 Date of rows: 2026-11-26 or 2026-11-27 (machine clock), as given. "Re-run" means the coordinator re-ran with seeds the builder never saw (for the package commands: ran them itself, on 2026-11-27 afternoon). † = builder's report, not re-run. Details of each row are in the document named in the last column. What is not implemented yet is listed after the table, with the cause and the next line; read it with the table.
 
 ## Latest (2026-11-29 evening, re-run by the coordinator on an export of this tree)

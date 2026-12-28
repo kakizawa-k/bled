@@ -6,6 +6,11 @@
 
 ゼロから書かず、`examples/notes` の一番近い操作の契約を写して、違う所だけ変えます (読む = `op_0000000a01`・監査つきの書き = `op_0000000a02`・path 変数と role の門 = `op_0000000a03`)。`python -m bled new <dir>` で、操作 1 つの雛形も出来ます。id は `op_` か `job_` に 十六進の 10 桁で、file の名前の頭にもなります (`op_0000000a07.contract.json`・`op_0000000a07.flow.json`)。8 個目の操作を足す通しの例は `reference_figures` に在ります。
 
+`c.ctx` の列は `bled/contract/common.json` にあります。模擬データでは先頭の印の後に
+`user_id`、`tenant_id`、JSON の配列文字列にした `roles` を並べます。
+[新しい形式の例](install.ja.md) を参照してください。式を含む操作は、組む前に整数の
+`expr_base` を決めます。式の番号は `expr_base + slot - 1` です。
+
 ## 全体の形
 
 最上位の欄は全部必須で、余分な key は許されません。要らない配列は空 (`[]`・`{}`) で書きます。
@@ -25,7 +30,7 @@
 | top | `kind` | yes | enum | "read" / "write" / "stream" / "job" | 契約の種類: read・write・stream・job。 | "read" | S01, S02, S04 |
 | top | `title` | yes | string | minLength=1 | 人が読む名前 (例 POST /notes)。 | "GET /notes" | J |
 | top | `block` | yes | string | - | この操作を持つ塊 (組織図の葉) の名前。 | "notes" | R1_exists, R1_leaf, R1_consistent |
-| top | `expr_base` | yes | integer\|null | minimum=10000; maximum=65505 | 最初の式の番号。slot k の番号 = base + k - 1 (null なら束が割り当てる)。 | 10000 | F02 |
+| top | `expr_base` | yes | integer\|null | minimum=10000; maximum=65505 | 最初の式の番号。slot k の番号 = base + k - 1 (null は下書きの値)。 | 10000 | F02 |
 | top | `trigger` | yes | ref | trigger | 操作を起こす物: http (method・path)・clock (schedule)・queue (再試行の規則)。 | {"type": "http", "method": "GET", "path": "/notes"} | S01, R1_consistent |
 | top | `origin` | yes | ref | origin | 契約の出どころ (relation の copy か split・台帳・handler・file)。 | {"relation": "copy", "ledger_id": "op:GET /notes", "ledge... | J |
 | top | `input` | yes | ref | input | 入力の説明: dialect・body・fields。(出どころでは query.title のような参照。) | {"dialect": "strict", "body": {"media": "none", "required... | S10, S25, F41 |

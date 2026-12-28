@@ -163,6 +163,7 @@ Asm.rep_movsd = _rep_movsd
 
 
 class NVM:
+    IMAGE = Image
     def __init__(self, mut=(), gadget=False, lib=None):
         self.mut = set(mut)
         for m in self.mut:
@@ -276,7 +277,7 @@ class NVM:
         self.mark('net_end')
         self.jump_table()
         a.resolve_dd()
-        img = Image(a, self.d.b, self.d.labels, self.imports())
+        img = self.IMAGE(a, self.d.b, self.d.labels, self.imports())      # Windows = x64.Image (PE32+)・Linux = elf.ElfImage
         return img
 
     # ---------------------------------------------------------------- SHA-256
@@ -1813,5 +1814,6 @@ def build_exe(path, mut=(), gadget=False):
 
 if __name__ == '__main__':
     import os
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin', 'blex_exec.exe')
+    from bled.runtime import osplat
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin', osplat.P.exe('blex_exec'))
     print(build_exe(out))

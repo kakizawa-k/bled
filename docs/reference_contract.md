@@ -6,6 +6,11 @@ A contract (`<id>.contract.json`, form `bled-contract/2`) is the written promise
 
 Do not write a contract from nothing. Copy the contract of the closest operation in `examples/notes` (a read: `op_0000000a01`; a write with an audit: `op_0000000a02`; a path variable and a role gate: `op_0000000a03`), then change only what differs. `python -m bled new <dir>` writes a one-operation starting project. The id is `op_` or `job_` plus ten hex digits and is also the file stem (`op_0000000a07.contract.json`, `op_0000000a07.flow.json`). The worked example (an eighth operation added to the notes sample) is in `reference_figures`.
 
+`bled/contract/common.json` declares the `c.ctx` columns. A simulated row starts with
+a gate marker, then `user_id`, `tenant_id` and `roles` encoded as a JSON array string.
+See the [fixture example](install.md). Assign an integer `expr_base` before building an
+operation with expressions. Expression numbers are `expr_base + slot - 1`.
+
 ## The shape in one look
 
 Every top-level field is required (the schema forbids extra keys). Arrays that are not needed are written empty (`[]`, `{}`).
@@ -25,7 +30,7 @@ Columns: where (`top` = the top level; `x.y` = field y inside x; `x[kind]` = the
 | top | `kind` | yes | enum | "read" / "write" / "stream" / "job" | Contract kind: read / write / stream / job. | "read" | S01, S02, S04 |
 | top | `title` | yes | string | minLength=1 | Human name, e.g. POST /notes. | "GET /notes" | J |
 | top | `block` | yes | string | - | Block (leaf of the org figure) that owns this operation. | "notes" | R1_exists, R1_leaf, R1_consistent |
-| top | `expr_base` | yes | integer\|null | minimum=10000; maximum=65505 | Number of the first expression; slot k gets base + k - 1 (null = assigned by the chain). | 10000 | F02 |
+| top | `expr_base` | yes | integer\|null | minimum=10000; maximum=65505 | Number of the first expression; slot k gets base + k - 1 (null is a draft value). | 10000 | F02 |
 | top | `trigger` | yes | ref | trigger | What starts the operation: http (method, path), clock (schedule), queue (retry rules). | {"type": "http", "method": "GET", "path": "/notes"} | S01, R1_consistent |
 | top | `origin` | yes | ref | origin | Where the contract came from (relation copy/split, ledger id, handler, file). | {"relation": "copy", "ledger_id": "op:GET /notes", "ledge... | J |
 | top | `input` | yes | ref | input | Input description: dialect, body, fields. (arg_src: input reference such as query.title.) | {"dialect": "strict", "body": {"media": "none", "required... | S10, S25, F41 |

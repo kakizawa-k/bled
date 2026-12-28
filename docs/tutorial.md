@@ -1,189 +1,104 @@
-# Tutorial: add an operation to a project
+# Add a second operation and approve a store
 
-You start a new project, add a second operation to it, and take both through every check up to a signed bundle and, on Windows, a running server. Allow about 15 minutes.
+[日本語](tutorial.ja.md) · [Quickstart](quickstart.md) · [Contract](reference_contract.md) · [Flow](reference_flow.md) · [Whole figures](reference_figures.md)
 
-Status: early. Every command below was run as written on 2026-11-27 (Windows 11, Python 3.12) from a scratch directory, with `PYTHONPATH` pointing at the directory that holds `bled/` (see `docs/install.md`). The output lines are what they printed (paths shortened with `...`, times left out). The server step (section 9) opened ports 8721 and 8724 and was run once; section 10 was not run on another OS.
+Use Python 3.12+ from the root of this checkout. The commands use sibling directories for your
+project and generated files. Use fresh names for the store and keys. No database is needed.
 
-Write `python` for your Python 3.12. Work in an empty scratch directory.
+## 1. Make the first operation
 
-## 1. Check the machine
+If you already created `../shop` in the [quickstart](quickstart.md), keep that project and skip this command.
 
-```
-python -m bled doctor
-```
-
-One line per item: Python, OS, signing library, the two runtimes, the PostgreSQL client, ports 8720 and 8723. `MISSING` means a required item is absent (exit code 1). `WARN` means an optional part is unavailable, for example the machine-code runtime outside Windows x64; everything up to section 8 still works.
-
-## 2. Start a project
-
-```
-python -m bled new shop
-  wrote a starting project to shop (8 files): follow shop\README.md
+```sh
+python -m bled new ../shop --run
 ```
 
-`shop` holds one operation, `GET /items`: its contract (`op_0000000001.contract.json`), its flow (`op_0000000001.flow.json`), the four whole figures and the world contract (`figures/`, with `world.json`), `dev.db.json` (what each expression returns on the fake database) and a README. No key is made. `new` refuses a directory that is not empty (exit code 2).
+## 2. Read the source
 
-The contract says what the operation may do: who may call it (a login gate), which table it reads (`app.items`), the exact SQL statement (the mouth never writes SQL; it calls the expression by number) and what it answers. The flow says in which order it does it. Both are JSON; read them once.
+Open these files in `../shop`. The operation ID joins the contract to its steps.
 
-## 3. Write the second operation
+| File | What to look for |
+|---|---|
+| `op_0000000001.contract.json` | `GET /items`, a read scoped to one tenant, the `list_items` expression and its required calls |
+| `op_0000000001.flow.json` | Get the context, call `list_items` and return the rows as `items` |
+| `figures/world.json` | The whole-system contract, including shared blocks and tables |
+| `figures/{org,relation,correlation,dependency}.json` | Four views of the same system |
+| `request.json` and `dev.db.json` | A request and simulated query results. Only use test data here. |
 
-The second operation is `GET /items/recent`: the five newest items. It differs from the first in five places: its id, its path, the expression key and statement, and the expression it calls in the flow. Save this as `add_op.py` (standard library only) and run it:
+## 3. Add a second operation
 
-```
-import json
-import sys
-from pathlib import Path
+Read [the short example](../examples/add_operation.py), then run it on the starter.
 
-d = Path(sys.argv[1])
-old, new = "op_0000000001", "op_0000000002"
-
-c = json.loads((d / (old + ".contract.json")).read_text(encoding="utf-8"))
-c["id"], c["title"] = new, "GET /items/recent"
-c["trigger"]["path"] = "/items/recent"
-c["origin"]["ledger_id"] = "op:GET /items/recent"
-e = c["exprs"][0]
-e["key"], e["max_rows"] = "recent_items", 5
-e["sql"] = ["select n.id::text as id, n.title from app.items n where n.tenant_id = bled.tenant() order by n.id desc limit 5"]
-for b in c["branches"]:
-    b["must"] = ["recent_items" if x == "list_items" else x for x in b["must"]]
-(d / (new + ".contract.json")).write_text(json.dumps(c, indent=1) + "\n", encoding="utf-8")
-
-f = json.loads((d / (old + ".flow.json")).read_text(encoding="utf-8"))
-f["contract"] = new
-f["main"]["steps"][1]["v"][1] = "recent_items"
-(d / (new + ".flow.json")).write_text(json.dumps(f, indent=1) + "\n", encoding="utf-8")
-
-db = json.loads((d / "dev.db.json").read_text(encoding="utf-8"))
-db["recent_items"] = {"status": 0, "cols": ["", "[{\"id\":\"2\",\"title\":\"second\"}]"]}
-(d / "dev.db.json").write_text(json.dumps(db, indent=1) + "\n", encoding="utf-8")
-print("wrote %s.contract.json and %s.flow.json; added recent_items to dev.db.json" % (new, new))
+```sh
+python examples/add_operation.py ../shop
+python -m bled contract check ../shop/op_0000000002.contract.json
+python -m bled flow check ../shop/op_0000000002.contract.json ../shop/op_0000000002.flow.json
 ```
 
-```
-python add_op.py shop
-  wrote op_0000000002.contract.json and op_0000000002.flow.json; added recent_items to dev.db.json
-```
+The new contract declares `GET /items/recent`. Its `recent_items` statement keeps the tenant
+condition and selects the five greatest IDs. The success branch requires this expression.
+The flow calls it. The script also adds `recent.request.json` and one `recent_items` result to
+`dev.db.json`. Review these changes. It refuses to replace an existing second operation.
 
-(An editor works as well: copy both files, change the five places by hand.)
+A useful negative check is to change only `recent_items` in the new flow to `recent_item`.
+Repeat `flow check`. Rule `F20` names the unknown expression. Restore the original spelling.
 
-## 4. Check the contract and the flow
+## 4. Reconcile the diagrams
 
-```
-python -m bled contract check shop/op_0000000002.contract.json
-  contract shop/op_0000000002.contract.json: ok
-python -m bled flow check shop/op_0000000002.contract.json shop/op_0000000002.flow.json
-  flow shop/op_0000000002.flow.json: ok
-```
+Run this once before updating the diagrams. Expect a **nonzero** exit and a diagnostic
+mentioning `/items/recent`. The individual contract and flow can agree while the whole system differs.
 
-Now see what a refusal looks like. Make a copy of the flow with a typo in the expression name, and check it:
-
-```
-sed 's/"recent_items"/"recent_item"/' shop/op_0000000002.flow.json > bad.flow.json
-python -m bled flow check shop/op_0000000002.contract.json bad.flow.json
-  NG F20 main[1]: the flow calls expression recent_item, which is not in the contract  [fix: call only expressions listed in the contract, with the right kind]
-  NG F34 main[2]: branch ok: this path does not always call expression recent_items, which the branch must call  [fix: list the expression in `must` or `may` of the branch]
-  NG F34 main[2]: branch ok: the path calls expression recent_item, which is in neither must nor may of the branch  [fix: list the expression in `must` or `may` of the branch]
-  NG F26 /exprs/recent_items: the flow never calls contract expression recent_items  [fix: call the contract's expression in the flow, or remove it from the contract]
-  flow bad.flow.json: 4 problem(s)
+```sh
+python -m bled figures check ../shop
 ```
 
-Every line says what is wrong, where (`main[1]` is step 1 of the flow's main; `/exprs/recent_items` is a path into the contract) and a way to fix it. The exit code is 1. Delete `bad.flow.json`.
+If the new operation belongs in the system, regenerate the four diagrams and inspect the diff.
+Changes to shared facts belong in `figures/world.json`. Building and running never update diagrams.
 
-## 5. Keep the whole figures in step
-
-Update the four figures from all operation contracts in the project and `shop/figures/world.json`. This adds `GET /items/recent` to the org figure. Running it again with the same inputs updates zero files.
-
-```
-python -m bled figures emit shop
-  Updated 1 figure(s).
-python -m bled figures check shop
-  OK op_0000000001
-  OK op_0000000002
+```sh
+python -m bled figures emit ../shop
+python -m bled figures check ../shop
+python -m bled run ../shop
+python -m bled run ../shop --input ../shop/recent.request.json --calls
 ```
 
-If the operation is missing from the org figure the check fails: with all the contracts given, `figures check` prints `NG ... R1_op_listed ...` with a `[fix: ...]` text and exits 1, and `chain build` rejects the set. Run `bled figures emit shop` after adding the contract.
+The first route returns two items. The second returns one. Both can use expression number
+10000 because the runtime selects the operation before looking up the fixture.
+`--calls` prints expression numbers and argument counts. The simulated results do not execute SQL.
 
-The figures directory also holds the world contract, `figures/world.json`: the text side of what the figures say about the whole service (blocks, tables, outside parties, limits). `bled new` writes it. The contracts (the operation contracts and the world contract) and the figures are checked as one pair, so with the operation missing from the org figure you also see a line `NG org:op GET /items/recent D1_pair ...`. Adding an operation that uses the tables the service already has does not change the world contract.
+## 5. Keep and approve a store
 
-A figures directory without `world.json` stops: `figures check` prints `ERROR the world contract is missing: put world.json next to the four figures ...` and exits 2; `chain build` prints the same line and `whole figures error`, and exits 1. If you copied only the four figures somewhere, make the world contract from them. There is no command for this yet; this line does it:
-
-```
-python -c "from bled.figures import pair, whole; figs, err = whole.load_figures('shop/figures'); open('shop/figures/world.json', 'wb').write(pair.world_bytes(pair.world_from_figures(figs)))"
-```
-
-What is compared, and what a difference looks like: `reference_figures`, section "The contracts and the figures are one pair".
-
-## 6. Build the mouths and check them against the contract and flow
-
-```
-python -m bled emit shop/op_0000000001.contract.json shop/op_0000000001.flow.json --out w
-  wrote a 723-byte mouth to w
-python -m bled emit shop/op_0000000002.contract.json shop/op_0000000002.flow.json --out w
-  wrote a 731-byte mouth to w
-python -m bled conform shop/op_0000000002.contract.json shop/op_0000000002.flow.json w/op_0000000002.mouth.blex --names w/lib.names.json --exprno w/op_0000000002.exprno.json
-  OK op_0000000002.mouth.blex  paths: mouth 1, contract+flow 1, procedures 1, ...
+```sh
+python -m bled build ../shop --out ../shop-store
 ```
 
-Run `conform` for `op_0000000001` the same way. `conform` compares every path of the binary with every path of the contract and flow; a path on one side only is a failure.
+The new store is unsigned. Review the source, the diagram changes and the build result
+before approving. Generate a key once in a private directory outside every repository.
+On Windows, choose a directory only you can read. Omit `keygen` if you already have a key.
 
-## 7. Admit both into one bundle, seal it, verify the seal
-
-```
-cp shop/*.contract.json shop/*.flow.json w/
-python -m bled lib build --out lib.blex
-  built the shared library: 36843 bytes, 138 procedures -> lib.blex (+ .names.json)
-python -m bled chain build w --out store --figures shop/figures --lib lib.blex
-  admitted 2, rejected 0, whole figures ok
-python -m bled seal keygen --out keys
-  wrote seal.priv (secret, keep it out of the repository) and seal.pub to keys
-python -m bled seal sign store --key keys/seal.priv
-  OK sealed
-python -m bled seal verify store --pub keys/seal.pub
-  ok (0)
+```sh
+python -m bled seal keygen --out ../shop-keys
+python -m bled seal sign ../shop-store --key ../shop-keys/seal.priv
+python -m bled seal verify ../shop-store --pub ../shop-keys/seal.pub
+python -m bled run ../shop-store --pub ../shop-keys/seal.pub --input ../shop/recent.request.json --db ../shop/dev.db.json
 ```
 
-`seal sign` re-runs every check from the store's contents and signs only if all pass. On Windows without `cp`, use `copy`.
+The signing step repeats the checks. Verification covers the bundle, shared library and
+store manifest. Use a public key you trust independently. Keep `seal.priv` secret.
+The expected response includes `status: 200` and `{"items":[{"id":"2","title":"second"}]}`.
+Request data and the simulated database remain external inputs. Editing them does not
+change the approved operation. A changed contract requires a new build and approval.
 
-## 8. Run the new operation once, on any OS
+## 6. Optional local HTTP
 
-```
-echo '{"method":"GET","path":"/items/recent"}' > in.json
-echo '{"recent_items":{"status":0,"cols":["","[{\"id\":\"2\",\"title\":\"second\"}]"]}}' > db.json
-python -m bled run w/op_0000000002.mouth.blex --input in.json --db db.json
-  status: 200
-  {"items":[{"id":"2","title":"second"}]}
-```
+On Windows x64 or Linux x86-64, use the source project for a local trial with a fresh key.
 
-`run` uses the reference runtime and no database; `--db` says what each expression returns. Keys that the mouth's contract does not have are refused, which is why this file lists only `recent_items`.
-
-## 9. Start both operations on your machine (Windows x64)
-
-```
-python -m bled dev up shop --out dev --port 8721 --db-port 8724
-  up: runtime pid=... on http://127.0.0.1:8721 , fake database pid=... on 127.0.0.1:8724 , 2 operation(s)
+```sh
+python -m bled dev up ../shop --out ../shop-run
+curl -H "X-Bled-Ticket: demo" http://127.0.0.1:8720/items/recent
+python -m bled dev down --out ../shop-run
 ```
 
-Send any value as the header `X-Bled-Ticket`. Output of three requests (Python's `urllib`, or `curl -H "X-Bled-Ticket: t" http://127.0.0.1:8721/items`):
-
-```
-/items         200 {"items":[{"id":"1","title":"first"},{"id":"2","title":"second"}]}
-/items/recent  200 {"items":[{"id":"2","title":"second"}]}
-/nowhere       404 {"error":{"code":"E_HTTP","message":"Not Found", ...}}
-```
-
-The answers come from `dev.db.json`: there is no database behind this, only a fake that returns what the file says. Stop it:
-
-```
-python -m bled dev down --out dev
-  down: dev: stopped (parent pid=..., worker pid=...); devdb pid=...
-```
-
-`dev up` uses ports 8720 to 8724 only. Its defaults are 8720 and 8723; this page used 8721 and 8724 so that it could run next to the self-test.
-
-## 10. Other systems
-
-`doctor`, `new`, the checks, `emit`, `conform`, `chain`, `seal` and `run` are plain Python. `dev up` and `runtime` need Windows x64; on other systems they say so and exit with code 2.
-
-## What you did not do
-
-No SQL database was involved: the guard that makes the database enforce the contract is `bled guard` (see `docs/guarantee.md`). The signed bundle is checked by the runtime when it starts, not by this tutorial.
+On Windows use `curl.exe`. The development server uses local fixtures. To explore database
+enforcement with a disposable PostgreSQL cluster, follow the [quickstart](quickstart.md).
+For the individual `emit`, `conform` and `chain build` commands, see the [CLI reference](reference_cli.md).

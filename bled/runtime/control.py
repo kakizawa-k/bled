@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""control.py -- 実行系を、組む・起こす・止める (Windows x64 だけ)。DB は要らない。
+"""control.py -- 実行系を、組む・起こす・止める (Windows x64・Linux x86-64)。DB は要らない。
 build: 判と束 (store の SEAL.bin・BUNDLE.bin・BUNDLE.json・lib.blex) から、判を確かめる機械語入りの実行 file を組む。
        組む前に、判を OpenSSL 相当の独立の実装 (bled.seal) でも確かめ、落ちたら作らない (終了コード 31・33・34・35)。
 start/stop: 親 (機械語) を起こす。止めるのは、pid の file の pid のうち、command line が自分の bin の下の実行 file の物だけ (名前では止めない)。"""
@@ -13,14 +13,14 @@ import sys
 from pathlib import Path
 
 from bled.runtime import proc
+from bled.runtime import osplat
+from bled.runtime.osplat import SEAL_CODES, SANDBOX_CODES          # noqa: F401  (終了コードの表は osplat の 1 か所)
 
-WINDOWS = os.name == "nt"
-SEAL_CODES = (31, 33, 34, 35, 36)
+WINDOWS = osplat.P.name == "windows"
 
 
 def supported():
-    import platform
-    return WINDOWS and sys.maxsize > 2 ** 32 and platform.machine().lower() in ("amd64", "x86_64")     # a native ARM64 Python cannot run the x64 executables it builds
+    return osplat.P.supported()     # x86-64 の 64 bit の Python で、流せる OS だけ (a native ARM64 Python cannot run the x64 executables it builds)
 
 
 def make_trust(trust_dir, pub, floor):
@@ -32,11 +32,12 @@ def make_trust(trust_dir, pub, floor):
     return d
 
 
-def build(store, tag, trust_dir, no_hostcheck=False, dbport=6475, headers=None):
+def build(store, tag, trust_dir, no_hostcheck=False, dbport=6475, headers=None, *, devdb_routes=False):
     """戻り = (実行 file の Path か None, 終了コード, 文)。終了コード: 0 = 組んだ / 31・33・34・35・36 = 判か store の確かめに落ちて組まない / 2 = ほか。
     最初に store の全部の封 (bled.seal.seal.verify_store) を通す。封の外の file (BUNDLE.json など) からは、何も読まない: 許可の表の位置は、封が覆う束の中から読む。
     実行 file は、起きる時に、自分で判を確かめる (no_hostcheck は、組む側の先の確かめだけを外す試験用の引数で、実行 file の確かめは外れない)。"""
     from bled.seal import seal as SEAL
+    proc.check_tag(tag)
     store = Path(store)
     try:
         pub = (Path(trust_dir) / "seal.pub").read_bytes()
@@ -56,13 +57,17 @@ def build(store, tag, trust_dir, no_hostcheck=False, dbport=6475, headers=None):
     work.mkdir(parents=True, exist_ok=True)
     mf = work / "manifest.json"
     mf.write_text(json.dumps(dict(lib=str(store / "lib.blex"), seal=str(seal), bundle=str(store / "BUNDLE.bin"), headers=headers or {})), encoding="utf-8")
-    exe = proc.BIN / ("bled_rt_%s.exe" % tag)
+    exe = proc.BIN / osplat.P.exe("bled_rt_%s" % tag)
     here = str(Path(__file__).resolve().parents[2])
     env = dict(os.environ, BLED_MANIFEST=str(mf), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
                PYTHONPATH=here + os.pathsep + os.environ.get("PYTHONPATH", ""))
-    code = ("import json; from bled.runtime import rtnet; i = rtnet.build_exe(r'%s', dbname=b'bled', dbport=%d, dbuser=b'bled_port', trust_dir=r'%s', hostcheck=%r); print('BUILT')"
-            % (exe, int(dbport), str(trust_dir), not no_hostcheck))
-    r = subprocess.run([sys.executable, "-X", "utf8", "-B", "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=240)
+    # Paths are arguments, never Python source. A checkout may contain quotes or spaces.
+    code = ("import sys; from bled.runtime import rtnet; "
+            "rtnet.build_exe(sys.argv[1], dbname=b'bled', dbport=int(sys.argv[2]), dbuser=b'bled_port', "
+            "trust_dir=sys.argv[3], hostcheck=sys.argv[4]=='1', target=sys.argv[5], devdb_routes=sys.argv[6]=='1')")
+    args = [sys.executable, "-P", "-X", "utf8", "-B", "-c", code, str(exe), str(int(dbport)),
+            str(trust_dir), "0" if no_hostcheck else "1", osplat.P.target, "1" if devdb_routes else "0"]
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=240)
     if r.returncode:
         err = (r.stderr or r.stdout).strip()
         m = re.search(r"build しない\): (\d+) (.*)", err)
@@ -75,7 +80,7 @@ def build(store, tag, trust_dir, no_hostcheck=False, dbport=6475, headers=None):
 def start(tag, exe, port, workers=2):
     from bled.runtime import launcher
     if port not in proc.ALLOWED_PORTS:
-        raise SystemExit("port %d is not allowed: use a port in %s" % (port, proc.port_range_text()))
+        raise ValueError("port %d is not allowed: use a port in %s" % (port, proc.port_range_text()))
     return launcher.start(workers=workers, port=port, exe=str(exe), tag=tag, wait=10, quiet=True)
 
 
@@ -94,13 +99,5 @@ def worker_exit_codes(tag):
 
 def leftover_pids():
     """この実行系の bin の下の実行 file を command line に持つ process の pid (止めた後に残っていないかを見る)。名前では探さず、path で見る。"""
-    key = str(proc.BIN).lower().replace("/", "\\")
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId);;$($_.CommandLine)\" }"],
-                       capture_output=True, text=True, errors="replace", timeout=60)
-    out = []
-    for ln in (r.stdout or "").splitlines():
-        if ";;" in ln:
-            a, b = ln.split(";;", 1)
-            if key in b.lower().replace("/", "\\") and a.strip().isdigit():
-                out.append(int(a))
-    return out
+    key = osplat.P.norm(proc.BIN)
+    return [pid for pid, cl in osplat.P.procs() if key in osplat.P.norm(cl)]

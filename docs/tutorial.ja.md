@@ -1,189 +1,103 @@
-# 手引き: project に操作を 1 つ足す
+# 操作を 1 つ増やし、store を承認する
 
-新しい project を作り、2 つ目の操作を足して、2 つとも、全部の検査・判を押した束まで (Windows では、動く server まで) 通します。所要は 15 分ほど。
+[English](tutorial.md) · [クイックスタート](quickstart.ja.md) · [契約](reference_contract.ja.md) · [手順](reference_flow.ja.md) · [全体の図](reference_figures.ja.md)
 
-状態: 初期。下の命令は全部、2026-11-27 に (Windows 11・Python 3.12)、作業用の空の dir から、`PYTHONPATH` を `bled/` のある dir に向けて、書いたとおりに流しました (`docs/install.md`)。出力の行は、実際に出た物 (path は `...` で縮め、時間は省いた)。server の段 (9) は port 8721 と 8724 を開けて 1 回流しました。10 の「ほかの OS」は流していません。
+クローンした場所で Python 3.12 以降を使います。プロジェクトや生成物はその隣に置きます。
+store と鍵の出力先には新しい名前を使います。DB は不要です。
 
-`python` は Python 3.12 の事です。出力の文は既定で英語です (`BLED_LANG=ja` で日本語)。
+## 1. 最初の操作を作る
 
-## 1. 機械を確かめる
+[クイックスタート](quickstart.ja.md)で `../shop` を作った場合は、そのまま使って次の節に進んでください。
 
-```
-python -m bled doctor
-```
-
-1 項目 1 行: Python・OS・署名の library・2 つの実行系・PostgreSQL の client・port 8720 と 8723。`MISSING` = 必須の物が無い (終了コード 1)。`WARN` = 任意の部品が使えない (例: Windows x64 以外の機械語の実行系)。8 までは、それでも流れます。
-
-## 2. project を始める
-
-```
-python -m bled new shop
-  wrote a starting project to shop (8 files): follow shop\README.md
+```sh
+python -m bled new ../shop --run
 ```
 
-`shop` に、操作 `GET /items` の契約 (`op_0000000001.contract.json`)・流れ (`op_0000000001.flow.json`)・全体の図 4 枚 (`figures/`)・`dev.db.json` (偽の DB が式ごとに返す物)・README が入ります。鍵は作りません。空でない dir には書きません (終了コード 2)。
+## 2. 原本を読む
 
-契約は、操作が出来る事を言います: 誰が呼べるか (login の門)・どの表を読むか (`app.items`)・SQL の文そのもの (口は SQL を書かず、式を番号で呼ぶ)・何を返すか。流れは、その順番を言います。どちらも JSON です。一度読んでください。
+`../shop` の次のファイルを開きます。操作 ID が契約と手順を結び付けます。
 
-## 3. 2 つ目の操作を書く
+| ファイル | 読むところ |
+|---|---|
+| `op_0000000001.contract.json` | `GET /items`、テナント単位の読み取り、式 `list_items` と呼び出しの条件 |
+| `op_0000000001.flow.json` | 利用者の情報を取得し、`list_items` を呼んで行を `items` として返す手順 |
+| `figures/world.json` | 共通の機能群や表などを記載する全体契約 |
+| `figures/{org,relation,correlation,dependency}.json` | 同じシステムを 4 つの側面から示す図 |
+| `request.json` と `dev.db.json` | 要求と問い合わせの模擬結果。試験用のデータだけを使います。 |
 
-2 つ目は `GET /items/recent` (新しい 5 件)。1 つ目と違うのは 5 か所: id・path・式の key と文・流れが呼ぶ式。次を `add_op.py` に保存して流します (標準の library だけ)。
+## 3. 2 つ目の操作を加える
 
-```
-import json
-import sys
-from pathlib import Path
+[短い見本](../examples/add_operation.py)を読んでから、最初のプロジェクトを指定して実行します。
 
-d = Path(sys.argv[1])
-old, new = "op_0000000001", "op_0000000002"
-
-c = json.loads((d / (old + ".contract.json")).read_text(encoding="utf-8"))
-c["id"], c["title"] = new, "GET /items/recent"
-c["trigger"]["path"] = "/items/recent"
-c["origin"]["ledger_id"] = "op:GET /items/recent"
-e = c["exprs"][0]
-e["key"], e["max_rows"] = "recent_items", 5
-e["sql"] = ["select n.id::text as id, n.title from app.items n where n.tenant_id = bled.tenant() order by n.id desc limit 5"]
-for b in c["branches"]:
-    b["must"] = ["recent_items" if x == "list_items" else x for x in b["must"]]
-(d / (new + ".contract.json")).write_text(json.dumps(c, indent=1) + "\n", encoding="utf-8")
-
-f = json.loads((d / (old + ".flow.json")).read_text(encoding="utf-8"))
-f["contract"] = new
-f["main"]["steps"][1]["v"][1] = "recent_items"
-(d / (new + ".flow.json")).write_text(json.dumps(f, indent=1) + "\n", encoding="utf-8")
-
-db = json.loads((d / "dev.db.json").read_text(encoding="utf-8"))
-db["recent_items"] = {"status": 0, "cols": ["", "[{\"id\":\"2\",\"title\":\"second\"}]"]}
-(d / "dev.db.json").write_text(json.dumps(db, indent=1) + "\n", encoding="utf-8")
-print("wrote %s.contract.json and %s.flow.json; added recent_items to dev.db.json" % (new, new))
+```sh
+python examples/add_operation.py ../shop
+python -m bled contract check ../shop/op_0000000002.contract.json
+python -m bled flow check ../shop/op_0000000002.contract.json ../shop/op_0000000002.flow.json
 ```
 
-```
-python add_op.py shop
-  wrote op_0000000002.contract.json and op_0000000002.flow.json; added recent_items to dev.db.json
-```
+新しい契約が宣言する経路は `GET /items/recent` です。式 `recent_items` はテナントの条件を保ち、
+ID の大きい順に 5 件を選びます。成功する枝はこの式を必須とし、手順がその式を呼びます。
+見本のスクリプトは `recent.request.json` を作り、`dev.db.json` に `recent_items` の結果を 1 件加えます。
+変更内容を確認してください。既に 2 つ目の操作がある場合、上書きを拒否します。
 
-(エディターでも出来ます: 2 つの file を写して、5 か所を手で変える。)
+拒否も試せます。新しい手順の `recent_items` だけを `recent_item` に変え、
+`flow check` をもう一度実行します。規則 `F20` が未知の式を示します。確認したら元に戻してください。
 
-## 4. 契約と流れを検査する
+## 4. 全体の図を揃える
 
-```
-python -m bled contract check shop/op_0000000002.contract.json
-  contract shop/op_0000000002.contract.json: ok
-python -m bled flow check shop/op_0000000002.contract.json shop/op_0000000002.flow.json
-  flow shop/op_0000000002.flow.json: ok
-```
+図を更新する前に一度確認します。**終了コードが 0 以外**になり、`/items/recent` を含む診断が出ます。
+操作ごとに契約と手順が合っていても、まだシステム全体とは合っていません。
 
-断られ方を見ます。流れの式の名前に誤字を入れた写しを作って検査します。
-
-```
-sed 's/"recent_items"/"recent_item"/' shop/op_0000000002.flow.json > bad.flow.json
-python -m bled flow check shop/op_0000000002.contract.json bad.flow.json
-  NG F20 main[1]: the flow calls expression recent_item, which is not in the contract  [fix: call only expressions listed in the contract, with the right kind]
-  NG F34 main[2]: branch ok: this path does not always call expression recent_items, which the branch must call  [fix: list the expression in `must` or `may` of the branch]
-  NG F34 main[2]: branch ok: the path calls expression recent_item, which is in neither must nor may of the branch  [fix: list the expression in `must` or `may` of the branch]
-  NG F26 /exprs/recent_items: the flow never calls contract expression recent_items  [fix: call the contract's expression in the flow, or remove it from the contract]
-  flow bad.flow.json: 4 problem(s)
+```sh
+python -m bled figures check ../shop
 ```
 
-各行が、何が (文)・どこで (`main[1]` = 流れの main の 1 番目の段・`/exprs/recent_items` = 契約の中の path)・どう直すか (`fix`) を言います。終了コードは 1。`bad.flow.json` は消してください。
+この操作を加えることが正しければ、4 枚の図を生成し直し、差分を確認します。
+共通の事実の変更は `figures/world.json` に書きます。ビルドや実行で図が自動更新されることはありません。
 
-## 5. 全体の図を揃える
-
-プロジェクト直下の全操作の契約と `shop/figures/world.json` から、4つの図を更新します。今回は `GET /items/recent` が組織図に加わります。同じ入力でもう一度流すと更新は0件です。
-
-```
-python -m bled figures emit shop
-  Updated 1 figure(s).
-python -m bled figures check shop
-  OK op_0000000001
-  OK op_0000000002
+```sh
+python -m bled figures emit ../shop
+python -m bled figures check ../shop
+python -m bled run ../shop
+python -m bled run ../shop --input ../shop/recent.request.json --calls
 ```
 
-操作が組織図に無いと、検査は落ちます: 契約を全部渡すと、`figures check` は `[fix: ...]` つきの `NG ... R1_op_listed ...` を出して終了 1 になり、`chain build` も束を断ります。契約を追加した後に `bled figures emit shop` を実行してください。
+初めの経路は 2 件、新しい経路は 1 件を返します。操作を選んでから模擬データを引くので、両方で式番号 10000 を使えます。
+`--calls` は呼んだ式の番号と引数の個数を表示します。この模擬 DB では SQL を実行しません。
 
-図の dir には、世界の契約 `figures/world.json` も在ります: 図が service の全体について言う事 (塊・表・外の相手・上限) の、文章の側です。`bled new` が書きます。契約 (操作ごとの契約と世界の契約) と図は、1 つの対として確かめるので、操作が組織図に無い時は、`NG org:op GET /items/recent D1_pair ...` の行も出ます。service が既に持っている表を使う操作を足すだけなら、世界の契約は変わりません。
+## 5. store を保存して承認する
 
-`world.json` の無い図の dir は、止まります: `figures check` は `ERROR the world contract is missing: put world.json next to the four figures ...` を出して終了 code 2、`chain build` は同じ行と `whole figures error` を出して終了 code 1 です。4 つの図だけを別の所に写した時は、図から世界の契約を作ります。その命令はまだ在りません。次の 1 行で作れます:
-
-```
-python -c "from bled.figures import pair, whole; figs, err = whole.load_figures('shop/figures'); open('shop/figures/world.json', 'wb').write(pair.world_bytes(pair.world_from_figures(figs)))"
-```
-
-何を比べるか・食い違いがどう出るかは、`reference_figures` の「契約と図は 2 個 1」の節に在ります。
-
-## 6. 口を作り、契約と流れに当てる
-
-```
-python -m bled emit shop/op_0000000001.contract.json shop/op_0000000001.flow.json --out w
-  wrote a 723-byte mouth to w
-python -m bled emit shop/op_0000000002.contract.json shop/op_0000000002.flow.json --out w
-  wrote a 731-byte mouth to w
-python -m bled conform shop/op_0000000002.contract.json shop/op_0000000002.flow.json w/op_0000000002.mouth.blex --names w/lib.names.json --exprno w/op_0000000002.exprno.json
-  OK op_0000000002.mouth.blex  paths: mouth 1, contract+flow 1, procedures 1, ...
+```sh
+python -m bled build ../shop --out ../shop-store
 ```
 
-`op_0000000001` にも同じく `conform` を流します。`conform` は binary の全部の道を、契約と流れの全部の道と突き合わせます。片側にだけ在る道は落ちます。
+新しい store は未署名です。承認の前に原本、図の差分、ビルド結果を確認します。
+鍵はリポジトリの外にある非公開の場所に一度だけ作ります。Windows では自分だけが読める場所を選びます。
+既に鍵を持っている場合は `keygen` を省きます。
 
-## 7. 2 つを 1 つの束に載せ、判を押し、確かめる
-
-```
-cp shop/*.contract.json shop/*.flow.json w/
-python -m bled lib build --out lib.blex
-  built the shared library: 36843 bytes, 138 procedures -> lib.blex (+ .names.json)
-python -m bled chain build w --out store --figures shop/figures --lib lib.blex
-  admitted 2, rejected 0, whole figures ok
-python -m bled seal keygen --out keys
-  wrote seal.priv (secret, keep it out of the repository) and seal.pub to keys
-python -m bled seal sign store --key keys/seal.priv
-  OK sealed
-python -m bled seal verify store --pub keys/seal.pub
-  ok (0)
+```sh
+python -m bled seal keygen --out ../shop-keys
+python -m bled seal sign ../shop-store --key ../shop-keys/seal.priv
+python -m bled seal verify ../shop-store --pub ../shop-keys/seal.pub
+python -m bled run ../shop-store --pub ../shop-keys/seal.pub --input ../shop/recent.request.json --db ../shop/dev.db.json
 ```
 
-`seal sign` は、store の中身から検査の全部を流し直し、全部通った時だけ判を押します。Windows で `cp` が無ければ `copy`。
+署名時に検査をすべてやり直します。検証は束、共有ライブラリ、store の内容を記した一覧も対象です。
+公開鍵は別途信頼を確かめたものを使い、`seal.priv` は秘密にします。
+`status: 200` と `{"items":[{"id":"2","title":"second"}]}` が返ります。
+要求と模擬 DB は外部からの入力です。入力を変えても承認済みの操作は変わりません。
+契約を変えたときは改めてビルドし、承認します。
 
-## 8. 新しい操作を 1 回流す (どの OS でも)
+## 6. ローカル HTTP も試す場合
 
-```
-echo '{"method":"GET","path":"/items/recent"}' > in.json
-echo '{"recent_items":{"status":0,"cols":["","[{\"id\":\"2\",\"title\":\"second\"}]"]}}' > db.json
-python -m bled run w/op_0000000002.mouth.blex --input in.json --db db.json
-  status: 200
-  {"items":[{"id":"2","title":"second"}]}
-```
+Windows x64 と Linux x86-64 では、原本のプロジェクトと試用の鍵で動かせます。
 
-`run` は参照の実行系で、DB は起こしません。`--db` が式の返りを言います。その口の契約に無い key は断られるので、この file には `recent_items` だけを書きます。
-
-## 9. 2 つの操作を手元で動かす (Windows x64)
-
-```
-python -m bled dev up shop --out dev --port 8721 --db-port 8724
-  up: runtime pid=... on http://127.0.0.1:8721 , fake database pid=... on 127.0.0.1:8724 , 2 operation(s)
+```sh
+python -m bled dev up ../shop --out ../shop-run
+curl -H "X-Bled-Ticket: demo" http://127.0.0.1:8720/items/recent
+python -m bled dev down --out ../shop-run
 ```
 
-header `X-Bled-Ticket` に何か値を付けます。3 つの要求の出力 (Python の `urllib`、または `curl -H "X-Bled-Ticket: t" http://127.0.0.1:8721/items`):
-
-```
-/items         200 {"items":[{"id":"1","title":"first"},{"id":"2","title":"second"}]}
-/items/recent  200 {"items":[{"id":"2","title":"second"}]}
-/nowhere       404 {"error":{"code":"E_HTTP","message":"Not Found", ...}}
-```
-
-答えは `dev.db.json` から来ます。後ろに DB は無く、file のとおりに返す偽の物だけです。止めます。
-
-```
-python -m bled dev down --out dev
-  down: dev: stopped (parent pid=..., worker pid=...); devdb pid=...
-```
-
-`dev up` が使う port は 8720〜8724 だけ。既定は 8720 と 8723 で、この頁は自己検査の隣で流せる様に 8721 と 8724 にしました。
-
-## 10. ほかの OS
-
-`doctor`・`new`・検査・`emit`・`conform`・`chain`・`seal`・`run` は、ただの Python です。`dev up` と `runtime` は Windows x64 が要り、ほかの OS では、そう言って終了コード 2 で終わります。
-
-## やっていない事
-
-SQL の DB は使っていません。DB に契約を守らせる道具は `bled guard` です (`docs/guarantee.md`)。判を押した束を確かめるのは、この手引きでなく、実行系が起動する時です。
+Windows では `curl.exe` を使います。開発用サーバーは模擬データを使います。
+使い捨ての PostgreSQL で DB 防御も試すには[クイックスタート](quickstart.ja.md)へ進んでください。
+個別に `emit`、`conform`、`chain build` を使う手順は[コマンド一覧](reference_cli.ja.md)にあります。

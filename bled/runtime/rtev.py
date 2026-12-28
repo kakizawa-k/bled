@@ -20,6 +20,8 @@ OFF_SLB = 0x620000                         # slot ごとの受信の領域 (SB b
 SB = 0x4000
 BUFTOT = OFF_SLB + SLOT_N * SB
 Image.BUFSZ = BUFTOT
+from bled.runtime.elf import ElfImage as _ElfImage    # noqa: E402  (Linux の ELF も同じ BUF の配置を使う: bss を同じ大きさに)
+_ElfImage.BUFSZ = BUFTOT
 Image.SUBSYS = 2
 
 # slot の中の欄
@@ -126,9 +128,7 @@ class EvMixin:
         c = self.cfg
         a.label('entry')
         a.alu_ri(SUB, RSP, 0x68)
-        self.api('WSAStartup', I(0x0202), A('WSADATA'))
-        a.test_rr(RAX, RAX, 0)
-        a.jcc('ne', 'die10')
+        self.os_entry_init()                        # Windows = WSAStartup (落ちたら 10)・Linux = 何もしない
         if self.cfg.get('sl_on'):                   # 判 (公開鍵の署名) を、lib の検証より先に確かめる (中身を読む前に、出どころを確かめる)。落ちたら、終了コード 31〜35 で働き手が立たない
             a.call('seal_check')
             a.test_rr(RAX, RAX, 0)
@@ -149,31 +149,18 @@ class EvMixin:
             self.api('QueryPerformanceFrequency', A('d_qpf'))
         # 待ち受けを non-blocking にする (複数の働き手が同じ socket を select で待つので、負けた働き手の accept が止まらないように)
         a.mov_mi32(RD('OPTV'), 1, 0)
-        self.api('CreateMutexW', I(0), I(0), A('MXNAME'))
-        a.mov_mr(RD('d_hmx'), RAX)
+        self.os_entry_mutex()                       # Windows = 受け付けの名前つき mutex・Linux = 何もしない (poll + accept4)
         if 'blocklisten' not in self.rtmut:
-            self.api('ioctlsocket', V('hListen'), I(0x8004667E), A('OPTV'))
+            self.api(self.OS_FIONBIO[0], V('hListen'), I(self.OS_FIONBIO[1]), A('OPTV'))      # 待ち受けを non-blocking に
             a.test_rr(RAX, RAX, 0)
             a.jcc('e', 'ent_nb_ok')
             self.api('WSAGetLastError')
             a.mov_mr(RD('d_err'), RAX)
             a.label('ent_nb_ok')
+        self.os_entry_ready()                       # Linux = signal の handler・囲い (準備の後)・Windows = 何もしない
         a.call('ev_loop')
         a.jmp('die10')
-        for code in (10, 11):
-            a.label('die%d' % code)
-            a.mov_ri32(RCX, code)
-            a.alu_ri(AND, RSP, -16)
-            a.alu_ri(SUB, RSP, 0x20)
-            a.call_iat('ExitProcess')
-        for code in (2, 6, 7, 12):
-            a.label('die%d' % code)
-            a.mov_ri32(RCX, code)
-            a.jmp('die')
-        a.label('die')
-        a.alu_ri(AND, RSP, -16)
-        a.alu_ri(SUB, RSP, 0x20)
-        a.call_iat('ExitProcess')
+        self.os_die()                               # die10・die11・die2/6/7/12 と die (ecx = 終了コード)
 
     def setopt_c(self, level, name, val, sock='sCli'):
         a = self.a
@@ -205,6 +192,7 @@ class EvMixin:
             self.ed_funcs()
         if self.cfg.get('testrun'):
             self.f_runtest()
+        self.os_funcs()                             # Linux = lx_funcs・lx_segv_funcs・sb_funcs (Windows は何もしない)
 
     def f_loop(self):
         a = self.a

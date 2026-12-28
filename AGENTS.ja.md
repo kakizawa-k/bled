@@ -9,10 +9,10 @@ Bled: AI が backend を書く時代の為の、作り方と binary の言語。
 ## service を作る (ここから)
 
 1. `python -X utf8 -B -m bled doctor` で機械を確かめる。
-2. `python -m bled new <dir>` で、封まで通る、操作 1 つの雛形を書く。
-3. 新しい操作ごとに、契約と流れを書く: 一番近い操作を写して、違う所だけ直す (`docs/tutorial.ja.md` の 3 節。契約と流れは code でも作れる: `examples/tickets/gen.py`)。
-4. 検査から封まで: `contract check`・`flow check`・`emit`・`conform`・`figures check` (契約を全部渡す)・`chain build`・`seal keygen`・`seal sign`・`seal verify`。
-5. 確かめる: `python -m bled demo --no-db` (約 1 秒) か、口 1 つに `python -m bled run`。
+2. `python -m bled new ../shop --run` で編集できる雛形を作り、検査して模擬データで最初の要求を実行する。
+3. 新しい操作ごとに、契約と流れを書く: 一番近い操作を写して、違う所だけ直す (`docs/tutorial.ja.md` の 3 節。契約と流れは code でも作れる: `examples/tickets/gen.py`)。 `python -m bled figures emit <project>` で、すべての契約と `figures/world.json` から全体の図 4 枚を更新して差分を確認する。
+4. 新しい出力先を指定して `python -m bled build ../shop --out ../shop-store` で組む。正本と図を確認してから `seal keygen`、`seal sign`、`seal verify` へ進む。各段の確認には `contract check`、`flow check`、`emit`、`conform`、`figures check`、`chain build` を使える。
+5. `python -m bled run ../shop` で再実行する。同梱の見本は `python -m bled demo --no-db --clean` と `python -m bled demo --example tickets --no-db --clean` で確認する。
 
 道しるべ: `docs/tutorial.ja.md` (2 つ目の操作を 1 歩ずつ)・`docs/reference_contract.ja.md`・`docs/reference_flow.ja.md`・`docs/reference_figures.ja.md` (操作の足し方)・`docs/reference_errors.ja.md` (規則の番号の全部と直し方)・`docs/reference_cli.ja.md`・`docs/quickstart.ja.md`・`docs/guard.ja.md` (DB の側)。
 
@@ -31,7 +31,7 @@ Bled: AI が backend を書く時代の為の、作り方と binary の言語。
 ## ここでの作業
 
 - package が動く事の確かめ: `python -m bled selftest` と `python -m bled.measure selftest` (package を install していなければ、`PYTHONPATH` にこの folder を入れる。source の木の外の folder から流す)。
-- `python -m bled selftest` は、項目 (h) で、実行系と偽の DB を port 8720 と 8723 で、ごく短い間起こす。その port が使われている間は流さない。`bled run` は port が要らない。`bled dev` と `bled runtime` が開けるのは 8720〜8724 だけ。`bled guard` (DB の側) は PostgreSQL 16 が要り、名前を渡した DB に入れる。既に在る DB は、明示の引数が無ければ消さない。`python -m bled demo --no-db` は port を開けない。`python -m bled demo` は、一時の置き場に使い捨ての PostgreSQL を作る。
+- `python -m bled selftest` の (h) は既定で 8720、8721、8723 を短時間使う。使用中なら `BLED_SELFTEST_PORT_BASE` で空き範囲を指定する。`bled dev` と `bled runtime` は既定で 8720〜8724 を許可する (`docs/reference_cli.ja.md`)。`bled run` と `bled demo --no-db` はポートを開かない。`bled demo` は道具が揃っていれば専用の一時 PostgreSQL を作る。`bled guard` は指定した DB とクラスタの権限を変える。使い捨てのクラスタで試す。
 - conform が通っただけでは、「binary が流れと同じ」の証明ではない。binary を通すのは、今の契約と流れから出し手で出し直した binary と、1 byte も違わない事 (と、2 つ目の検査としての道ごとの突き合わせ)。どちらも緩めない (`docs/guarantee.ja.md`)。
 - 文書の英語と日本語は、揃えておく。片方を直したら、もう片方も。
 - 依存を足さない。標準の library だけ (任意の extra が library の名前を持つのは良いが、module の読み込みの時に import しない)。

@@ -84,61 +84,74 @@ def figures():
 
 DB = {"list_items": {"status": 0, "cols": ["", "[{\"id\":\"1\",\"title\":\"first\"},{\"id\":\"2\",\"title\":\"second\"}]"]}}
 
-README = """# {name}
+REQUEST = {"method": "GET", "path": "/items"}
 
-A starting project made by `python -m bled new`. It holds one operation, `GET /items`:
+README = """# Bled
 
-| file | what it is |
-|---|---|
-| `{op}.contract.json` | the contract: what the operation may read and write, who may call it, what it answers |
-| `{op}.flow.json` | the flow: the steps the operation takes |
-| `figures/` | the four whole figures (org, relation, correlation, dependency) |
-| `dev.db.json` | what each expression returns on the fake database (`bled dev up`, `bled run --db`) |
-
-No key is made here. `seal keygen` makes one in step 6; keep `seal.priv` out of any repository.
-
-Work in a scratch directory next to this one. Write `P` for this directory, and `python` for Python 3.12 with `bled` importable.
+Run from the same directory where you ran `python -m bled new`, with Python 3.12 or later.
+Replace `shop` with the path to this project.
 
 ```
-P=path/to/this/directory
-python -m bled contract check $P/{op}.contract.json
-python -m bled flow check $P/{op}.contract.json $P/{op}.flow.json
-python -m bled emit $P/{op}.contract.json $P/{op}.flow.json --out w
-python -m bled conform $P/{op}.contract.json $P/{op}.flow.json w/{op}.mouth.blex --names w/lib.names.json --exprno w/{op}.exprno.json
-cp $P/{op}.contract.json $P/{op}.flow.json w/
-python -m bled lib build --out lib.blex
-python -m bled chain build w --out store --figures $P/figures --lib lib.blex
-python -m bled seal keygen --out keys
-python -m bled seal sign store --key keys/seal.priv
-python -m bled seal verify store --pub keys/seal.pub
+python -m bled run shop
 ```
 
-Each step prints `ok`, `OK`, `admitted 1, rejected 0, whole figures ok`, `OK sealed` and `ok (0)`. To run the operation once without a database:
+The local trial checks the contracts, flows and four whole figures, builds a store,
+signs it with a temporary key and verifies it before running the request. No database,
+listener or persistent key is needed. Expect `status: 200` and two items.
+
+- `request.json` is the request. Try a different path, then restore `/items`.
+- `dev.db.json` supplies simulated expression results. Try changing `first`.
+- `{op}.contract.json` defines the operation. `{op}.flow.json` gives its steps.
+- `figures/world.json` and the four figures describe the system. After adding an
+  operation, run `python -m bled figures emit shop` and review the changes.
+
+To keep an unsigned store for separate approval, run `python -m bled build shop --out store`
+with a new output directory. Keep signing keys outside the repository. See
+`docs/tutorial.md` in the Bled checkout for a second operation and the signing commands.
+"""
+
+README_JA = """# Bled
+
+`python -m bled new` を実行した場所から、Python 3.12 以降で実行します。
+`shop` はこのプロジェクトへのパスに置き換えてください。
 
 ```
-echo '{{"method":"GET","path":"/items"}}' > in.json
-python -m bled run w/{op}.mouth.blex --input in.json --db $P/dev.db.json
+python -m bled run shop
 ```
 
-After adding an operation, run `python -m bled figures emit .` from the project directory to update its figures.
-See `docs/tutorial.md` of the Bled package for the second operation from contract to request.
+契約、手順、全体の図 4 枚を検査して store を組み、試用の鍵で署名します。
+署名を確かめてから要求を実行します。DB の起動、ポートの使用、秘密鍵の保存はありません。
+`status: 200` と 2 件のデータが返ります。
+
+- `request.json` が要求です。別のパスを試したら `/items` に戻してください。
+- `dev.db.json` は式ごとに返す模擬データです。`first` を変えてみてください。
+- `{op}.contract.json` が操作の契約、`{op}.flow.json` がその手順です。
+- `figures/world.json` と全体の図 4 枚がシステム全体を表します。操作を追加したら
+  `python -m bled figures emit shop` を実行して差分を確認してください。
+
+別途承認するための未署名の store は、新しい出力先を指定して
+`python -m bled build shop --out store` で作れます。秘密鍵はリポジトリの外に保管してください。
+操作を増やす手順と署名の方法は Bled の `docs/tutorial.ja.md` にあります。
 """
 
 
 def write(dest):
     """Write the starting project into `dest` (made if missing; must be empty). Returns the list of files."""
     d = Path(dest)
-    if d.exists() and any(d.iterdir()):
+    if d.is_symlink() or d.is_junction() or (d.exists() and (not d.is_dir() or any(d.iterdir()))):
         raise ValueError(t("%s is not empty: choose a new or empty directory", "%s は空でない: 新しい dir か空の dir を選ぶ") % d)
-    (d / "figures").mkdir(parents=True, exist_ok=True)
+    (d / "figures").mkdir(parents=True, exist_ok=False)
     files = {
-        "%s.contract.json" % OP: contract(), "%s.flow.json" % OP: flow(), "dev.db.json": DB,
+        "%s.contract.json" % OP: contract(), "%s.flow.json" % OP: flow(), "dev.db.json": DB, "request.json": REQUEST,
     }
     for k, v in figures().items():
         files["figures/%s.json" % k] = v
     from bled.figures import pair                         # the world contract: the text side of what the figures say about the whole system (made from the figures here)
     files["figures/world.json"] = pair.world_from_figures(figures())
     for rel, obj in files.items():
-        (d / rel).write_text(json.dumps(obj, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    (d / "README.md").write_text(README.format(name=d.resolve().name, op=OP), encoding="utf-8")
+        with (d / rel).open("x", encoding="utf-8", newline="\n") as stream:
+            json.dump(obj, stream, indent=1, ensure_ascii=False)
+            stream.write("\n")
+    with (d / "README.md").open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(t(README, README_JA).format(op=OP))
     return sorted(list(files) + ["README.md"])

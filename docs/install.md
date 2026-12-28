@@ -1,58 +1,84 @@
-# Install
+# Install and upgrade
 
-Both the checkout and an installation into a fresh virtual environment have been exercised on Windows x64 with Python 3.12.
+[日本語](install.ja.md) · [Quickstart](quickstart.md) · [CLI reference](reference_cli.md)
 
-## What you need
+## Run from a checkout
 
-- Python 3.12 or later (`requires-python = ">=3.12"`).
-- Nothing else for the commands in `docs/quickstart.md`: the package has no required dependencies, and those commands need no network and no database.
-- Optional: the `cryptography` package (extra name `sign`). If present, the self-test also cross-checks the built-in Ed25519 against it; signing falls back to the built-in reference implementation (RFC 8032) when it is absent.
-- For the machine-code runtime commands (`runtime`, `dev`): Windows x64. On other systems `runtime`, `dev up` and `dev down` print `NOTRUN` (cannot run on this OS) and stop with exit code 2; the self-test reports item (h) as `NOTRUN` with the reason and still exits 0; `bled run` (reference runtime) works on any system.
+Use Python 3.12 or newer. No build step, compiler, database, package manager or API key is
+needed for the reference runtime. From the directory containing `pyproject.toml`, try
 
-## Run from a checkout (the way this page was checked)
-
-From the directory that contains the `bled/` package and `pyproject.toml`, or from anywhere with `PYTHONPATH` set to that directory:
-
-```
-python -X utf8 -B -m bled --help
-python -X utf8 -B -m bled selftest
+```sh
+python --version
+python -m bled demo --no-db --clean
+python -m bled new ../shop --run
 ```
 
-`-X utf8` keeps the output readable on a Windows console; `-B` stops Python from writing bytecode into the tree. Neither is required. Messages are in English (`BLED_LANG=ja` for Japanese; the lines of the whole-figure rules are Japanese either way).
+If your shell names the interpreter `python3` or `py -3.12`, use that throughout.
+`python -m bled doctor` reports the interpreter, platform and optional tools.
+Warnings about the optional native runtime or PostgreSQL do not block local `run`.
 
-From a directory outside the tree (set the package path once per shell; details in `docs/reference_cli.md`):
+## Run from another directory
 
+You can point `PYTHONPATH` at the checkout for this terminal. Choose one of these
+commands at the repository root, then change to your working directory.
+
+| Shell | Command |
+|---|---|
+| bash or zsh | `export PYTHONPATH="$PWD"` |
+| PowerShell | `$env:PYTHONPATH = (Get-Location).Path` |
+| cmd.exe | `set "PYTHONPATH=%CD%"` |
+
+Alternatively, install from the checkout into a virtual environment. From the repository root run
+
+```sh
+python -m venv .venv
 ```
-# bash, from the root of this repository (the directory that contains bled/)
-export PYTHONPATH=$PWD
-# PowerShell
-$env:PYTHONPATH = (Resolve-Path .).Path
-# cmd.exe
-set PYTHONPATH=%CD%
-```
 
-Without it you get `No module named bled`. `python -m bled doctor` checks the machine (Python, OS, signing library, runtimes, PostgreSQL client, ports 8720 and 8723). `python -m bled new <dir>` writes a one-operation starting project that passes to the seal.
+Activate with `. .venv/bin/activate` in bash or zsh, `.\.venv\Scripts\Activate.ps1` in
+PowerShell, or `.venv\Scripts\activate.bat` in cmd.exe. Then run
 
-`selftest` printed `PASS 11, FAIL 0, NOTRUN 0` in about 30 seconds on one machine (2026-11-27). Its item (h) starts the machine-code runtime and a fake database on ports 8720 and 8723 for a moment; do not run it while something else uses those ports.
-
-## Install with pip
-
-`pyproject.toml` names the package `bled` (version 0.0.1, license Apache-2.0), a console script `bled`, the standard build backend `setuptools.build_meta` (needs `setuptools>=77`), and the optional extra `sign`.
-
-```
+```sh
 python -m pip install .
+bled doctor
+bled demo --example tickets --no-db --clean
 ```
 
-On 2026-11-28 the base package was installed in a fresh virtual environment. From outside the checkout, the installed CLI passed `bled new shop`, `bled figures emit shop` and `bled figures check`. Pip obtains the build dependency from a package index or cache.
+The build backend requires `setuptools>=77`. pip may download build tools. Use the
+checkout directly when offline. The wheel includes the two demo data sets and the
+measurement templates. `python -m bled` and `bled` use the same CLI when installed.
+Install optional dependencies from this checkout with `python -m pip install ".[sign]"`
+for faster signing or `python -m pip install ".[ingest]"` for optional input parsers.
+The native HTTP runtime needs 64-bit Python on Windows x64 or Linux x86-64.
+The optional database demo uses the PostgreSQL 16 command-line tools.
 
-To include the optional signing library, use `python -m pip install ".[sign]"`.
+## Upgrade existing projects
 
-## What is not in the package yet
+Keep your source contracts, flows, world contract, diagrams and test inputs. Review
+their differences before changing them. From this checkout, build into a new directory
+and approve again with your own trusted key as shown in the [tutorial](tutorial.md).
+The shared library and generated binaries have changed. An older store does not
+acquire a new approval automatically.
 
-- The emitter is minimal: it turns a contract and a flow into a mouth binary for the operation shapes of `examples/notes` (login gate, input checks, role gate, reads and writes, an idempotency key, one queued job, a bounded loop). Other shapes stop with `cannot emit`.
-- `figures check` checks the four whole-system figures against the contracts, in both directions. The tool that derives those figures from code and run records (`docs/whole_figures.md`) is not included.
-- The database side: `bled guard` installs the guard into a PostgreSQL 16 you name (`python -m bled guard install --port N --db NAME`; it never deletes an existing database unless you pass the explicit argument). `python -m bled demo` builds a throw-away PostgreSQL for you; see `docs/quickstart.md`.
-- The translating compiler and the decompiler of `docs/translate.md` are research code, not package commands.
-- `examples/notes/world.sql` is only the SQL shape of the sample world; no command starts a database.
+The shared `c.ctx` declaration in `bled/contract/common.json` now supplies the context
+columns to the runtime. For a custom simulated `ctx` row, use a gate marker, user ID,
+tenant ID and the JSON-encoded roles array, in that order.
 
-See `docs/status.md` for what has been measured, and for what is not implemented yet.
+```json
+{"ctx":{"status":0,"cols":["","u1","t1","[\"reader\"]"]}}
+```
+
+Older fixtures with extra application fields need conversion. Update custom database
+statements to match the declared columns. A role check denies access when the decoded
+role value is not an array. Review the [guard roles](guard.md) separately before
+installing in a fresh test cluster.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `No module named bled` | Run from the directory containing `pyproject.toml` or use one of the two methods above. |
+| Old command or unexpected version | Run `python -c "import bled; print(bled.__file__)"` locally to identify the loaded copy. Avoid posting absolute paths. |
+| Text displays incorrectly | Use a UTF-8 terminal. `python -X utf8 -B -m bled ...` also enables UTF-8 for Python file I/O and suppresses bytecode files. |
+| Japanese messages | Set `BLED_LANG=ja` in your environment. Some diagnostics and demo output are in English. |
+| Port occupied | `run` needs no ports. For `dev up`, choose two different free ports within `BLED_PORTS`. Stop the same run with `dev down --out DIR`. |
+| `initdb` unavailable | Use `demo --no-db` or point `--pg-bin` to the directory containing all three PostgreSQL tools. |

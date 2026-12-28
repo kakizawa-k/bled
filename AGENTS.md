@@ -9,10 +9,10 @@ Bled: an AI-era way of building a backend, and its binary language. The Python p
 ## Build a service (start here)
 
 1. `python -X utf8 -B -m bled doctor` checks the machine.
-2. `python -m bled new <dir>` writes a one-operation starting project that already passes to the seal.
+2. `python -m bled new ../shop --run` writes and checks an editable project and executes its first request with simulated data.
 3. Write the contract and the flow of each new operation: copy the nearest operation and change what differs (`docs/tutorial.md`, section 3; the contract and flow can also be built by code: `examples/tickets/gen.py`). Run `python -m bled figures emit <project>` to update the four figures from all operation contracts and `figures/world.json`.
-4. Check, build and seal: `contract check`, `flow check`, `emit`, `conform`, `figures check <project>`, `chain build`, `seal keygen`, `seal sign`, `seal verify`.
-5. Confirm: `python -m bled demo --no-db` (about 1 second) or `python -m bled run` on one mouth.
+4. Use `python -m bled build ../shop --out ../shop-store` with a new destination. Review the source and diagrams before `seal keygen`, `seal sign` and `seal verify`. Individual checks are available through `contract check`, `flow check`, `emit`, `conform`, `figures check` and `chain build`.
+5. Repeat with `python -m bled run ../shop`. Test the two built-in examples with `python -m bled demo --no-db --clean` and `python -m bled demo --example tickets --no-db --clean`.
 
 Signposts: `docs/tutorial.md` (a second operation, step by step), `docs/reference_contract.md`, `docs/reference_flow.md`, `docs/reference_figures.md` (adding an operation), `docs/reference_errors.md` (every rule number and how to fix it), `docs/reference_cli.md`, `docs/quickstart.md`, `docs/guard.md` (the database side).
 
@@ -31,7 +31,7 @@ Signposts: `docs/tutorial.md` (a second operation, step by step), `docs/referenc
 ## Working here
 
 - Check the package works: `python -m bled selftest` and `python -m bled.measure selftest` (set `PYTHONPATH` to this folder if the package is not installed; run from a folder outside the source tree).
-- `python -m bled selftest` briefly starts a runtime and a fake database on ports 8720 and 8723 (item h); do not run it while those ports are in use. `bled run` needs no port; `bled dev` and `bled runtime` open ports 8720 to 8724 only. `bled guard` (the database side) needs PostgreSQL 16 and installs into a database you name; it never deletes an existing database unless you pass the explicit argument. `python -m bled demo --no-db` opens no port; `python -m bled demo` builds a throw-away PostgreSQL in a temporary directory.
+- `python -m bled selftest` briefly uses ports 8720, 8721 and 8723 in item (h). Select a free range with `BLED_SELFTEST_PORT_BASE` if necessary. `bled dev` and `bled runtime` use 8720–8724 by default (`docs/reference_cli.md`). `bled run` and `bled demo --no-db` open no port. `bled demo` uses a temporary PostgreSQL when the tools are available. `bled guard` changes privileges in the named database and its cluster. Test only on a disposable cluster.
 - A conformance pass alone is not proof that the binary equals the flow. What admits a binary is the equality with the binary the emitter makes again from the current contract and flow (plus the path-by-path comparison as a second check); do not weaken either (`docs/guarantee.md`).
 - Keep English and Japanese twins of a doc in step. A change to one is a change to both.
 - Do not add a dependency. Standard library only (an optional extra may name a library, never import it at module load).

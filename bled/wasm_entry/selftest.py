@@ -134,7 +134,7 @@ def run():
         text = p.stdout.decode("utf-8", "replace").strip()
         last = text.splitlines()[-1] if text else ""
         check(p.returncode == 0 and last.startswith("native:") and last.endswith(" 0 failed"), "machine code in a child process: %s (exit %s)" % (last or p.stderr.decode("utf-8", "replace")[-200:], p.returncode))
-    if not (os.name == "nt" and native.supported()):
+    if native.abi_name() != "win64":
         msgs.append("NOTRUN standalone executable: the image format written here is for x86-64 Windows")
     elif not _have_image():
         msgs.append("NOTRUN standalone executable: the image builder is not part of this copy")

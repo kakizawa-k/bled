@@ -25,7 +25,7 @@ LIB_NAMES = [
     ("verr_flush", 0, 0), ("req_path", 1, 1), ("x_run", 2, 1), ("cell_true", 2, 1), ("v_eq", 2, 1), ("v_ne", 2, 1),
     ("body_pre", 1, 1), ("body_is_dict", 1, 1), ("bchk", 8, 0), ("v_getitem", 2, 1), ("req_header", 2, 1), ("v_truthy", 1, 1), ("v_setitem", 3, 0),
     ("v_getattr_d", 4, 1), ("v_is_none", 1, 1), ("v_isinstance", 2, 1), ("v_leni", 1, 1), ("verr_add", 4, 0), ("v_iter", 1, 1), ("v_list_len", 1, 1), ("v_list_get", 2, 1),
-    ("v_lt", 2, 1), ("v_gt", 2, 1), ("v_le", 2, 1), ("v_ge", 2, 1), ("v_builtin", 2, 1), ("v_in", 2, 1),
+    ("v_lt", 2, 1), ("v_gt", 2, 1), ("v_le", 2, 1), ("v_ge", 2, 1), ("v_builtin", 2, 1), ("v_in", 2, 1), ("v_list_in", 2, 1),
     ("v_bool", 1, 1), ("v_add", 2, 1), ("v_neg", 1, 1), ("v_slice", 3, 1), ("v_str_of", 1, 1),
     ("v_concat", 1, 1), ("v_first", 1, 1), ("v_col0", 1, 1), ("v_flit", 2, 1),
 ]
@@ -38,7 +38,7 @@ LIB_NAMES += [("m_" + m, 2, 1) for m in METHOD_PROCS]
 # (string hashing is randomized), so a value made from it has no single meaning yet.
 BUILTIN_OK = {"len": (1, 1), "int": (0, 1), "float": (0, 1), "str": (0, 1), "bool": (0, 1), "list": (0, 1), "dict": (0, 1), "tuple": (0, 1),
               "sorted": (1, 1), "min": (1, None), "max": (1, None), "sum": (1, 2), "any": (1, 1), "all": (1, 1), "abs": (1, 1), "round": (1, 2), "repr": (1, 1)}
-COND_KINDS = ("cmp", "not", "and", "or", "c", "isinst")      # condition forms written by Emitter.cond (a raw 0 / 1, the shape both path readers give a condition)
+COND_KINDS = ("cmp", "not", "and", "or", "c", "isinst", "role")      # condition forms written by Emitter.cond (a raw 0 / 1, the shape both path readers give a condition)
 ISINST_CODE = {"none": 1, "bool": 2, "int": 3, "float": 4, "str": 5, "list": 6, "dict": 7, "set": 10}
 CMP_CALL ={"==": "v_eq", "!=": "v_ne", "<": "v_lt", ">": "v_gt", "<=": "v_le", ">=": "v_ge", "in": "v_in"}     # if の比べ → 共有の部品 (読み手 lift_bin.CMPS と同じ対)。in = 「一覧に在る」(券の役の一覧に、役が在るか、に使う)
 BUILTIN_LEN = 1                 # 組み込み len の番号 (bled.flow.check_figure.BUILTINS["len"] と同じ。出し手が出せる組み込みは、長さだけ)
@@ -276,7 +276,7 @@ class Emitter:
             self.op("PUSH", BUILTIN_LEN if ir[1] == "len" else BUILTINS[ir[1]])
             self.op("LGET", t)
             self.call("v_builtin")
-        elif k in ("cmp", "not", "isinst"):
+        elif k in ("cmp", "not", "isinst", "role"):
             self.cond(ir)                               # a condition as a value: true / false (the readers: v_bool of the condition)
             self.call("v_bool")
         elif k in ("and", "or"):
@@ -389,6 +389,14 @@ class Emitter:
         a comparison is the shared procedure's answer; not = EQZ; and / or join with a constant 0 / 1 when the left side decides; a constant is its truth;
         any other value is v_truthy of it."""
         k = ir[0]
+        if k == "role":
+            self.need_ctx_roles()
+            self.ex(["c", ir[1]])
+            self.call("ctx_get")
+            self.push_str(RG.ROLES)
+            self.call("v_getattr")
+            self.call("v_list_in")
+            return
         if k == "cmp":
             op, a, b = ir[1], ir[2], ir[3]
             if op in ("is", "isnot"):
@@ -455,17 +463,19 @@ class Emitter:
             raise EmitError(_t("expression %s declares roles, and this call has no role check before it (the emitter writes the check before the step; this call is in a place it does not cover)",
                                "式 %s は roles を持つのに、この呼び出しの手前に、役の確かめが無い (出し手は、段の手前に確かめを出す。この呼び出しは、それが覆わない所に在る)") % key)
 
+    def need_ctx_roles(self):
+        """券の役を読む機械語を出す前に: 共通の表の式 c.ctx が、役の一覧の列を持つか (持たなければ、出した口は全部の要求で ctx を読めない)。"""
+        why = RG.ctx_roles_error(self.common)
+        if why:
+            raise EmitError(_t("this contract reads the roles of the ticket, and " + why, "この契約は券の役を読むのに、" + why))
+
     def guard(self, roles):
         """役の確かめ: 入口で置いた隠しの欄 (券の役に、その役が在るか) のどれかが真なら進む。どれも偽なら、役の門と同じ 403 で終わる。契約の roles だけから出す (流れは、ここに何も書けない)。"""
         js = []
-        self.op("LGET", self.local(RG.HIDDEN_LIST))          # 券の roles が list でなければ、どの役も「無い」: すぐ下の 403 へ
-        jl = len(self.code)
-        self.op("JZ", None)
         for r in roles:
             self.op("LGET", self.local(RG.HIDDEN + r))
             js.append(len(self.code))
             self.op("JNZ", None)
-        self.code[jl] = ("JZ", (len(self.code) + self.base,))
         status, code, msg = RG.deny(self.common, roles)
         self.op("PUSH", status)
         self.push_str(code)
@@ -763,8 +773,6 @@ class Emitter:
             self.call("verr_flush")
         elif op == "if":
             cond = s["cond"]
-            if cond[0] == "role":                                # 役の調べ ["role", R]: 券の役の一覧に R が在るか (相手は、券に決まっている。流れは、相手を書けない)
-                cond = ["cmp", "in", ["c", cond[1]], ["ga", ["ctx"], "roles"]]
             if cond[0] == "not" and cond[1][0] not in COND_KINDS:
                 self.ex(cond[1])
                 self.call("v_truthy")
@@ -859,23 +867,18 @@ class Emitter:
         self.top_ids = {id(s) for s in self.f["main"]["steps"]}
         self.in_dirty = False
         if self.roles:
+            self.need_ctx_roles()
             bad = RG.reserved_names(self.f)
             if bad:
                 raise EmitError(_t("a name in the flow starts with NUL (%r): such names are reserved for the emitter", "流れの中の名前が NUL で始まる (%r)。その名前は、出し手の物") % bad[0])
             if any(s.get("op") == "authz" and s.get("expr") in self.roles for s in self.f["main"]["steps"]):
                 raise EmitError(_t("the expression read by authz cannot declare roles", "authz が読む式は、roles を持てない"))
-            self.call("ctx_get")                      # 券の roles が list か、を、入口で 1 回だけ取る (文字列 "xadminx" や dict {"admin": false} を、役の一覧として読まない)
-            self.push_str("roles")
-            self.call("v_getattr")
-            self.op("PUSH", RG.list_tag())
-            self.call("v_isinstance")
-            self.op("LSET", self.local(RG.HIDDEN_LIST))
-            for r in RG.all_roles(self.c):           # 券の役は、入口で 1 回だけ読む: 役ごとに「券の役の一覧に在るか」を、隠しの欄に置く (流れは、この欄に届かない)
+            for r in RG.all_roles(self.c):           # 券の役は、入口で 1 回だけ読む: 役ごとに「券の役の一覧 (list) に在るか」を、隠しの欄に置く (list でなければ偽。流れはこの欄に届かない)
                 self.ex(["c", r])
                 self.call("ctx_get")
-                self.push_str("roles")
+                self.push_str(RG.ROLES)
                 self.call("v_getattr")
-                self.call("v_in")
+                self.call("v_list_in")
                 self.op("LSET", self.local(RG.HIDDEN + r))
         for s in self.f["main"]["steps"]:
             self.step(s)

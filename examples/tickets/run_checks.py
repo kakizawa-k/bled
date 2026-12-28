@@ -3,20 +3,20 @@
 Usage: python examples/tickets/run_checks.py <scratch dir (new or empty)>   (run from the directory that holds bled/)
 Prints one PASS / FAIL line per item and a total. Exit code 1 if any FAIL. Opens no port, starts no database."""
 import glob
-import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = sys.executable
-ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", BLED_LANG="en")
 res = []
 
 
 def bled(*args):
-    p = subprocess.run([PY, "-X", "utf8", "-B", "-m", "bled"] + [str(a) for a in args], capture_output=True, text=True, encoding="utf-8", env=ENV)
+    p = subprocess.run([PY, "-X", "utf8", "-B", "-m", "bled"] + [str(a) for a in args], capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -26,12 +26,18 @@ def rec(name, ok, info=""):
 
 
 def main():
+    if len(sys.argv) != 2:
+        print("Usage: python examples/tickets/run_checks.py <scratch dir>", file=sys.stderr)
+        return 2
     W = sys.argv[1]
     os.makedirs(W, exist_ok=True)
+    if os.listdir(W):
+        print("Use a new or empty scratch directory.", file=sys.stderr)
+        return 2
     stems = sorted(os.path.basename(f)[:-len(".contract.json")] for f in glob.glob(os.path.join(HERE, "op_*.contract.json")))
     print("operations:", len(stems))
     ex = os.path.join(W, "w")
-    os.makedirs(ex, exist_ok=True)
+    os.mkdir(ex)
     for s in stems:
         c, f = os.path.join(HERE, s + ".contract.json"), os.path.join(HERE, s + ".flow.json")
         rc, out = bled("contract", "check", c)
@@ -55,13 +61,13 @@ def main():
     store = os.path.join(W, "store")
     rc, out = bled("chain", "build", ex, "--out", store, "--figures", os.path.join(HERE, "figures"), "--lib", lib)
     rec("chain build (%d admitted expected)" % len(stems), rc == 0 and ("admitted %d, rejected 0" % len(stems)) in out and "whole figures ok" in out, out[-300:])
-    keys = os.path.join(W, "keys-%d" % os.getpid())   # keygen no longer overwrites a key: a new place each run
-    rc, out = bled("seal", "keygen", "--out", keys)
-    rec("seal keygen", rc == 0, out[-200:])
-    rc, out = bled("seal", "sign", store, "--key", os.path.join(keys, "seal.priv"))
-    rec("seal sign", rc == 0 and "sealed" in out, out[-300:])
-    rc, out = bled("seal", "verify", store, "--pub", os.path.join(keys, "seal.pub"))
-    rec("seal verify", rc == 0, out[-200:])
+    with tempfile.TemporaryDirectory(prefix="bled-demo-keys-") as keys:
+        rc, out = bled("seal", "keygen", "--out", keys)
+        rec("seal keygen", rc == 0, out[-200:])
+        rc, out = bled("seal", "sign", store, "--key", os.path.join(keys, "seal.priv"))
+        rec("seal sign", rc == 0 and "sealed" in out, out[-300:])
+        rc, out = bled("seal", "verify", store, "--pub", os.path.join(keys, "seal.pub"))
+        rec("seal verify", rc == 0, out[-200:])
     rc, out = bled("scan", HERE)
     rec("scan (words that must not be published)", rc == 0 and "0 hit" in out, out[-300:])
     print("TOTAL pass %d fail %d" % (sum(res), len(res) - sum(res)))

@@ -1,58 +1,80 @@
-# 入れ方
+# インストールと移行
 
-Windows x64・Python 3.12で、チェックアウトからの起動と、新規仮想環境へのインストールを試しました。
+[English](install.md) · [クイックスタート](quickstart.ja.md) · [コマンド一覧](reference_cli.ja.md)
 
-## 要る物
+## クローンした場所で実行する
 
-- Python 3.12 以上 (`requires-python = ">=3.12"`)。
-- `docs/quickstart.md` の command には、ほかに要る物が無い。package は必須の依存が無く、これらの command は network も DB も要らない。
-- 任意: `cryptography` (extra の名前は `sign`)。入っていれば、自己検査が内蔵の Ed25519 を、これとも突き合わせる。入っていなければ、署名は内蔵の参照の実装 (RFC 8032) で行う。
-- 機械語の実行系の command (`runtime`・`dev`) は、Windows x64 だけ。ほかの OS では `runtime`・`dev up`・`dev down` は `NOTRUN` (この OS では流せない) を出して、終了コード 2 で止まる。自己検査は (h) を理由つきの `NOTRUN` と数え、終了コードは 0 のまま。`bled run` (参照の実行系) は、どの OS でも動く。
+Python 3.12 以降を使います。基準実行系にはビルド、コンパイラ、DB、パッケージ管理ツール、API キーは不要です。
+`pyproject.toml` のあるディレクトリで実行します。
 
-## 木から流す (この頁を確かめた形)
-
-`bled/` と `pyproject.toml` の在る dir で、または、その dir を `PYTHONPATH` に入れた、どこからでも:
-
-```
-python -X utf8 -B -m bled --help
-python -X utf8 -B -m bled selftest
+```sh
+python --version
+python -m bled demo --no-db --clean
+python -m bled new ../shop --run
 ```
 
-`-X utf8` は Windows の console で文字を読める様にする。`-B` は、木に bytecode を書かない為。どちらも必須ではない。message は英語 (日本語は `BLED_LANG=ja`。全体の図の規則の行は、どちらでも日本語)。
+環境によっては `python` を `python3` や `py -3.12` に置き換えます。
+`python -m bled doctor` で Python、OS、任意のツールを確認できます。
+機械語の実行系や PostgreSQL の警告が出ても、手元の `run` は使えます。
 
-木の外の dir から動かす時は、shell ごとに 1 回、package の場所を設定する (細部は `docs/reference_cli.ja.md`):
+## ほかのディレクトリから使う
 
+現在の端末だけで `PYTHONPATH` を設定する方法があります。クローンした場所で次のいずれかを実行し、
+作業ディレクトリに移動します。
+
+| シェル | コマンド |
+|---|---|
+| bash、zsh | `export PYTHONPATH="$PWD"` |
+| PowerShell | `$env:PYTHONPATH = (Get-Location).Path` |
+| cmd.exe | `set "PYTHONPATH=%CD%"` |
+
+仮想環境にインストールする方法もあります。クローンした場所で作成します。
+
+```sh
+python -m venv .venv
 ```
-# bash・この repository の根 (bled/ の在る dir) から
-export PYTHONPATH=$PWD
-# PowerShell
-$env:PYTHONPATH = (Resolve-Path .).Path
-# cmd.exe
-set PYTHONPATH=%CD%
-```
 
-設定しないと `No module named bled` になる。`python -m bled doctor` は機械を確かめる (Python・OS・署名の library・実行系・PostgreSQL の client・port 8720 と 8723)。`python -m bled new <dir>` は、封まで通る、操作 1 つの雛形を書く。
+bash・zsh は `. .venv/bin/activate`、PowerShell は `.\.venv\Scripts\Activate.ps1`、
+cmd.exe は `.venv\Scripts\activate.bat` で仮想環境を有効にし、次を実行します。
 
-`selftest` は、1 台の機械で、約 30 秒で `PASS 11, FAIL 0, NOTRUN 0` と出した (2026-11-27)。項目 (h) は、機械語の実行系と偽の DB を、port 8720 と 8723 で、ごく短く起こす。ほかの物がその port を使っている間は流さない。
-
-## pip で入れる
-
-`pyproject.toml` は、package 名 `bled` (版 0.0.1・license Apache-2.0)・console script `bled`・標準の build の道具 `setuptools.build_meta` (`setuptools>=77` が要る)・任意の extra `sign` を持つ。
-
-```
+```sh
 python -m pip install .
+bled doctor
+bled demo --example tickets --no-db --clean
 ```
 
-2026-11-28に、新しい仮想環境へ基本パッケージを入れ、リポジトリの外で `bled new shop`、`bled figures emit shop`、`bled figures check` が通りました。pip はビルドに必要な setuptools をパッケージインデックスまたはキャッシュから取得します。
+ビルドには `setuptools>=77` が必要です。pip がビルドツールを取得することがあります。
+オフラインではクローンした場所から直接実行してください。wheel にはデモ 2 組のデータと測定用の雛形が入ります。
+インストール後は `python -m bled` でも `bled` でも同じ CLI を使えます。
+署名を速くする任意の依存は `python -m pip install ".[sign]"`、入力の解析に使う任意の依存は
+`python -m pip install ".[ingest]"` で追加できます。
+機械語の HTTP 実行系は Windows x64 または Linux x86-64 の 64 bit Python が対象です。
+DB も使うデモには PostgreSQL 16 のコマンドラインツールを使います。
 
-任意の署名ライブラリも入れる場合は `python -m pip install ".[sign]"` を使います。
+## 以前のプロジェクトから移行する
 
-## package にまだ無い物
+契約、手順、全体契約、図、試験入力の原本を保存し、変更する前に差分を確認します。
+共有ライブラリと生成するバイナリが変わったため、この版で新しい場所に組み直し、
+[チュートリアル](tutorial.ja.md)に沿って自身の信頼する鍵で改めて承認してください。以前の承認は自動では引き継がれません。
 
-- 出し手は最小。契約と流れから、`examples/notes` の操作の形 (login の門・入力の検査・role の門・読み書き・冪等の鍵・待ちの仕事 1 つ・数の上限の在る繰り返し) の口の binary を作る。ほかの形は `cannot emit` で止まる。
-- `figures check` は、全体の図 4 つを、契約と両方向で突き合わせて検査する。code や実行の記録から図を起こす道具 (`docs/whole_figures.md`) は含まれない。
-- DB の側: `bled guard` は、名前を渡した PostgreSQL 16 に守りを入れる (`python -m bled guard install --port N --db NAME`。既に在る DB は、明示の引数が無ければ消さない)。`python -m bled demo` は、使い捨ての PostgreSQL を作る。`docs/quickstart.ja.md`。
-- `docs/translate.md` の翻訳の compile と逆コンパイルは、研究の code で、package の命令ではない。
-- `examples/notes/world.sql` は見本の世界の SQL の形だけ。DB を起こす命令は無い。
+利用者の情報を読む列は `bled/contract/common.json` の共通の式 `c.ctx` が定めます。
+模擬 DB の `ctx` を指定している場合は、門の印、利用者 ID、テナント ID、役割の配列を JSON で表した文字列の順にします。
 
-測った物と、まだ実装していない所は、`docs/status.md` を見る。
+```json
+{"ctx":{"status":0,"cols":["","u1","t1","[\"reader\"]"]}}
+```
+
+以前のアプリ固有の列を含む試験入力は変換が必要です。独自の DB の文も宣言した列に合わせてください。
+役割の値を読み取った結果が配列でないとき、役割の検査はアクセスを拒否します。
+新しい試験用クラスタへ導入する前に [DB 防御のロール](guard.ja.md) も確認してください。
+
+## 困ったとき
+
+| 症状 | 確認すること |
+|---|---|
+| `No module named bled` | `pyproject.toml` のある場所から実行するか、上記の方法でほかの場所から使えるようにします。 |
+| 古いコマンドが出る | `python -c "import bled; print(bled.__file__)"` で読み込まれた場所を手元で確認します。絶対パスの公開は避けてください。 |
+| 文字化け | UTF-8 の端末を使います。`python -X utf8 -B -m bled ...` なら Python のファイル入出力も UTF-8 になり、バイトコードを保存しません。 |
+| 日本語で使いたい | 環境変数 `BLED_LANG=ja` を設定します。デモや一部の診断は英語です。 |
+| ポートが使用中 | `run` はポートを使いません。`dev up` では `BLED_PORTS` 内の異なる空きポートを 2 つ選び、`dev down --out DIR` で同じ実行先を停止します。 |
+| `initdb` が見つからない | `demo --no-db` を使うか、PostgreSQL の 3 ツールが入ったディレクトリを `--pg-bin` で指定します。 |

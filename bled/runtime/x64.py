@@ -203,6 +203,10 @@ class Asm:
     def call_iat(self, name):                 # FF /2  [rip+disp32]  (IAT の枠を間接に呼ぶ)
         self._inst(b'\xFF', 2, RIP('imp_' + name), 0)
 
+    def syscall(self):                        # 0F 05  (Linux の system call・Windows の call_iat の代わり。elf.py の実行 file だけが使う)
+        self.b += bytes([0x0F, 0x05])
+        self.ninstr += 1
+
     def _rel32(self, opc, target):
         self.b += opc
         pos = len(self.b)
@@ -271,7 +275,7 @@ def _install_trace():
         return w
     for n in ['mov_rr', 'mov_rm', 'mov_mr', 'mov_ri32', 'mov_ri64', 'mov_mi32', 'mov_mi8', 'mov_mr8', 'movzx_rm8', 'lea',
               'alu_rr', 'alu_rm', 'alu_mr', 'alu_ri', 'test_rr', 'shift_ri', 'not_r', 'inc_r', 'dec_m', 'bswap', 'push',
-              'pop', 'rep_stosb', 'ret', 'call_iat', 'call', 'jmp', 'jcc', 'jmp_self']:
+              'pop', 'rep_stosb', 'ret', 'call_iat', 'syscall', 'call', 'jmp', 'jcc', 'jmp_self']:
         setattr(Asm, n, mk(n, getattr(Asm, n)))
 
 

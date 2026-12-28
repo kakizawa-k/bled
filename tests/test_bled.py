@@ -54,7 +54,7 @@ class BledSelfTest(unittest.TestCase):
     def test_h_runtime(self):
         from bled.runtime import control
         if not control.supported():
-            self.skipTest('INFO: runtime is Windows x64 only')
+            self.skipTest('INFO: runtime requires Windows x64 or Linux x86-64')
         n = len(selftest.RES)
         selftest.t_runtime(self.items, self.ctx)
         self.assertTrue(self.last()[1], self.last()[0])
@@ -168,7 +168,7 @@ class BledSelfTest(unittest.TestCase):
 
         def run(f2, roles):
             raw, _names = E.emit(c, f2, no)
-            tk = {"status": 0, "cols": ["", "u1", "t1", "1", None, None, None, json.dumps(roles), "[]", "u1-email", "User One"]}
+            tk = {"status": 0, "cols": ["", "u1", "t1", json.dumps(roles)]}
             r = runref.run_mouth(raw, lib, dict(method="GET", path="/tickets"), {"ctx": tk, "authz_facts": {"status": 0, "cols": ["", "true"]}, "list_all": rows, "list_all_admin": rows}, no)
             return r.get("status"), {x[0] if isinstance(x, (list, tuple)) else x for x in r.get("calls", [])}
         f_owner = copy.deepcopy(f)
@@ -186,6 +186,15 @@ class BledSelfTest(unittest.TestCase):
                 _st, cl = run(f2, roles)
                 self.assertFalse(no["list_all_admin"] in cl and "admin" not in roles, (name, roles))
                 self.assertFalse(no["list_all"] in cl and "agent" not in roles, (name, roles))
+        f_not = copy.deepcopy(f)
+        f_not["main"]["steps"][i] = {"op": "if", "cond": ["not", ["role", "admin"]], "then": [agent], "else": [admin]}
+        self.assertEqual([a for a, b in stages(c, f_not).items() if b != "ok"], [])
+        for bad_roles in (None, 42, True, "xadminx", {"admin": True}):
+            for name, f2 in (("honest", f), ("not_admin", f_not), ("forged", f_forged)):
+                st, cl = run(f2, bad_roles)
+                self.assertEqual(st, 403, (name, bad_roles))
+                self.assertNotIn(no["list_all_admin"], cl, (name, bad_roles))
+                self.assertNotIn(no["list_all"], cl, (name, bad_roles))
         self.assertEqual(run(f, ["agent"])[0], 200)
         self.assertEqual(run(f_none, ["agent"])[0], 403)
         self.assertEqual(run(f_forged, ["agent"])[0], 403)
@@ -371,9 +380,13 @@ class BledSelfTest(unittest.TestCase):
         import socket
         import struct
         from bled.devdb import DevDB, _msg
-        db = DevDB(8724, {5: (0, [b"", b"abc"]), 6: (1, [])})
+        db = DevDB(0, {5: (0, [b"", b"abc"]), 6: (1, [])})
         try:
-            c = socket.create_connection(("127.0.0.1", 8724), timeout=3)
+            address = db.srv.getsockname()
+            with self.assertRaises(OSError):
+                DevDB(address[1])
+            self.assertEqual(db.conns, 0)
+            c = socket.create_connection(address, timeout=3)
             c.sendall(struct.pack(">II", 8, 196608))
             self.assertIn(b"Z", c.recv(200))
 

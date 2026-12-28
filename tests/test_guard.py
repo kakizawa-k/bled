@@ -126,6 +126,19 @@ class Guard(unittest.TestCase):
     def test_check_clean(self):
         self.assertTrue(self.res["ok"], self.res)
 
+    def test_request_state_belongs_to_the_entry_point(self):
+        sql = """
+            select count(*), bool_and(has_function_privilege('bled_call', p.oid, 'execute')),
+                   bool_or(has_function_privilege('bled_exec', p.oid, 'execute'))
+            from pg_proc p
+            where p.pronamespace = 'bled'::regnamespace
+              and p.proname in ('_reset_state','_claims','_open','_bind','_gate_set','_enter','_record','_sql')
+        """
+        self.assertEqual(pg.scalar(self.port, DB, ADMIN, sql), "8|t|f")
+        self.assertEqual(pg.scalar(self.port, DB, ADMIN,
+                         "select pg_get_userbyid(proowner) from pg_proc "
+                         "where oid='api.call(text,integer,jsonb)'::regprocedure"), "bled_call")
+
     def test_statement_that_does_not_prepare(self):
         """the entrance prepares a statement only on its first call: a statement that does not parse used to pass install and check"""
         self.assertEqual(install.statements_not_preparing(self.port, DB, ADMIN), [])

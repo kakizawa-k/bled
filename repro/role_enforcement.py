@@ -67,7 +67,7 @@ def main():
     req = dict(method="GET", path="/tickets")
 
     def db_for(roles):
-        t = {"status": 0, "cols": ["", "u1", "t1", "1", None, None, None, json.dumps(roles), "[]", "u1-email", "User One"]}
+        t = {"status": 0, "cols": ["", "u1", "t1", json.dumps(roles)]}
         return {"ctx": t, "authz_facts": yes, "list_all": rows_a, "list_all_admin": rows_b}
 
     def flow(repl, pre=()):

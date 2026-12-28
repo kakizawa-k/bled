@@ -35,12 +35,22 @@ ESC_TEXT = "".join(ESC)
 # bool の文字列の表 (1 つ 8 byte: [長さ][16 = true / 0 = false][文字 6 byte まで])
 BT_TEXT = "".join(chr(len(w)) + chr(16 * v) + w + "\x00" * (6 - len(w)) for w, v in
                   (("1", 1), ("true", 1), ("on", 1), ("yes", 1), ("t", 1), ("y", 1), ("0", 0), ("false", 0), ("off", 0), ("no", 0), ("f", 0), ("n", 0)))
-# ctx の dict の表 (1 つ = [種類][列][key の長さ][key]・種類 0 = text の列 (STR)・1 = 10 進の列 (INT)・2 = JSON の列・3 = NONE・4 = FALSE。順は WAT の ctx_build と同じ)
-CT_ENT = [(0, 0, "user_id"), (0, 1, "tenant_id"), (1, 2, "clearance_lv"), (2, 6, "roles"), (2, 7, "departments"), (0, 8, "email"), (0, 9, "name"),
-          (4, 0, "mfa_verified"), (4, 0, "requires_mfa"), (3, 0, "token_iat"), (3, 0, "native_device_id"), (4, 0, "native_device_key_bound"), (3, 0, "native_family_id"),
-          (3, 0, "session_id"), (3, 0, "token_exp"), (3, 0, "impersonation_session_id"), (3, 0, "impersonation_staff_id"), (3, 0, "impersonation_scope")]
+# ctx の dict の表 (1 つ = [種類][列][key の長さ][key]・種類 0 = text の列 (STR)・1 = 10 進の列 (INT)・2 = JSON の列)。
+# 共通の表 (bled/contract/common.json) の式 c.ctx の列 (cols・col_types) から出す (ctx の形は、そこ 1 か所。ここに欄の名前を並べない)。
+CT_KIND = {"text": 0, "int": 1, "json": 2}
+
+
+def ctx_table(common=None):
+    from bled.chain.chain import Ctx
+    e = next(x for x in (common or Ctx().common)["exprs"] if x["key"] == "ctx")
+    bad = [(c, t) for c, t in zip(e["cols"], e["col_types"]) if t not in CT_KIND]
+    if bad or len(e["cols"]) != len(e["col_types"]) or not e["cols"]:
+        raise ValueError("common expression ctx: the shared part reads only the column types %s; got %r" % (sorted(CT_KIND), list(zip(e["cols"], e["col_types"]))))
+    return [(CT_KIND[t], i, c) for i, (c, t) in enumerate(zip(e["cols"], e["col_types"]))]
+
+
+CT_ENT = ctx_table()
 CT_TEXT = "".join(chr(k) + chr(c) + chr(len(n)) + n for k, c, n in CT_ENT)
-assert len(CT_ENT) == 18
 
 # ほかの部品・bledlib の手続きの署名 (rvc が呼ぶ時に要る)
 EXT_SIGS = dict(
@@ -335,21 +345,16 @@ def rv_ctx_build():
     d = v_dict()
     t = S(@CT@)
     i = 0
-    while i < 18:
+    while i < @CTN@:
         k = ld8(t)
         n = ld8(t, 2)
-        if k < 3:
-            p, l, nl = ap_cell(ld8(t, 1))
-            if k == 0:
-                h = v_lit(p, l)
-            elif k == 1:
-                h = v_int(ap_dec(p, l))
-            else:
-                h = v_from_json(p, l)
-        elif k == 3:
-            h = NONE
+        p, l, nl = ap_cell(ld8(t, 1))
+        if k == 0:
+            h = v_lit(p, l)
+        elif k == 1:
+            h = v_int(ap_dec(p, l))
         else:
-            h = FALSE
+            h = v_from_json(p, l)
         v_dset(d, v_lit(t + 3, n), h)
         t = t + 3 + n
         i = i + 1
@@ -1122,7 +1127,7 @@ def _small(src):
 def _src():
     out = []
     for s in (SRC, SRC2):
-        s = s.replace("@VT@", repr(VT_TEXT)).replace("@ESC@", repr(ESC_TEXT)).replace("@BT@", repr(BT_TEXT)).replace("@CT@", repr(CT_TEXT))
+        s = s.replace("@VT@", repr(VT_TEXT)).replace("@ESC@", repr(ESC_TEXT)).replace("@BT@", repr(BT_TEXT)).replace("@CT@", repr(CT_TEXT)).replace("@CTN@", str(len(CT_ENT)))
         out.append(_small(s))
     return out
 

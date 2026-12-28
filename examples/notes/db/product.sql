@@ -30,6 +30,7 @@ GRANT SELECT, INSERT, DELETE ON app.notes TO bled_exec;
 GRANT UPDATE (title, pinned) ON app.notes TO bled_exec;
 GRANT SELECT, INSERT ON app.idempotency_keys, app.outbox, app.jobs, app.audit_log TO bled_exec;
 GRANT SELECT ON app.tenant_hold TO bled_exec;
+GRANT EXECUTE ON FUNCTION bled.actor() TO bled_exec;   -- the guard gives bled_exec no function of schema bled by default: the facts functions are granted by name
 ALTER TABLE app.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.idempotency_keys ENABLE ROW LEVEL SECURITY;
@@ -49,7 +50,7 @@ CREATE POLICY tenant_isolation ON app.notes USING (tenant_id = current_setting('
 
 -- (3) the two common expressions (they are in no contract)
 INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES
- (1,    'r', 'select a.user_id, a.tenant_id, a.role from bled.actor() a', 'c.ctx: who the ticket is'),
+ (1,    'r', 'select a.user_id, a.tenant_id, json_build_array(a.role)::text as roles from bled.actor() a', 'c.ctx: who the ticket is (the same statement as bled/contract/common.json)'),
  (3,    'a', $q$with w as (insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, created_at) values (bled.tenant(), bled.ticket_user(), 'permission', 'denied', 'failure', 'note', $1->>0, now()) returning 1) select count(*) as n from w$q$, 'c.audit_perm');
 
 -- (4) rules of the two common expressions (they are in no contract). The others are generated from the contracts: python -m bled.guard gen-checks.

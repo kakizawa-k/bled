@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 from bled.figures import pair, wf_form, whole
 from bled.i18n import t
+from bled.project import parse_json
 
 
 def _render(name, form, expected, figure):
@@ -48,8 +49,10 @@ def _update(directory, contracts):
     changes = {}
     for name in whole.FIG_NAMES:
         path = directory / (name + ".json")
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError("expected a regular figure file: %s" % path)
         before = path.read_bytes() if path.exists() else None
-        figure = (json.loads(before.decode("utf-8")) if before is not None else
+        figure = (parse_json(before.decode("utf-8-sig"), path) if before is not None else
                   {"form": form["form"], "figure": name, "elements": []})
         if figure["form"] != form["form"] or figure["figure"] != name or not isinstance(figure["elements"], list):
             raise ValueError("invalid figure: %s" % path)
@@ -108,6 +111,8 @@ def _writer_lock(directory):
 def update(project, validate):
     project = Path(project)
     directory = project / "figures"
+    if directory.is_symlink() or directory.is_junction():
+        raise ValueError("expected a local figures directory")
     with _writer_lock(directory):
         contracts, errors = whole.project_contracts(project, validate)
         if errors:

@@ -1,4 +1,4 @@
-"""launcher.py -- 機械語の親 (bin\bled_parent_<tag>.exe) を起こす・止める・pid を読む。試験の道具 (Python)。
+"""launcher.py -- 機械語の親 (bin/bled_parent_<tag>[.exe]) を起こす・止める・pid を読む。試験の道具 (Python)。
 親は標準出力に S<番号> <pid> (起こした)・X<番号> <pid> <終了コード> (終わった)・F<番号> (起こせない) を 1 行ずつ書く。この log を読めば、働き手の今の pid が分かる。
 起こした後の実行系 (親 + 働き手) の側に Python の process は無い (Python は起こすだけ・すぐ手を離す)。"""
 import json
@@ -10,12 +10,14 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from bled.i18n import t
-from bled.runtime.proc import RUN, BIN, port_open, pid_alive
-from bled.runtime import rtparent
+from bled.runtime import proc
+from bled.runtime.proc import port_open, pid_alive
+from bled.runtime import osplat
 
 
 def logpath(tag):
-    return RUN / ('mp_%s.log' % tag)
+    proc.check_tag(tag)
+    return proc.RUN / ('mp_%s.log' % tag)
 
 
 def parse_log(tag):
@@ -37,7 +39,8 @@ def parse_log(tag):
 
 
 def pids(tag):
-    pf = RUN / ('mp_%s.pid' % tag)
+    proc.check_tag(tag)
+    pf = proc.RUN / ('mp_%s.pid' % tag)
     if not pf.exists():
         return None
     workers, spawned, exits, fails = parse_log(tag)
@@ -46,24 +49,32 @@ def pids(tag):
 
 
 def start(workers=8, port=8473, exe=None, tag='main', mut='', kill_on_close=False, mem_mb=256, wait=15, restart_ms=50, quiet=False):
-    exe = os.path.abspath(exe or str(BIN / 'bled_rt.exe'))
-    RUN.mkdir(parents=True, exist_ok=True)
-    BIN.mkdir(parents=True, exist_ok=True)
-    if port_open(port):
-        raise SystemExit(t('port %d is already listening (not starting)', 'port %d は既に待ち受けている (起こさない)') % port)
+    proc.check_tag(tag)
+    proc.check_workers(workers)
+    if port not in proc.ALLOWED_PORTS:
+        raise ValueError("port outside " + proc.port_range_text())
+    exe = os.path.abspath(exe or str(proc.BIN / osplat.P.exe('bled_rt')))
+    if not os.path.isfile(exe):
+        raise ValueError(t("runtime not built: %s", "実行系がまだ無い: %s") % exe)
+    if (proc.RUN / ("mp_%s.pid" % tag)).exists():
+        raise ValueError(t("runtime tag already in use. Stop it first: %s", "使用中のタグ。先に止める: %s") % tag)
+    proc.RUN.mkdir(parents=True, exist_ok=True)
+    proc.BIN.mkdir(parents=True, exist_ok=True)
+    if not proc.port_available(port):
+        raise ValueError(t('port %d is already listening (not starting)', 'port %d は既に待ち受けている (起こさない)') % port)
     muts = [m for m in mut.split(',') if m]
     if kill_on_close:
         muts.append('killjob')
-    pexe = str(BIN / ('bled_parent_%s.exe' % tag))
-    info = rtparent.build_parent(pexe, exe, workers=workers, port=port, mem_mb=mem_mb, mut=muts, restart_ms=restart_ms)
+    muts = osplat.P.parent_muts(muts)              # Linux の親は killpar (PR_SET_PDEATHSIG) の名で知っている
+    pexe = str(proc.BIN / osplat.P.exe('bled_parent_%s' % tag))
+    info = osplat.P.parent.build_parent(pexe, exe, workers=workers, port=port, mem_mb=mem_mb, mut=muts, restart_ms=restart_ms)
     for ext in ('.pid', '.port'):
-        (RUN / ('mp_%s%s' % (tag, ext))).unlink(missing_ok=True)
+        (proc.RUN / ('mp_%s%s' % (tag, ext))).unlink(missing_ok=True)
     logpath(tag).unlink(missing_ok=True)
-    out = open(logpath(tag), 'ab')
-    p = subprocess.Popen([pexe], stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=0x00000008 | 0x00000200 | 0x08000000, close_fds=True)
-    out.close()
-    (RUN / ('mp_%s.pid' % tag)).write_text(str(p.pid))
-    (RUN / ('mp_%s.port' % tag)).write_text(str(port))
+    with open(logpath(tag), 'ab') as out:
+        p = subprocess.Popen([pexe], stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, **osplat.P.detach_kw())
+    (proc.RUN / ('mp_%s.pid' % tag)).write_text(str(p.pid))
+    (proc.RUN / ('mp_%s.port' % tag)).write_text(str(port))
     t0 = time.time()
     while time.time() - t0 < wait:
         if port_open(port):
@@ -72,36 +83,29 @@ def start(workers=8, port=8473, exe=None, tag='main', mut='', kill_on_close=Fals
                 time.sleep(0.2)
                 return p.pid
         if p.poll() is not None:
-            raise SystemExit(t('the parent ended: exit code %s log=%r', '親が終わった: 終了コード %s log=%r') % (p.returncode, logpath(tag).read_text(errors='replace')[-300:]))
+            stop(tag)
+            raise ValueError(t('the parent ended: exit code %s log=%r', '親が終わった: 終了コード %s log=%r') % (p.returncode, logpath(tag).read_text(errors='replace')[-300:]))
         time.sleep(0.05)
-    raise SystemExit(t('the runtime does not listen (parent pid %d): see its log in the run directory', '待ち受けが開かない (親 pid %d)') % p.pid)
+    stop(tag)
+    raise ValueError(t('the runtime does not listen (parent pid %d): see its log in the run directory', '待ち受けが開かない (親 pid %d)') % p.pid)
 
 
-def _image_ok(pid):
-    """止めてよいのは、command line の実行 file の path が、この dir の bin の下の物だけ (名前だけでは止めない。)"""
-    r = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d').CommandLine" % pid], capture_output=True, text=True, errors='replace', timeout=30)
-    bs = chr(92)
-    p = (r.stdout or '').strip().lower().replace('/', bs)
-    return bool(p) and str(BIN).lower().replace('/', bs) in p
+def _image_ok(pid, tag, parent=False):
+    stem = ('bled_parent_' if parent else 'bled_rt_') + tag
+    return osplat.P.is_image(pid, proc.BIN / osplat.P.exe(stem))
 
 
 def _sweep(tag):
     """親を止めた後に生まれた働き手 (log に S が残らなかった物) の取りこぼしを、この tag の実行 file (bin/bled_rt_<tag>.exe) を command line に持つ process だけ、pid で止める"""
     out = []
-    bs = chr(92)
-    key = str(BIN / ('bled_rt_%s.exe' % tag)).lower().replace('/', bs)
+    key = osplat.P.norm(proc.BIN / osplat.P.exe('bled_rt_%s' % tag))
     for _ in range(3):
-        r = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId);;$($_.CommandLine)\" }"], capture_output=True, text=True, errors='replace', timeout=30)
-        pids = []
-        for ln in (r.stdout or '').splitlines():
-            if ';;' in ln:
-                a, b = ln.split(';;', 1)
-                if key in b.lower().replace('/', bs):
-                    pids.append(int(a))
+        pids = [pid for pid, cl in osplat.P.procs()
+                if osplat.P.norm(cl).strip('"') == key and _image_ok(pid, tag)]
         if not pids:
             break
         for pid in pids:
-            subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
+            osplat.P.kill(pid)
             out.append(t('leftover pid=%d', '取りこぼし pid=%d') % pid)
         time.sleep(0.2)
     return out
@@ -112,6 +116,11 @@ def stop(tag='main'):
     if not d:
         return t('%s: no pid file (nothing to stop)', '%s: pid file なし') % tag
     msgs = []
+    if d["sup"] <= 0:
+        raise ValueError("invalid supervisor PID")
+    if pid_alive(d["sup"]) and not _image_ok(d["sup"], tag, parent=True) and pid_alive(d["sup"]):
+        raise ValueError(t("Supervisor PID does not match this run. No signal sent.",
+                           "この起動先と親の PID が合わない。停止信号は送っていない。"))
     # 親を先に止める (起こし直されないように)・次に働き手 (log の pid の中で、今も生きていて image が bled_ の物だけ)
     allw = set(d['workers'].values())
     f = logpath(tag)
@@ -121,15 +130,19 @@ def stop(tag='main'):
             if m:
                 allw.add(int(m.group(1)))
     for who, pid in [(t('parent', '親'), d['sup'])] + [(t('worker', '働き手'), p) for p in sorted(allw)]:
-        if pid_alive(pid) and _image_ok(pid):
-            subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
+        if pid_alive(pid) and _image_ok(pid, tag, parent=pid == d["sup"]):
+            osplat.P.kill(pid)
             msgs.append('%s pid=%d' % (who, pid))
     t0 = time.time()
     while time.time() - t0 < 8 and (port_open(d.get('port') or 0) or any(pid_alive(p) for p in allw) or pid_alive(d['sup'])):
         time.sleep(0.05)
     msgs += _sweep(tag)
+    if ((pid_alive(d["sup"]) and _image_ok(d["sup"], tag, parent=True))
+            or any(pid_alive(pid) and _image_ok(pid, tag) for pid in allw)):
+        raise ValueError(t("a runtime process is still running. The PID file has been kept.",
+                           "実行系がまだ動いているため PID ファイルを保持した。"))
     for ext in ('.pid', '.port'):
-        (RUN / ('mp_%s%s' % (tag, ext))).unlink(missing_ok=True)
+        (proc.RUN / ('mp_%s%s' % (tag, ext))).unlink(missing_ok=True)
     return t('%s: stopped (%s)', '%s: 止めた (%s)') % (tag, ', '.join(msgs) or t('nothing left', '何も残っていない'))
 
 

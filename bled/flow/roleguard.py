@@ -10,15 +10,20 @@
 ["ctx"] が返す値を、流れが setitem で書き換えても、確かめが読む欄は変わらない。"""
 from __future__ import annotations
 
+ROLES = "roles"                                                  # 券の役の一覧の欄の名前 (共通の表の式 c.ctx の列。JSON の list)。出し手・共有の部品・試験は、ここから取る
 CALL_KINDS = ("rows", "write", "outbox", "enqueue", "audit")     # 契約の式を呼ぶ、流れの式の種類
-HIDDEN_LIST = "\0roles:list"                                     # 隠しの欄: 券の roles が list か (入口で 1 回だけ)。list でなければ、どの役も「無い」(文字列の部分一致・dict の key で通さない)
 HIDDEN = "\0role:"                                                # 隠しの欄の名前の頭 (+ 役の名前)。入口で「券の役に、その役が在るか」を 1 回だけ置く
 
 
-def list_tag():
-    """「list か」の型の番号 (流れの isinst の list と同じ物。出し手と読み手が、ここから取る)。"""
-    from bled.flow.check_figure import ISINST
-    return ISINST["list"]
+def ctx_roles_error(common):
+    """共通の表の式 c.ctx が、役の一覧 (ROLES・型 json) を列に持たなければ、その訳 (持てば None)。役を持つ契約を出す前に、出し手が確かめる。"""
+    e = next((x for x in (common or {}).get("exprs", []) if x.get("key") == "ctx"), None)
+    if e is None:
+        return "the common table has no expression ctx"
+    cols, types = e.get("cols") or [], e.get("col_types") or []
+    if ROLES not in cols or cols.index(ROLES) >= len(types) or types[cols.index(ROLES)] != "json":
+        return "the common expression ctx has no column %r of type json (the roles of the ticket as a list); it has %r" % (ROLES, list(zip(cols, types)))
+    return None
 
 
 def expr_roles(contract):

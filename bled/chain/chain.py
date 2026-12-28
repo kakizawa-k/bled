@@ -510,7 +510,7 @@ def lib_check(lib_raw):
         len(raw), len(want), REEMIT.first_diff(raw, want))
 
 
-def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit_fn=None, shared=None, since=None):
+def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit_fn=None, shared=None, since=None, *, cache_tags=True, exclusive=False):
     """items = [dict(op, contract, figure, raw, names, exprno)]。入れてよい口だけを out_dir に書く。
     戻り = dict(ok, admitted [op], rejected [(op, 段, 文)], whole, store, reused, rechecked)。全体の図の検査が落ちたら ok = False (何も書かない)。
     共有の部品が、今の package から作り直した物と違う時は、ok = False (何も書かない。理由は lib と whole の note・標準 error)。
@@ -580,9 +580,9 @@ def build_store(items, out_dir, ctx, lib_raw, whole_cmd=None, budget=None, admit
     res = dict(ok=wst in (OK, ABSENT) and (not rejected or not gate_on("rejected")), admitted=[a["op"] for a in admitted], rejected=rejected, whole=dict(status=wst, note=wmsg), store=str(out), reused=reused, rechecked=len(items) - reused)
     if not res["ok"]:
         return res
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=not exclusive)
     meta, pack, name_tabs, name_idx = [], [], [], {}
-    key = _since_key(create=True)
+    key = _since_key(create=True) if cache_tags else None
     allow_buf = bytearray()
     for a in sorted(admitted, key=lambda x: mouth_id(x["raw"])):
         mid = mouth_id(a["raw"])

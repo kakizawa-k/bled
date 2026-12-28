@@ -11,18 +11,6 @@ import sys
 from bled.i18n import t
 
 
-def _port_free(port):
-    import socket
-    s = socket.socket()
-    try:
-        s.bind(("127.0.0.1", port))
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
-
-
 def checks():
     """[(level, label, detail, fix)]: level = OK / WARN / MISSING (MISSING = a required item)."""
     out = []
@@ -39,21 +27,26 @@ def checks():
     from bled.runtime import control
     ok = control.supported()
     out.append(("OK" if ok else "WARN", "machine-code runtime",
-                t("available (Windows x64)", "使える (Windows x64)") if ok else t("not available on this OS: `bled run` (reference runtime) works instead", "この OS では使えない: 代わりに `bled run` (参照の実行系)"),
+                t("available (%s)", "使える (%s)") % ("Linux x86-64" if sys.platform.startswith("linux") else "Windows x64") if ok else t("not available on this OS: `bled run` (reference runtime) works instead", "この OS では使えない: 代わりに `bled run` (参照の実行系)"),
                 ""))
     out.append(("OK", "reference runtime", t("available (any OS, no database needed)", "使える (どの OS でも・DB 不要)"), ""))
-    for tool in ("psql", "pg_ctl"):
+    for tool in ("initdb", "pg_ctl", "psql"):
         p = shutil.which(tool)
-        out.append(("OK" if p else "WARN", "PostgreSQL client: " + tool, p or t("not found on PATH", "PATH に無い"),
-                    "" if p else t("only `bled guard` against a real database needs it", "実 DB に `bled guard` を流す時だけ要る")))
+        out.append(("OK" if p else "WARN", "PostgreSQL: " + tool, t("found on PATH", "PATH にある") if p else t("not found on PATH", "PATH に無い"),
+                    "" if p else t("optional for the database demo. Use demo --no-db to skip it", "実 DB のデモ用。demo --no-db なら不要")))
     if ok:
         from bled.cli import _env_port
         from bled.runtime import proc
         ports = (_env_port("BLED_PORT", 8720), _env_port("BLED_DB_PORT", 8723))
-        busy = [str(p) for p in ports if not _port_free(p)]
-        out.append(("OK" if not busy else "WARN", "ports %d, %d (dev up; allowed %s)" % (ports + (proc.port_range_text().split(" ")[0],)),
-                    t("free", "空き") if not busy else t("in use: %s", "使用中: %s") % ", ".join(busy),
-                    "" if not busy else t("stop what uses them, or choose others: `bled dev up --port N --db-port M` or the env BLED_PORT, BLED_DB_PORT", "使っている物を止めるか、--port・--db-port を変える")))
+        if ports[0] == ports[1] or any(p not in proc.ALLOWED_PORTS for p in ports):
+            detail = t("choose two distinct ports in the allowed range", "許可範囲内で異なる 2 ポートを選ぶ")
+        else:
+            busy = [str(p) for p in ports if not proc.port_available(p)]
+            detail = t("in use: %s", "使用中: %s") % ", ".join(busy) if busy else ""
+        out.append(("WARN" if detail else "OK", "ports %d, %d (dev up, allowed %s)" % (ports + (proc.port_range_text(),)),
+                    detail or t("free", "空き"),
+                    t("choose --port N --db-port M or set BLED_PORT and BLED_DB_PORT",
+                      "--port と --db-port か BLED_PORT と BLED_DB_PORT を指定する") if detail else ""))
     out.append(("OK", "message language",
                 t("English (BLED_LANG=ja for Japanese)", "日本語 (BLED_LANG=ja)"), ""))
     return out

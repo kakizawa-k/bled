@@ -2,8 +2,25 @@
 
 `python -m bled guard install | check | attack | selfmod` (and `python -m bled demo` for a five-minute walk). This page covers two things the tool does not do for you: splitting the connecting role from the running role, and putting the machine-code runtime behind a connection pooler.
 
-Five operation tests ran against fresh PostgreSQL 16.15 and 18.6 clusters on 2026-11-28. They covered installation, tenant-scoped reads, creation of a note with its audit record, role checks on deletion, and the remaining sample operations. The CI workflow runs these five tests on both major versions.
+Five operation tests ran against fresh PostgreSQL 16.15 and 18.6 clusters on 2026-11-28. They covered installation, tenant-scoped reads, creation of a note with its audit record, role checks on deletion, and the remaining sample operations.
 
+## Current demo and execution privileges
+
+Start with `python -m bled demo --no-db --clean` for an offline trial. To include
+PostgreSQL, use `python -m bled demo --pg-bin <bin-directory> --clean`. The demo
+creates its own cluster. `guard install` also changes cluster roles and privileges.
+Use a dedicated disposable cluster without shared or valuable data.
+
+| Role | Responsibility |
+|---|---|
+| `bled_owner` | Owns the guard tables and request-state functions. |
+| `bled_call` | Owns `api.call` and calls the functions that update request state. |
+| `bled_exec` | Runs operation expressions and hooks with named helpers and table grants. |
+
+These three internal roles are independent of the optional `--split` connection setup.
+An in-place migration of an older installation is untested. Check the SQL, grants and
+`c.ctx` column order in a fresh test environment. [Rebuild and approve](install.md)
+with the current definitions.
 
 ## What the guard does, and what it does not
 

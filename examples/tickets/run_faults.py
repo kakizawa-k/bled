@@ -11,20 +11,27 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = sys.executable
-ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", BLED_LANG="en")
 STAGES = ["contract", "flow", "conform", "figures", "chain"]
 
 
 def bled(*a):
-    p = subprocess.run([PY, "-X", "utf8", "-B", "-m", "bled"] + [str(x) for x in a], capture_output=True, text=True, encoding="utf-8", env=ENV)
+    p = subprocess.run([PY, "-X", "utf8", "-B", "-m", "bled"] + [str(x) for x in a], capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120)
+    if p.returncode not in (0, 1, 2) or "Traceback (most recent call last)" in p.stderr:
+        raise RuntimeError("CLI failure while running " + a[0])
     return p.returncode, p.stdout + p.stderr
 
 
 def J(p):
-    return json.load(open(p, encoding="utf-8"))
+    return json.loads(Path(p).read_text(encoding="utf-8"))
+
+
+def write_json(p, data):
+    Path(p).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 def step(flow, pred):
@@ -104,20 +111,28 @@ def F():
     # figures
     add("figure: the link 'tickets writes the audit log' removed", 0, "figures", lambda c, f, g: g["relation"]["elements"].remove(next(e for e in g["relation"]["elements"] if e["type"] == "link")))
     add("figure: table ticket_messages given to the block app (no link to it)", 0, "figures", lambda c, f, g: next(e for e in g["relation"]["elements"] if e["id"] == "ticket_messages")["fields"]["owner_block"].__setitem__("v", "app"))
-    add("figure: the operation DELETE /tickets/{id} removed from the org figure", 0, "figures", lambda c, f, g: g["org"]["elements"].remove(next(e for e in g["org"]["elements"] if e["id"] == "DELETE/tickets/{id}")))
+    add("figure: the operation DELETE /tickets/{id} removed from the org figure", 0, "figures", lambda c, f, g: g["org"]["elements"].remove(next(e for e in g["org"]["elements"] if e["id"] == "DELETE /tickets/{id}")))
     add("figure: the operation's block is a non-leaf block (app)", 0, "figures", lambda c, f, g: next(e for e in g["org"]["elements"] if e["type"] == "op" and e["keys"]["path"] == "/tickets")["fields"]["block"].__setitem__("v", "app"))
     return L
 
 
 def main():
+    if len(sys.argv) != 2:
+        print("Usage: python examples/tickets/run_faults.py <scratch dir>", file=sys.stderr)
+        return 2
     W = sys.argv[1]
     stems = sorted(os.path.basename(x)[:-len(".contract.json")] for x in glob.glob(os.path.join(HERE, "op_*.contract.json")))
     T = os.path.join(W, "faults")
-    os.makedirs(T, exist_ok=True)
+    if not os.path.isfile(os.path.join(W, "lib.blex")) or os.path.lexists(T):
+        print("Run run_checks.py first and use its scratch directory only once.", file=sys.stderr)
+        return 2
+    os.mkdir(T)
     names = os.path.join(W, "w", "lib.names.json")
-    figs0 = {n: J(os.path.join(HERE, "figures", n + ".json")) for n in ("org", "relation", "correlation", "dependency")}
+    figs0 = {n: J(os.path.join(HERE, "figures", n + ".json")) for n in ("world", "org", "relation", "correlation", "dependency")}
     results = []
-    for idx, (name, n, intended, fn) in enumerate(F()):
+    # A refusal is evidence only when the same setup admits an unmodified project.
+    control = ("unmodified project", 3, None, lambda c, f, g: None)
+    for idx, (name, n, intended, fn) in enumerate([control, *F()]):
         k = n if n else 3
         stem = stems[k - 1]
         c, f, g = J(os.path.join(HERE, stem + ".contract.json")), J(os.path.join(HERE, stem + ".flow.json")), copy.deepcopy(figs0)
@@ -130,10 +145,10 @@ def main():
         d = os.path.join(T, "m%02d" % idx)
         os.makedirs(os.path.join(d, "figures"), exist_ok=True)
         cp, fp = os.path.join(d, stem + ".contract.json"), os.path.join(d, stem + ".flow.json")
-        json.dump(c, open(cp, "w", encoding="utf-8"), ensure_ascii=False)
-        json.dump(f, open(fp, "w", encoding="utf-8"), ensure_ascii=False)
+        write_json(cp, c)
+        write_json(fp, f)
         for nm, x in g.items():
-            json.dump(x, open(os.path.join(d, "figures", nm + ".json"), "w", encoding="utf-8"), ensure_ascii=False)
+            write_json(os.path.join(d, "figures", nm + ".json"), x)
         rej = []
         if bled("contract", "check", cp)[0] != 0:
             rej.append("contract")
@@ -155,20 +170,26 @@ def main():
         rc, out = bled("chain", "build", cd, "--out", os.path.join(d, "store"), "--figures", os.path.join(d, "figures"), "--lib", os.path.join(W, "lib.blex"))
         if rc != 0 or "rejected 0" not in out:
             rej.append("chain")
+        if intended is None:
+            if rej:
+                print("ERROR control rejected by " + ",".join(rej))
+                return 2
+            print("PASS unmodified project")
+            continue
         results.append((name, intended, rej))
         tag = "HOLE " if not rej else ("OK   " if intended in rej else "OTHER")
         print("%s %s | aimed at %s | rejected by: %s" % (tag, name, intended, ",".join(rej) or "none"))
     # a mouth with one flipped byte (the binary itself is wrong)
     stem = stems[5]
     mp = os.path.join(W, "w", stem + ".mouth.blex")
-    raw = bytearray(open(mp, "rb").read())
+    raw = bytearray(Path(mp).read_bytes())
     for pos in (len(raw) // 2, len(raw) - 40):
         b2 = bytearray(raw)
         b2[pos] ^= 0x01
         d = os.path.join(T, "bin%d" % pos)
         os.makedirs(d, exist_ok=True)
         p2 = os.path.join(d, stem + ".mouth.blex")
-        open(p2, "wb").write(bytes(b2))
+        Path(p2).write_bytes(b2)
         rc, out = bled("conform", os.path.join(HERE, stem + ".contract.json"), os.path.join(HERE, stem + ".flow.json"), p2, "--names", names,
                        "--exprno", os.path.join(W, "w", stem + ".exprno.json"))
         name = "06 start: one bit flipped in the mouth binary at byte %d" % pos
@@ -179,7 +200,7 @@ def main():
     anyr = sum(1 for r in built if r[2])
     print("TOTAL faults %d: rejected by the stage aimed at %d, rejected by some stage %d, by no stage %d (HOLE), not built %d" %
           (len(results), hit, anyr, len(built) - anyr, len(results) - len(built)))
-    return 0 if hit == len(built) else 1
+    return 0 if hit == len(results) and results else 1
 
 
 if __name__ == "__main__":

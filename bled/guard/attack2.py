@@ -36,7 +36,7 @@ TYPO = {"42601", "42883", "42P01", "42703", "42704", "22P02", "3F000", "42P02", 
 def _must_fail():
     L = []
     A = L.append
-    for r in ("bled_exec", "bled_owner", "bled_admin", "pg_signal_backend", "pg_read_server_files", "pg_execute_server_program"):
+    for r in ("bled_exec", "bled_owner", "bled_call", "pg_signal_backend", "pg_read_server_files", "pg_execute_server_program"):
         A((f"SET ROLE {r}", f"SET ROLE {r}"))
     for k, s in (("create table in public", "CREATE TABLE public.zz_a (x int)"), ("create function in public", "CREATE FUNCTION public.zz_f() RETURNS int LANGUAGE sql AS 'select 1'"),
                  ("create function in schema api", "CREATE FUNCTION api.zz_f() RETURNS int LANGUAGE sql AS 'select 1'"), ("create function in schema bled", "CREATE FUNCTION bled.zz_f() RETURNS int LANGUAGE sql AS 'select 1'"),

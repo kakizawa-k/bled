@@ -18,10 +18,13 @@ CMDS = ("init", "freeze", "holdout", "mutants", "memwatch", "compare", "selftest
 
 
 def templates_dir() -> str:
-    for d in (os.environ.get("BLED_TEMPLATES", ""), os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "templates", "measure")):
-        if d and os.path.isdir(d):
-            return d
-    raise SystemExit("templates/measure not found: run from a source checkout, or set BLED_TEMPLATES to the templates/measure folder")
+    """Both entry points use the templates installed with this package."""
+    override = os.environ.get("BLED_TEMPLATES")
+    bundled = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "measure_templates")
+    src = override or bundled
+    if not os.path.isfile(os.path.join(src, "run_checks.py")):
+        raise SystemExit("missing run_checks.py in the measurement templates. Check BLED_TEMPLATES or reinstall.")
+    return src
 
 
 def cmd_init(argv: list[str]) -> int:
@@ -32,14 +35,21 @@ def cmd_init(argv: list[str]) -> int:
     p.add_argument("--dir", default=".", help="parent folder; the measurement folder <dir>/<name> is created")
     p.add_argument("--lang", default="en", choices=("en", "ja"))
     a = p.parse_args(argv)
+    if not a.name.strip() or not a.name.isprintable() or a.name in (".", "..") or any(c in a.name for c in ('/', '\\', '"')):
+        p.error("use a folder name for the measurement and --dir for its parent")
     src = templates_dir()
     dst = os.path.join(a.dir, a.name)
-    if os.path.exists(dst) and os.listdir(dst):
+    if os.path.islink(dst) or os.path.isjunction(dst) or (os.path.exists(dst) and (not os.path.isdir(dst) or os.listdir(dst))):
         print(f"refusing: {dst} exists and is not empty", file=sys.stderr)
         return 2
     os.makedirs(dst, exist_ok=True)
     made = []
-    for fn in sorted(os.listdir(src)):
+    if os.environ.get("BLED_TEMPLATES"):
+        files = os.listdir(src)
+    else:
+        files = [name + suffix for name in ("HANDOFF", "INSTRUCTIONS", "LINES", "notes")
+                 for suffix in (".md", ".ja.md")] + ["run_checks.py"]
+    for fn in sorted(files):
         s = os.path.join(src, fn)
         if not os.path.isfile(s) or fn.startswith("."):
             continue
@@ -53,11 +63,12 @@ def cmd_init(argv: list[str]) -> int:
         out = fn.replace(".ja", "") if is_ja else fn
         with open(s, encoding="utf-8") as f:
             text = f.read().replace("{{NAME}}", a.name).replace("{{DATE}}", time.strftime("%Y-%m-%d"))
-        with open(os.path.join(dst, out), "w", encoding="utf-8", newline="\n") as f:
+        with open(os.path.join(dst, out), "x", encoding="utf-8", newline="\n") as f:
             f.write(text)
         made.append(out)
     print(f"made {dst}: {', '.join(made)}")
-    print(f"next: write LINES.md and INSTRUCTIONS.md, then  python {os.path.join(dst, 'run_checks.py')}  (needs the folder that holds the bled package on PYTHONPATH)")
+    script = os.path.join(dst, "run_checks.py")
+    print(f'Fill in LINES.md and INSTRUCTIONS.md, then run python "{script}" with Bled installed or on PYTHONPATH.')
     return 0
 
 

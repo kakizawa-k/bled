@@ -164,6 +164,8 @@ class FRun:
             return r
         if k == "isinst":
             return ("r", ("isinst", self.e(ir[1]), ir[2]), False)
+        if k == "list_in":
+            return ("r", ("list_in", self.e(ir[1]), self.e(ir[2])), False)
         if k == "c":
             return ("k", 1 if ir[1] else 0)
         return ("r", ("truthy", self.e(ir)), False)
@@ -205,7 +207,7 @@ class FRun:
             return ("bin", ir[1], x, self.e(ir[3]))
         if k == "neg":
             return ("neg", self.e(ir[1]))
-        if k in ("not", "cmp", "isinst"):
+        if k in ("not", "cmp", "isinst", "list_in"):
             r = self.t(ir)
             return ("c", r[1] != 0) if r[0] == "k" else ("bool", r[1], r[2])
         if k == "and":

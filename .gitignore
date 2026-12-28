@@ -12,6 +12,9 @@ venv/
 # Secrets and keys: never commit (bled seal keygen writes seal.priv next to seal.pub)
 keys/
 *.priv
+*.pw
+*.p12
+*.pfx
 *.pem
 *.key
 .env
@@ -29,6 +32,7 @@ SEAL.bin
 store/
 rt/
 pgdata/
+store_tampered/
 *.exe
 *.dll
 *.so

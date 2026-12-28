@@ -11,24 +11,14 @@ from bled.i18n import t
 from bled import messages as M
 from bled import explain as EX
 from bled.explain import W, WH, FX
+from bled.project import Refused, contract_errors as _contract_errors, load as _load, precheck as _precheck
 
 sys.dont_write_bytecode = True
-
-
-def _load(p):
-    return json.loads(Path(p).read_text(encoding="utf-8"))
 
 
 def _ctx():
     from bled.chain import chain as C
     return C.Ctx()
-
-
-def _contract_errors(c, ctx):
-    from bled.contract import check_contract as CC
-    sch, com = ctx.schema_rev2, ctx.common_rev2
-    je = CC.validate(c, sch, sch)
-    return [("J", p or "/", m) for p, m in je] if je else CC.semantic(c, com, False)
 
 
 def cmd_contract(a):
@@ -74,19 +64,6 @@ def cmd_conform(a):
     for x in r["need"]:
         print("    " + t("needs: ", "要る物: ") + x)
     return {"ok": 0, "ng": 1, "unmodeled": 2}[r["verdict"]]
-
-
-def _precheck(c, f, ctx=None):
-    """emit の前に流す、契約の検査と流れの検査 (bled contract check・bled flow check と同じ関数)。戻り = 合わない物の行。空の時だけ、binary を作る。"""
-    from bled.flow import check_figure as CF
-    ctx = ctx or _ctx()
-    errs = _contract_errors(c, ctx)
-    if not errs:
-        try:
-            errs = list(CF.check_pair(c, f, ctx.common, ctx.figure_schema)[0])
-        except (KeyError, TypeError, AttributeError, IndexError, ValueError) as exc:
-            errs = [("F00", "/", "流れが読めない (%s)" % type(exc).__name__)]
-    return ["NG %s %s: %s" % (e[0], e[1], M.with_fix(e[0], M.localize(e[0], e[2]))) for e in errs]
 
 
 def _emit_all(a):
@@ -320,18 +297,17 @@ def cmd_scan(a):
         print(t("cannot scan %s: it is not a directory", "走査できない %s: dir でない") % a.dir, file=sys.stderr)
         return 2
     n, hits = scan.scan_dir(a.dir, a.words)
-    for h in hits[:100]:
-        print("%s:%d [%s] %r" % h[:4])
+    for path, number, kind, *_ in hits[:100]:
+        try:
+            path = Path(path).relative_to(a.dir)
+        except ValueError:
+            path = "(entry)"
+        print("%s:%d [%s]" % (path, number, kind))
     print(t("scanned %d file(s), %d hit(s)", "走査した file %d・当たり %d") % (n, len(hits)))
     return 1 if hits else 0
 
 
 def cmd_measure(a):
-    """測りの道具 (bled.measure)。pip で入れた形でも雛形が見つかる様に、同梱の雛形の場所を渡す。"""
-    import os
-    data = Path(__file__).resolve().parent / "data" / "measure_templates"
-    if data.is_dir():
-        os.environ.setdefault("BLED_TEMPLATES", str(data))
     from bled.measure.__main__ import main as measure_main
     return measure_main(list(a.rest))
 
@@ -341,15 +317,18 @@ def _runtime_env(a):
     root = getattr(a, "out", None) or getattr(a, "root", None)
     if root:
         os.environ["BLED_RUN_ROOT"] = str(Path(root).resolve())
+        from bled.runtime import proc
+        proc.set_root(root)
 
 
 def cmd_runtime(a):
     _runtime_env(a)                              # 置き場の root は、proc を読む前に決める
     from bled.runtime import control
     if not control.supported():
-        print(t("NOTRUN: the machine-code runtime cannot run on this OS (Windows x64 only). Use `bled run` (reference runtime) here.", "NOTRUN: 機械語の実行系は、この OS では流せない (Windows x64 だけ)。ここでは `bled run` (参照の実行系) を使う。"))
+        print(t("NOTRUN: the machine-code runtime cannot run on this OS (Windows x64 and Linux x86-64 only). Use `bled run` (reference runtime) here.", "NOTRUN: 機械語の実行系は、この OS では流せない (Windows x64 と Linux x86-64 だけ)。ここでは `bled run` (参照の実行系) を使う。"))
         return 2
     from bled.runtime import proc
+    proc.check_tag(a.tag)
     if a.sub == "build":
         trust = control.make_trust(proc.ROOT / "trust", Path(a.pub).read_bytes(), a.floor)
         exe, code, why = control.build(a.store, a.tag, trust, headers=dict(ticket=a.header_ticket, idem=a.header_idem))
@@ -359,7 +338,8 @@ def cmd_runtime(a):
         if a.port is None:
             print(t("give --port N (or set BLED_PORT); allowed: %s", "--port N を付ける (か環境変数 BLED_PORT)。許す範囲: %s") % proc.port_range_text(), file=sys.stderr)
             return 2
-        exe = proc.BIN / ("bled_rt_%s.exe" % a.tag)
+        from bled.runtime import osplat
+        exe = proc.BIN / osplat.P.exe("bled_rt_%s" % a.tag)
         pid = control.start(a.tag, exe, a.port, a.workers)
         print(t("started parent pid=%d port=%d tag=%s", "親 pid=%d port=%d tag=%s") % (pid, a.port, a.tag))
         return 0
@@ -379,19 +359,69 @@ def cmd_lib(a):
     return 0
 
 
-def cmd_run(a):
-    """口を、参照の実行系で 1 回流す (どの OS でも・DB は起こさない)。"""
-    from bled import runref
+def cmd_build(a):
+    from bled import project
+    count = project.build(a.dir, a.out, _ctx())
+    print(t("admitted %d, rejected 0, whole figures ok. Unsigned store written to %s",
+            "通った %d・落ちた 0・全体の図 ok。未署名の store を %s に書いた") % (count, a.out))
+    return 0
+
+
+def _run(target, *, input_arg=None, db_path=None, pub=None, lib=None, fuel=30_000_000, calls=False):
+    import tempfile
+    from bled import project, runref
     from bled.lib import build as LB
-    mp = Path(a.mouth)
-    exprno = {}
-    ep = mp.with_name(mp.name.replace(".mouth.blex", ".exprno.json"))
-    if ep.is_file():
-        exprno = _load(ep)
-    lib = Path(a.lib).read_bytes() if a.lib else LB.build()[0]
-    inp = json.loads(Path(a.input).read_text(encoding="utf-8")) if Path(a.input).is_file() else json.loads(a.input)
-    db = _load(a.db) if a.db else None
-    r = runref.run_mouth(mp.read_bytes(), lib, inp, db, exprno, a.fuel)
+    mp = Path(target)
+    if fuel < 1:
+        raise ValueError(t("--fuel must be positive", "--fuel は正の値を指定する"))
+    if not mp.exists():
+        raise FileNotFoundError(mp)
+    source = mp.is_dir() and pub is None
+    if source and any((mp / name).exists() for name in ("store.pack.json", "BUNDLE.bin", "SEAL.bin")):
+        raise ValueError(t("a store needs --pub with a trusted public key and --input with a request",
+                           "store には信頼する公開鍵 --pub と要求 --input が必要"))
+    if mp.is_dir() and lib is not None:
+        raise ValueError(t("--lib is for a single binary only", "--lib は単体のバイナリ専用"))
+    if not mp.is_dir() and pub is not None:
+        raise ValueError(t("--pub requires a sealed store directory", "--pub は封をした store を指定して使う"))
+    if input_arg is None and not source:
+        raise ValueError(t("a request is required: pass --input FILE", "--input で要求のファイルを指定する"))
+    if input_arg is None:
+        inp = project.load(mp / "request.json")
+    elif input_arg.lstrip().startswith(("{", "[")):
+        inp = project.parse_json(input_arg, "--input")
+    else:
+        inp = project.load(input_arg)
+    if not isinstance(inp, dict):
+        raise ValueError(t("the request must be a JSON object", "要求は JSON オブジェクトにする"))
+    if mp.is_dir():
+        if not (isinstance(inp.get("method"), str) and inp["method"].isascii() and inp["method"].isalpha() and
+                isinstance(inp.get("path"), str) and inp["path"].startswith("/")):
+            raise ValueError(t("request needs method and a path starting with /", "要求には method と / から始まる path が必要"))
+        inp["method"] = inp["method"].upper()
+    headers = inp.get("headers", {})
+    if not isinstance(headers, dict) or any(not isinstance(v, str) for v in headers.values()):
+        raise ValueError(t("headers must be an object of strings", "headers は値が文字列のオブジェクトにする"))
+    if len({name.lower() for name in headers}) != len(headers):
+        raise ValueError(t("duplicate header name", "ヘッダー名が重複している"))
+    if source and db_path is None:
+        db_path = mp / "dev.db.json"
+    db = project.load_db(db_path) if db_path is not None else {}
+    if mp.is_dir():
+        if source:
+            with tempfile.TemporaryDirectory(prefix="bled-run-") as td:
+                image, _ = project.trial(mp, Path(td) / "store")
+            print(t("checked %d operation(s) and four whole figures. Trial seal verified.",
+                    "%d 操作と全体の図 4 枚を検査。試用の署名を確認。") % len(image[0]))
+        else:
+            image = project.verified(mp, Path(pub).read_bytes())
+            print(t("verified sealed store (%d operations)", "署名済みの store を確認 (%d 操作)") % len(image[0]))
+        r = project.run(image, inp, db, fuel)
+    else:
+        ep = mp.with_name(mp.name.removesuffix(".mouth.blex") + ".exprno.json")
+        exprno = project.load(ep) if ep.is_file() else {}
+        library = Path(lib).read_bytes() if lib else LB.build()[0]
+        r = runref.run_mouth(mp.read_bytes(), library, inp, db, exprno, fuel)
     if r["verify"][0]:
         print(t("the runtime checker refuses the mouth: code %d at pc %d", "検証器が口を断る: 番号 %d・pc %d") % r["verify"], file=sys.stderr)
         return 2
@@ -400,10 +430,14 @@ def cmd_run(a):
         return 2
     print("status: %d" % r["status"])
     print(r["body"].decode("utf-8", "replace"))
-    if a.calls:
+    if calls:
         for no, args in r["calls"]:
-            print("call: %d %s" % (no, [x.decode("utf-8", "replace") for x in args]))
+            print("call: %d (%d args)" % (no, len(args)))
     return 0
+
+
+def cmd_run(a):
+    return _run(a.target, input_arg=a.input, db_path=a.db, pub=a.pub, lib=a.lib, fuel=a.fuel, calls=a.calls)
 
 
 def cmd_dev(a):
@@ -445,7 +479,7 @@ def _env_port(name, default):
     try:
         return int(v)
     except ValueError:
-        print(t("ignoring %s=%r: not a port number", "%s=%r は port の数でない: 使わない") % (name, v), file=sys.stderr)
+        print(t("ignoring %s: not a port number", "%s は port の数でない: 使わない") % name, file=sys.stderr)
         return default
 
 
@@ -462,7 +496,7 @@ def cmd_new(a):
         print(t("cannot create: %s", "作れない: %s") % exc, file=sys.stderr)
         return 2
     print(t("wrote a starting project to %s (%d files): follow %s", "雛形を %s に書いた (file %d 個): %s の手順で進む") % (a.dir, len(files), Path(a.dir) / "README.md"))
-    return 0
+    return _run(a.dir) if a.run else 0
 
 
 def cmd_doctor(a):
@@ -477,7 +511,12 @@ def build_parser():
     sub.add_parser("doctor", help=t("check this machine: Python, OS, signing library, runtimes, PostgreSQL client, ports", "この機械を確かめる: Python・OS・署名の library・実行系・PostgreSQL の client・port")).set_defaults(fn=cmd_doctor)
     x = sub.add_parser("new", help=t("write a starting project (one contract, one flow, the four whole figures, a README) into a new directory", "新しい project の雛形 (契約 1・流れ 1・全体の図 4・README) を、新しい dir に書く"))
     x.add_argument("dir")
+    x.add_argument("--run", action="store_true", help=t("check, seal and run the first request locally", "最初の要求を手元で検査・署名し、実行する"))
     x.set_defaults(fn=cmd_new)
+    x = sub.add_parser("build", help=t("check a source project and build an unsigned store", "プロジェクトを検査して未署名の store を組む"))
+    x.add_argument("dir")
+    x.add_argument("--out", required=True, help=t("new directory for the store", "store 用の新しいディレクトリ"))
+    x.set_defaults(fn=cmd_build)
     c = sub.add_parser("contract", help=t("check a contract", "契約を調べる")).add_subparsers(dest="sub", metavar="check")
     x = c.add_parser("check", help=t("check the shape and meaning of a contract file", "契約 file の形と意味を調べる"))
     x.add_argument("file")
@@ -500,17 +539,18 @@ def build_parser():
     x.add_argument("--all", metavar="DIR", help=t("emit every <id>.contract.json of DIR that has an <id>.flow.json next to it", "DIR の <id>.contract.json のうち、隣に <id>.flow.json が在る物を全部出す"))
     x.add_argument("--out", default="mouth_out")
     x.set_defaults(fn=cmd_emit)
-    x = sub.add_parser("run", help=t("run one mouth once in the reference runtime (any OS; no database: expression results come from a fake-return file)", "口を参照の実行系で 1 回流す (どの OS でも。DB は起こさず、式の返りは偽の返りの file から)"))
-    x.add_argument("mouth", help=t("mouth binary (<id>.mouth.blex; <id>.exprno.json next to it names the expressions)", "口の binary (<id>.mouth.blex。隣の <id>.exprno.json で式の名前を引く)"))
-    x.add_argument("--input", required=True, help=t("request as JSON (a file or the JSON itself): method, path, headers, body, ticket", "要求の JSON (file か JSON そのもの): method・path・headers・body・ticket"))
+    x = sub.add_parser("run", help=t("run a project, sealed store or single mouth locally", "プロジェクト、封をした store、または単体の口を手元で実行"))
+    x.add_argument("target", help=t("project, store with --pub, or a .mouth.blex file", "プロジェクト、--pub 付きの store、または .mouth.blex"))
+    x.add_argument("--pub", help=t("trusted public key for a sealed store", "封を確認するための信頼する公開鍵"))
+    x.add_argument("--input", help=t("request JSON or file (project default: request.json)", "要求の JSON かファイル (プロジェクトの既定は request.json)"))
     x.add_argument("--db", help=t("fake expression results (JSON file): {expression: {status, cols}}", "式の偽の返り (JSON の file): {式: {status, cols}}"))
     x.add_argument("--lib", help=t("shared library binary (default: built from source)", "共有の部品の binary (既定: source から組む)"))
     x.add_argument("--calls", action="store_true", help=t("also print the expressions that were called", "呼ばれた式も出す"))
     x.add_argument("--fuel", type=int, default=30_000_000)
     x.set_defaults(fn=cmd_run)
-    dv = sub.add_parser("dev", help=t("start the sample on your machine: fake database + machine-code runtime (Windows)", "見本を手元に立ち上げる: 偽の DB + 機械語の実行系 (Windows)")).add_subparsers(dest="sub", metavar="up|down")
+    dv = sub.add_parser("dev", help=t("start the sample on your machine: fake database + machine-code runtime (Windows x64 or Linux x86-64)", "見本を手元に立ち上げる: 偽の DB + 機械語の実行系 (Windows x64 または Linux x86-64)")).add_subparsers(dest="sub", metavar="up|down")
     x = dv.add_parser("up", help=t("check, seal, build and start a directory of contracts and flows (ports 8720-8724 only)", "契約と流れの dir を、検査・判・組み・起動まで (port は 8720〜8724 だけ)"))
-    x.add_argument("dir", help=t("directory with <id>.contract.json and <id>.flow.json (optional: figures/, dev.db.json)", "<id>.contract.json と <id>.flow.json の入った dir (あれば figures/・dev.db.json)"))
+    x.add_argument("dir", help=t("project with contracts, flows, figures/ and dev.db.json", "<id>.contract.json と <id>.flow.json と figures/・dev.db.json の入った dir"))
     x.add_argument("--out", required=True, help=t("run root directory", "置き場の root"))
     x.add_argument("--port", type=int, default=_env_port("BLED_PORT", 8720), help=t("runtime port on 127.0.0.1 (default 8720; env BLED_PORT)", "実行系の port (127.0.0.1。既定 8720。環境変数 BLED_PORT)"))
     x.add_argument("--db-port", type=int, default=_env_port("BLED_DB_PORT", 8723), help=t("fake database port on 127.0.0.1 (default 8723; env BLED_DB_PORT)", "偽の DB の port (127.0.0.1。既定 8723。環境変数 BLED_DB_PORT)"))
@@ -553,7 +593,7 @@ def build_parser():
     x.add_argument("store")
     x.add_argument("--pub", required=True, help=t("public key (a 32-byte file)", "公開鍵 (32 byte の file)"))
     x.set_defaults(fn=cmd_seal_verify)
-    rt = sub.add_parser("runtime", help=t("build, start and stop the machine-code runtime (Windows x64)", "機械語の実行系を組む・起こす・止める (Windows x64)")).add_subparsers(dest="sub", metavar="build|start|stop")
+    rt = sub.add_parser("runtime", help=t("build, start and stop the machine-code runtime (Windows x64 or Linux x86-64)", "機械語の実行系を組む・起こす・止める (Windows x64 または Linux x86-64)")).add_subparsers(dest="sub", metavar="build|start|stop")
     x = rt.add_parser("build", help=t("build an executable that verifies the seal at start (refuses with 31/33/34/35 when the seal or bundle is wrong)", "判を確かめる実行 file を組む (判か束が違えば 31・33・34・35 で組まない)"))
     x.add_argument("store", help=t("bundle directory (SEAL.bin, BUNDLE.bin, BUNDLE.json, lib.blex)", "束の dir"))
     x.add_argument("--out", required=True, help=t("run root directory (bin/ and run/ are made in it)", "置き場の root (bin と run が出来る)"))
@@ -563,7 +603,7 @@ def build_parser():
     x.add_argument("--header-ticket", default=None, help=t("name of the request header that carries the caller's ticket (default x-bled-ticket)", "券を運ぶ要求の header の名前 (既定 x-bled-ticket)"))
     x.add_argument("--header-idem", default=None, help=t("name of the request header that carries the idempotency key (default x-bled-idem; e.g. idempotency-key)", "冪等の鍵を運ぶ要求の header の名前 (既定 x-bled-idem。例: idempotency-key)"))
     x.set_defaults(fn=cmd_runtime)
-    x = rt.add_parser("start", help=t("start the runtime built with the same --out (port 8720-8724 only)", "組んだ実行系を起こす (port は 8720〜8724 だけ)"))
+    x = rt.add_parser("start", help=t("start the runtime built with the same --out (default range 8720-8724)", "組んだ実行系を起こす (ポートの既定範囲は 8720〜8724)"))
     x.add_argument("--out", required=True)
     x.add_argument("--port", type=int, default=_env_port("BLED_PORT", None), help=t("port on 127.0.0.1 (required unless env BLED_PORT is set)", "port (127.0.0.1。環境変数 BLED_PORT が無ければ必須)"))
     x.add_argument("--workers", type=int, default=2)
@@ -583,7 +623,7 @@ def build_parser():
     x = sub.add_parser("guard", help=t("the database-side guard: install / check / attack / selfmod / gen-checks", "DB の側の守り (install / check / attack / gen-checks)"))
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("command and its arguments, see `bled guard --help`", "命令とその引数 (`bled guard --help`)"))
     x.set_defaults(fn=cmd_guard)
-    x = sub.add_parser("demo", help=t("a five-minute walk through the whole path with a throw-away PostgreSQL (--no-db: without)", "5 分で試せる通し (--no-db: DB なし)"))
+    x = sub.add_parser("demo", help=t("run a sample with simulated replies (--no-db) or a disposable PostgreSQL cluster", "模擬データ (--no-db) か使い捨ての PostgreSQL で見本を試す"))
     x.add_argument("rest", nargs=argparse.REMAINDER, help=t("options, see `bled demo --help`", "引数 (`bled demo --help`)"))
     x.set_defaults(fn=cmd_demo)
     from bled.ingest import command as ingest_command
@@ -619,6 +659,11 @@ def build_parser():
 
 
 def main(argv=None):
+    if argv is None:
+        # Redirected CLI output, including the JSON response, is UTF-8 on every OS.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     from bled import clihelp
     av = list(sys.argv[1:] if argv is None else argv)
     if av and av[0] in ("demo", "guard", "wasm", "decompile") and len(av) > 1 and av[1] in ("-h", "--help"):
@@ -641,13 +686,18 @@ def main(argv=None):
         return demo_run(av[1:])
     p = build_parser()
     clihelp.attach(p)
-    a = p.parse_args(argv)
+    a = p.parse_args(av)
     if not getattr(a, "fn", None):
+        if av:
+            p.error(t("choose a subcommand. Use --help to see the choices.", "サブコマンドが必要。--help で一覧を表示。"))
         print(clihelp.intro())
         p.print_help()
         return 0
     try:
         return a.fn(a)
+    except Refused as exc:
+        print(M.say(exc), file=sys.stderr)
+        return 1
     except FileNotFoundError as exc:
         print(t("cannot read %s: no such file or directory (check the path)", "読めない %s: file か dir が無い (path を確かめる)") % (getattr(exc, "filename", None) or exc), file=sys.stderr)
         return 2

@@ -1,11 +1,10 @@
-# tickets: a second sample world
+# Tickets
 
-Fourteen operations of a small support-ticket service, written from scratch (not derived from any product). It exists to show that the tools
-of this package are not fitted to the first sample (`examples/notes`): the shapes here differ, and the same tools take them without a change
-to the package.
+[日本語](README.ja.md)
 
-The world: two tenants; three roles (`requester`, `agent`, `admin`); tickets with a state (`open` -> `in_progress` -> `closed`); messages on a ticket;
-the shared audit log. See `world.sql` (a SQL shape only; nothing here starts a database).
+A support desk has two tenants and three roles (`requester`, `agent`, `admin`).
+A ticket can move from `open` through `in_progress` to `closed`. The owner and the desk have
+separate routes and gates. Several operations write two tables and one audit row.
 
 | operation | file stem | what it shows that `notes` does not |
 |---|---|---|
@@ -21,61 +20,82 @@ the shared audit log. See `world.sql` (a SQL shape only; nothing here starts a d
 | `GET /my/tickets/{id}/replies` | `op_0000000c0a` | a list read |
 | `DELETE /tickets/{id}` | `op_0000000c0b` | administrators only; only a closed ticket (409 otherwise); two deletes in a fixed order and one audit row |
 | `GET /stats/tickets` | `op_0000000c0c` | counts by state (a grouped read), role gate |
-| `GET /tickets/{id}`, `GET /tickets/{id}/replies` | `op_0000000c0d`, `c0e` | the desk views (agent, admin) of 04 and 10: the role is a gate, not a condition inside the SQL (see below) |
+| `GET /tickets/{id}`, `GET /tickets/{id}/replies` | `op_0000000c0d`, `c0e` | the desk views (agent, admin) of 04 and 10: the role is a gate, not a condition inside the SQL |
 
-Where `notes` has one write per operation (and a loop in one), here three operations write two tables, and four (06, 07, 08, 11) read the state first and
-branch on it with `==` and `!=`. Files: `op_*.contract.json`, `.flow.json`, `.exprno.json` (expression numbers) per operation;
-`figures/` (the four whole figures and the world contract `world.json`); `lib.names.json`; `dev.db.json` (fake database returns for `dev up`; **not run here**); `gen.py` (the readable
-source of all of them: `python gen.py` rewrites them); `run_checks.py`, `run_ref.py`, `run_faults.py` (below); `finding_body_range/` (see "What the tools could not take").
+## Run the example
 
-## Run it
+From the root of a checkout, with Python 3.12 or later, run
 
-Run from the directory that holds `bled/`, with a new empty scratch directory `W`. None of these opens a port or starts a database.
-
-```
-python examples/tickets/run_checks.py W
-  PASS ... (contract, flow, emit, conform for each of the 12 operations; figures; lib build; chain build; seal sign and verify; scan)
-  TOTAL pass 63 fail 0
-PYTHONPATH=. python examples/tickets/run_ref.py W
-  TOTAL cases 56, differ 0
-PYTHONPATH=. python examples/tickets/run_faults.py W
-  TOTAL faults 38: rejected by the stage aimed at 33, rejected by some stage 35, by no stage 3 (HOLE), not built 0
+```sh
+python -m bled demo --example tickets --no-db --clean
 ```
 
-- `run_checks.py` is the same chain as `examples/notes/README.md` sections 1 to 4, for all twelve operations: contract check, flow check, emit, conform,
-  whole-figure check, library build, `chain build` (12 admitted, 0 rejected), seal and verify.
-- `run_ref.py` runs the mouths in the reference runtime with fake database returns: 50 cases, every operation with one or more successes (including the
-  no-op successes) and two or more refusals (403, 404, 409, 422, 405, 500). It also checks **which expressions were called**: a refused request never
-  reaches a write, a no-op success writes nothing, a success writes its audit row.
-- `run_faults.py` plants 38 faults one at a time (reversed conditions, a removed state check, a removed role check, an undeclared expression, swapped write order,
-  a changed range or status, a wrong figure, a flipped bit in a mouth) and prints which stages reject each. A fault no stage rejects is printed `HOLE`.
+Look for 14 admitted operations, a verified store, a refusal after a one-byte change and
+56 matching requests. The trial uses simulated expression results and opens no port.
+`--clean` removes only the work directory created by the demo. To inspect it, replace
+`--clean` with `--work ../tickets-demo` and choose a path that does not exist.
 
-## What the tools could not take
+To try a single request, save this as `../tickets-request.json` in UTF-8.
 
-1. **A length or range on a body field.** The contract may declare `min_len` / `max_len` on a body field, and the emitter and `conform` handle it inside the `body` step.
-   The inheritance check of `chain build` asks for the same range as explicit `<` / `>` steps in the flow (rule N04). The emitter takes only `==`, `!=` and `not` in a
-   condition and stops with `cannot emit: the emitter supports only if with ==, != or not`. So no flow can satisfy both: a body field with a range cannot be admitted today.
-   This sample therefore puts its length and range checks on query fields (operations 03 and 05), which pass. The original shapes are kept in `finding_body_range/`
-   (operations 03, 05 and 09 with ranges on body fields): `chain build` rejects them with N04.
-2. Faults that no stage rejects (see `run_faults.py`): the role names in the SQL of the authorization expression are not compared with the roles the gate declares;
-   removing the `after` list of a write expression passes; setting `idempotency` to `none` on an operation that can repeat passes.
+```json
+{"method":"GET","path":"/my/tickets"}
+```
 
-These are limits of the package, not of the sample. Nothing in the package was changed for this sample.
+```sh
+python -m bled run examples/tickets --input ../tickets-request.json --calls
+python -m bled figures check examples/tickets
+python -m bled build examples/tickets --out ../tickets-store
+```
 
-## Database side (`db/product.sql`)
+The response includes `printer is jammed` from `dev.db.json`. The fixture simulates a signed-in
+user and database replies. Writes have no persistent effect. The build destination must
+be new. Review the contracts, flows, `figures/world.json` and four whole figures before
+[approving the store](../../docs/tutorial.md).
 
-`db/product.sql` holds the hooks, the privileges and row policies of the mouth role. The expressions of the operations, their rules and the role gate are
-generated from the contracts (`python -m bled.guard gen-checks`). The role gate is keyed `'<contract id>/<gate key>'`, so every operation may name its role gate
-`g2`, whatever roles it allows. `python -m bled demo --example tickets --pg-bin <PostgreSQL bin dir> --work <new dir>` installs the guard (`check all 0, sealed`),
-checks SCRAM logins (3 of 3) and sends 60 requests over HTTP to the reference runtime and the real database (other tenants' rows reached: 0). The attack set is
-written for the notes example and is skipped here. `run_guard.py` asks that database, with the guard's own drift check, about contract faults (6 of 6 found; see
-its header for how to run it).
+## Optional local HTTP
 
-Findings from this step: (a) a `has_role(array[...])` inside the SQL of a read must equal the operation's own role gates, so row visibility that depends on the role cannot sit in
-one operation: it is split into 04/10 (own tickets) and 13/14 (desk). (b) the check of the installed database compares the roles in every expression's SQL with the union of the
-roles of all gates, so a world with two different role lists fails unless the authorization expression asks `bled.gate_ok('<key>')` (this sample does).
+On Windows x64 or Linux x86-64, run the following two commands separately. Between them,
+send `GET /my/tickets` to `http://127.0.0.1:8720` with the header `X-Bled-Ticket: demo`.
+The local fixture server listens on 8723. Keep the run directory until shutdown.
 
-## Not run
+```sh
+python -m bled dev up examples/tickets --out ../tickets-dev
+python -m bled dev down --out ../tickets-dev
+```
 
-The demo's HTTP scenario for tickets (not in `bled/demo.py` yet), `dev up`, `runtime build|start|stop` and `bled run` as a server were not run (they open ports). `run_ref.py` is the reference runtime only. The machine-code runtime has not been
-run on these twelve operations.
+See [ports](../../docs/reference_cli.md#ports) to select a different pair.
+
+## Optional PostgreSQL
+
+Run `python -m bled demo --example tickets --pg-bin <bin-directory> --clean` with the path to
+`initdb`, `pg_ctl` and `psql`. It creates its own temporary cluster, installs the
+[database guard](../../docs/guard.md) and runs HTTP requests through the reference runtime.
+`world.sql` describes the schema. `db/product.sql` supplies hooks, grants and row policies
+for the demo. Use disposable local data only.
+
+## Reproduce individual checks
+
+Use a new scratch directory. The second and third commands read files from the first.
+
+```sh
+python examples/tickets/run_checks.py ../tickets-check
+python examples/tickets/run_ref.py ../tickets-check
+python examples/tickets/run_faults.py ../tickets-check
+```
+
+- `run_checks.py` runs each contract and flow check, emits and compares every binary, checks the figures, admits the set, signs with a disposable key and verifies it.
+- `run_ref.py` checks status, response and required or forbidden expression calls for 56 requests.
+- `run_faults.py` first checks an unchanged project. It then plants each fault in a fresh copy. `OTHER` means a different stage caught it. `HOLE` means none did. The command returns a nonzero status if a case could not be constructed or the intended stage missed it.
+
+The current probe reports **36 of 38 at the intended stage**, so `run_faults.py` exits 1.
+The other two changes remove `delete_ticket.after` or change the start operation's
+idempotency to `none`. They are valid contract shapes. All 38 changes are refused at
+some stage **against the original binaries**. For these two, exact re-emission detects
+the old binary. A reviewer must still decide whether a newly approved contract expresses
+the right write order and repeat policy.
+
+`gen.py` is the readable source of the operation contracts, flows, expression numbers and
+four figures. Running it **rewrites** those files beside the script. Use a disposable copy.
+`figures/world.json`, `dev.db.json` and the SQL files are maintained separately. The
+`finding_body_range` folder is an older investigation. For current limits on body fields,
+see [the flow reference](../../docs/reference_flow.md).

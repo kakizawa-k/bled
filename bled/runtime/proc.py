@@ -4,14 +4,32 @@
 from __future__ import annotations
 
 import os
+import re
 import socket
-import subprocess
 import time
 from pathlib import Path
 
 ROOT = Path(os.environ.get("BLED_RUN_ROOT") or ".bled_run").resolve()
 BIN = ROOT / "bin"
 RUN = ROOT / "run"
+
+
+def set_root(path):
+    global ROOT, BIN, RUN
+    ROOT = Path(path).resolve()
+    BIN, RUN = ROOT / "bin", ROOT / "run"
+
+
+def check_tag(tag):
+    if not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}", tag):
+        raise ValueError("use a short runtime tag with letters, numbers, hyphens, dots or underscores")
+
+
+def check_workers(workers):
+    if not 1 <= workers <= 64:
+        raise ValueError("use 1 to 64 workers")
+
+
 def _allowed_ports():
     """Ports the tools may open (always on 127.0.0.1). Default 8720-8724; BLED_PORTS=LO-HI (at most 100 ports, 1024 and up) moves the range."""
     v = os.environ.get("BLED_PORTS", "").strip()
@@ -23,7 +41,7 @@ def _allowed_ports():
             return range(lo, hi + 1)
     except ValueError:
         pass
-    raise SystemExit("BLED_PORTS=%r is not LO-HI (1024 or more, at most 100 ports); example: BLED_PORTS=8745-8749" % v)
+    raise SystemExit("BLED_PORTS needs LO-HI (1024 or more, at most 100 ports). Try BLED_PORTS=8745-8749")
 
 
 ALLOWED_PORTS = _allowed_ports()           # the ports the tools may open: 8720-8724 unless BLED_PORTS says otherwise
@@ -31,6 +49,29 @@ ALLOWED_PORTS = _allowed_ports()           # the ports the tools may open: 8720-
 
 def port_range_text():
     return "%d-%d (BLED_PORTS=LO-HI changes it)" % (ALLOWED_PORTS[0], ALLOWED_PORTS[-1])
+
+
+def bind_loopback(port: int) -> socket.socket:
+    """Bind a local port without sending data or a probe to any other listener."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", port))
+    except (OSError, OverflowError):
+        sock.close()
+        raise
+    return sock
+
+
+def port_available(port: int) -> bool:
+    try:
+        with bind_loopback(port):
+            return True
+    except (OSError, OverflowError):
+        return False
 
 
 def port_open(port: int, host: str = "127.0.0.1", timeout: float = 0.3) -> bool:
@@ -51,13 +92,5 @@ def wait_port(port: int, up: bool = True, secs: float = 20.0) -> bool:
 
 
 def pid_alive(pid: int) -> bool:
-    if os.name != "nt":
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        except PermissionError:
-            return True
-        return True
-    r = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return str(pid) in r.stdout
+    from bled.runtime import osplat
+    return osplat.P.alive(pid)

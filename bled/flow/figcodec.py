@@ -317,8 +317,8 @@ class Dec:
         if k == "str":
             return ("fn_str", self.e(x[1], bk))
         if k == "role":
-            # 役の調べ ["role", R] の意味 = 「券の役の一覧に R が在る」。読み手 (道ごとの突き合わせ) には、この意味の形で渡す (出し手も、この意味の命令を出す)
-            return ("cmp", "in", self.e(["c", x[1]]), ("ga", self.e(["ctx"]), "roles"))
+            # 役の調べ ["role", R] の意味 = 「券の役の一覧 (list) に R が在る」(list でなければ偽で、例外を起こさない)。読み手には、この意味の形で渡す (出し手も同じ v_list_in を呼ぶ)
+            return ("list_in", self.e(["c", x[1]]), ("ga", self.e(["ctx"]), RG.ROLES))
         if k == "cmp":
             return ("cmp", x[1], self.e(x[2]), self.e(x[3]))
         if k == "isinst":
@@ -391,7 +391,7 @@ class Dec:
             node = deny
             for r in reversed(roles):
                 node = [("if", self.e(["role", r]), [], node)]
-            out.append(("if", ("isinst", self.e(["ga", ["ctx"], "roles"]), RG.list_tag()), node, deny))      # 券の roles が list でなければ、どの役も「無い」
+            out.extend(node)
         return out + self._s(s)
 
     def _s(self, s):

@@ -17,6 +17,7 @@ CREATE OR REPLACE FUNCTION bled.gate() RETURNS text LANGUAGE sql STABLE AS $$
 INSERT INTO bled.cfg VALUES ('audit_table', 'app.audit_log'), ('audit_exempt', '') ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v;
 
 -- (2) privileges and row policies ─────────────────────────────────────────
+GRANT EXECUTE ON FUNCTION bled.actor() TO bled_exec;
 GRANT USAGE ON SCHEMA app TO bled_exec;
 GRANT SELECT ON app.users TO bled_exec;
 GRANT SELECT, INSERT, DELETE ON app.tickets TO bled_exec;
@@ -37,7 +38,7 @@ CREATE POLICY tenant_isolation ON app.tickets USING (tenant_id = current_setting
 
 -- (3) the two common expressions (they are in no contract)
 INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES
- (1,    'r', 'select a.user_id, a.tenant_id, a.role from bled.actor() a', 'c.ctx: who the ticket is'),
+ (1,    'r', 'select a.user_id, a.tenant_id, json_build_array(a.role)::text as roles from bled.actor() a', 'c.ctx: who the ticket is (the same statement as bled/contract/common.json)'),
  (3,    'a', $q$with w as (insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, created_at) values (bled.tenant(), bled.ticket_user(), 'permission', 'denied', 'failure', 'ticket', $1->>0, now()) returning 1) select count(*) as n from w$q$, 'c.audit_perm');
 
 -- (4) rules of the two common expressions (they are in no contract). The others are generated from the contracts: python -m bled.guard gen-checks.

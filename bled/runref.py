@@ -12,7 +12,7 @@ import json
 from bled.refvm import refvm as R
 
 ALIAS = {"ctx": 10, "audit_auth": 11, "audit_perm": 12}
-DEFAULT_CTX = ("0", ["", "u1", "t1", "1", None, None, None, '["admin"]', "[]", "u1-email", "User One"])
+DEFAULT_CTX = ("0", ["", "u1", "t1", '["admin"]'])     # 列 0 = 門の印・列 1 から = 共通の表の式 c.ctx の列 (user_id・tenant_id・roles)
 
 
 def _b(x):
@@ -88,13 +88,21 @@ SAMPLE_CASES = [
 
 
 def run_cases(items, lib, cases=None):
-    """items = [{"op", "raw", "exprno"}] (見本の 6 操作の順)。戻り = (数, [(名前, 期待, 実際)] の食い違い, [応答])。"""
+    """Run the sample requests, including expected and forbidden query calls when supplied."""
+    if cases is None:
+        cases = SAMPLE_CASES
     bad, out = [], []
-    for name, k, req, db, want, needle in (cases or SAMPLE_CASES):
+    for name, k, req, db, want, needle, *checks in cases:
         it = items[k - 1]
         r = run_mouth(it["raw"], lib, req, db, it["exprno"])
         body = r["body"].decode("utf-8", "replace")
         out.append((name, r["status"], body))
         if r["verify"][0] or r["stop"] or r["status"] != want or needle not in body:
             bad.append((name, "%s %s" % (want, needle), "verify=%s stop=%s status=%s %s" % (r["verify"], r["stop"], r["status"], body[:120])))
-    return len(cases or SAMPLE_CASES), bad, out
+        elif checks:
+            must, forbidden = checks
+            calls = {no for no, _ in r["calls"]}
+            keys = {key for key, no in it["exprno"].items() if no in calls}
+            if not keys.issuperset(must) or not keys.isdisjoint(forbidden):
+                bad.append((name, "required %s, forbidden %s" % (must, forbidden), "called %s" % sorted(keys)))
+    return len(cases), bad, out

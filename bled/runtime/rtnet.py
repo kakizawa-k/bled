@@ -6,6 +6,7 @@
 # DB (PgBouncer) への接続は働き手ごとに 1 本、要求をまたいで持ち続ける。
 import struct
 import sys
+from pathlib import Path
 
 from bled.runtime.rt import *            # NVM・BUF・RD・OFF_*・ANS_MAX ...
 from bled.runtime import rt as _rt
@@ -22,6 +23,7 @@ Asm.repe_cmpsb = _repe_cmpsb
 from bled.runtime.rtev import *          # BUF の配置・slot・事象の輪・少しずつ返す (EvMixin)
 from bled.runtime.seal_asm import SealMixin, _seal_trust, host_check as _host_check          # 判の確かめ (起動の時だけ)
 from bled.runtime.ed25519_asm import Ed25519Mixin    # 公開鍵の署名 Ed25519 (RFC 8032) の検証 (機械語)
+from bled.runtime.winos import WinOS                # OS の呼び出し (Windows の IAT)。lxos.LxOS と同じ口
 
 # ---------------------------------------------------------------- 設定 (build の時に決める)
 DEF = dict(
@@ -83,7 +85,7 @@ def R(r):
     return ('r', r)
 
 
-class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
+class RT(WinOS, SealMixin, Ed25519Mixin, EvMixin, NVM):          # WinOS = OS の呼び出し (api)。Linux は lxos.LxOS が同じ口
     def __init__(self, mut=(), debug=False, prof=False, **kw):
         cfg = dict(DEF)
         cfg.update(kw)
@@ -134,19 +136,6 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
                 a.mov_rr(reg, arg[1])
         else:
             raise ValueError(arg)
-
-    def api(self, name, *args):
-        a = self.a
-        regs = [RCX, RDX, R8, R9]
-        for i, arg in enumerate(args[:4]):
-            if arg[0] == 'r':
-                assert arg[1] not in regs[:i] or arg[1] == regs[i], (name, arg)
-        for i, arg in enumerate(args[4:]):
-            self.load(RAX, arg)
-            a.mov_mr(M(RSP, 0x20 + 8 * i), RAX)
-        for i, arg in enumerate(args[:4]):
-            self.load(regs[i], arg)
-        a.call_iat(name)
 
     def fn(self, name, save=False):
         a = self.a
@@ -204,7 +193,7 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
     def net_data(self):
         d = self.d
         c = self.cfg
-        for n in ('hListen', 'hErr', 'sCli', 'sDb', 'OPTV', 'd_rbn', 'd_scan', 'd_hend', 'd_reqlen', 'd_method', 'd_close', 'd_clen',
+        for n in ('hListen', 'hErr', 'sCli', 'sDb') + self.OS_OPTV8 + ('d_rbn', 'd_scan', 'd_hend', 'd_reqlen', 'd_method', 'd_close', 'd_clen',
                   'd_pathp', 'd_pathl', 'd_pathq', 'd_tkp', 'd_tkl', 'd_hastk', 'd_idp', 'd_idl', 'd_hasid', 'd_conn', 'd_te', 'd_ex',
                   'd_hcount', 'd_deadline', 'd_rto', 'd_rlen', 'd_stmt', 'd_nargs', 'd_argv', 'd_forge', 'd_route', 'd_ver10',
                   'd_dbrn', 'd_dbrp', 'd_mtype', 'd_mptr', 'd_mlen', 'd_nrows', 'd_dberr', 'd_dbgot', 'd_fresh', 'd_retry', 'd_dbwlen',
@@ -212,7 +201,7 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
                   'd_mthl', 'd_hasct', 'd_ctp', 'd_ctl', 'd_hasxf', 'd_xfp', 'd_xfl', 'd_sendres', 'd_dbwp', 'd_nsets', 'd_si', 'd_anyerr', 'd_xrows',
                   'd_rowdst', 'd_rowend', 'd_colstab', 'd_ncols_cur', 'd_sv_stmt', 'd_sv_nargs', 'd_batch_begin', 'd_dbclosed'):
             d.add(n, bytes(8))
-        d.add('WSADATA', bytes(416))
+        self.os_net_data()                          # Windows = WSADATA 416 byte・Linux = OPTV 16 byte (timeval)
         d.add('KINDS', bytes(64))
         d.add('COLSO', bytes(256))
         d.add('COLSF', bytes(256))
@@ -229,7 +218,7 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
                 raise ValueError("the mouth binary %s is larger than 49152 bytes" % n)
             self.mouth_ids[n] = int.from_bytes(bins[n][8:12], 'little')
         if c.get('sl_on'):
-            _bundle = open(MS._load()['bundle'], 'rb').read()      # 束 = 経路の表・文字列・口の binary・許可の表 (契約から作った物。判が、この束の SHA-256 を押している)
+            _bundle = Path(MS._load()['bundle']).read_bytes()      # 束 = 経路の表・文字列・口の binary・許可の表 (契約から作った物。判が、この束の SHA-256 を押している)
             d.add('ROUTES', _bundle, 8)
         else:
             d.add('ROUTES', bytes(32 * (len(ROUTE_DEFS) + 1)))
@@ -247,7 +236,7 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
             from bled.seal import seal as _SEAL                    # 許可の表の位置は、束の中 (封が覆う所) から読む。manifest や BUNDLE.json (封の外) の値は使わない
             d.labels['ALLOW'] = base + _SEAL.bundle_allow_off(_bundle)
             _m = MS._load()
-            self.sl_data(open(_m['seal'], 'rb').read(), _seal_trust(c.get('trust_dir') or 'trust')[0], len(_bundle))
+            self.sl_data(Path(_m['seal']).read_bytes(), _seal_trust(c.get('trust_dir') or 'trust')[0], len(_bundle))
             self.ed_data()
         else:
             d.b[base:base + len(rt)] = rt
@@ -299,6 +288,8 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
         d.add('PG_STARTUP', startup, 1)
         self.startup_len = len(startup)
         q = b'select * from api.call($1, $2::int, $3::jsonb)\0'
+        if c.get('devdb_routes'):
+            q = b'select * from devdb.call($1, $2::int, $3::jsonb, $4::bigint)\0'
         parse = b'P' + struct.pack('>I', 4 + 1 + len(q) + 2) + b'\0' + q + struct.pack('>H', 0)
         d.add('PG_PARSE', parse, 1)
         self.parse_len = len(parse)
@@ -316,6 +307,7 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
         for k in ('parse', 'vm', 'db', 'resp', 'n', 'rt', 'qpf'):
             d.add('s_k_' + k, (k + '=').encode(), 1)
         self.ev_data()
+        self.os_net_data_tail()                     # Linux = lx_data・sb_data・atk_data (Windows は何もしない)
 
     def imports(self):
         k = ['GetStdHandle', 'ExitProcess', 'GetTickCount64', 'Sleep', 'GetCurrentProcessId', 'CreateMutexW', 'WaitForSingleObject', 'ReleaseMutex']
@@ -815,6 +807,7 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
         self.fn('dispatch')
         if self.cfg['info']:
             self.info_branch()
+        self.os_dispatch_extra()                    # Linux = atk_branch (cfg attacks の試験の build だけ・Windows は何もしない)
         if c.get('testrun'):
             a.alu_ri(CMP, RD('d_pathq'), 5, 1)
             a.jcc('ne', 'dp_notest')
@@ -1510,8 +1503,8 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
         a.jcc('e', 'dco_fail0')
         a.mov_mr(RD('sDb'), RAX)
         self.setopt_c(6, 1, 1, 'sDb')
-        self.setopt_c(0xFFFF, 0x1005, c['snd_ms'], 'sDb')
-        self.setopt_c(0xFFFF, 0x1006, c['db_rcv_ms'], 'sDb')
+        self.sockopt_timeo('snd', c['snd_ms'], 'sDb')
+        self.sockopt_timeo('rcv', c['db_rcv_ms'], 'sDb')
         self.api('connect', V('sDb'), A('SA_DB'), I(16))
         a.test_rr(RAX, RAX, 0)
         a.jcc('ne', 'dco_fail')
@@ -1769,8 +1762,8 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
         a.mov_mi8(M(RDI, 0), 0x42)                           # 'B'
         a.mov_mi32(M(RDI, 1), 0, 0)                          # 長さ (後で入れる)
         a.mov_mi32(M(RDI, 5), 0, 0)                          # portal "" ・ 文 "" ・ 書式の数 0
-        a.mov_ri32(RDX, 0x0300)
-        a.mov_mr16(M(RDI, 9), RDX)                           # 引数 3 つ (big endian)
+        a.mov_ri32(RDX, 0x0400 if c.get('devdb_routes') else 0x0300)
+        a.mov_mr16(M(RDI, 9), RDX)                           # number of parameters (big endian)
         a.alu_ri(ADD, RDI, 11)
         # 引数 1 = 券 (本文でなく、実行器が持っている header の値)
         a.alu_rr(XOR, RCX, RCX, 0)
@@ -1876,6 +1869,20 @@ class RT(SealMixin, Ed25519Mixin, EvMixin, NVM):
         a.alu_ri(SUB, RAX, 4)
         a.bswap(RAX, 0)
         a.mov_mr(M(RDX, 0), RAX, 0)
+        if c.get('devdb_routes'):
+            # Local fixture lookup also needs the mouth ID from the sealed route.
+            # The real database continues to receive exactly three parameters.
+            a.mov_mr(RD('d_ppos'), RDI)
+            a.alu_ri(ADD, RDI, 4)
+            a.mov_rm(RAX, RD('d_route'))
+            a.mov_rm(RAX, M(RAX, 20), 0)
+            a.call('utoa')
+            a.mov_rm(RDX, RD('d_ppos'))
+            a.mov_rr(RAX, RDI)
+            a.alu_rr(SUB, RAX, RDX)
+            a.alu_ri(SUB, RAX, 4)
+            a.bswap(RAX, 0)
+            a.mov_mr(M(RDX, 0), RAX, 0)
         # 結果の書式の数 0 (= text)
         a.alu_rr(XOR, RAX, RAX, 0)
         a.mov_mr16(M(RDI, 0), RAX)
@@ -1924,8 +1931,19 @@ RT_MUTS.pop('sockstale', None)
 RT_MUTS_ALL = dict(RT_MUTS)
 
 
-def build_exe(path, mut=(), debug=False, prof=False, **kw):
-    n = RT(mut=mut, debug=debug, prof=prof, **kw)
+def make_rt(target='windows'):
+    """実行 file の対象で RT の組み合わせを選ぶ。'windows' = RT (WinOS・PE32+)。'linux' = LxEv・LxSandbox・LxOS を前に混ぜる (system call・ELF64)。"""
+    from bled.runtime import osplat
+    if target not in ('windows', 'linux'):
+        raise ValueError('unknown target %r (windows or linux)' % (target,))
+    mix = osplat.Plat(target).rt_mixins
+    if not mix:
+        return RT
+    return type('LxRT', mix + (RT,), {})
+
+
+def build_exe(path, mut=(), debug=False, prof=False, target='windows', **kw):
+    n = make_rt(target)(mut=mut, debug=debug, prof=prof, **kw)
     img = n.build()
     exe, info = img.build()
     info['data_labels'] = dict(n.d.labels)
@@ -1940,6 +1958,8 @@ def build_exe(path, mut=(), debug=False, prof=False, **kw):
                    'response': seg('resp_start', 'ev_resp_end'), 'stream': seg('ev_resp_end', 'db_start')}
     with open(path, 'wb') as f:
         f.write(exe)
+    if target == 'linux':
+        _os.chmod(path, 0o755)                      # ELF は実行の権限が要る (Windows の .exe は要らない)
     return info
 
 
@@ -1947,7 +1967,8 @@ if __name__ == '__main__':
     import os
     # 使い方: python -m bled.runtime.rtnet <exe の path> [--trust <信頼の根の dir>]   (環境変数 BLED_MANIFEST = 封の在る束の manifest。封の無い manifest は断る)
     args = sys.argv[1:]
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin', 'bled_rt.exe')
+    from bled.runtime import osplat
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin', osplat.P.exe('bled_rt'))
     trust = 'trust'
     pos = []
     i = 0

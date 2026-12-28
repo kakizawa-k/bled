@@ -1,4 +1,52 @@
-recursive-include examples *
-recursive-include bled *.json *.sql *.md
-prune examples/__pycache__
-global-exclude __pycache__ *.pyc
+# The build_py hook declares exactly the sample inputs used by the CLI.
+include README.ja.md tests/__init__.py examples/add_operation.py
+include bled/contract/common.json bled/contract/schema.json
+include bled/flow/figure.schema.json bled/chain/base_facts.json bled/figures/whole_form.json
+include bled/guard/sql/core.sql bled/guard/sql/seal.sql bled/wasm_entry/PROFILE.md
+include bled/data/measure_templates/run_checks.py
+include bled/data/measure_templates/HANDOFF.md bled/data/measure_templates/HANDOFF.ja.md
+include bled/data/measure_templates/INSTRUCTIONS.md bled/data/measure_templates/INSTRUCTIONS.ja.md
+include bled/data/measure_templates/LINES.md bled/data/measure_templates/LINES.ja.md
+include bled/data/measure_templates/notes.md bled/data/measure_templates/notes.ja.md
+# Data and tools used by the tests in the source archive only.
+include examples/tickets/gen.py
+include examples/tickets/finding_body_range/op_0000000c03.contract.json examples/tickets/finding_body_range/op_0000000c03.exprno.json examples/tickets/finding_body_range/op_0000000c03.flow.json
+include examples/tickets/finding_body_range/op_0000000c05.contract.json examples/tickets/finding_body_range/op_0000000c05.exprno.json examples/tickets/finding_body_range/op_0000000c05.flow.json
+include examples/tickets/finding_body_range/op_0000000c09.contract.json examples/tickets/finding_body_range/op_0000000c09.exprno.json examples/tickets/finding_body_range/op_0000000c09.flow.json
+include repro/layer1.py repro/layer1_cases.json repro/layer1_docs.py
+include repro/layer2-results.json repro/layer2-vendor-host.json repro/layer2.py
+include repro/layer2_asm.py repro/layer2_docs.py repro/layer2_domains.py
+include repro/layer2_extended.py repro/layer2_gpu.py repro/layer2_host.py
+include repro/layer2_industrial.py repro/layer2_inputs.py repro/layer2_reference.py
+include repro/layer2_windows.py repro/layer3-banking-evidence.json repro/layer3-banking-examples.json
+include repro/layer3-cobol-input-evidence.json repro/layer3-compute-input-evidence.json repro/layer3-contact-evidence.json
+include repro/layer3-contact-examples.json repro/layer3-cuda-input-evidence.json repro/layer3-document-evidence.json
+include repro/layer3-document-examples.json repro/layer3-domain-evidence.json repro/layer3-domain-source-evidence.json
+include repro/layer3-embedded-evidence.json repro/layer3-embedded-examples.json repro/layer3-evidence.json
+include repro/layer3-hdl-input-evidence.json repro/layer3-input-evidence.json repro/layer3-input-examples.json
+include repro/layer3-isa-input-evidence.json repro/layer3-pattern-evidence.json repro/layer3-query-input-evidence.json
+include repro/layer3-science-evidence.json repro/layer3-science-examples.json repro/layer3-workstation-pattern-evidence.json
+include repro/layer3-workstation-source-evidence.json repro/layer3.py repro/layer3_alloy_scalar_input.py
+include repro/layer3_alternate_sources.py repro/layer3_analog_comparison.py repro/layer3_banking.py
+include repro/layer3_bitfield_inputs.py repro/layer3_circuit_numeric_inputs.py repro/layer3_cnc_inputs.py
+include repro/layer3_cobol_inputs.py repro/layer3_compute_inputs.py repro/layer3_conductance_modelica.py
+include repro/layer3_config_predicate_inputs.py repro/layer3_css_comparison_inputs.py repro/layer3_docs.py
+include repro/layer3_domains.py repro/layer3_embedded.py repro/layer3_evidence.py
+include repro/layer3_examples.py repro/layer3_gcode_flag.py repro/layer3_gcode_increment.py
+include repro/layer3_gpu_inputs.py repro/layer3_hdl_inputs.py repro/layer3_html_number.py
+include repro/layer3_html_query_inputs.py repro/layer3_isa_comparison_inputs.py repro/layer3_isa_inputs.py
+include repro/layer3_kernel_flag_inputs.py repro/layer3_ladder_comparison.py repro/layer3_make_comparison.py
+include repro/layer3_make_variable.py repro/layer3_modelica_inputs.py repro/layer3_native_comparison_inputs.py
+include repro/layer3_net_runtime.py repro/layer3_openqasm_comparison.py repro/layer3_patterns.py
+include repro/layer3_predicate_alloy.py repro/layer3_predicate_build.py repro/layer3_predicate_cobol_nix.py
+include repro/layer3_predicate_css.py repro/layer3_predicate_database.py repro/layer3_predicate_dax.py
+include repro/layer3_predicate_gpu.py repro/layer3_predicate_graphics.py repro/layer3_predicate_hcl.py
+include repro/layer3_predicate_hdl.py repro/layer3_predicate_machine.py repro/layer3_predicate_queries.py
+include repro/layer3_predicate_vendor_gpu.py repro/layer3_predicate_windows.py repro/layer3_predicate_xml_rdf.py
+include repro/layer3_quantum_inputs.py repro/layer3_query_comparison_inputs.py repro/layer3_query_inputs.py
+include repro/layer3_record_dynamic.py repro/layer3_record_lua.py repro/layer3_sas_net_input.py
+include repro/layer3_sas_net_runtime.py repro/layer3_scalar_compiled.py repro/layer3_scalar_hdl.py
+include repro/layer3_scalar_modelica.py repro/layer3_science.py repro/layer3_script_record_inputs.py
+include repro/layer3_shader_comparison_inputs.py repro/layer3_shell_predicate_inputs.py repro/layer3_style_inputs.py
+include repro/layer3_vendor_net_inputs.py repro/layer3_xml_amount_inputs.py
+global-exclude __pycache__ *.pyc *.priv *.key *.pem *.pw *.p12 *.pfx .env .env.* *.log

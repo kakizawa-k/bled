@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import struct
 import sys
 from pathlib import Path
@@ -51,7 +52,7 @@ def parse_payload(p):
     return dict(version=version, floor=floor, bundle_sha=p[20:52], lib_sha=p[52:84], expr_sha=p[84:116], nmouths=struct.unpack_from(">I", p, 116)[0])
 
 
-def gen_keypair(key_dir=KEYS, trust_dir=TRUST):
+def gen_keypair(key_dir=KEYS, trust_dir=TRUST, *, temporary=False):
     """試験用の鍵を作る (秘密 = 種 32 byte)。key_dir・trust_dir に書く。標準出力には出さない。"""
     seed = os.urandom(32)
     pub = ED.publickey(seed)
@@ -61,14 +62,19 @@ def gen_keypair(key_dir=KEYS, trust_dir=TRUST):
     except OSError:
         raise ValueError(t("cannot make the key directory %s (is it a file, or not writable?)", "鍵の dir %s を作れない (file か、書けない場所ではないか)") % key_dir) from None
     priv = Path(key_dir) / "seal.priv"
+    public = Path(trust_dir) / "seal.pub"
+    if public.exists() or public.is_symlink():
+        raise ValueError(t("seal.pub already exists in %s. Choose a new directory.",
+                           "%s に seal.pub が既にある。新しいディレクトリを選ぶ。") % trust_dir)
     try:                                                     # 最初から 0600 で作る (作ってから絞らない)。在る鍵は、黙って上書きしない
         fd = os.open(str(priv), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
     except FileExistsError:
         raise ValueError(t("seal.priv already exists in %s: not overwritten (move it away first if you really want a new key)", "seal.priv が %s に既に在る: 上書きしない (本当に新しい鍵が要るなら、先に退避する)") % key_dir) from None
     with os.fdopen(fd, "wb") as fh:
         fh.write(seed)
-    (Path(trust_dir) / "seal.pub").write_bytes(pub)
-    if os.name == "nt":                                      # Windows: ACL は変えない。置き場で守る
+    with public.open("xb") as fh:
+        fh.write(pub)
+    if os.name == "nt" and not temporary:  # Windows: ACL は変えない。残す鍵は置き場で守る
         print(t("note: seal.priv is the secret key. On Windows its permissions are not narrowed: keep it in a folder other users cannot read, and out of any repository.",
                 "注意: seal.priv は秘密の鍵。Windows では権限を絞らない: ほかの利用者が読めない場所に置き、repository には入れない。"), file=sys.stderr)
     return pub
@@ -171,8 +177,8 @@ def store_files(store, snap=None):
     return {k: (v if isinstance(v, str) else sha(v).hex()) for k, v in snap.items()}
 
 
-def store_read(store):
-    """store の下の物の全部を、1 回だけ読む: {相対 path: 中身の bytes}。判と記録そのものは除く。
+def store_read(store, *, include_seal=False):
+    """store の下の物の全部を、1 回だけ読む: {相対 path: 中身の bytes}。既定では判と記録そのものは除く。
     置き場の列挙は、OS の丸めを受けない形で行う (末尾が「.」の名前も載る)。file でない物は、「(…)」で始まる印で載せる:
     空の dir・link (symbolic link・junction)・hard link の file・既定でない data の流れ。印の付いた物が 1 つでも在る store には、判を押さず、封の確かめも通さない。"""
     out = {}
@@ -203,10 +209,12 @@ def store_read(store):
             else:
                 for s in _extra_streams(e.path):
                     out["%s%s" % (r, s)] = "(extra data stream)"
-                if r in SEAL_FILES:
-                    continue
-                if getattr(st_, "st_nlink", 1) > 1 or os.stat(e.path).st_nlink > 1:
+                if not stat.S_ISREG(st_.st_mode):
+                    out[r] = "(not a regular file)"
+                elif getattr(st_, "st_nlink", 1) > 1 or os.stat(e.path).st_nlink > 1:
                     out[r] = "(hard link)"
+                elif r in SEAL_FILES and not include_seal:
+                    continue
                 else:
                     with open(e.path, "rb") as fh:
                         out[r] = fh.read()
@@ -244,28 +252,43 @@ def bundle_allow_off(bundle):
 def verify_store(store, pub, floor_min=0):
     """store の全部を確かめる。判 (束・lib) + 記録の署名 + store の全部の file が、封の時と同じ (書き換え・足した file・消した file を見つける)。
     戻り = (0 = 合う / 31・33・34・35 = verify_py と同じ / 36 = store の file が封の後で変わった, 文)。"""
-    st = Path(store)
+    return read_verified_store(store, pub, floor_min)[:2]
+
+
+def read_verified_store(store, pub, floor_min=0):
+    """Return (code, reason, snapshot). Only a successful check returns bytes for execution."""
     try:
-        seal = (st / "SEAL.bin").read_bytes()
-        code, why = verify_py(seal, pub, (st / "BUNDLE.bin").read_bytes(), (st / "lib.blex").read_bytes(), floor_min)
-    except OSError as exc:
+        snap = store_read(store, include_seal=True)
+    except (OSError, RecursionError):
+        return 36, t("cannot read the store", "store が読めない"), None
+    odd = store_odd(snap)
+    if odd:
+        return 36, t("the store contains an unreadable or unsupported entry: %s",
+                     "store に読めない物か扱えない物が在る: %s") % odd[:3], None
+    seal = snap.pop("SEAL.bin", None)
+    manifest = snap.pop("MANIFEST.json", None)
+    signature = snap.pop("MANIFEST.sig", None)
+    code, why = _verify_snapshot(store, pub, floor_min, snap, seal, manifest, signature)
+    return code, why, snap if not code else None
+
+
+def _verify_snapshot(st, pub, floor_min, snap, seal, mj, sig):
+    missing = [k for k in ("BUNDLE.bin", "lib.blex") if k not in snap]
+    if seal is None or missing:
         return 31, t("the store is not sealed or is incomplete (cannot read %s): run `bled seal sign` on a store that `bled chain build` finished without NG lines",
-                     "store に封が無いか、揃っていない (%s が読めない): `bled chain build` が NG 無しで終わった store に `bled seal sign` を流す") % Path(str(getattr(exc, "filename", None) or st)).name
+                     "store に封が無いか、揃っていない (%s が読めない): `bled chain build` が NG 無しで終わった store に `bled seal sign` を流す") % ("SEAL.bin" if seal is None else missing[0])
+    code, why = verify_py(seal, pub, snap["BUNDLE.bin"], snap["lib.blex"], floor_min)
     if code:
         return code, why
-    try:
-        mj = (st / "MANIFEST.json").read_bytes()
-        sig = (st / "MANIFEST.sig").read_bytes()
-    except OSError:
+    if mj is None or sig is None:
         return (0, "ok") if "manifest" in VERIFY_FAULT else (36, t("the seal manifest is missing: seal again", "封の記録 (MANIFEST) が無い (押し直す)"))
     if "sig" not in VERIFY_FAULT and (len(sig) != 64 or not _ed_verify(pub, MANIFEST_MAGIC + sha(seal) + mj, sig)):
         return 34, t("the signature of the seal manifest does not match", "封の記録の署名が合わない")
     try:
         want = json.loads(mj.decode("utf-8"))["files"]
-        have = store_files(st)
+        have = store_files(st, snap)
     except (ValueError, KeyError, TypeError, OSError):
         return 36, t("the seal manifest cannot be read", "封の記録が読めない")
-    # (封が覆わない物 = 空の dir・link・hard link・既定でない data の流れ は、store_files が印つきで載せるので、下の「足された・書き換え」の差に必ず出る。別の検査は置かない)
     changed = [] if "changed" in VERIFY_FAULT else sorted(k for k in want if k in have and have[k] != want[k])
     missing = [] if "missing" in VERIFY_FAULT else sorted(k for k in want if k not in have)
     extra = [] if "extra" in VERIFY_FAULT else sorted(k for k in have if k not in want)
@@ -273,7 +296,7 @@ def verify_store(store, pub, floor_min=0):
         return 36, t("store files changed after the seal: changed %s, missing %s, added %s", "store の file が封の後で変わった: 書き換え %s・消えた %s・足された %s") % (changed[:3], missing[:3], extra[:3])
     # (束と store の口の 1 対 1 は、判を押す時に、1 対 1 の表と、束の読み戻しが見た。判の後は、束は判が・store.pack は記録が覆うので、ここでは見直さない)
     try:                                                      # 判の中の、式の SQL の指紋 (expr_sha) は、置き場の契約から計算し直した物と同じ事 (判そのものが、式の文を覆う)
-        items, _sh, _lb = read_store(st)
+        items, _sh, _lb = read_store(st, snap)
         same = expr_fingerprint(items) == parse_payload(seal[:PAYLOAD_LEN])["expr_sha"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         same = False
@@ -365,7 +388,16 @@ def sign_store(store, version, floor, priv_path=None, ctx=None, admit_fn=None, b
         return dict(ok=False, why=t("cannot read the store or the key (%s): check the paths, and that `bled chain build` finished and `bled seal keygen` made the key", "store か鍵が読めない・形が違う (%s): path と、`bled chain build` が終わっている事・`bled seal keygen` で鍵が出来ている事を確かめる") % type(exc).__name__)
 
 
-def _sign_store(store, version, floor, priv_path=None, ctx=None, admit_fn=None, budget=None):
+def sign_trial_store(store, ctx):
+    """Sign a local trial with a fresh key. Only the public key leaves this function."""
+    seed = os.urandom(32)
+    result = _sign_store(store, 1, 1, ctx=ctx, seed=seed)
+    if not result["ok"]:
+        raise ValueError(result["why"])
+    return ED.publickey(seed)
+
+
+def _sign_store(store, version, floor, priv_path=None, ctx=None, admit_fn=None, budget=None, *, seed=None):
     """store の中身を読み、**検査の全部を流し直して**、全部通った時だけ判を押す。戻り = dict(ok, why, seal, bundle)。
     押した時は store\\SEAL.bin・store\\BUNDLE.bin を書く。"""
     ctx = ctx or C.Ctx()
@@ -418,7 +450,7 @@ def _sign_store(store, version, floor, priv_path=None, ctx=None, admit_fn=None, 
         return dict(ok=False, why=t("the store changed while it was being sealed (a file was written, added or removed after the sealing tool read it): nothing is sealed [fix: make sure nothing else writes to the store, then seal again]",
                                     "封を押している最中に、store が変わった (読んだ後で、file が書かれた・足された・消えた): 判を押さない [直し方: ほかの物が store に書かない様にして、押し直す]"))
     bund_sha = sha(bund)
-    priv_seed = Path(priv_path or KEYS / "seal.priv").read_bytes()
+    priv_seed = seed if seed is not None else Path(priv_path or KEYS / "seal.priv").read_bytes()
     payload = C.timed("seal_payload", lambda: make_payload(version, floor, bund_sha, sha(lib), expr_fingerprint(items), info["nmouths"]))
     seal = payload + C.timed("seal_sign", lambda: sign(payload, seed=priv_seed))
     store = Path(store)

@@ -522,6 +522,9 @@ class Run:
     def L_v_in(self, a, b):
         return ("r", ("cmp", "in", self.A(a), self.A(b)), False)
 
+    def L_v_list_in(self, a, b):
+        return ("r", ("list_in", self.A(a), self.A(b)), False)
+
     def L_v_is_none(self, a):
         return ("r", ("isnone", self.A(a)), False)
 

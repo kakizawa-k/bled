@@ -446,6 +446,11 @@ def v_in(a, c) -> 1:
     rt_raise(4, NONE)
     return 0
 
+def v_list_in(a, c) -> 1:
+    if c == 0 or ld32(c) != T_LIST:
+        return 0
+    return v_in(a, c)
+
 def rt_sb_begin() -> 1:
     return rt_alloc(12)
 

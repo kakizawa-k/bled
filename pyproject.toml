@@ -25,15 +25,24 @@ sign = ["cryptography"]
 [project.scripts]
 bled = "bled.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
-include = ["bled*"]
+include = ["bled", "bled.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
-"bled.contract" = ["*.json"]
-"bled.flow" = ["*.json"]
-"bled.chain" = ["*.json"]
-"bled.figures" = ["*.json"]
-"bled.guard" = ["sql/*.sql"]
-"bled.wasm_entry" = ["*.md"]
-"bled.accel" = ["*.md"]
-"bled.data" = ["measure_templates/*"]
+"bled.contract" = ["common.json", "schema.json"]
+"bled.flow" = ["figure.schema.json"]
+"bled.chain" = ["base_facts.json"]
+"bled.figures" = ["whole_form.json"]
+"bled.guard" = ["sql/core.sql", "sql/seal.sql"]
+"bled.wasm_entry" = ["PROFILE.md"]
+"bled.data" = [
+    "measure_templates/run_checks.py",
+    "measure_templates/HANDOFF.md", "measure_templates/HANDOFF.ja.md",
+    "measure_templates/INSTRUCTIONS.md", "measure_templates/INSTRUCTIONS.ja.md",
+    "measure_templates/LINES.md", "measure_templates/LINES.ja.md",
+    "measure_templates/notes.md", "measure_templates/notes.ja.md",
+]

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import struct
+from pathlib import Path
 
 PREFIX = 2
 _M = None
@@ -18,12 +19,12 @@ def _load():
         if not p:
             _M = dict(lib=None, mouths=[])
         else:
-            _M = json.load(open(p, encoding="utf-8"))
+            _M = json.loads(Path(p).read_text(encoding="utf-8"))
     return _M
 
 
 def binaries():
-    return {m["name"]: open(m["binary"], "rb").read() for m in _load().get("mouths", [])}
+    return {m["name"]: Path(m["binary"]).read_bytes() for m in _load().get("mouths", [])}
 
 
 def route_defs():
@@ -38,7 +39,7 @@ def route_defs():
 def allow_defs():
     out = []
     for m in _load().get("mouths", []):
-        b = open(m["binary"], "rb").read()
+        b = Path(m["binary"]).read_bytes()
         nst = struct.unpack_from("<H", b, 6)[0]
         mid = struct.unpack_from("<I", b, 8)[0]
         for i in range(nst):
@@ -65,7 +66,7 @@ def headers():
 
 def lib_binary():
     p = _load().get("lib")
-    return (open(p, "rb").read(), None) if p else None
+    return (Path(p).read_bytes(), None) if p else None
 
 
 def mouth_objs():

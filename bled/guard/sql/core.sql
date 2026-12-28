@@ -1,5 +1,7 @@
 -- bled.guard core (product independent): the database side of the guard.
 -- The mouth role (bled_port) may run exactly one function: api.call(ticket, expression_no, args).
+-- Three working roles: bled_owner owns the guard's tables and the request-state functions; bled_call owns api.call and is the only role that may run the state functions;
+-- bled_exec runs the expressions and the product's hooks (through bled._run / bled._x_gate / bled._x_has_role, which it owns) and may run only the functions named below.
 -- Everything that decides is inside the database and reads only state that the mouth role cannot write:
 --   ticket check (HMAC)  ->  gate  ->  per-request "path" row (bled.req, built by open = a small compile)  ->  contract checks
 --   ->  prepared statement check  ->  record  ->  commit-time check ("a write without an audit row cannot commit").
@@ -13,7 +15,7 @@
 \set ON_ERROR_STOP on
 REVOKE ALL ON DATABASE :"dbname" FROM PUBLIC;
 REVOKE USAGE ON LANGUAGE plpgsql, sql FROM PUBLIC;
-GRANT USAGE ON LANGUAGE plpgsql, sql TO bled_owner, bled_exec;
+GRANT USAGE ON LANGUAGE plpgsql, sql TO bled_owner, bled_exec, bled_call;
 REVOKE ALL ON FUNCTION public.hmac(bytea, bytea, text), public.digest(bytea, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.hmac(bytea, bytea, text), public.digest(bytea, text) TO bled_owner;
 GRANT USAGE ON SCHEMA public TO bled_owner, bled_exec;
@@ -326,13 +328,42 @@ GRANT EXECUTE ON FUNCTION bled.chk_audit() TO PUBLIC;
 -- ───── entrance: api.call (the only thing the mouth role can run) ─────
 -- Returns 16 columns: c1 = gate mark ('' = ran), c2..c16 = the expression's result columns. Number 0 = open.
 -- A closed gate returns c1 only (no exception). A contract violation is RAISE EXCEPTION 'bled: <kind> ...' = the transaction is aborted (it cannot be caught and committed).
-SET ROLE bled_owner; GRANT CREATE ON SCHEMA api TO bled_exec; RESET ROLE;
+-- What runs with bled_exec's privileges (the product's tables and row policies are given to bled_exec): the product's hooks and the expression. These three are owned by bled_exec and
+-- only bled_call may run them; bled_exec itself cannot run any state function, so an expression (or a session that holds bled_exec) cannot open, bind, record or read a request row.
+SET ROLE bled_owner; GRANT USAGE, CREATE ON SCHEMA bled TO bled_exec; GRANT USAGE ON SCHEMA bled TO bled_call; GRANT CREATE ON SCHEMA api TO bled_call; RESET ROLE;
 SET ROLE bled_exec;
+CREATE FUNCTION bled._x_gate() RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET row_security = on AS $$
+BEGIN RETURN bled.gate(); END $$;
+CREATE FUNCTION bled._x_has_role(p_roles text[]) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET row_security = on AS $$
+BEGIN RETURN bled.has_role(p_roles); END $$;
+-- p_sql: the expression's text (pm = o) ; p_pname / p_prep: the prepared statement (pm = v). Returns the result row as text[].
+CREATE FUNCTION bled._run(p_pm text, p_sql text, p_pname text, p_prep text, p_args jsonb) RETURNS text[]
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET row_security = on AS $$
+#variable_conflict error
+DECLARE r record;
+BEGIN
+  IF p_pm = 'o' THEN
+    EXECUTE p_sql INTO STRICT r USING p_args;
+  ELSE
+    -- A prepared statement belongs to the session, so the mouth can replace one of the same name. The name is not trusted:
+    -- only a statement whose name matches, that was made by SQL and whose full text equals prep is run; anything else is dropped and rebuilt.
+    IF NOT EXISTS (SELECT 1 FROM pg_prepared_statements s WHERE s.name = p_pname AND s.from_sql AND s.statement = p_prep) THEN   -- @M:prepared
+      IF EXISTS (SELECT 1 FROM pg_prepared_statements s WHERE s.name = p_pname) THEN EXECUTE 'DEALLOCATE ' || quote_ident(p_pname); END IF;
+      EXECUTE p_prep;
+    END IF;
+    EXECUTE 'EXECUTE ' || quote_ident(p_pname) || '(' || quote_literal(p_args::text) || ')' INTO STRICT r;   -- utility statement: no USING, the value goes in as a literal
+  END IF;
+  RETURN ARRAY(SELECT x.value FROM json_each_text(row_to_json(r)) AS x);
+END $$;
+REVOKE ALL ON FUNCTION bled._x_gate(), bled._x_has_role(text[]), bled._run(text, text, text, text, jsonb) FROM PUBLIC;
+RESET ROLE;
+SET ROLE bled_owner; REVOKE CREATE ON SCHEMA bled FROM bled_exec; RESET ROLE;
+SET ROLE bled_call;
 CREATE FUNCTION api.call(p_ticket text, p_query_no int, p_args jsonb DEFAULT '[]'::jsonb)
 RETURNS TABLE (c1 text, c2 text, c3 text, c4 text, c5 text, c6 text, c7 text, c8 text, c9 text, c10 text, c11 text, c12 text, c13 text, c14 text, c15 text, c16 text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET row_security = on AS $$
 #variable_conflict error
-DECLARE tk text; cl text[]; g text; op record; e record; r record; v text[];
+DECLARE tk text; cl text[]; g text; op record; e record; v text[];
 BEGIN
   PERFORM bled._reset_state();   -- @M:reset
   tk := coalesce(p_ticket, '');
@@ -341,7 +372,7 @@ BEGIN
     cl := bled._claims(tk);
     SELECT * INTO op FROM bled._open(tk, cl, NULL);      -- the row first: the gate reads the tenant and the user from it (gate window)
     IF cl IS NOT NULL THEN
-      g := bled.gate();
+      g := bled._x_gate();
       PERFORM bled._gate_set(g);
     END IF;
     RETURN QUERY SELECT ''::text, op.o_rid, op.o_ts,
@@ -355,7 +386,7 @@ BEGIN
       SELECT * INTO e FROM bled._enter(tk, p_query_no, p_args, true);
     ELSE
       PERFORM bled._bind(tk, cl, NULL);      -- binds the ticket and opens the gate window
-      g := bled.gate();
+      g := bled._x_gate();
       PERFORM bled._gate_set(g);
       SELECT * INTO e FROM bled._enter(tk, p_query_no, p_args);
     END IF;
@@ -365,34 +396,28 @@ BEGIN
     RETURN;
   END IF;
   IF e.o_ck AND cardinality(e.o_roles) > 0 THEN   -- the roles the contract gives this expression: the ticket's user must have one of them (bled.has_role is the product's hook; the default is closed)
-    IF NOT bled.has_role(e.o_roles) THEN RAISE EXCEPTION 'bled: role not allowed for expression %', p_query_no USING ERRCODE = 'P0001'; END IF;   -- @M:roles
+    IF NOT bled._x_has_role(e.o_roles) THEN RAISE EXCEPTION 'bled: role not allowed for expression %', p_query_no USING ERRCODE = 'P0001'; END IF;   -- @M:roles
   END IF;
-  IF e.o_pm = 'o' THEN
-    EXECUTE bled._sql(p_query_no) INTO STRICT r USING p_args;
-  ELSE
-    -- A prepared statement belongs to the session, so the mouth can replace one of the same name. The name is not trusted:
-    -- only a statement whose name matches, that was made by SQL and whose full text equals prep is run; anything else is dropped and rebuilt.
-    IF NOT EXISTS (SELECT 1 FROM pg_prepared_statements s WHERE s.name = e.o_pname AND s.from_sql AND s.statement = e.o_prep) THEN   -- @M:prepared
-      IF EXISTS (SELECT 1 FROM pg_prepared_statements s WHERE s.name = e.o_pname) THEN EXECUTE 'DEALLOCATE ' || quote_ident(e.o_pname); END IF;
-      EXECUTE e.o_prep;
-    END IF;
-    EXECUTE 'EXECUTE ' || quote_ident(e.o_pname) || '(' || quote_literal(p_args::text) || ')' INTO STRICT r;   -- utility statement: no USING, the value goes in as a literal
-  END IF;
-  v := ARRAY(SELECT x.value FROM json_each_text(row_to_json(r)) AS x);
+  v := bled._run(e.o_pm, CASE WHEN e.o_pm = 'o' THEN bled._sql(p_query_no) END, e.o_pname, e.o_prep, p_args);   -- with bled_exec's privileges
   IF array_length(v, 1) > 15 THEN RAISE EXCEPTION 'bled: too many columns' USING ERRCODE = 'P0001'; END IF;
   PERFORM bled._record(p_query_no, e.o_n, p_args, v, e.o_kind, e.o_keep_a, e.o_keep_c, e.o_sac, e.o_aud, e.o_kk, e.o_ck);
   RETURN QUERY SELECT ''::text, v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15];
 END $$;
 RESET ROLE;
-SET ROLE bled_owner; REVOKE CREATE ON SCHEMA api FROM bled_exec; GRANT USAGE ON SCHEMA api TO bled_exec; RESET ROLE;
+SET ROLE bled_owner; REVOKE CREATE ON SCHEMA api FROM bled_call; GRANT USAGE ON SCHEMA api TO bled_exec, bled_call; RESET ROLE;
 REVOKE ALL ON FUNCTION api.call(text, int, jsonb) FROM PUBLIC;
 GRANT USAGE ON SCHEMA api TO bled_port;
 GRANT CONNECT ON DATABASE :"dbname" TO bled_port;
 GRANT EXECUTE ON FUNCTION api.call(text, int, jsonb) TO bled_port;
-GRANT USAGE ON SCHEMA bled TO bled_exec;
+GRANT USAGE ON SCHEMA bled TO bled_exec, bled_call;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA bled FROM PUBLIC;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA bled TO bled_exec;
-REVOKE EXECUTE ON FUNCTION bled.sweep_req() FROM bled_exec;
+-- Named, never ALL FUNCTIONS. bled_call (api.call): the request-state functions and the three bled_exec-owned functions it runs the work through.
+GRANT EXECUTE ON FUNCTION bled._reset_state(), bled._claims(text), bled._open(text, text[], text), bled._bind(text, text[], text), bled._gate_set(text),
+  bled._enter(text, int, jsonb, boolean), bled._record(int, int, jsonb, text[], text, boolean, boolean, int, text[], text, boolean), bled._sql(int),
+  bled._x_gate(), bled._x_has_role(text[]), bled._run(text, text, text, text, jsonb) TO bled_call;
+-- bled_exec (expressions and the product's hooks): only the window values and the gate hook. The state functions (_open, _bind, _gate_set, _enter, _record, _finish, _claims, _sql,
+-- _reset_state, _opened, sweep_req) are not given: they are owned by bled_owner and run by bled_call. The product grants its own facts functions to bled_exec by name.
+GRANT EXECUTE ON FUNCTION bled.tenant(), bled.ticket_user(), bled._win(int), bled.gate() TO bled_exec;
 GRANT EXECUTE ON FUNCTION bled.chk_audit() TO PUBLIC;
 REVOKE CREATE ON DATABASE :"dbname" FROM bled_owner;
 

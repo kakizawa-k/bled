@@ -2,7 +2,20 @@
 
 **Bled is a language for building software that runs correctly no matter who wrote the code, without depending on code review or on the code being correct. Correctness is gathered in one place, the contracts and diagrams; people and AI write them together, and people manage them. The code and the binary are made from them by machine, and if one byte differs, nothing runs. So the contracts and diagrams are all you need to look at.**
 
-Version 0.0.1 · research stage (2026-11-27) · Apache License 2.0 · Python 3.12, no dependencies. Overview page (English / 日本語 / 中文): https://kakizawa-k.github.io/bled/ . **日本語は下: [日本語](#japanese)** (日本語だけの版: [`README.ja.md`](README.ja.md)).
+Version 0.0.1 · research stage · Apache License 2.0 · Python 3.12+, standard library. Overview page (English / 日本語 / 中文): https://kakizawa-k.github.io/bled/ . **日本語は下: [日本語](#japanese)** (日本語だけの版: [`README.ja.md`](README.ja.md)).
+
+### Run your first request
+
+```sh
+git clone https://github.com/kakizawa-k/bled.git
+cd bled
+python -m bled new ../shop --run
+```
+
+Use `python3` or `py -3.12` if needed. Choose a new or empty folder. Expect `status: 200` and two items.
+Edit `../shop/dev.db.json`, then run `python -m bled run ../shop`. No install, database, account or network access is needed after cloning.
+
+[Quickstart](docs/quickstart.md) · [Add an operation](docs/tutorial.md) · [What is checked](docs/guarantee.md) · [CLI](docs/reference_cli.md)
 
 ## Why we built it
 
@@ -44,7 +57,7 @@ The claim should not run ahead of the evidence. The four sections above describe
 | Lists | None | Lists of possible things remain in the contract form, the checks, the runtime and the DB defence. Removing them is in progress |
 | Extraction | From your system, by machine, all of it correct | Taking in existing code and running it exists (125 of the 163 rows of a Python library test give the original's result). Drawing contracts and diagrams out by machine is being built |
 | Owning everything | Tools, binary and database, all in Bled | The tools run on Python 3.12. Taking in existing code goes through WebAssembly. The only database is PostgreSQL 16 |
-| Where it runs | Every computer of today's design | The machine-code runtime is for regular use on Windows x64. Linux x86-64 is being built |
+| Where it runs | Every computer of today's design | Reference runtime on Python 3.12+. Native HTTP runtime on Windows x64 and Linux x86-64 |
 | Production | Anyone can use it in production | Research stage. Outside audit not yet done |
 
 ## Common questions
@@ -88,23 +101,24 @@ Yes, under the Apache License 2.0, as it is or changed, commercial use included.
 
 A technical report is in preparation. Until then, cite this repository as given in CITATION.cff.
 
-## Try it (about 2 seconds, no database needed)
+## Try the bundled examples
 
-From the root of this repository:
-
-```
-python -m bled demo --no-db
-```
-
-Measured: 1.7 s on one Windows 11 x64 machine. It checks the 6 sample operations, builds them and puts an approval signature on them, shows that an approved bundle with one byte changed is refused (exit code 33), and runs 18 requests against a fake database: 0 differ from the contract. It prints the path of its work directory and keeps it (`--clean` removes it).
-
-With PostgreSQL 16 on the machine (`initdb`, `pg_ctl`, `psql` on `PATH`, or `--pg-bin <dir>`), the full version also runs the DB defence on a temporary database:
-
-```
-python -m bled demo
+```sh
+python -m bled demo --no-db --clean
+python -m bled demo --example tickets --no-db --clean
 ```
 
-Without those tools it falls back to the no-database version. `python -m bled doctor` checks the machine; `python -m bled new <dir>` writes a starting project.
+The examples cover 6 and 14 operations. They check the contracts, steps and four diagrams,
+build and sign a store with a one-use key, verify the whole store and change a byte in a copy.
+The check must reject that copy with code 33. The reference runtime then handles 18 or 56 requests
+using local fixtures. Look for `differing: 0` and `result: OK`.
+
+The trial signature shows the path through the checks. For approval with a trusted key,
+follow the [tutorial](docs/tutorial.md). A working demo does not establish production readiness.
+
+`python -m bled doctor` reports optional tools. `python -m bled demo --clean` also exercises a
+disposable PostgreSQL database if `initdb`, `pg_ctl` and `psql` are available. The [quickstart](docs/quickstart.md)
+explains how to try local HTTP, request a particular PostgreSQL installation and inspect the results.
 
 ![From a contract to a running binary, and the DB defence](docs/figures/chain.svg)
 
@@ -134,7 +148,7 @@ Each English word below is the one fixed for the Japanese word in brackets (see 
 
 ## What is checked, and what is not yet
 
-Numbers re-run by the re-verifier on 2026-11-29 (evening), on an export of one commit of this tree, unless a row gives another date or is marked †.
+These historical measurements refer to the 2026-11-29 export unless a row gives another date or is marked †. The current tree has changed since then. See [how to run the checks locally](docs/quickstart.md).
 
 | What | Result |
 |---|---|
@@ -153,12 +167,11 @@ Numbers re-run by the re-verifier on 2026-11-29 (evening), on an export of one c
 - **Call order (`after`).** Taking an `after` out of a contract is admitted; it only weakens the database's defence rules (a broken operation program could then skip the read before a write). The order is also said by the branch's `must` and by the processing steps.
 - **Machine-code generator.** This release carries version 28 of the generator (merged 2026-11-29). Its speed and its own acceptance runs are the implementer's† and have not been re-run by the re-verifier on this export; the instruction comparison above (294,908 inputs) was. Speed numbers: the "Importing existing code" row above.
 - **Attack rounds.** Four rounds of attack by separately prompted attackers found 38 problems. They are being closed by root cause rather than one at a time; a technical report with the full list and counts is in preparation.
-- **Contracts and diagrams.** A diagram says which function group reads or writes which table, not which DB query does: of 158 rewrites of the diagram-facing fields of operation contracts, 115 are refused and 43 pass because the re-emitted diagrams are identical (each takes a table out of one DB query while another DB query of the same function group still touches it). The whole-system contract lives in a provisional place (each project's `figures/world.json`; in the sample, `examples/notes/figures/world.json`), has no schema file or error codes of its own yet, and there is no `bled figures emit` command yet.
+- **Contracts and diagrams.** A diagram says which function group reads or writes which table, not which DB query does: of 158 rewrites of the diagram-facing fields of operation contracts, 115 are refused and 43 pass because the re-emitted diagrams are identical (each takes a table out of one DB query while another DB query of the same function group still touches it). The whole-system contract lives in a provisional place (each project's `figures/world.json`; in the sample, `examples/notes/figures/world.json`), has no schema file or error codes of its own yet. Use `bled figures emit` to regenerate the four diagrams and review the diff.
 - **DB defence.** It detects changes made by an administrator (settings, grants, replaced built-in functions) and closes the entry; it does not prevent them. The keys of an audit row's free-form field are not bound yet. Details and the remaining hand-written lists: [`docs/guard.md`](docs/guard.md).
 - 10 of the 21 registered gates still match forms or lists instead of comparing with a re-emission.
-- A user pass whose role field is null, a number or a boolean ends in status 500 instead of 403 (the DB query is not called).
-- **Platforms.** In this tree the machine-code runtime and the single executable are for normal use on Windows x64. Adding Linux x86-64 has been decided and is being built; running the machine code in Linux CI is still to come. Linux run counts are the implementer's†.
-- **CI: the first run (2026-11-28, started by hand) was red** and found a real defect, now fixed: without the optional `cryptography` package the signing tool accepted an empty signing key. In the [second CI run](https://github.com/kakizawa-k/bled/actions/runs/46024884691), Windows and Linux passed. On macOS the package self-test passed its runnable checks, but the measurement-tool self-test failed when identifying a child process. The unit tests were skipped. Details: [`docs/status.md`](docs/status.md).
+- **Platforms.** The native HTTP runtime targets Windows x64 and Linux x86-64. ARM and macOS can use the reference runtime. The single-executable translation path has separate requirements.
+- **Independent checks.** Local tests can be run offline. Earlier runs and outstanding limits are recorded in [status](docs/status.md).
 - Part of the comments in the source are in Japanese. What the tools print to a user is English or Japanese, chosen with `BLED_LANG`.
 - Exception instructions are not converted yet; threads are not accepted by the common entry.
 
@@ -206,7 +219,7 @@ This is a direction, not a description of this repository. The table says what e
 | Importing existing code | C and CPython 3.12 by the path that takes WebAssembly as the source language (188 instruction kinds on 294,908 inputs, 0 mismatches); 82 source formats read and run on small functions (layers 1 to 3) | source translated straight into Bled's binary by the translation compiler; third-party Python packages with native parts; threads, sockets and database drivers in translated code |
 | Translating between languages | Rust and C functions emitted as standalone Python and JavaScript, checked against the originals (layer 4 example) | whole modules, with their state and errors |
 | Speed | machine code for Windows x64; numbers: the "Importing existing code" row of the table above | the line for replacing something: 0 operations slower than the original; beyond that, measured as the distance from the lower bound of that job on that machine |
-| Platforms | machine code on Windows x64 (Linux x86-64 being added); the reference runtime anywhere Python 3.12 runs | Linux x86-64 as a normal platform, also run in Linux CI; ARM machine code |
+| Platforms | Native HTTP on Windows x64 and Linux x86-64. Reference runtime on Python 3.12+ | Wider machine coverage and native ARM support |
 | Infrastructure, devices and protocols | none yet | operating-system services, network protocols, wearables and IoT, each with contracts for time, memory, faults and battery |
 | AI workloads | none in this repository | models and their inputs and outputs under the same contracts and approval signature |
 
@@ -223,8 +236,8 @@ This is a direction, not a description of this repository. The table says what e
 
 | Command | Windows x64 | Linux x86-64 | macOS |
 |---|---|---|---|
-| `contract`, `flow`, `emit`, `conform`, `chain`, `seal`, `run`, `decompile`, `demo --no-db` (reference runtime, Python) | yes | CI package self-test passed (1 native item skipped) | CI package self-test passed (1 native item skipped); unit suite pending |
-| machine-code runtime, `runtime build`, the single executable | yes | being added (implementer's Linux executable†) | no |
+| `new --run`, `build`, `run`, `demo --no-db` and the Python checks | yes | yes | Python path, current version untested here |
+| `dev up` and the native HTTP runtime | x64 | x86-64 (tested under WSL)† | unavailable |
 | `guard`, `demo` with a database | yes (PostgreSQL 16) | not re-run | not tried |
 
 ## What Bled is
@@ -287,7 +300,21 @@ Made by: Blendix Inc. M&K. Company: https://blendix.net. GitHub: https://github.
 
 **Bled は、誰が書いた code でも、code の検査や正しさに依存せずに正しく動く software を作る為の言語です。正しさは契約と図の 1 か所に集め、そこを人と AI で作り、人が管理します。code と binary はそこから機械が作り、1 byte でも違えば動きません。だから見るのは契約と図だけです。**
 
-版 0.0.1・研究の段階 (2026-11-27)・Apache License 2.0・Python 3.12・依存なし。紹介の頁 (日本語 / English / 中文): https://kakizawa-k.github.io/bled/ 。English は上: [English](#bled)。
+版 0.0.1・研究の段階・Apache License 2.0・Python 3.12 以降・標準ライブラリのみ。紹介の頁 (日本語 / English / 中文): https://kakizawa-k.github.io/bled/ 。English は上: [English](#bled)。
+
+### 最初のリクエストを実行する
+
+```sh
+git clone https://github.com/kakizawa-k/bled.git
+cd bled
+python -m bled new ../shop --run
+```
+
+環境に合わせて `python3` または `py -3.12` を使えます。新しいディレクトリか空のディレクトリを指定してください。
+`status: 200` と 2 件のデータが返ります。`../shop/dev.db.json` を編集したら `python -m bled run ../shop` で再実行できます。
+クローン後はパッケージのインストール、DB、アカウント、ネットワーク接続のいずれも不要です。
+
+[クイックスタート](docs/quickstart.ja.md) · [操作の追加](docs/tutorial.ja.md) · [検査の範囲](docs/guarantee.ja.md) · [コマンド一覧](docs/reference_cli.ja.md)
 
 ## なぜ作ったか
 
@@ -329,7 +356,7 @@ Bled を 1 つ採れば、今のインターネットの上で成り立つ物 (s
 | 一覧 | 持たない | 契約の形・検査・実行系・DB 防御の中に、在り得る物の一覧が残っている。無くす形を作っている途中 |
 | 抽出 | 使う人の system から、機械で全部正しく | 既存の code を取り込んで動かす所までは在る (Python の library の試験 163 行のうち 125 行が元と同じ結果)。契約と図を機械で起こす所は、作っている途中 |
 | 自前 | 道具も binary も DB も、全部 Bled で | 道具は Python 3.12 の上で動く。既存コードの取り込みは WebAssembly を経る道。DB は PostgreSQL 16 だけ |
-| 動く所 | 今の計算機の全部 | 機械語の実行系を普通に使えるのは Windows x64。Linux x86-64 は作っている途中 |
+| 動く所 | 今の計算機の全部 | Python 3.12 以降の基準実行系。機械語の HTTP 実行系は Windows x64 と Linux x86-64 |
 | 本番 | 誰でも本番に使える | 研究の段階。外の監査はこれから |
 
 ## よくある問い
@@ -373,23 +400,23 @@ Bled を 1 つ採れば、今のインターネットの上で成り立つ物 (s
 
 技術報告を準備中です。それまでは、この repository を CITATION.cff の形で引いてください。
 
-## 試す (約 2 秒・DB は要らない)
+## 同梱サンプルを試す
 
-この repository の根で:
-
-```
-python -m bled demo --no-db
-```
-
-実測: Windows 11 x64 の機械 1 台で 1.7 秒。見本の 6 操作を検査し、binary にして承認署名を付け、1 byte を変えた承認一式が断られる事 (終了 code 33) を見せ、偽の DB で 18 要求を流します: 契約との食い違い 0。作業 dir の path を出して、残します (`--clean` で消す)。
-
-PostgreSQL 16 が在れば (`initdb`・`pg_ctl`・`psql` が `PATH` に在るか、`--pg-bin <dir>`)、一時の DB で、DB 防御まで流す版:
-
-```
-python -m bled demo
+```sh
+python -m bled demo --no-db --clean
+python -m bled demo --example tickets --no-db --clean
 ```
 
-道具が無ければ、DB なしの版に切り替わります。`python -m bled doctor` は機械を確かめ、`python -m bled new <dir>` は始めの project を書きます。
+6 操作と 14 操作のサンプルです。契約、手順、全体の図 4 枚を検査して store を組み、その場限りの鍵で署名して全体を確認します。
+コピーの 1 バイトを変えて、検査がコード 33 で拒否することを確かめます。続いて模擬データで 18 件または 56 件の要求を実行します。
+`differing: 0` と `result: OK` が目印です。
+
+試用の署名では、検査から実行までを体験できます。信頼する鍵で承認する方法は[チュートリアル](docs/tutorial.ja.md)にあります。
+デモだけで本番運用の可否は判断できません。
+
+`python -m bled doctor` で任意のツールを確認できます。`initdb`、`pg_ctl`、`psql` があれば、
+`python -m bled demo --clean` で使い捨ての PostgreSQL も試せます。ローカル HTTP、PostgreSQL の指定方法、結果の読み方は
+[クイックスタート](docs/quickstart.ja.md)にあります。
 
 ![契約から動く binary まで、と DB 防御](docs/figures/chain.svg)
 
@@ -419,7 +446,7 @@ python -m bled demo
 
 ## 何が確かめて在って、何がまだか
 
-再検証役が、2026-11-29 の夕方に、この木の commit を 1 つずつ書き出して、そこで流し直した数 (行に別の日付が在る物と、† を除く)。
+以下は、別の日付の記載や † 印があるものを除き、2026-11-29 時点の書き出しで再検証した過去の測定値です。現在の実装にはその後の変更があります。[手元での確認手順](docs/quickstart.ja.md)も参照してください。
 
 | 何 | 結果 |
 |---|---|
@@ -438,12 +465,11 @@ python -m bled demo
 - **呼ぶ順 (`after`)。** 契約から `after` を 1 つ消しても通り、DB の防御規則だけが弱まる (壊れた操作プログラムが、書く前の読みを飛ばせる)。順は、分岐の `must` と処理手順も言っている。
 - **機械語の生成器。** この版は、生成器の版 28 (2026-11-29 に合流) を含む。その速さと受け入れの流しは実装役の数†で、再検証役はこの書き出しで流し直していない (上の命令の比べ 294,908 組は、流し直した)。速さの数は、上の表の「既存コードの取り込み」の欄に。
 - **破りの試み。** 別々に頼んだ攻撃役による破りの試みを 4 回当てて、38 件が見つかった。1 件ずつでなく、根の原因で閉じている途中。全部の一覧と数を載せた技術報告を、準備している。
-- **契約と図。** 図は、どの機能群がどの表を読む / 書くかを言い、どの DB 問い合わせが、とは言わない: 操作の契約の、図に写る欄の書き換え 158 件のうち、断った 115・通った 43 (出し直した図が同じ物。どれも、1 つの DB 問い合わせから表を消したが、同じ機能群のほかの DB 問い合わせが、その表に触っている)。全体契約の置き場は仮 (project の `figures/world.json`。見本は `examples/notes/figures/world.json`) で、形の定義の file と専用の誤りの code が、まだ無い。`bled figures emit` の命令も、まだ無い。
+- **契約と図。** 図は、どの機能群がどの表を読む / 書くかを言い、どの DB 問い合わせが、とは言わない: 操作の契約の、図に写る欄の書き換え 158 件のうち、断った 115・通った 43 (出し直した図が同じ物。どれも、1 つの DB 問い合わせから表を消したが、同じ機能群のほかの DB 問い合わせが、その表に触っている)。全体契約の置き場は仮 (project の `figures/world.json`。見本は `examples/notes/figures/world.json`) で、形の定義の file と専用の誤りの code が、まだ無い。`bled figures emit` で 4 枚を生成し直し、差分を確認できます。
 - **DB 防御。** 管理者の側の変更 (設定・付与・組み込みの関数の差し替え) は、見付けて入口を閉じるが、防ぎはしない。監査の行の、自由な欄の key は、まだ縛っていない。詳しくと、手で書いた一覧の残りは [`docs/guard.ja.md`](docs/guard.ja.md)。
 - 登録した関門 21 個のうち 10 個は、まだ、出し直しとの比べでなく、形や一覧の照合。
-- 利用者証の役の欄が null・数・真偽の時は、403 でなく 500 で終わる (DB 問い合わせは呼ばれない)。
-- **動く所。** 機械語の実行系と 1 つの実行 file を普通に使える所は、この木では Windows x64。Linux x86-64 を加える事を決め、作っている途中。CI の Linux で機械語を流すのも、これから。Linux で動かした数は実装役の数†。
-- **CI: 最初の流し (2026-11-28・手で起こした) は赤**で、本物の不具合を 1 つ見付けた (直した): 任意の `cryptography` の package が無いと、承認署名の道具が、空の署名の鍵を受けていた。[2 回目の CI](https://github.com/kakizawa-k/bled/actions/runs/46024884691) では Windows と Linux が通った。macOS では package の自己検査のうち実行可能な項目が通り、測定ツールが子プロセスを識別する検査で失敗した。後続の単体テストは未実行。詳しくは [`docs/status.ja.md`](docs/status.ja.md)。
+- **動く所。** 機械語の HTTP 実行系の対象は Windows x64 と Linux x86-64 です。ARM や macOS では基準実行系を使えます。単一実行ファイルへの変換には別の要件があります。
+- **再検証。** テストは手元でオフライン実行できます。過去の実行結果と制約は[状況の記録](docs/status.ja.md)にあります。
 - source の注記の一部は日本語です。利用者に出る文は、`BLED_LANG` で英語 / 日本語を選べます。
 - 例外の命令の変換は、まだ無い。thread は、共通の入口が、まだ受けない。
 
@@ -491,7 +517,7 @@ Bled は全部を自前で持ちます。C・Rust・CPython などの中身 (cod
 | 既存コードの取り込み | C と CPython 3.12 を、WebAssembly を取り込む元の言葉にした道で (命令 188 種を 294,908 組で比べて食い違い 0)。82 の形式の小さな関数を読んで動かす (層 1〜3) | source から翻訳コンパイルで直に Bled の binary に。native の部品を持つ外の Python の package。訳した code の thread・socket・DB の driver |
 | 言語の間で訳す | Rust と C の関数を、単独で動く Python と JavaScript に出し、元と比べる (層 4 の見本) | module 全体を、状態と誤りごと |
 | 速さ | Windows x64 の機械語。数は「何が確かめて在って」の表の「既存コードの取り込み」の欄 | 入れ替えの線は、置き換える元より遅くなる操作 0。その先は、その仕事・その機械の下限からの距離で測る |
-| 動く所 | 機械語は Windows x64 (Linux x86-64 は入れる途中)。基準実行系は Python 3.12 が動く所ならどこでも | Linux x86-64 を普通に使える所に入れ、CI の Linux でも流す。ARM の機械語 |
+| 動く所 | 機械語の HTTP は Windows x64 と Linux x86-64。基準実行系は Python 3.12 以降 | 機種を増やした検証、ARM の機械語 |
 | 基盤・機器・通信の規格 | まだ無い | OS の service・通信の規格・wearable・IoT。どれも、時間・memory・故障・電池の契約つきで |
 | AI の処理 | この repository には無い | model と、その入出力を、同じ契約と承認署名の下に |
 
@@ -508,8 +534,8 @@ Bled は全部を自前で持ちます。C・Rust・CPython などの中身 (cod
 
 | 命令 | Windows x64 | Linux x86-64 | macOS |
 |---|---|---|---|
-| `contract`・`flow`・`emit`・`conform`・`chain`・`seal`・`run`・`decompile`・`demo --no-db` (基準実行系・Python) | 動く | CI の package 自己検査が通った (機械語の 1 項目は対象外) | CI の package 自己検査が通った (同じ 1 項目は対象外)。単体テストは未実行 |
-| 機械語の実行系・`runtime build`・1 つの実行 file | 動く | 入れる途中 (実装役の Linux の実行 file†) | 動かない |
+| `new --run`・`build`・`run`・`demo --no-db`・Python の検査 | 動く | 動く | Python の経路。今回の版は実機未確認 |
+| `dev up` と機械語の HTTP 実行系 | x64 | x86-64 (WSL で実行)† | 対象外 |
 | `guard`・DB つきの `demo` | 動く (PostgreSQL 16) | 流し直していない | 試していない |
 
 ## Bled とは

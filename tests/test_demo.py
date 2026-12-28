@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from bled import demo  # noqa: E402
@@ -17,14 +18,14 @@ HAVE_PG = all(shutil.which(x) for x in ("initdb", "pg_ctl", "psql"))
 
 def run_demo(*args, fault=""):
     d = tempfile.mkdtemp(prefix="bled-demo-test-")
-    os.environ["BLED_DEMO_FAULT"] = fault
+    before = demo.FAULT
     demo.FAULT = fault
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
             rc = demo.run(["--work", os.path.join(d, "w"), "--clean", *args])
     finally:
-        demo.FAULT = ""
+        demo.FAULT = before
         shutil.rmtree(d, ignore_errors=True)
     return rc, out.getvalue()
 
@@ -37,8 +38,53 @@ class DemoNoDb(unittest.TestCase):
         self.assertIn("differing: 0", out)
 
 
+    def test_tickets_check_their_own_requests(self):
+        rc, out = run_demo("--no-db", "--example", "tickets")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("14 operations", out)
+        self.assertIn("56, differing: 0", out)
+
+    def test_never_clean_an_existing_path(self):
+        with tempfile.TemporaryDirectory() as td:
+            here = Path(td)
+            for path in (here, here / "untouched"):
+                if path != here:
+                    path.write_text("keep", encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(demo.run(["--no-db", "--clean", "--work", str(here)]), 2)
+                self.assertTrue(here.is_dir())
+            self.assertEqual(path.read_text(encoding="utf-8"), "keep")
+
+    def test_no_db_has_no_key_file_cache_or_postgres_discovery(self):
+        with tempfile.TemporaryDirectory() as td:
+            work, home = Path(td) / "work", Path(td) / "unused"
+            with mock.patch.dict(os.environ, BLED_HOME=str(home)), mock.patch.object(
+                    demo, "exe", side_effect=AssertionError("checked for PostgreSQL")
+            ), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(demo.run(["--no-db", "--work", str(work)]), 0)
+            self.assertFalse(home.exists())
+            self.assertFalse(list(work.rglob("*.priv")))
+            self.assertTrue((work / "seal.pub").is_file())
+
+    def test_cannot_silently_replace_an_explicit_database(self):
+        with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(demo.run(["--pg-bin", td]), 2)
+
+    def test_wrong_tamper_result_fails_the_demo(self):
+        with mock.patch.object(demo, "tamper_refused", return_value=(False, "unexpected")):
+            rc, out = run_demo("--no-db")
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("result: OK", out)
+
+
 @unittest.skipUnless(HAVE_PG, "PostgreSQL tools not on PATH")
 class DemoWithDb(unittest.TestCase):
+    def test_tickets_http(self):
+        rc, out = run_demo("--example", "tickets")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("success 14/14", out)
+        self.assertIn("other tenants' rows reached: 0", out)
+
     def test_full_and_cleanup_after_faults(self):
         rc, out = run_demo()
         self.assertEqual(rc, 0, out)

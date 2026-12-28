@@ -25,11 +25,13 @@ def _row(cols) -> bytes:
     return _msg(b"D", out)
 
 
-def _call_no(unit: bytes):
-    """組 (P B E S) の Bind の 2 番目の引数 (式の番号の text)。読めなければ None。"""
+def _call_target(unit: bytes):
+    """Expression number and optional mouth ID in a local Bind message."""
     i = 0
     while i + 5 <= len(unit):
         t, n = unit[i:i + 1], struct.unpack(">I", unit[i + 1:i + 5])[0]
+        if n < 4 or i + 1 + n > len(unit):
+            raise ValueError("invalid message length")
         body = unit[i + 5:i + 1 + n]
         if t == b"B":
             p = body.index(b"\0") + 1
@@ -38,35 +40,38 @@ def _call_no(unit: bytes):
             p += 2 + 2 * nf
             npar = struct.unpack(">H", body[p:p + 2])[0]
             p += 2
+            no, mid = None, None
             for k in range(npar):
                 ln = struct.unpack(">i", body[p:p + 4])[0]
                 p += 4
                 v = body[p:p + max(ln, 0)]
                 p += max(ln, 0)
                 if k == 1:
-                    return int(v)
-            return None
+                    no = int(v)
+                if k == 3:
+                    mid = int(v)
+            return no, mid
         i += 1 + n
-    return None
+    raise ValueError("missing Bind")
 
 
 class DevDB:
     """偽の DB。`db` = {式の番号: (status, [列 bytes か None])} (bled.runref.db_env の戻り)。set_db で替えられる。"""
 
-    def __init__(self, port: int, db=None):
+    def __init__(self, port: int, db=None, *, operations=None):
+        self.operations = operations
         self.db = dict(db or {})
         self.calls = []                       # 呼ばれた式の番号 (open・finish を除く)
         self.conns = 0
         self.stop = False
         self.socks = []
-        self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:                                  # 誰かが待ち受けている port には bind しない
-            with socket.create_connection((HOST, port), timeout=0.3):
-                raise OSError("port %d は既に待ち受けている" % port)
-        except (ConnectionRefusedError, socket.timeout):
-            pass
-        self.srv.bind((HOST, port))
-        self.srv.listen(16)
+        from bled.runtime.proc import bind_loopback
+        self.srv = bind_loopback(port)
+        try:
+            self.srv.listen(16)
+        except OSError:
+            self.srv.close()
+            raise
         threading.Thread(target=self._accept, daemon=True).start()
 
     def set_db(self, db):
@@ -75,6 +80,10 @@ class DevDB:
 
     def close(self):
         self.stop = True
+        try:
+            self.srv.shutdown(socket.SHUT_RDWR)     # Linux: close だけでは accept 中の thread が fd を握り、port が開いたまま残る (shutdown で accept を起こす)。Windows では OSError
+        except OSError:
+            pass
         try:
             self.srv.close()
         except OSError:
@@ -112,6 +121,8 @@ class DevDB:
         while True:
             h = self._recvn(c, 5)
             n = struct.unpack(">I", h[1:])[0]
+            if n < 4 or n + len(out) > 8 * 1024 * 1024:
+                raise ValueError("invalid message length")
             out += h + self._recvn(c, n - 4)
             if h[:1] == b"X":
                 raise EOFError
@@ -122,14 +133,17 @@ class DevDB:
         if q[:1] == b"Q":
             txt = q[5:].rstrip(b"\0")
             return _msg(b"C", txt.split()[0] + b"\0") + _msg(b"Z", b"T" if txt == b"BEGIN" else b"I")
-        no = _call_no(q)
+        no, mid = _call_target(q)
+        if self.operations is not None and mid not in self.operations:
+            raise ValueError("unknown operation")
         if no == 0:
             cols = [b"", RID, TS]
         elif no == 65536:
             cols = [b""]
         else:
             self.calls.append(no)
-            st, cols = self.db.get(no, (0, [b""]))
+            source = self.db if self.operations is None else self.operations[mid]
+            st, cols = source.get(no, (0, [b""]))
             if st:
                 return _msg(b"1") + _msg(b"E", b"SERROR\0C58000\0Mfake database error\0\0") + _msg(b"Z", b"T")
             cols = cols or [b""]
@@ -138,13 +152,17 @@ class DevDB:
     def _serve(self, c):
         try:
             n = struct.unpack(">I", self._recvn(c, 4))[0]
+            if not 8 <= n <= 10000:
+                raise ValueError("invalid startup length")
             self._recvn(c, n - 4)
             c.sendall(_msg(b"R", struct.pack(">I", 0)) + _msg(b"S", b"server_version\x0016.0\0") + _msg(b"K", struct.pack(">II", 1, 2)) + _msg(b"Z", b"I"))
             while True:
                 c.sendall(self._answer(self._unit(c)))
-        except (EOFError, OSError):
+        except (EOFError, OSError, ValueError, struct.error, IndexError):
             pass
         finally:
+            if c in self.socks:
+                self.socks.remove(c)
             try:
                 c.close()
             except OSError:

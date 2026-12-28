@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from bled.figures import wf_form, wf_rules
+from bled.project import load, parse_json
 
 HERE = Path(__file__).resolve().parent
 FIG_NAMES = ("org", "relation", "correlation", "dependency")
@@ -34,7 +35,7 @@ def canonical(raw):
     """図 1 つの byte を、並びの正規形の byte に: 要素は (型, id) の順・鍵は順・区切りは決まった形。図は集まりなので、要素の並びだけが違う図は、同じ byte に成る。
     読めない byte は、そのまま返す (形の検査が断る)。束を作る道具は、この byte を store に写す (封の記録は、この byte の上に取られる)。"""
     try:
-        d = json.loads(raw.decode("utf-8"))
+        d = parse_json(raw.decode("utf-8-sig"), "figure")
         els = d.get("elements")
         if isinstance(els, list) and all(isinstance(e, dict) and isinstance(e.get("type"), str) and isinstance(e.get("id"), str) for e in els):
             d["elements"] = sorted(els, key=lambda e: (e["type"], e["id"]))
@@ -62,7 +63,7 @@ def load_figures(figure_dir, files=None):
         if (files.get("%s.json" % k) is None) if files is not None else (not p.is_file()):
             return None, "figure missing: %s" % p
         try:
-            figs[k] = json.loads(files["%s.json" % k].decode("utf-8") if files is not None else p.read_text(encoding="utf-8"))
+            figs[k] = parse_json(files[p.name].decode("utf-8-sig"), p) if files is not None else load(p)
         except (OSError, ValueError, RecursionError) as exc:
             return None, "figure unreadable: %s (%s)" % (p, type(exc).__name__)
     form = wf_form.load_form(HERE / "whole_form.json")
@@ -83,12 +84,14 @@ def load_world(figure_dir, files=None):
     try:
         if files is not None:
             raw = files.get("world.json")
+            if raw is None:
+                return None, None
+            w = parse_json(raw.decode("utf-8-sig"), "world.json")
         else:
             p = Path(figure_dir) / "world.json"
-            raw = p.read_bytes() if p.is_file() else None
-        if raw is None:
-            return None, None
-        w = json.loads(raw.decode("utf-8"))
+            if not p.is_file():
+                return None, None
+            w = load(p)
     except (OSError, ValueError, RecursionError) as exc:
         return None, "the world contract cannot be read (%s)" % type(exc).__name__
     errs = pair.world_errors(w)
@@ -155,10 +158,7 @@ def project_contracts(project, validate):
     contracts = []
     ids, routes = set(), set()
     for path in sorted(project.glob("*.contract.json")):
-        try:
-            c = json.loads(path.read_text(encoding="utf-8"))
-        except ValueError as exc:
-            raise ValueError(f"{path}: {exc}") from exc
+        c = load(path)
         errors = validate(c)
         if errors:
             return [], ["NG %s %s %s: %s" % (path.name, *e) for e in errors]

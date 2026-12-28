@@ -17,18 +17,25 @@ and a contribution that adds a number, a check, or a claim of "it works" follows
 1. Standard library only. Do not add a required dependency (an optional extra may name a library, but the code must
    never import it at module load).
 2. Keep each English document and its `.ja.md` twin in step: a change to one is a change to both.
-3. Run the checks from a folder outside the source tree, with the tree on `PYTHONPATH`:
+3. Run local checks in a new directory alongside your `bled` checkout. From that
+   directory, set `PYTHONPATH` to the absolute path of `../bled`. On Unix use
+   `export PYTHONPATH="$(cd ../bled && pwd)"`. In PowerShell use
+   `$env:PYTHONPATH = (Resolve-Path ../bled).Path`.
 
-   ```
+   ```sh
    python -X utf8 -B -m bled selftest
    python -X utf8 -B -m bled.measure selftest
-   python -X utf8 -B -m unittest discover -s tests
-   python -X utf8 -B -m bled scan . --words <your word table>   # before you publish anything of your own
+   python -X utf8 -B -m unittest discover -s ../bled/tests -t ../bled
+   python -X utf8 -B -m bled scan ../bled
    ```
 
-   `selftest` starts a runtime and a fake database for a moment on 127.0.0.1 ports 8720 and 8723. Do not run it
-   while something else uses those ports. Tests that need a real PostgreSQL are skipped unless you name a throwaway
-   server (see `tests/test_guard.py`); never point them at a database you care about.
+   Inspect every finding, including contact addresses in documentation. Pass `--words FILE`
+   with a local JSON word list for your own project. Keep that file outside the checkout.
+   A scan cannot establish that publication is safe. Review the full Git diff and package contents too.
+
+   `selftest` uses loopback ports 8720, 8721 and 8723 by default. See [ports](docs/reference_cli.md#ports).
+   The demo tests can start a temporary PostgreSQL if its tools are present. Guard tests need
+   an explicitly selected throwaway cluster (see `tests/test_guard.py`).
 4. Do not commit keys, tickets, passwords, tokens, or personal data. `seal.priv` is a secret.
 
 ## Report a measurement (a new number, a new check, a changed result)

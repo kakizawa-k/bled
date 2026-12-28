@@ -1,146 +1,178 @@
-# Reference: commands and settings
+# Command line
 
-Run `python -m bled <command> --help` for the live text. This page is built from the command definitions by a script. Exit codes: `reference_errors`.
+[日本語](reference_cli.ja.md) · [Quick start](quickstart.md) · [Install](install.md) · [Exit codes and rules](reference_errors.md)
 
 ## Run from outside the tree
 
-`python -m bled` finds the package through `PYTHONPATH` (the directory that contains `bled/` and `pyproject.toml`), or through `pip install .`. Set it once per shell:
+Run `python -m bled` from the checkout, or [install the package](install.md) to use `bled`
+from any directory. `python -m bled <command> --help` shows command-specific examples.
+The default exit codes are 0 for success, 1 for a failed check and 2 for a usage or input
+error. A completed `run` returns 0 even for an HTTP refusal. Check the printed status.
 
-```
-# bash (Git Bash, WSL, macOS, Linux), run from the root of this repository (the directory that contains bled/)
-export PYTHONPATH=$PWD
-python -X utf8 -B -m bled --help
+## Projects and requests
 
-# PowerShell, same place
-$env:PYTHONPATH = (Resolve-Path .).Path
-python -X utf8 -B -m bled --help
-
-# cmd.exe, same place
-set PYTHONPATH=%CD%
-python -X utf8 -B -m bled --help
+```sh
+python -m bled new ../shop --run
+python -m bled run ../shop --calls
+python -m bled build ../shop --out ../shop-store
 ```
 
-Without it you get `No module named bled`. `-X utf8` keeps non-ASCII output readable on a Windows console; `-B` stops bytecode files from being written into the tree. Both are optional.
+- `new` requires a new or empty folder. `build` requires a new destination and writes an unsigned store. [Review and sign it separately](tutorial.md).
+- `run PROJECT` reads `request.json` and `dev.db.json` from the project unless overridden. It checks and builds the source, signs in memory, verifies the temporary store and dispatches through its route table.
+- `run STORE --pub KEY --input REQUEST --db REPLIES` uses an already approved store. Supply the trusted public key independently of the store. The input and simulated replies are local test data outside the seal. Without `--db`, the reference runtime uses its built-in defaults.
+- `run FILE.mouth.blex --input REQUEST` is the low-level single-operation debugging path. It checks the binary format but does not establish whole-project approval. Only this mode accepts `--lib`.
+- A request can be a file or inline JSON such as `{"method":"GET","path":"/items"}`. Use a file for shell portability. `--calls` prints expression numbers and argument counts. `--fuel` limits execution steps.
+
+## Demo
+
+`python -m bled demo --example tickets --no-db --clean` runs offline. `--example` accepts
+`notes` (default) and `tickets`. Omit `--no-db` to use a temporary local PostgreSQL cluster
+when the tools are available. `--pg-bin DIR` or `--pg-port N` requires the database path
+to run. `--full` runs the extended database checks for notes. `--work DIR` creates a new
+directory. `--clean` removes the directory created by this demo at shutdown.
 
 ## Environment variables
 
 <!-- ref:env_var -->
-| variable | default | meaning |
-|---|---|---|
-| `PYTHONPATH` | - | directory that contains `bled/` |
-| `BLED_LANG` | English | `ja` prints Japanese. The contract / flow / conform lines and the command help follow it; a few lines (`not sealed: ...` of `seal sign`, the reason of `cannot emit` for a condition) are Japanese either way |
-| `BLED_RUN_ROOT` | `.bled_run` under the working directory | root of the run directory of `runtime` / `dev` (`bin/`, `run/`, pid files, logs) |
-| `BLED_TEMPLATES` | set by the tool | templates directory used by `new` |
-| `BLED_LIB`, `BLED_TESTRUN`, `BLED_MUT` | - | read by the machine-code runtime (library binary path; test run; mutation names) |
-| `BLED_TRUST_DIR` | `trust` | trust directory of the seal |
-| `BLED_DBNAME` | `bled` | database name the machine-code runtime connects to |
+| Variable | Use |
+|---|---|
+| `BLED_LANG` | `ja` for Japanese help and diagnostics. Some tools print English. |
+| `BLED_EXAMPLES` | Trusted directory containing `notes/` and `tickets/`. Overrides the bundled examples. |
+| `BLED_HOME` | Location for the incremental build cache key, normally `~/.bled`. `new --run` needs no cache. |
+| `BLED_RUN_ROOT` | Runtime root, overridden by `--out`. |
+| `BLED_TEMPLATES` | Override templates for `measure init`. |
+| `BLED_WORK_FLAG` | Memory pressure flag for measurement tools. |
+| `BLED_PSQL` | Path to `psql` for guard operations. The demo selects its own client. |
 
 ## Ports
 
-The runtime and the fake database use only ports 8720-8724 (`ALLOWED_PORTS` in `bled/runtime/proc.py`). `dev up` takes `--port` (default 8720) and `--db-port` (default 8723); `runtime start --port` is required. A port outside the range stops with `port N is not in 8720-8724`. There is no option to widen the range: if another program uses these ports, change the range in `bled/runtime/proc.py` (one line, `ALLOWED_PORTS = range(8720, 8725)`) in your checkout. `selftest` item (h) uses 8720 and 8723 and cannot be pointed elsewhere. `bled run` (reference runtime, any OS) opens no port.
+`run` and `demo --no-db` open no ports. `dev up` uses distinct loopback ports 8720
+(`--port` or `BLED_PORT`) and 8723 (`--db-port` or `BLED_DB_PORT`). `runtime start`
+requires `--port` or `BLED_PORT`. Change the allowed range 8720–8724 with
+`BLED_PORTS=8745-8749` (inclusive, 1024 to 65535, at most 100 ports). Also select ports
+inside that range. `selftest` uses the first port in the range, the next one and the
+fourth. `BLED_SELFTEST_PORT_BASE` overrides its starting port. The PostgreSQL demo
+uses separate loopback ports, normally 5479–5499 for the database and 8730–8739 for HTTP.
 
 ## All commands
 
-Positional arguments are required unless the table says otherwise. `required` is taken from the command definition.
+Use the same prefix `python -m bled` for each command. `demo`, `guard`, `wasm`,
+`decompile` and `measure` have their own subcommands or options. See `--help` for each.
 
 <!-- ref:cli_cmd -->
-| command | what it does |
+| Command | Purpose |
 |---|---|
-| `python -m bled selftest` | run every check on the bundled sample and test vectors |
-| `python -m bled doctor` | check this machine: Python, OS, signing library, runtimes, PostgreSQL client, ports |
-| `python -m bled new` | write a starting project (one contract, one flow, the four whole figures, a README) into a new directory |
-| `python -m bled contract check` | check the shape and meaning of a contract file |
-| `python -m bled flow check` | check a flow file against its contract |
-| `python -m bled conform` | check a mouth binary against its contract and flow |
-| `python -m bled emit` | build a mouth binary from a contract and a flow (minimal emitter). The contract check and the flow check run first; when they fail, their lines are printed, nothing is written and the exit code is 2 |
-| `python -m bled run` | run one mouth once in the reference runtime (any OS; no database: expression results come from a fake-return file) |
-| `python -m bled dev up` | check, seal, build and start a directory of contracts and flows (ports 8720-8724 only) |
-| `python -m bled dev down` | stop what `dev up` started (by pid file and command line, never by name) |
-| `python -m bled figures emit` | update the four figures from all project contracts and the world contract |
-| `python -m bled figures check` | check the four figures against all top-level operation contracts in a project without modifying files |
-| `python -m bled chain build` | check the mouths in <dir> (pair.contract.json etc.) and write the store |
-| `python -m bled seal keygen` | make a key pair for sealing (keep the secret out of the repository) |
-| `python -m bled seal sign` | re-run every check on the store and seal it only if all pass |
-| `python -m bled seal verify` | verify a seal with the public key |
-| `python -m bled runtime build` | build an executable that verifies the seal at start (refuses with 31/33/34/35 when the seal or bundle is wrong) |
-| `python -m bled runtime start` | start the runtime built with the same --out (port 8720-8724 only) |
-| `python -m bled runtime stop` | stop what start made (by the pid file and the command line, never by name) |
-| `python -m bled lib build` | build the shared library binary and its names table |
-| `python -m bled measure` | measurement tools: init / freeze / holdout / mutants / memwatch / selftest |
-| `python -m bled guard` | the database-side guard: install / check / attack / selfmod / gen-checks |
-| `python -m bled demo` | a five-minute walk through the whole path with a throw-away PostgreSQL (--no-db: without) |
-| `python -m bled wasm` | the WebAssembly entry: selftest / translate / verify / to-python / to-javascript |
-| `python -m bled scan` | scan for words that must not be published |
+| `selftest` | run every check on the bundled sample and the test vectors |
+| `doctor` | check this machine: Python, OS, signing library, runtimes, PostgreSQL client, ports |
+| `new` | write an editable project and optionally run its first request locally |
+| `build` | check every contract, flow and whole figure and write an unsigned store |
+| `contract check` | check the shape and the meaning of one contract file |
+| `flow check` | check a flow file against its contract |
+| `conform` | compare every path of a mouth binary with its contract and flow |
+| `emit` | build a mouth binary from a contract and a flow |
+| `run` | run a project, a sealed store with --pub, or a single binary with --input in the reference runtime |
+| `dev up` | check, seal, build and start a directory of contracts and flows on this machine (Windows x64 or Linux x86-64) |
+| `dev down` | stop what dev up started, by pid file and command line (never by name) |
+| `figures emit` | update the four figures using every project contract and figures/world.json |
+| `figures check` | check the four figures against all project contracts, or pass --figures DIR and explicit contract paths |
+| `chain build` | run the check bundle over a directory of mouths and write the store of admitted ones |
+| `seal keygen` | make a key pair for sealing (the secret stays out of the repository) |
+| `seal sign` | re-run every check on the store and seal it only if all pass |
+| `seal verify` | verify the seal, the manifest and every sealed file with the public key |
+| `runtime build` | build an executable that verifies the seal when it starts (Windows x64 or Linux x86-64) |
+| `runtime start` | start the runtime built with the same --out |
+| `runtime stop` | stop what runtime start made, by pid file and command line |
+| `lib build` | build the shared library of mouths and its names table from source |
+| `measure` | measurement tools: init, freeze, holdout, mutants, memwatch, selftest |
+| `guard` | the database-side guard: install, check, attack, gen-checks |
+| `demo` | check, seal and run an example with simulated replies or a disposable PostgreSQL cluster |
+| `ingest export` | emit a target-language fragment from a supported Bled observation |
+| `ingest read` | read source into a structured layer-one unit |
+| `ingest verify` | compare a saved layer-one unit with its source |
+| `ingest observe` | run one layer-two observation on JSON input |
+| `wasm` | the WebAssembly entry: selftest, translate, verify, to-python, to-javascript |
+| `decompile` | turn a flow into readable Python and back: to-python, to-flow, run |
+| `scan` | scan a directory for words that must not be published |
 
 ### Arguments
 
 <!-- ref:cli_arg -->
-| command | argument | required | default | meaning (from --help) |
+| Command | Argument | Required | Default | Description |
 |---|---|---|---|---|
-| `new` | `dir` | yes | - | - |
-| `contract check` | `file` | yes | - | - |
-| `flow check` | `contract` | yes | - | - |
-| `flow check` | `file` | yes | - | - |
-| `conform` | `contract` | yes | - | - |
-| `conform` | `flow` | yes | - | - |
-| `conform` | `mouth` | yes | - | - |
-| `conform` | `--names` | yes | - | names table of the shared parts (JSON) |
-| `conform` | `--exprno` | yes | - | expression-number table (JSON) |
-| `conform` | `--verbose` | no | - | also print the raw paths of a refusal |
-| `emit` | `contract` | no | - | - |
-| `emit` | `flow` | no | - | - |
-| `emit` | `--all` | no | - | emit every <id>.contract.json of DIR that has an <id>.flow.json next to it |
-| `emit` | `--out` | no | mouth_out | - |
-| `run` | `mouth` | yes | - | mouth binary (<id>.mouth.blex; <id>.exprno.json next to it names the expressions) |
-| `run` | `--input` | yes | - | request as JSON (a file or the JSON itself): method, path, headers, body, ticket |
-| `run` | `--db` | no | - | fake expression results (JSON file): {expression: {status, cols}} |
-| `run` | `--lib` | no | - | shared library binary (default: built from source) |
-| `run` | `--calls` | no | - | also print the expressions that were called |
-| `run` | `--fuel` | no | 30000000 | - |
-| `dev up` | `dir` | yes | - | directory with <id>.contract.json and <id>.flow.json (optional: figures/, dev.db.json) |
-| `dev up` | `--out` | yes | - | run root directory |
-| `dev up` | `--port` | no | 8720 | runtime port on 127.0.0.1 (default 8720; env BLED_PORT) |
-| `dev up` | `--db-port` | no | 8723 | fake database port on 127.0.0.1 (default 8723; env BLED_DB_PORT) |
-| `dev up` | `--db` | no | - | fake expression results (JSON, keys = expression keys); default: <dir>/dev.db.json |
-| `dev up` | `--workers` | no | 1 | - |
-| `dev down` | `--out` | yes | - | - |
-| `figures emit` | `project` | yes | - | directory containing *.contract.json and figures/world.json |
-| `figures check` | `PROJECT` / `CONTRACT ...` | yes | - | one project directory, or explicit contract files with `--figures DIR` |
-| `figures check` | `--figures` | with explicit files | - | directory containing the four figures and world.json |
-| `chain build` | `dir` | yes | - | - |
-| `chain build` | `--out` | no | store | - |
-| `chain build` | `--figures` | no | - | directory with the 4 whole figures (without it the result says: no figures) |
-| `chain build` | `--lib` | no | - | binary of the shared parts |
-| `chain build` | `--since` | no | - | previous bundle (a store directory): re-check only the mouths whose contract, flow, binary or tables changed |
-| `chain build` | `--timing` | no | - | print the time of each stage (contract, flow, conform, ..., whole figures) and per mouth |
-| `chain build` | `--verbose` | no | - | also print the raw paths of a refusal |
-| `seal keygen` | `--out` | yes | - | - |
-| `seal sign` | `store` | yes | - | - |
-| `seal sign` | `--key` | yes | - | secret seed (a 32-byte file) |
-| `seal sign` | `--version` | no | 1 | - |
-| `seal sign` | `--floor` | no | 1 | - |
-| `seal sign` | `--timing` | no | - | print the time of the re-run checks, the bundle and the signature |
-| `seal verify` | `store` | yes | - | - |
-| `seal verify` | `--pub` | yes | - | public key (a 32-byte file) |
-| `runtime build` | `store` | yes | - | bundle directory (SEAL.bin, BUNDLE.bin, BUNDLE.json, lib.blex) |
-| `runtime build` | `--out` | yes | - | run root directory (bin/ and run/ are made in it) |
-| `runtime build` | `--pub` | yes | - | public key file (32 bytes) |
-| `runtime build` | `--floor` | no | 1 | oldest allowed seal version |
-| `runtime build` | `--tag` | no | run | - |
-| `runtime build` | `--header-ticket` | no | - | name of the request header that carries the caller's ticket (default x-bled-ticket) |
-| `runtime build` | `--header-idem` | no | - | name of the request header that carries the idempotency key (default x-bled-idem; e.g. idempotency-key) |
-| `runtime start` | `--out` | yes | - | - |
-| `runtime start` | `--port` | no | - | port on 127.0.0.1 (required unless env BLED_PORT is set) |
-| `runtime start` | `--workers` | no | 2 | - |
-| `runtime start` | `--tag` | no | run | - |
-| `runtime stop` | `--out` | yes | - | - |
-| `runtime stop` | `--tag` | no | run | - |
-| `lib build` | `--out` | yes | - | output file (names go to <file>.names.json) |
-| `measure` | `rest` | yes | - | command and its arguments, see `bled measure --help` |
-| `guard` | `rest` | yes | - | command and its arguments, see `bled guard --help` |
-| `demo` | `rest` | yes | - | options, see `bled demo --help` |
-| `wasm` | `rest` | yes | - | command and its arguments, see `bled wasm --help` |
-| `scan` | `dir` | yes | - | - |
-| `scan` | `--words` | no | - | word table (JSON with two lists: words and regex) |
-
-Commands that open ports or run long (`selftest`, `dev up`, `runtime build / start`) are described in `docs/install.md` and `docs/quickstart.md`; they were not run for this page.
+| `new` | `dir` | yes | – | – |
+| `new` | `--run` | – | False | check, seal and run the first request locally |
+| `build` | `dir` | yes | – | – |
+| `build` | `--out` | yes | – | new directory for the store |
+| `contract check` | `file` | yes | – | – |
+| `flow check` | `contract` | yes | – | – |
+| `flow check` | `file` | yes | – | – |
+| `conform` | `contract` | yes | – | – |
+| `conform` | `flow` | yes | – | – |
+| `conform` | `mouth` | yes | – | – |
+| `conform` | `--names` | yes | – | names table of the shared parts (JSON) |
+| `conform` | `--exprno` | yes | – | expression-number table (JSON) |
+| `conform` | `--verbose` | – | False | also print the raw paths of a refusal |
+| `emit` | `contract` | – | – | – |
+| `emit` | `flow` | – | – | – |
+| `emit` | `--all` | – | – | emit every &lt;id&gt;.contract.json of DIR that has an &lt;id&gt;.flow.json next to it |
+| `emit` | `--out` | – | mouth_out | – |
+| `run` | `target` | yes | – | project, store with --pub, or a .mouth.blex file |
+| `run` | `--pub` | – | – | trusted public key for a sealed store |
+| `run` | `--input` | – | – | request JSON or file (project default: request.json) |
+| `run` | `--db` | – | – | fake expression results (JSON file): {expression: {status, cols}} |
+| `run` | `--lib` | – | – | shared library binary (default: built from source) |
+| `run` | `--calls` | – | False | also print the expressions that were called |
+| `run` | `--fuel` | – | 30000000 | – |
+| `dev up` | `dir` | yes | – | project with contracts, flows, figures/ and dev.db.json |
+| `dev up` | `--out` | yes | – | run root directory |
+| `dev up` | `--port` | – | 8720 | runtime port on 127.0.0.1 (default 8720; env BLED_PORT) |
+| `dev up` | `--db-port` | – | 8723 | fake database port on 127.0.0.1 (default 8723; env BLED_DB_PORT) |
+| `dev up` | `--db` | – | – | fake expression results (JSON, keys = expression keys); default: &lt;dir&gt;/dev.db.json |
+| `dev up` | `--workers` | – | 1 | – |
+| `dev down` | `--out` | yes | – | – |
+| `figures emit` | `project` | yes | – | directory with *.contract.json and figures/world.json |
+| `figures check` | `contracts` | yes | – | project directory, or contract files with --figures |
+| `figures check` | `--figures` | – | – | directory with org.json, relation.json, correlation.json, dependency.json |
+| `chain build` | `dir` | yes | – | – |
+| `chain build` | `--out` | – | store | – |
+| `chain build` | `--figures` | – | – | directory with the 4 whole figures (without it the result says: no figures) |
+| `chain build` | `--lib` | – | – | binary of the shared parts |
+| `chain build` | `--since` | – | – | previous bundle (a store directory): re-check only the mouths whose contract, flow, binary or tables changed |
+| `chain build` | `--timing` | – | False | print the time of each stage (contract, flow, conform, ..., whole figures) and per mouth |
+| `chain build` | `--verbose` | – | False | also print the raw paths of a refusal |
+| `seal keygen` | `--out` | yes | – | – |
+| `seal sign` | `store` | yes | – | – |
+| `seal sign` | `--key` | yes | – | secret seed (a 32-byte file) |
+| `seal sign` | `--version` | – | 1 | – |
+| `seal sign` | `--floor` | – | 1 | – |
+| `seal sign` | `--timing` | – | False | print the time of the re-run checks, the bundle and the signature |
+| `seal verify` | `store` | yes | – | – |
+| `seal verify` | `--pub` | yes | – | public key (a 32-byte file) |
+| `runtime build` | `store` | yes | – | bundle directory (SEAL.bin, BUNDLE.bin, BUNDLE.json, lib.blex) |
+| `runtime build` | `--out` | yes | – | run root directory (bin/ and run/ are made in it) |
+| `runtime build` | `--pub` | yes | – | public key file (32 bytes) |
+| `runtime build` | `--floor` | – | 1 | oldest allowed seal version |
+| `runtime build` | `--tag` | – | run | – |
+| `runtime build` | `--header-ticket` | – | – | name of the request header that carries the caller's ticket (default x-bled-ticket) |
+| `runtime build` | `--header-idem` | – | – | name of the request header that carries the idempotency key (default x-bled-idem; e.g. idempotency-key) |
+| `runtime start` | `--out` | yes | – | – |
+| `runtime start` | `--port` | – | – | port on 127.0.0.1 (required unless env BLED_PORT is set) |
+| `runtime start` | `--workers` | – | 2 | – |
+| `runtime start` | `--tag` | – | run | – |
+| `runtime stop` | `--out` | yes | – | – |
+| `runtime stop` | `--tag` | – | run | – |
+| `lib build` | `--out` | yes | – | output file (names go to &lt;file&gt;.names.json) |
+| `ingest export` | `unit` | yes | – | – |
+| `ingest export` | `--to` | yes | – | – |
+| `ingest export` | `-o, --output` | yes | – | – |
+| `ingest read` | `language` | yes | – | – |
+| `ingest read` | `source` | yes | – | – |
+| `ingest read` | `-o, --output` | yes | – | – |
+| `ingest verify` | `language` | yes | – | – |
+| `ingest verify` | `source` | yes | – | – |
+| `ingest verify` | `unit` | yes | – | – |
+| `ingest observe` | `language` | yes | – | – |
+| `ingest observe` | `source` | yes | – | – |
+| `ingest observe` | `input` | yes | – | JSON file containing one observation input |
+| `scan` | `dir` | yes | – | – |
+| `scan` | `--words` | – | – | word table (JSON with two lists: words and regex) |

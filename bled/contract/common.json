@@ -50,9 +50,9 @@
  "exprs": [
   {
    "key": "ctx", "no": 10, "rw": "r", "scope": "tenant_user", "args": [],
-   "cols": ["user_id", "tenant_id", "role"], "col_types": ["text", "text", "text"],
+   "cols": ["user_id", "tenant_id", "roles"], "col_types": ["text", "text", "json"],
    "after": [], "after_any": [], "audit_need": [], "audit_emit": [],
-   "sql": ["select a.user_id, a.tenant_id, a.role", "from bled.actor() a"]
+   "sql": ["select a.user_id, a.tenant_id, json_build_array(a.role)::text as roles", "from bled.actor() a"]
   },
   {
    "key": "audit_auth", "no": 11, "rw": "a", "scope": "none",

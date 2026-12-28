@@ -13,15 +13,17 @@ ROLES = """
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bled_owner') THEN CREATE ROLE bled_owner NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bled_exec') THEN CREATE ROLE bled_exec NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bled_call') THEN CREATE ROLE bled_call NOLOGIN; END IF;   -- owns api.call: the only role that runs the request-state functions
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bled_port') THEN CREATE ROLE bled_port LOGIN; END IF;   -- no password: set one (or use a certificate) in a real deployment
 END $$;
--- the three roles are the guard's: whatever they carried from an earlier life (superuser, create role, bypass row security ...) is taken away on every install
+-- the guard's roles: whatever they carried from an earlier life (superuser, create role, bypass row security ...) is taken away on every install
 ALTER ROLE bled_owner NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE bled_exec NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE bled_call NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE bled_port NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bled_in') THEN ALTER ROLE bled_in NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; END IF; END $$;
 DO $$ DECLARE m record; BEGIN
-  FOR m IN SELECT g.rolname AS grp, r.rolname AS mem FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles r ON r.oid = a.member WHERE r.rolname IN ('bled_owner', 'bled_exec', 'bled_port', 'bled_in') LOOP
+  FOR m IN SELECT g.rolname AS grp, r.rolname AS mem FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles r ON r.oid = a.member WHERE r.rolname IN ('bled_owner', 'bled_exec', 'bled_call', 'bled_port', 'bled_in') LOOP
     EXECUTE format('REVOKE %I FROM %I', m.grp, m.mem);      -- no memberships (a membership would hand the mouth the executing role's privileges)
   END LOOP;
 END $$;
@@ -84,9 +86,9 @@ def install(port: int, db: str, admin: str, product: str | None = None, core_tex
 
 
 # The passwords of the guard's roles (pg_authid, superuser only: the guard's definer functions cannot read it, so the seal does not see a changed password; guard check does).
-# One digest over the mouth roles and the two working roles; the installer takes it as the baseline (cfg key pw), guard check compares.
+# One digest over the mouth roles and the three working roles; the installer takes it as the baseline (cfg key pw), guard check compares.
 PW_SQL = ("select md5(coalesce(string_agg(a.rolname || ':' || coalesce(a.rolpassword, '-'), ',' order by a.rolname collate \"C\"), '')) from pg_authid a"
-          " where a.rolname = any (bled.mouth_names() || array['bled_owner', 'bled_exec'])")
+          " where a.rolname = any (bled.mouth_names() || array['bled_owner', 'bled_exec', 'bled_call'])")
 CHECK_PASSWORD = True      # attack_a's mutant turns this off and must be found
 CHECK_STATE_HASH = True    # the same for state_hash_differs
 CLOSE_AGAIN = True         # the same for closing again what the mouth holds

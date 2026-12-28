@@ -8,7 +8,6 @@ from pathlib import Path
 
 from bled.i18n import t
 
-PORT_BASE = int(os.environ.get("BLED_SELFTEST_PORT_BASE") or 8720)      # (h) が開ける port の始まり (口 = +0・+1、偽の DB = +3)。既定は 8720。ほかと当たる時に、環境変数で変える
 RES = []
 OS_NOTRUN = []          # items that cannot run on this OS: reported as NOTRUN with the reason, and do not make the exit code non-zero
 CRLF = chr(13) + chr(10)
@@ -348,8 +347,29 @@ def t_loop(items, ctx):
         t("%d paths matched", "道 %d 本が合う") % r["paths_bin"])
 
 
+def _runtime_ports(allowed):
+    """Check loopback binds without connecting to a listener belonging to another process."""
+    from bled.runtime.proc import bind_loopback
+    from contextlib import ExitStack
+    override = os.environ.get("BLED_SELFTEST_PORT_BASE")
+    try:
+        base = int(override) if override else allowed[0]
+    except ValueError:
+        raise ValueError("BLED_SELFTEST_PORT_BASE must be a port number") from None
+    if not 1024 <= base <= 65531 or (not override and len(allowed) < 4):
+        raise ValueError("choose a range of at least four ports starting between 1024 and 65531")
+    with ExitStack() as scope:
+        for port in (base, base + 1, base + 3):
+            try:
+                scope.enter_context(bind_loopback(port))
+            except OSError:
+                raise ValueError(t("port %d is unavailable. Set BLED_SELFTEST_PORT_BASE to a free range.",
+                                   "ポート %d を使えない。空き範囲の先頭を BLED_SELFTEST_PORT_BASE に指定する。") % port) from None
+    return base
+
+
 def t_runtime(items, ctx):
-    """(h) 実行系 (Windows x64 だけ): 判つきの束を載せて起動し、判か束が違えば載らない。DB は起こさない。1 本ずつ・port 8720〜8724・必ず止める。"""
+    """(h) Native HTTP. A sealed store starts and a changed one is refused."""
     import os
     import json
     import socket
@@ -358,23 +378,25 @@ def t_runtime(items, ctx):
     name = t("(h) runtime: a sealed bundle starts, a missing or changed seal or bundle is refused", "(h) 実行系: 判つきの束は立ち上がり、判・束が違えば載らない")
     if not control.supported():
         import platform
-        rec(name, None, t("cannot run on this OS (%s %s; the machine-code runtime is Windows x64 only); item (i) runs the reference runtime in its place",
-                          "この OS (%s %s) では流せない (機械語の実行系は Windows x64 だけ)。代わりに (i) が参照の実行系で流れる") % (platform.system() or "?", platform.machine() or "?"))
+        rec(name, None, t("cannot run on this OS (%s %s; the machine-code runtime is Windows x64 and Linux x86-64 only); item (i) runs the reference runtime in its place",
+                          "この OS (%s %s) では流せない (機械語の実行系は Windows x64 と Linux x86-64 だけ)。代わりに (i) が参照の実行系で流れる") % (platform.system() or "?", platform.machine() or "?"))
         OS_NOTRUN.append(name)
         return
     import copy
     from bled.chain import chain as C
     from bled.seal import seal as S
-    old = os.environ.get("BLED_RUN_ROOT")
+    from bled.runtime import proc
+    old_root, old_ports = proc.ROOT, proc.ALLOWED_PORTS
+    try:
+        base = _runtime_ports(old_ports)
+    except ValueError as exc:
+        rec(name, None, str(exc))
+        return
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
-        os.environ["BLED_RUN_ROOT"] = str(td / "run")
-        import importlib
-        from bled.runtime import proc
-        importlib.reload(proc)
-        importlib.reload(control)
-        if PORT_BASE != 8720:                                   # 環境変数で変えた時だけ、試験が使ってよい port の範囲を、その 5 個に替える (この process の中だけ)
-            proc.ALLOWED_PORTS = range(PORT_BASE, PORT_BASE + 5)
+        proc.set_root(td / "run")
+        if os.environ.get("BLED_SELFTEST_PORT_BASE"):
+            proc.ALLOWED_PORTS = range(base, base + 5)
         notes = []
         ok = True
         try:
@@ -383,8 +405,8 @@ def t_runtime(items, ctx):
             from bled.lib import build as LB
             lib_bin, _lib_names = LB.build()
             r = C.build_store(items, store, ctx, lib_bin, whole_cmd=_figs(td))
-            S.gen_keypair(td / "k", td / "k")
-            S.gen_keypair(td / "k2", td / "k2")
+            S.gen_keypair(td / "k", td / "k", temporary=True)
+            S.gen_keypair(td / "k2", td / "k2", temporary=True)
             pub = (td / "k" / "seal.pub").read_bytes()
             res = S.sign_store(store, 1, 1, td / "k" / "seal.priv", ctx=ctx)
             ok = ok and r["ok"] and res["ok"]
@@ -392,17 +414,17 @@ def t_runtime(items, ctx):
             # (a) 正しい束と判: 立ち上がり、口の無い経路は 404・DB の要る口は DB に届かず 500
             from bled import runref
             from bled.devdb import DevDB
-            exe, code, why = control.build(store, "a", trust, dbport=PORT_BASE + 3, headers=dict(ticket="x-ticket", idem="idempotency-key"))   # header の名前は、build の時の設定
+            exe, code, why = control.build(store, "a", trust, dbport=base + 3, headers=dict(ticket="x-ticket", idem="idempotency-key"))   # header の名前は、build の時の設定
             ok = ok and exe is not None and code == 0
             codes_a = None
             fake = None
             if exe is not None:
-                fake = DevDB(PORT_BASE + 3)                     # 偽の DB (この process の中・127.0.0.1・port は既定で 8723)
+                fake = DevDB(base + 3)                     # 偽の DB (この process の中・127.0.0.1・port は既定で 8723)
                 try:
-                    control.start("a", exe, PORT_BASE, workers=1)
+                    control.start("a", exe, base, workers=1)
 
                     def http(m_, path, body=None, hdr=None):
-                        c = socket.create_connection(("127.0.0.1", PORT_BASE), timeout=5)
+                        c = socket.create_connection(("127.0.0.1", base), timeout=5)
                         c.settimeout(5)
                         h = {"Host": "x", "Connection": "close", "X-Ticket": "ticket"}
                         h.update(hdr or {})
@@ -445,7 +467,7 @@ def t_runtime(items, ctx):
                     control.stop("a")
                     fake.close()
                 codes_a = control.worker_exit_codes("a")
-                ok = ok and codes_a == [] and not proc.port_open(PORT_BASE) and not proc.port_open(PORT_BASE + 3)
+                ok = ok and codes_a == [] and not proc.port_open(base) and not proc.port_open(base + 3)
             # (b)(c)(d)(e) 組まない (終了コード)
             exp = {}
             s_b = td / "s_b"
@@ -477,7 +499,7 @@ def t_runtime(items, ctx):
             codes_m = None
             if exe2 is not None:
                 try:
-                    control.start("m", exe2, PORT_BASE + 1, workers=1)
+                    control.start("m", exe2, base + 1, workers=1)
                 except SystemExit:
                     pass
                 time.sleep(0.6)
@@ -487,9 +509,9 @@ def t_runtime(items, ctx):
             else:
                 ok = False
             left = control.leftover_pids()
-            ok = ok and not left and not proc.port_open(PORT_BASE) and not proc.port_open(PORT_BASE + 1)
+            ok = ok and not left and not proc.port_open(base) and not proc.port_open(base + 1)
             notes.append("build refused: %s, machine code exit: %s, leftover processes: %d" % (exp, codes_m, len(left)))
-        except Exception as exc:  # noqa: BLE001
+        except (Exception, SystemExit) as exc:
             ok = False
             notes.append("%s: %s" % (type(exc).__name__, exc))
         finally:
@@ -498,10 +520,8 @@ def t_runtime(items, ctx):
                     control.stop(tag)
                 except Exception:  # noqa: BLE001
                     pass
-            if old is None:
-                os.environ.pop("BLED_RUN_ROOT", None)
-            else:
-                os.environ["BLED_RUN_ROOT"] = old
+            proc.set_root(old_root)
+            proc.ALLOWED_PORTS = old_ports
     rec(name, ok, "; ".join(notes))
 
 
@@ -619,7 +639,7 @@ def t_chain(items, ctx):
         lib = _lib()                                            # 共有の部品は、今の package から作った物だけが通る (偽の部品は、束に入らない)
         r = C.build_store(items, store, ctx, lib, whole_cmd=_figs(td))
         ok1 = r["ok"] and len(r["admitted"]) == len(items) and not r["rejected"]
-        S.gen_keypair(td / "k", td / "t")
+        S.gen_keypair(td / "k", td / "t", temporary=True)
         pub = (td / "t" / "seal.pub").read_bytes()
         res = S.sign_store(store, 1, 1, td / "k" / "seal.priv", ctx=ctx)
         ok2 = res["ok"]
@@ -660,7 +680,7 @@ def t_store_guard(items, ctx):
             figs, store = _figs(td), td / "store"
             lib = _lib()                                            # 共有の部品は、今の package から作った物だけが通る (偽の部品は、束に入らない)
             C.build_store(items, store, ctx, lib, whole_cmd=figs)
-            S.gen_keypair(td / "k", td / "k")
+            S.gen_keypair(td / "k", td / "k", temporary=True)
             pub = (td / "k" / "seal.pub").read_bytes()
             sealed = S.sign_store(store, 1, 1, td / "k" / "seal.priv", ctx=ctx)["ok"] and S.verify_store(store, pub)[0] == 0
             found = total = 0
@@ -714,7 +734,7 @@ def t_store_guard(items, ctx):
             f2["org"]["elements"] = [e for e in f2["org"]["elements"] if e["id"] != "GET /notes"]
             both = [whole.check_figs(f1, contracts)[0] == "ng", whole.check_figs(f2, contracts)[0] == "ng", whole.check_figs(wf, contracts[1:])[0] == "ng"]
             try:
-                S.gen_keypair(td / "k", td / "k")
+                S.gen_keypair(td / "k", td / "k", temporary=True)
                 kept = False
             except ValueError:
                 kept = True
@@ -755,7 +775,7 @@ def t_new(items, ctx):
         store = td / "store"
         store.mkdir()
         r = C.build_store([item], store, ctx, _lib(), whole_cmd=td / "p" / "figures")
-        S.gen_keypair(td / "k", td / "t")
+        S.gen_keypair(td / "k", td / "t", temporary=True)
         res = S.sign_store(store, 1, 1, td / "k" / "seal.priv", ctx=ctx)
         code, _w = S.verify_py((store / "SEAL.bin").read_bytes(), (td / "t" / "seal.pub").read_bytes(), (store / "BUNDLE.bin").read_bytes(), (store / "lib.blex").read_bytes())
         bad = json.loads(json.dumps(f).replace("list_items", "list_item"))
@@ -827,6 +847,21 @@ def stage_only(items, ctx, sign=None):
     from bled.conform import mutate_src as MS
     from bled.emit import emit as E
     from bled.seal import seal as S
+    def refusal_probe(*args, **kwargs):
+        """These deliberate failures belong to the stage verdict, not the user's input."""
+        import contextlib
+        import io
+        import sys
+        diagnostic = io.StringIO()
+        result = None
+        try:
+            with contextlib.redirect_stderr(diagnostic):
+                result = C.build_store(*args, **kwargs)
+            return result
+        finally:
+            if result is None or result["ok"]:
+                sys.stderr.write(diagnostic.getvalue())
+
     got = {}
     for stage, lst in STAGE_ONLY.items():
         n = 0
@@ -884,7 +919,7 @@ def stage_only(items, ctx, sign=None):
         td = Path(td)
         figs = _figs(td)
         # lib: 1 byte 違う部品
-        got["lib"] = int(not C.build_store(items, td / "l", ctx, lib[:100] + bytes([lib[100] ^ 1]) + lib[101:], whole_cmd=figs)["ok"])
+        got["lib"] = int(not refusal_probe(items, td / "l", ctx, lib[:100] + bytes([lib[100] ^ 1]) + lib[101:], whole_cmd=figs)["ok"])
         # mid: 口の id が重なる 2 契約 (どちらも、検査は通る)
         it0 = next(it for it in items if it["contract"]["trigger"]["method"] == "POST" and "{" not in it["contract"]["trigger"]["path"])
         two = []
@@ -911,7 +946,7 @@ def stage_only(items, ctx, sign=None):
         ok_alone = all(C.admit(x, ctx)["ok"] for p_ in pairs for x in p_)
         # whole_op: 全体の図に無い新しい操作 (1 つだけなら検査は通る) は、鎖の段で、名指しで断る
         new_op = twin(id="op_00000ffff3", path="/not_in_figures", op="not_in_figures")
-        r = C.build_store(items + [new_op], td / "wo", ctx, lib, whole_cmd=figs)
+        r = refusal_probe(items + [new_op], td / "wo", ctx, lib, whole_cmd=figs)
         got["whole_op"] = int(C.admit(new_op, ctx)["ok"] and "not_in_figures" not in r["admitted"] and any(op_ == "not_in_figures" and any(s_[0] == "whole" for s_ in bad_) for op_, bad_ in r["rejected"]))
         # rejected: 断った口が 1 つでも在れば、組み立ては「良くない」(束を書かない)
         broken = dict(items[0], raw=items[0]["raw"][:-1] + bytes([items[0]["raw"][-1] ^ 1]))
@@ -923,9 +958,9 @@ def stage_only(items, ctx, sign=None):
         bad_figs.mkdir()
         for f_ in Path(figs).glob("*.json"):
             (bad_figs / f_.name).write_bytes(b"{}" if f_.name == "org.json" else f_.read_bytes())
-        got["whole"] = int(not C.build_store(items, td / "w", ctx, lib, whole_cmd=bad_figs)["ok"])
+        got["whole"] = int(not refusal_probe(items, td / "w", ctx, lib, whole_cmd=bad_figs)["ok"])
         # seal_recheck: 束を作った後で、store の口の binary を 1 byte 変える → 封の時の流し直しが止める
-        S.gen_keypair(td / "k", td / "k")
+        S.gen_keypair(td / "k", td / "k", temporary=True)
         sign = sign or S.sign_store
         base = td / "s"
         C.build_store(items, base, ctx, lib, whole_cmd=figs)
@@ -1008,12 +1043,9 @@ def stage_only(items, ctx, sign=None):
         # build_verify: 封の後に物を足した store (base5。束・部品・判は元のまま) からは、実行 file を組まない (組む道の、store の全部の封の確かめ。組む道具の判の確かめは、これを通す)
         from bled.runtime import control
         if control.supported():
-            import importlib
             from bled.runtime import proc
-            old_rr = os.environ.get("BLED_RUN_ROOT")
-            os.environ["BLED_RUN_ROOT"] = str(td / "run")
-            importlib.reload(proc)
-            importlib.reload(control)
+            old_root = proc.ROOT
+            proc.set_root(td / "run")
             try:
                 exe_, code_, _why = control.build(base5, "o", control.make_trust(td / "trust", pub5, 1))
                 got["build_verify"] = int(exe_ is None and code_ == 36)
@@ -1026,16 +1058,13 @@ def stage_only(items, ctx, sign=None):
                         return 0
                     except SystemExit:
                         return 1
-                S.gen_keypair(td / "k2", td / "k2")
+                S.gen_keypair(td / "k2", td / "k2", temporary=True)
                 (td / "noseal.bin").write_bytes(b"")
                 got["host_check"] = int(hc(base5 / "SEAL.bin", control.make_trust(td / "trust_ok", pub5, 1)) == 0 and hc(td / "noseal.bin", td / "trust_ok") == 1
                                         and hc(base5 / "SEAL.bin", control.make_trust(td / "trust_k2", (td / "k2" / "seal.pub").read_bytes(), 1)) == 1
                                         and hc(base5 / "SEAL.bin", control.make_trust(td / "trust_fl", pub5, 5)) == 1)
             finally:
-                if old_rr is None:
-                    os.environ.pop("BLED_RUN_ROOT", None)
-                else:
-                    os.environ["BLED_RUN_ROOT"] = old_rr
+                proc.set_root(old_root)
     # checker_fp: 検査の道具の指紋が、検査が呼ぶ code の dir の全部を覆う (狭めると、前の結果の使い回しが、検査の変更を見逃す)
     files_ = C.checker_files()
     got["checker_fp"] = int(all(any(p_.startswith(d_ + "/") and p_.endswith(".py") for p_ in files_) for d_ in ("conform", "flow", "contract", "chain", "figures", "emit", "seal", "lib", "blex", "runtime"))
@@ -1140,6 +1169,8 @@ def t_stage_only(items, ctx):
 
 
 def run():
+    RES.clear()
+    OS_NOTRUN.clear()
     from bled.chain import chain as C
     try:
         ctx = C.Ctx()
@@ -1154,20 +1185,13 @@ def run():
             fn()
         except Exception as exc:  # noqa: BLE001
             rec(fn.__name__, False, "%s: %s" % (type(exc).__name__, exc))
-    try:
-        t_chain(items, ctx)
-        t_whole(items, ctx)
-        t_loop(items, ctx)
-        t_runtime(items, ctx)
-        t_lib(items, ctx)
-        t_ref(items, ctx)
-        t_since(items, ctx)
-        t_store_guard(items, ctx)
-        t_close(items, ctx)
-        t_stage_only(items, ctx)
-        t_new(items, ctx)
-    except Exception as exc:  # noqa: BLE001
-        rec("(e)", False, "%s: %s" % (type(exc).__name__, exc))
+    if items is not None:
+        for fn in (t_chain, t_whole, t_loop, t_runtime, t_lib, t_ref, t_since,
+                   t_store_guard, t_close, t_stage_only, t_new):
+            try:
+                fn(items, ctx)
+            except Exception as exc:  # noqa: BLE001
+                rec(fn.__name__, False, "%s: %s" % (type(exc).__name__, exc))
     nfail = sum(1 for _n, ok in RES if ok is False)
     nrun = sum(1 for _n, ok in RES if ok is None)
     print(t("PASS %d, FAIL %d, NOTRUN %d", "PASS %d・FAIL %d・NOTRUN %d") % (sum(1 for _n, ok in RES if ok is True), nfail, nrun))

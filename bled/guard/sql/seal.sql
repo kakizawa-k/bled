@@ -179,7 +179,7 @@ $f$;
 RESET ROLE;
 REVOKE ALL ON FUNCTION bled.mouth_can(), bled.mouth_exec_check(), bled.acl_catalogs_unknown() FROM PUBLIC;
 -- Close: every row of mouth_can that is not allowed. A membership is revoked first (the reached role's privileges then leave the count). A privilege PUBLIC holds is given to the
--- roles that run the work (bled_owner, bled_exec) and to bled_functions (every other login role gets it) before PUBLIC loses it; a privilege held by the mouth role itself is revoked.
+-- roles that run the work (bled_owner, bled_exec, bled_call) and to bled_functions (every other login role gets it) before PUBLIC loses it; a privilege held by the mouth role itself is revoked.
 -- One statement each; a statement PostgreSQL refuses is left in the count (guard check then names it). Needs a superuser. Returns the number of statements that ran.
 CREATE FUNCTION bled.mouth_exec_close() RETURNS int LANGUAGE plpgsql AS $f$
 DECLARE r record; v_n int := 0; v_mouth text[] := bled.mouth_names();
@@ -191,7 +191,7 @@ BEGIN
   -- grouped: one statement per (kind, privilege) with every object in it (about 40 statements instead of about 10 000)
   FOR r IN SELECT c.kind, c.priv, string_agg(DISTINCT c.obj, ', ') AS objs FROM bled.mouth_can() c WHERE NOT c.allowed AND c.kind <> 'ROLE' AND c.key <> 'lo_compat' AND c.pub GROUP BY c.kind, c.priv LOOP
     BEGIN
-      EXECUTE format('GRANT %s ON %s %s TO bled_owner, bled_exec, bled_functions', r.priv, r.kind, r.objs);
+      EXECUTE format('GRANT %s ON %s %s TO bled_owner, bled_exec, bled_call, bled_functions', r.priv, r.kind, r.objs);
       EXECUTE format('REVOKE %s ON %s %s FROM PUBLIC', r.priv, r.kind, r.objs);
       v_n := v_n + 1;
     EXCEPTION WHEN OTHERS THEN NULL;      -- one object of the group refused: the group is left for the row-by-row pass below
@@ -208,7 +208,7 @@ BEGIN
   FOR r IN SELECT DISTINCT c.kind, c.obj, c.priv, c.pub, c.who FROM bled.mouth_can() c WHERE NOT c.allowed AND c.kind <> 'ROLE' AND c.key <> 'lo_compat' LOOP
     BEGIN
       IF r.pub THEN
-        EXECUTE format('GRANT %s ON %s %s TO bled_owner, bled_exec, bled_functions', r.priv, r.kind, r.obj);      -- first the grant: the event trigger after each command needs the objects
+        EXECUTE format('GRANT %s ON %s %s TO bled_owner, bled_exec, bled_call, bled_functions', r.priv, r.kind, r.obj);      -- first the grant: the event trigger after each command needs the objects
         EXECUTE format('REVOKE %s ON %s %s FROM PUBLIC', r.priv, r.kind, r.obj);
       END IF;
       IF r.who = ANY (v_mouth) THEN EXECUTE format('REVOKE %s ON %s %s FROM %I', r.priv, r.kind, r.obj, r.who); END IF;
@@ -265,11 +265,11 @@ BEGIN
   SELECT md5(coalesce(string_agg(x, E'\n' ORDER BY x COLLATE "C"), '')) INTO v FROM (
     SELECT jsonb_build_object('role', r.rolname, 'super', r.rolsuper, 'inh', r.rolinherit, 'crole', r.rolcreaterole, 'cdb', r.rolcreatedb, 'login', r.rolcanlogin, 'repl', r.rolreplication,
                               'bypass', r.rolbypassrls, 'conn', r.rolconnlimit, 'until', r.rolvaliduntil::text)::text AS x
-      FROM pg_roles r WHERE r.rolname = ANY (bled.mouth_names() || ARRAY['bled_owner', 'bled_exec']) ) t;
+      FROM pg_roles r WHERE r.rolname = ANY (bled.mouth_names() || ARRAY['bled_owner', 'bled_exec', 'bled_call']) ) t;
   o := o || jsonb_build_object('roles', v);
   SELECT md5(coalesce(string_agg(x, E'\n' ORDER BY x COLLATE "C"), '')) INTO v FROM (
     SELECT jsonb_build_object('g', pg_get_userbyid(m.roleid), 'm', pg_get_userbyid(m.member), 'admin', m.admin_option)::text AS x FROM pg_auth_members m
-     WHERE pg_get_userbyid(m.member) = ANY (bled.mouth_names() || ARRAY['bled_owner', 'bled_exec']) OR pg_get_userbyid(m.roleid) = ANY (bled.mouth_names() || ARRAY['bled_owner', 'bled_exec'])) t;
+     WHERE pg_get_userbyid(m.member) = ANY (bled.mouth_names() || ARRAY['bled_owner', 'bled_exec', 'bled_call']) OR pg_get_userbyid(m.roleid) = ANY (bled.mouth_names() || ARRAY['bled_owner', 'bled_exec', 'bled_call'])) t;
   o := o || jsonb_build_object('memberships', v);
   SELECT md5(coalesce(string_agg(x, E'\n' ORDER BY x COLLATE "C"), '')) INTO v FROM (
     SELECT jsonb_build_object('role', CASE WHEN s.setrole = 0 THEN '*' ELSE pg_get_userbyid(s.setrole) END, 'db', CASE WHEN s.setdatabase = 0 THEN '*' ELSE 'this' END, 'cfg', s.setconfig::text)::text AS x
@@ -345,7 +345,7 @@ SET ROLE bled_owner;
 CREATE FUNCTION bled.state_hash() RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE v_n text[]; v_o oid[]; a text; b text; c text; d text; e text;
 BEGIN   -- plpgsql: the plans are kept for the connection; several small queries, the role names read once
-  SELECT string_to_array(string_agg(k.v, ',' ORDER BY k.k COLLATE "C"), ',') || ARRAY['bled_owner', 'bled_exec'] INTO v_n FROM bled.cfg k WHERE k.k IN ('mouth_in', 'mouth_run');
+  SELECT string_to_array(string_agg(k.v, ',' ORDER BY k.k COLLATE "C"), ',') || ARRAY['bled_owner', 'bled_exec', 'bled_call'] INTO v_n FROM bled.cfg k WHERE k.k IN ('mouth_in', 'mouth_run');
   SELECT array_agg(r.oid), string_agg(r.rolname || r.rolsuper::text || r.rolinherit::text || r.rolcreaterole::text || r.rolcreatedb::text || r.rolcanlogin::text || r.rolreplication::text || r.rolbypassrls::text || r.rolconnlimit::text || coalesce(r.rolvaliduntil::text, ''), ',' ORDER BY r.rolname COLLATE "C")
     INTO v_o, a FROM pg_roles r WHERE r.rolname = ANY (v_n);
   SELECT string_agg(m.roleid::text || ':' || m.member::text || ':' || m.admin_option::text, ',' ORDER BY m.roleid, m.member) INTO b FROM pg_auth_members m WHERE m.member = ANY (v_o) OR m.roleid = ANY (v_o);
@@ -359,7 +359,7 @@ END $f$;
 CREATE FUNCTION bled.state_parts() RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE v_n text[]; v_o oid[]; a text; b text; c text; d text; e text;
 BEGIN
-  SELECT string_to_array(string_agg(k.v, ',' ORDER BY k.k COLLATE "C"), ',') || ARRAY['bled_owner', 'bled_exec'] INTO v_n FROM bled.cfg k WHERE k.k IN ('mouth_in', 'mouth_run');
+  SELECT string_to_array(string_agg(k.v, ',' ORDER BY k.k COLLATE "C"), ',') || ARRAY['bled_owner', 'bled_exec', 'bled_call'] INTO v_n FROM bled.cfg k WHERE k.k IN ('mouth_in', 'mouth_run');
   SELECT array_agg(r.oid), string_agg(r.rolname || r.rolsuper::text || r.rolinherit::text || r.rolcreaterole::text || r.rolcreatedb::text || r.rolcanlogin::text || r.rolreplication::text || r.rolbypassrls::text || r.rolconnlimit::text || coalesce(r.rolvaliduntil::text, ''), ',' ORDER BY r.rolname COLLATE "C")
     INTO v_o, a FROM pg_roles r WHERE r.rolname = ANY (v_n);
   SELECT string_agg(m.roleid::text || ':' || m.member::text || ':' || m.admin_option::text, ',' ORDER BY m.roleid, m.member) INTO b FROM pg_auth_members m WHERE m.member = ANY (v_o) OR m.roleid = ANY (v_o);
@@ -481,10 +481,9 @@ DO $$ DECLARE r text; BEGIN
   END LOOP;
 END $$;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA bled FROM PUBLIC;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA bled TO bled_exec;
-REVOKE EXECUTE ON FUNCTION bled.sweep_req(), bled.mouth_can(), bled.mouth_exec_check(), bled.mouth_exec_close(), bled.fingerprint(), bled.fp_accept(), bled.state_drift(), bled.guarded_tables(), bled.state_hash(), bled.state_parts(), bled.dml_unseal(), bled.net_check(), bled.net_seal(), bled.net_unseal(), bled.role_check(), bled.mouth_writable_reads(), bled.net_build(), bled.attach_audit_triggers(),
-  bled.mouth_names(), bled.mouth_in_names(), bled.mouth_run_names() FROM bled_exec;
-GRANT EXECUTE ON FUNCTION bled.mouth_names(), bled.mouth_in_names(), bled.mouth_run_names() TO bled_exec;   -- read by definer functions running with bled_exec privileges (api.call -> _open etc.)
+-- Named, never ALL FUNCTIONS: bled_exec keeps only what core.sql, the generated rules and the product granted it by name (the window values, the gate and role hooks, the
+-- product's facts functions). None of the seal's functions and none of the request-state functions is given to it.
+GRANT EXECUTE ON FUNCTION bled.mouth_names(), bled.mouth_in_names(), bled.mouth_run_names() TO bled_call;   -- read by definer functions running with bled_call's privileges (api.call)
 GRANT EXECUTE ON FUNCTION bled.chk_audit() TO PUBLIC;
 SELECT 'mouth role: functions and views closed: ' || bled.mouth_exec_close();
 SELECT 'audit triggers attached: ' || bled.attach_audit_triggers();
