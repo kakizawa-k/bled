@@ -113,13 +113,27 @@ def run_capped(cmd: list[str], mem_gb: float, timeout_s: float, cwd: str | None 
     else:
         import resource
 
-        def _limit():
-            resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
-        if sys.platform != "darwin":                  # macOS does not enforce RLIMIT_AS: run uncapped and say so (cap_applied=False)
+        if sys.platform != "darwin":  # macOS does not enforce RLIMIT_AS.
+            # A nested worker may already have a lower soft or hard ceiling.
+            # Keep both bounds, including a soft ceiling below the hard limit.
+            for inherited in resource.getrlimit(resource.RLIMIT_AS):
+                if inherited != resource.RLIM_INFINITY:
+                    mem_bytes = min(mem_bytes, inherited)
+
+            def _limit():
+                resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
+
             kw["preexec_fn"] = _limit
             cap = True
         kw["start_new_session"] = True
-    p = subprocess.Popen(cmd, **kw)
+    try:
+        p = subprocess.Popen(cmd, **kw)
+    except BaseException:
+        out.close()
+        err.close()
+        if WIN and job:
+            _k32.CloseHandle(job)
+        raise
     if WIN and job:
         cap = bool(_k32.AssignProcessToJobObject(job, wt.HANDLE(int(p._handle))))  # the child can run a few ms before this
     timed_out = False
