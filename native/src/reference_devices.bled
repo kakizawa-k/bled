@@ -1,0 +1,304 @@
+// Bounded models and capture readers for the public single-operation device
+// and domain probes. No device code, SQL or foreign program is executed.
+fn irf_kinds() {
+    return {"x86":"add32","arm":"add32","riscv":"add32","tla":"predicate","alloy":"bounded-predicate",
+        "cuda":"block-store","opencl":"store","metal":"grid-store","glsl":"position","hlsl":"pixel","wgsl":"invocations",
+        "st":"predicate","ladder":"rung","verilogams":"current","modelica":"derivative","sparql":"bindings",
+        "gcode":"move","html":"cell","css":"margin","verilog":"edge","systemverilog":"edge","vhdl":"edge"};
+}
+fn irf_bytes(id,n) {
+    let raw="";
+    if id=="x86" {
+        obs_int(n,0,2147483647);
+        if n<128 { return [131,192,n]; }
+        raw=pack(5,1)+pack(n,4);
+    } else if id=="arm" { raw=pack(285212704|(obs_int(n,0,4095)<<10),4); }
+    else {
+        require(id=="riscv","devices: unsupported add");
+        raw=pack(361747|(obs_int(n,0,2047)<<20),4);
+    }
+    let out=[];let i=0;while i<size(raw) { push(out,byte(raw,i));i=i+1; }return out;
+}
+fn irf_decode(id,code) {
+    require(kind(code)=="list" && size(code)>=3 && size(code)<=5,"devices: instruction length");
+    let raw="";for b in code { raw=raw+pack(obs_int(b,0,255),1); }
+    if id=="x86" {
+        if size(raw)==3 {
+            require(code[0]==131 && code[1]==192 && code[2]<128,"devices: expected positive EAX addition");
+            return ["eax",code[2]];
+        }
+        require(size(raw)==5 && code[0]==5,"devices: expected EAX immediate");
+        return ["eax",obs_int(unpack(raw,1,4),128,2147483647)];
+    }
+    require(size(raw)==4,"devices: instruction width");let word=unpack(raw,0,4);
+    if id=="arm" {
+        require((word&(4294967295^(4095<<10)))==285212704,"devices: expected ADD W0,W1");
+        return ["w1",(word>>10)&4095];
+    }
+    require(id=="riscv" && (word&1048575)==361747 && (word>>31)==0,"devices: expected ADDI A0,A1");
+    return ["a1",word>>20];
+}
+fn irf_rung(tree,a) {
+    let contact=a["contact"];
+    require(has(["Start","Enable"],contact) && a["coil"]=="Motor" && lx_ladder(tree,contact),"devices: unexpected wiring");
+    return "FUNCTION Motor : BOOL\nVAR_INPUT Start, Enable : BOOL; END_VAR\nMotor := "+contact+";\nEND_FUNCTION\n";
+}
+fn irf_buffer(k,a,x) {
+    let buf=x["buffer"];require(kind(buf)=="list" && size(buf)<=65536,"devices: buffer size");
+    let from1=0;let end=0;
+    if k=="store" {
+        from1=obs_int(x["offset"],0,size(buf));end=from1+obs_int(x["count"],1,size(buf));
+    } else {
+        let lanes=obs_int(x["lanes"],1,size(buf));let groups=obs_int(x["groups"],1,size(buf));
+        if k=="block-store" { require(groups==1,"devices: CUDA requires one block"); }
+        end=lanes*groups;
+    }
+    require(end<=size(buf),"devices: writes outside buffer");
+    let i=0;let out=[];
+    for v in buf {
+        obs_int(v,-2147483648,2147483647);push(out,if i>=from1 && i<end { a["n"] } else { v });i=i+1;
+    }
+    return out;
+}
+fn irf_scan(k,a,x,code) {
+    if k=="add32" {
+        let v=obs_int(x[code[0]],0,4294967295);
+        return (v+code[1])%4294967296;
+    }
+    if k=="store" || k=="grid-store" || k=="block-store" { return irf_buffer(k,a,x); }
+    if k=="rung" {
+        let result=[];
+        for row in x {
+            require(kind(row)=="map" && sorted(keys(row))==["Enable","Start"] && kind(row["Enable"])=="bool" &&
+                kind(row["Start"])=="bool","devices: invalid contact scan");
+            push(result,{"Motor":row[a["contact"]]});
+        }
+        return result;
+    }
+    if k=="edge" {
+        let signal=0;let result=[];let prev=false;
+        for tick in x {
+            for key in ["clk","d","alt"] { obs_int(tick[key],0,1); }
+            let clock=tick["clk"]==1;
+            if clock && !prev { signal=tick[a["wire"]]; }
+            require(clock || size(result)>0,"devices: uninitialized state");
+            push(result,signal);prev=clock;
+        }
+        return result;
+    }
+    if k=="current" || k=="derivative" { return obs_int(x,-2147483648,2147483647)*a["n"]; }
+    if k=="predicate" || k=="bounded-predicate" {
+        if k=="predicate" { obs_int(x,0,2147483647); } else { obs_int(x,-16,15);obs_int(a["n"],-16,15); }
+        return x>=a["n"]+flag(a["op"]==">");
+    }
+    if k=="invocations" { return obs_int(x,0,256)*a["n"]; }
+    if k=="move" {
+        let start=obs_int(x["x"],-2147483648,2147483647);
+        require(x["mode"]=="G90" || x["mode"]=="G91","devices: move mode");
+        return [if x["mode"]=="G90" { a["n"] } else { start+a["n"] },obs_int(x["y"],-2147483648,2147483647),a["feed"]];
+    }
+    if k=="bindings" {
+        let found=[];let seen={};
+        for triple in x {
+            require(kind(triple)=="list" && size(triple)==3 && kind(triple[0])=="str" && kind(triple[1])=="str",
+                "devices: invalid RDF triple");
+            let key=dump(triple);
+            if triple[1]=="urn:amount" && !has(seen,key) {
+                let n=obs_int(triple[2],-2147483648,2147483647);put(seen,key,true);
+                if n>=a["n"]+flag(a["op"]==">") { push(found,triple[0]); }
+            }
+        }
+        return sorted(found);
+    }
+    if k=="margin" {
+        require(kind(x["classes"])=="list","devices: expected class names");
+        let v=obs_int(x["base"],-2147483648,2147483647);
+        for name in x["classes"] { require(kind(name)=="str","devices: class name");if name==a["class"] { v=a["n"]; } }
+        return obs_int(get(x,"inline",v),-2147483648,2147483647);
+    }
+    if k=="cell" { if x==[0,0] { return [small(1000,big(1,a["span"])),a["text"]]; }return null; }
+    require(mqu_vector(k),"devices: unsupported result");
+    let count=obs_int(x,0,256);let out=[];let f=a["real"];
+    while size(out)<count {
+        if k=="position" { push(out,[f,f,f,f]); }
+        else { push(out,[f,decimal("0.0"),decimal("0.0"),decimal("1.0")]); }
+    }
+    return out;
+}
+fn irf_number(s) {
+    require(kind(s)=="str" && size(s)>0 && size(s)<=64,"devices: observed number size");
+    pv_finite(s);return sqa_number(vq_scalar(s));
+}
+fn irf_physics(id,xs,raw) {
+    let ys=[];
+    if id=="verilogams" {
+        let by_voltage={};
+        for line in vq_lines(raw) {
+            let fields=words(line);require(size(fields)==2,"devices: expected drive and current");
+            let v=irf_number(fields[0]);let amp=irf_number(fields[1]);
+            require(kind(v)=="int" && !has(by_voltage,text(v)),"devices: duplicate or noninteger voltage");
+            put(by_voltage,text(v),0-amp);
+        }
+        for x in xs { require(has(by_voltage,text(x)),"devices: missing voltage");push(ys,by_voltage[text(x)]); }
+        return ys;
+    }
+    let tables=json(raw,"Modelica traces");
+    require(kind(tables)=="list" && size(tables)==size(xs),"devices: Modelica result count");
+    for table in tables {
+        require(kind(table)=="str" && size(table)<=131072,"devices: CSV size");
+        let rows=cv_read(table,44,true);require(size(rows)>=2,"devices: missing Modelica samples");
+        let pos=0;let index1=-1;let start=-1;
+        for key in rows[0] {
+            if key=="der(x)" { require(index1<0,"devices: duplicate derivative");index1=pos; }
+            if key=="x" { require(start<0,"devices: duplicate x");start=pos; }
+            pos=pos+1;
+        }
+        require(index1>=0,"devices: missing derivative");
+        if start>=0 { require(irf_number(rows[1][start])==xs[size(ys)],"devices: initial state"); }
+        push(ys,irf_number(rows[1][index1]));
+    }
+    return ys;
+}
+fn irf_logic(id,raw,xs) {
+    let values=[];
+    if id=="ladder" {
+        let results=tpq_lines("cobol",raw);let i=0;
+        for sample in xs {
+            let block=[];for state in sample {
+                require(kind(state)=="map" && i<size(results),"devices: missing scan");
+                push(block,{"Motor":results[i]});i=i+1;
+            }
+            push(values,block);
+        }
+        require(i==size(results),"devices: extra scan");return values;
+    }
+    if id=="st" { return tpq_lines("cobol",raw); }
+    let found=false;
+    for line in vq_lines(raw) {
+        if id=="tla" && front(line,"<<") {
+            require(back(line,">>") && !found,"devices: invalid TLC trace");found=true;
+            let body=hw_trim(slice(line,2,-2));
+            if body!="" {
+                for field in split(body,",") {
+                    let v=hw_trim(field);require(v=="TRUE" || v=="FALSE","devices: expected TLC Boolean");push(values,v=="TRUE");
+                }
+            }
+        }
+        if id=="alloy" && front(line,"SAT=") {
+            require(line=="SAT=true" || line=="SAT=false","devices: invalid solver result");push(values,line=="SAT=true");
+        }
+    }
+    require(found || id=="alloy","devices: missing TLC trace");return values;
+}
+fn irf_capture(id,k,xs,ys,raw) {
+    require(kind(raw)=="str" && size(raw)<=1048576,"devices: invalid capture");
+    let got=[];
+    if has(["ladder","st","tla","alloy"],id) { got=irf_logic(id,raw,xs); }
+    else if id=="modelica" || id=="verilogams" { got=irf_physics(id,xs,raw); }
+    else if mqu_vector(k) { mqu_capture(k,id,raw,ys);return; }
+    else { got=json(raw,"device values"); }
+    require(iu_equal(got,ys),"devices: different result or type");
+}
+fn irf_request(ctx,item) {
+    require(kind(item)=="map","devices: request");
+    let id=item["language"];let src=item["source"];let xs=item["inputs"];let kinds=irf_kinds();
+    require(has(kinds,id) && kind(src)=="str" && size(src)>0 && size(src)<=65536 &&
+        kind(xs)=="list" && size(xs)<=2048 && size(dump(xs))<=1048576,"devices: unsupported input");
+    for name in keys(item) {
+        require(has(["language","source","inputs","stream"],name) || (spq_machine(id) && name=="encoding"),
+            "devices: unexpected request field");
+    }
+    let u=ingest_unit(ctx["profiles"],id,src);let p=obs_plan(u,ctx["forms"]);let k=p[0];let a=p[1];
+    require(kinds[id]==k,"devices: wrong kind");let code=null;let probe=null;
+    if k=="add32" {
+        probe=irf_bytes(id,a["n"]);code=irf_decode(id,probe);
+        require(iu_equal(code,[a["source"],a["n"]]),"devices: encoding changed operand");
+        if has(item,"encoding") { require(iu_equal(irf_decode(id,item["encoding"]),code),"devices: instruction mismatch"); }
+    }
+    if k=="rung" { probe=irf_rung(u["tree"],a); }
+    if k=="invocations" {
+        require(back(hw_trim(src),"{}") || back(hw_trim(src),"{ }"),"devices: nonempty WGSL entry");
+        probe="@group(0) @binding(0) var<storage,read_write> hits:atomic<u32>;\n"+
+            split(src,"{")[0]+"{ atomicAdd(&hits,1u); }";
+    }
+    let ys=[];let bytes1=0;
+    for x in xs {
+        let y=irf_scan(k,a,x,code);let computed=obs_execute(p,x);
+        require(iu_equal(y,computed),"devices: observation mismatch "+id);bytes1=bytes1+size(dump(y))+1;
+        require(bytes1<1048576,"devices: result size");push(ys,y);
+    }
+    if has(item,"stream") { irf_capture(id,k,xs,ys,item["stream"]); }
+    return {"language":id,"kind":k,"source_sha256":fingerprint(src),"inputs_sha256":fingerprint(dump(xs)),
+        "values":ys,"probe":probe,"stream_checked":has(item,"stream")};
+}
+fn irf_table(ctx,data) {
+    let rows=index_by(data["reproduction.json"],"id");let info=data["layer2-results.json"];
+    let infos=index_by(info["cases"],"id");let entries=[];let count=0;let refused=0;
+    for id in sorted(keys(irf_kinds())) {
+        let row=rows[id];let rec=infos[id];let k=rec["kind"];let f=info["observations"][k];
+        let cases=[];let i=0;
+        for key in ["old","changed"] {
+            let unit={"language":id,"source":replace(row["source"],"~",row[key]),"inputs":f["inputs"]};
+            let result=irf_request(ctx,unit);
+            require(result["kind"]==k && iu_equal(result["values"],f["expected"][i]) &&
+                iu_equal(result["values"],rec["bled"][i]),"devices: public result differs "+id);
+            let wrong=merge(clone(unit),{"stream":"[null]"});
+            let bad=attempt irf_request(ctx,wrong);
+            require(!bad["ok"],"devices: accepted missing trace");refused=refused+1;
+            push(cases,result);count=count+size(result["values"]);i=i+1;
+        }
+        require(!iu_equal(cases[0]["values"],cases[1]["values"]),"devices: insensitive profile");push(entries,cases);
+    }
+    require(size(entries)==22 && count==136 && refused==44,"devices: public coverage");
+    return {"records":entries,"observations":count,"profiles":size(entries),"refused":refused};
+}
+fn irf_controls() {
+    let n=0;let bads=0;
+    for id in ["x86","arm","riscv"] {
+        for v in [0,7,8,127,128,2047] {
+            let code=irf_bytes(id,v);
+            require(irf_decode(id,code)[1]==v,"devices: instruction operand");n=n+1;
+            put(code,0,0);let bad=attempt irf_decode(id,code);
+            require(!bad["ok"],"devices: changed instruction ignored");bads=bads+1;
+        }
+    }
+    for row in [["x86",[131,192,7]],["arm",[32,28,0,17]],["riscv",[19,133,117,0]]] {
+        require(irf_bytes(row[0],7)==row[1],"devices: instruction representation");n=n+1;
+    }
+    for row in [["tla","predicate",[8,9],[false,true],"TLC\n<<FALSE, TRUE>>\n","<<FALSE, MAYBE>>"],
+        ["alloy","bounded-predicate",[-16,15],[false,true],"SAT=false\nSAT=true","SAT=false\nSAT=1"],
+        ["ladder","rung",[[{},{}]],[[{"Motor":false},{"Motor":true}]],"0\n1","0\n1\n0"],
+        ["st","predicate",[8,9],[false,true],"0\n1","0\nx"],
+        ["verilogams","current",[-2,3],[-14,21],"-2 14.0\n3 -21.0","-2 14\n3 21"],
+        ["modelica","derivative",[3],[21],"[\"time,x,der(x)\\n0,3,21.0\\n\"]","[\"time,x,der(x)\\n0,2,21.0\\n\"]"]] {
+        irf_capture(row[0],row[1],row[2],row[3],row[4]);n=n+1;
+        let bad=attempt irf_capture(row[0],row[1],row[2],row[3],row[5]);
+        require(!bad["ok"],"devices: malformed trace accepted");bads=bads+1;
+    }
+    let safe={"buffer":[1,2,3,4],"lanes":2,"groups":1};
+    require(irf_buffer("block-store",{"n":7},safe)==[7,7,3,4],"devices: trailing sentinel");n=n+1;
+    for change in [{"groups":2},{"lanes":5},{"buffer":[1,true,3]},{"buffer":[1,2,2147483648]}] {
+        let wrong=merge(clone(safe),change);let bad=attempt irf_buffer("block-store",{"n":7},wrong);
+        require(!bad["ok"],"devices: invalid CUDA run accepted");bads=bads+1;
+    }
+    require(n==28 && bads==28,"devices: controls");return {"checked":n,"refused":bads};
+}
+fn irf_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let result={"format":"bled.device-comparison/1","external_executions":0,"approved":false,
+        "independently_verified":false,"python_required":false};
+    let ctx={"profiles":ingest_profiles(),"forms":json(asset("observations"),"forms")};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"devices: select a single case");
+        put(result,"result",irf_request(ctx,sv_json(opts["--input"],1048576)));
+    } else {
+        put(result,"controls",irf_controls());
+        if !has(opts,"--self") {
+            let root=scan_local(get(opts,"--root","."));
+            let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+            merge(result,irf_table(ctx,lv2_inputs(dir1)));
+        } else { require(!has(opts,"--root"),"devices: self uses no project"); }
+    }
+    put(result,"passed",true);stable_report(result,opts);return 0;
+}

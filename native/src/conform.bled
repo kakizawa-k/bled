@@ -1,0 +1,112 @@
+// Local controls derived from the checked project. All writes are reports.
+// Synthetic changes cannot reach candidate(), the VM or a running service.
+fn cx_count(table,key) { put(table,key,get(table,key,0)+1); }
+fn cx_first(a,b) {
+    if a==b { return -1; }
+    let i=0;let n=small(size(a),size(b));
+    while i<n && byte(a,i)==byte(b,i) { i=i+1; }
+    return i;
+}
+fn cx_context(project,item) {
+    return {"lib":project["library"],"common":json(asset("common"),"common"),
+            "cs":json(asset("contract"),"contract"),"fs":json(asset("flow"),"flow"),
+            "id":item["id"],"raw":item["raw"],"numbers":item["numbers"],"stage":""};
+}
+fn cx_validate(ctx,c,f) { return cx_recheck(ctx,c,f,null); }
+// A non-null score is only provided for a repeated, unedited baseline
+// in the local reproduction tool. No source control or admission uses it.
+fn cx_recheck(ctx,c,f,prior) {
+    put(ctx,"stage","schema");
+    source_schema(c,ctx["cs"],"contract",true);source_schema(f,ctx["fs"],"flow",false);
+    put(ctx,"stage","contract");
+    require(c["id"]==ctx["id"],"source id");
+    let env=contract_ctx(c,ctx["common"]);
+    put(ctx,"stage","flow");validate_flow(env,f);
+    put(ctx,"stage","numbers");
+    let numbers=default_numbers(c);require(numbers==ctx["numbers"],"source statement numbers");
+    put(ctx,"stage","emit");
+    let raw=emit_operation(c,f,numbers,ctx["lib"],ctx["common"]);
+    let first=cx_first(ctx["raw"],raw);
+    if first<0 {
+        put(ctx,"stage","structure");let loaded=verify_image(raw,ctx["lib"]);
+        put(ctx,"stage","paths");
+        if prior==null { walk_compare(c,f,loaded,ctx["lib"],ctx["common"],numbers); }
+        else {
+            let score=ws_compare(c,f,loaded,ctx["lib"],ctx["common"],numbers);
+            require(score==prior,"repro: inconsistent path totals");
+        }
+    }
+    return first;
+}
+fn cx_verify_source(ctx,item,control) {
+    let changed=cx_apply(item[control[0]],control);
+    if changed==null { return ["unchanged",null]; }
+    let c=item["contract"];let f=item["flow"];
+    if control[0]=="contract" { c=changed; } else { f=changed; }
+    let verdict=attempt cx_validate(ctx,c,f);
+    if !verdict["ok"] { return [ctx["stage"],null]; }
+    let first=verdict["value"];
+    if first>=0 { return ["different_bytes",first]; }
+    if cx_note(control) { return ["annotation",null]; }
+    return ["unexplained_match",null];
+}
+fn cx_verify_binding(item,control,original) {
+    let side=control[0];let changed=cx_apply(item[side],control);
+    if changed==null { return ["unchanged",null]; }
+    let same=render(changed,true)==original[side];
+    if same!=cx_note(control) { return ["unexplained_match",null]; }
+    if same { return ["annotation",null]; }
+    return ["different_input",null];
+}
+fn cx_range(opts,total) {
+    let start=number(get(opts,"--from","1"));let limit=number(get(opts,"--limit","100"));
+    require(start>=1 && start<=big(1,total) && limit>=1 && limit<=65536,"expected a 1-based start and 1..65536 controls");
+    return [start-1,small(total,start-1+limit)];
+}
+fn cx_examine(project,item,mode,opts) {
+    let binary=mode=="binary";
+    let controls=if binary { cx_binary_sites(item["image"]) } else { cx_controls(item) };
+    let out={"format":"bled-conform/1","mode":mode,"id":item["id"],"approved":false,
+        "operation_sha256":fingerprint(item["raw"]),"total":size(controls),"kinds":{},"annotations":0};
+    for control in controls {
+        cx_count(out["kinds"],control[1]);
+        if !binary && cx_note(control) { put(out,"annotations",out["annotations"]+1); }
+    }
+    if mode=="plan" { put(out,"controls",controls);return out; }
+    let original={"contract":render(item["contract"],true),"flow":render(item["flow"],true)};
+    let r=cx_range(opts,size(controls));let rows=[];let counts={};let bad=0;let i=r[0];
+    let ctx=cx_context(project,item);let trace=has(opts,"--trace");
+    if mode=="source" { require(cx_validate(ctx,item["contract"],item["flow"])==-1,"unmodified source has changed"); }
+    while i<r[1] {
+        if trace { warn("control "+text(i+1)); }
+        let control=controls[i];let result=null;
+        if binary { result=cx_verify_binary(item,control,ctx["lib"]); }
+        else if mode=="source" { result=cx_verify_source(ctx,item,control); }
+        else { result=cx_verify_binding(item,control,original); }
+        if result[0]=="unexplained_match" { bad=bad+1; }
+        cx_count(counts,result[0]);
+        push(rows,[i+1,control[0],control[1],result[0],result[1]]);
+        i=i+1;
+    }
+    require(original["contract"]==render(item["contract"],true) && original["flow"]==render(item["flow"],true),
+        "source changed during controls");
+    put(out,"results",rows);put(out,"from",r[0]+1);put(out,"checked",size(rows));put(out,"counts",counts);
+    put(out,"complete",size(controls)==size(rows));put(out,"unexpected",bad);return out;
+}
+fn cx_command(args) {
+    let mode=get(args,1,"");let plan=mode=="plan";
+    require(size(args)>=4 && has(["plan","binding","source","binary"],mode),
+        "conform plan|binding|source|binary PROJECT ID [--from N] [--limit N] [--out NEW.json]");
+    let spec={"--out":"maybe"};
+    if !plan { put(spec,"--from","maybe");put(spec,"--limit","maybe");put(spec,"--trace","flag"); }
+    let opts=cli_options(slice(args,4,size(args)),spec);
+    if has(opts,"--out") { require(back(opts["--out"],".json") && !exists(opts["--out"]),"expected a new .json report"); }
+    let p=compile_folder(args[2]);let byname=index_by(p["entries"],"id");
+    require(has(byname,args[3]),"unknown operation");
+    let out=cx_examine(p,byname[args[3]],mode,opts);
+    if has(opts,"--out") {
+        let raw=dump(out)+"\n";require(size(raw)<=8388608,"control report exceeds 8 MiB");write(opts["--out"],raw);
+    }
+    print(dump(pv_except(out,["controls","results"])));
+    return flag(get(out,"unexpected",0)>0);
+}

@@ -1,0 +1,112 @@
+// Inspect the real driver sources through the same parser as sy_object.
+// Store the reviewed names and source fingerprints, never environment values.
+// The two port defaults use the indirect helper in the original command line.
+fn ke_pins(sysv) {
+    let shared={
+        "lp_settings": "abcf94cc787168df313c4b66c6908650b8110fea2e65d64ce9f6c2a40567f48c",
+        "kr_ports": "e08bb84cfee6282b62fe70cc224c46a0236c0c94577c517df67f11108acc48bf",
+        "kr_examples": "72bfb8c35ff67148f6088715b9956bc5e69eced56704d5455039cae4197552ef",
+        "kr_ready": "751f175e87095f82f834aa1ce07dbcad4167d7d5c98fee29ca178b56c93a7b81"
+    };
+    if sysv { return merge(shared,{
+        "kr_port_value": "e4198dc1590d90ba46518cd27b07d6cf6dc664116c7b1337eb3e4e15dcbd7c61",
+        "kr_example_setting": "2d3e2a8b33563536278576de91b2385923d4067b56fef5c5ef585135af759feb",
+        "kr_flag": "79b1daede698a392e90a461a952091f4bb668c79cd3d369158b7539f857c4cb1",
+        "kr_child": "4254bcd17a2cdfaec067123839cc54ec8e303bfdbf91160e8f3caa233c7d07b1",
+        "kl_exec": "d21ec0ac8a1fa842374a6bb101fe3f832b7d239b9ec8b608406174b611215bb9"
+    }); }
+    return merge(shared,{
+        "kr_port_value": "f17706ad1005605e8e9bfc0fb14a91f2dcfc1af7c9190f36da61fe6496a9d07d",
+        "kr_example_setting": "c1e70f666ee30395d5ed95ed1bc93c8089b948b937d4862bc3b90c9a32bc6c47",
+        "kr_flag": "3e83b375e1c9f2fde761b304f886629d2e93fc96c5a64a64227adb9adba9fe05",
+        "kw_begin": "887df563cd6acc0bbae3a71af40f2af627485feacb5f98bbce7a5d753f8a99de",
+        "kw_environment": "13c0ce2dab66eb4d3651f801338e76872707fe312ef8ab4929bcc17e31c2069a"
+    });
+}
+fn ke_sites(sysv) {
+    let sites={"kr_port_value":["kr_ports","kr_ports","kr_ports","lp_settings","lp_settings"],"kr_flag":["kr_ready"],
+        "kr_example_setting":["kr_examples"]};
+    if sysv {
+        put(sites,"posix_getenv",["kr_example_setting","kr_flag","kr_port_value"]);
+        put(sites,"posix_execve",["kl_exec"]);
+    } else {
+        put(sites,"win_GetEnvironmentVariableW",["kr_example_setting","kr_flag","kr_port_value","kw_environment"]);
+        put(sites,"kw_environment",["kw_begin"]);put(sites,"win_CreateProcessW",["kw_begin"]);
+    }
+    return sites;
+}
+fn ke_scan(node,owner,sites,found,depth) {
+    if kind(node)!="list" { return 0; }
+    require(depth<256,"environment: syntax tree too deep");
+    if size(node)==3 && kind(node[0])=="str" && (node[0]=="host" || node[0]=="call") && has(sites,node[1]) {
+        let k=node[1];if !has(found,k) { put(found,k,[]); }
+        push(found[k],owner);
+    }
+    for item in node { if kind(item)=="list" { ke_scan(item,owner,sites,found,depth+1); } }
+    return 0;
+}
+fn ke_imports(sysv,driver,actual) {
+    let expected=if sysv { "getenv" } else { "GetEnvironmentVariableW" };let count=0;
+    for item in actual {
+        let key=lower(item[1]);
+        if has(key,"getenv") || has(key,"environ") || has(key,"putenv") || has(key,"setenv") {
+            require(driver && item[1]==expected && item[0]==(if sysv { "posix_" } else { "win_" })+expected,
+                "environment: unexpected environment API");count=count+1;
+        }
+    }
+    require(count==flag(driver),"environment: reader import count");return count;
+}
+fn ke_audit(sysv,pins,found) {
+    let names=ke_pins(sysv);let expected=ke_sites(sysv);let total=0;
+    require(sorted(keys(found))==sorted(keys(expected)),"environment: access path list");
+    for k in keys(expected) {
+        require(sorted(found[k])==expected[k],"environment: unreviewed reader or child");
+        total=total+size(found[k]);
+    }
+    for name in keys(names) {
+        require(get(pins,name,"")==names[name],"environment: reader or launch body changed "+name);
+    }
+    return total;
+}
+fn ke_check(sysv) {
+    let host=kr_imports(sysv);let unit=sy_driver_parts(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }));
+    let bodies={};let funcs=sy_read(sysv,host,unit[0],unit[1],bodies);
+    let sites=ke_sites(sysv);let found={};let pins={};let want=ke_pins(sysv);
+    for f in funcs {
+        let name=f["name"];if has(want,name) { put(pins,name,fingerprint(bodies[name])); }
+        ke_scan(f["body"],name,sites,found,0);
+    }
+    let plain=sy_os_table(sysv);let readers=ke_imports(sysv,true,host);
+    let compiler=ke_imports(sysv,false,plain);let n=ke_audit(sysv,pins,found);
+    let refused=0;let env=if sysv { "posix_getenv" } else { "win_GetEnvironmentVariableW" };
+    for name in sorted(keys(want)) {
+        let change=clone(pins);put(change,name,fingerprint(bodies[name]+" "));
+        let test=attempt ke_audit(sysv,change,found);
+        require(!test["ok"],"environment: changed reader accepted");refused=refused+1;
+    }
+    let added=clone(found);push(added[env],"other");
+    let unknown=attempt ke_audit(sysv,pins,added);
+    let missing=clone(found);del(missing,"kr_port_value");
+    let dropped=attempt ke_audit(sysv,pins,missing);
+    let bad=attempt ke_imports(sysv,false,host);let none=attempt ke_imports(sysv,true,plain);
+    let stray=attempt ke_imports(sysv,true,host+[["other","getenv",1,"n"]]);
+    require(!unknown["ok"] && !dropped["ok"] && !bad["ok"] && !none["ok"] && !stray["ok"],"environment: acceptance");
+    refused=refused+5;
+    let keys1=words("BLED_WORK_FLAG BLED_EXAMPLES BLED_PORTS BLED_PORT BLED_DB_PORT BLED_SELFTEST_PORT_BASE");
+    let child=["PATH="];
+    if sysv { push(child,"LC_ALL=C.UTF-8"); }
+    else { push(keys1,"SystemRoot");push(child,"SystemRoot"); }
+    return {"keys":keys1,"child":child,"functions":size(funcs),"sites":n,"pinned":size(pins),"readers":readers,
+        "compiler_readers":compiler,"refused":refused,"calls":found};
+}
+fn ke_suite() {
+    let linux=ke_check(true);let windows=ke_check(false);
+    require(linux["sites"]==11 && windows["sites"]==13 && linux["refused"]==14 && windows["refused"]==14,
+        "environment: missing coverage");
+    return {"format":"bled.environment-check/1","linux64":linux,"win64":windows,"demo":dms_checks(windows,linux),"passed":true,"executed":false,
+        "values_read":false,"external_commands":false,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn ke_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    stable_report(ke_suite(),opts);return 0;
+}

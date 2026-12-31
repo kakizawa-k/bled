@@ -1,0 +1,160 @@
+// Prepare and verify reversible four-diagram changes. This ordinary compiler
+// path can only create a new plan. Only the separate driver can install it.
+fn fup_names() { return ["org.json","relation.json","correlation.json","dependency.json"]; }
+fn fup_read(path,optional) {
+    let here=scan_local(path);let t=pathpart(here,"kind");
+    if optional && t=="unknown" { return null; }
+    require(t=="file","figure plan: expected regular file "+pathpart(path,"name"));
+    return sv_path(here,8388608);
+}
+fn fup_inputs(project,dir1) {
+    let cs=[];let digests={};let size1=0;let ids=sorted(units(project));
+    let schema=json(asset("contract"),"contract schema");let common=json(asset("common"),"common");
+    require(size(ids)>0 && size(ids)<=4096,"figure plan: contract count");
+    for id in ids {
+        require(gr_good(id),"figure plan: contract file name");
+        let raw=fup_read(project+"/"+id+".contract.json",false);
+        size1=size1+size(raw);require(size1<=33554432,"figure plan: input budget");
+        let c=json(raw,id+" contract");source_schema(c,schema,id,true);
+        require(id==c["id"],"figure plan: contract identifier");contract_ctx(c,common);
+        put(digests,id,fingerprint(raw));push(cs,c);
+    }
+    let before={"world.json":fup_read(dir1+"/world.json",false)};
+    size1=size1+size(before["world.json"]);
+    for key in fup_names() {
+        let raw=fup_read(dir1+"/"+key,true);
+        if raw!=null { put(before,key,raw);size1=size1+size(raw); }
+    }
+    require(size1<=33554432,"figure plan: input budget");
+    return [cs,digests,before];
+}
+fn fup_digests(data) {
+    let result={};for key in keys(data) { put(result,key,fingerprint(data[key])); }return result;
+}
+fn fup_compute(inputs) {
+    let cs=inputs[0];let before=inputs[2];let form=json(asset("whole"),"whole form");
+    let world=json(before["world.json"],"world.json");let ctx=world_projection(cs,world,form);
+    put(ctx,"form",form);let figs={};let changed=[];let created=[];
+    let saved={"original/world.json":before["world.json"]};let after={"world.json":before["world.json"]};
+    let total=size(before["world.json"]);let staged={};
+    for key in fup_names() {
+        let name=slice(key,0,-5);let prior=get(before,key,null);
+        let old=if prior==null { {"form":form["form"],"figure":name,"elements":[]} } else { json(prior,key) };
+        require(kind(old)=="map" && kind(old["elements"])=="list","figure plan: diagram shape");
+        let next=render_figure(ctx,name,old);let raw=prior;
+        if prior!=null { put(saved,"original/"+key,prior); }
+        if prior==null || ir_first(old,next,"$")!=null {
+            raw=pretty_json(next,"")+"\n";push(changed,key);put(staged,key,raw);
+            require(size(raw)<=8388608,"figure plan: diagram size");
+            if prior==null { push(created,key); }
+        }
+        total=total+size(raw);require(total<=33554432,"figure plan: diagram budget");
+        put(after,key,raw);put(saved,"expected/"+key,raw);put(figs,name,json(raw,key));
+    }
+    check_figures(ctx,figs);
+    require(fg_check(cs,world,figs),"figure plan: projected result");
+    let plan={"format":"bled.figure-plan/1","contracts":inputs[1],"original":fup_digests(before),
+        "expected":fup_digests(after),"changed":changed,"created":created,"operations":size(cs),
+        "approved":false,"signed":false,"python_required":false};
+    put(saved,"plan.json",dump(plan)+"\n");
+    return {"saved":saved,"staged":staged,"plan":plan,"expected":after};
+}
+fn fup_check(input,root,stage) {
+    let dir1=root+"/figures";
+    require(pathpart(dir1,"kind")=="directory","figure plan: local figures directory required");
+    let current=fup_inputs(root,dir1);
+    if stage=="--out" || stage=="--compare" {
+        let result=fup_compute(current);let files1=clone(result["saved"]);
+        for name in keys(result["staged"]) {
+            put(files1,"pending/"+name,result["staged"][name]);
+            if has(current[2],name) { put(files1,"undo/"+name,current[2][name]); }
+        }
+        dk_store(files1,input,stage=="--compare");
+        // Catch an edit made while the plan was being prepared or compared.
+        let now=fup_inputs(root,dir1);
+        require(now[1]==current[1] && now[2]==current[2],"figure plan: source changed");
+        return result["plan"];
+    }
+    require(stage=="--settled" || stage=="--restored","figure plan: unknown check");
+    let original=input+"/original";
+    require(pathpart(original,"kind")=="directory","figure plan: missing saved inputs");
+    let snapshot=fup_inputs(root,original);let result=fup_compute(snapshot);
+    for name in keys(result["saved"]) {
+        let raw=result["saved"][name];require(fup_read(input+"/"+name,false)==raw,"figure plan: backup changed");
+    }
+    let expected=if stage=="--settled" { result["expected"] } else { snapshot[2] };
+    require(current[1]==snapshot[1] && current[2]==expected,"figure plan: project differs");
+    return result["plan"];
+}
+fn fup_command(args) {
+    if size(args)==4 && args[3]=="--inspect" {
+        let root=scan_local(args[2]);let plan=fup_compute(fup_inputs(root,root+"/figures"))["plan"];
+        print(dump({"format":plan["format"],"mode":"--inspect","changed":plan["changed"],"created":plan["created"],"operations":plan["operations"],"approved":false,"updated_project":false}));return 0;
+    }
+    if size(args)==4 && has(["--fixture","--check-fixture","--check-restored","--one","--check-one","--bad-inputs"],args[3]) {
+        return fup_sample(scan_local(args[2]),args[3]);
+    }
+    require(size(args)==5 && has(["--out","--compare","--settled","--restored"],args[3]),
+        "dev figure-plan PROJECT --out NEW_DIR | --compare DIR | --settled DIR | --restored DIR");
+    let project=scan_local(args[2]);let dest=scan_local(args[4]);let stage=args[3];
+    require(pathpart(project,"kind")=="directory" && pathpart(dest,"kind")==if stage=="--out" { "unknown" } else { "directory" },
+        "figure plan: project or destination");
+    let plan=fup_check(dest,project,stage);
+    print(dump({"format":plan["format"],"changed":plan["changed"],"created":plan["created"],
+        "operations":plan["operations"],"mode":stage,"plan_sha256":fingerprint(dump(plan)+"\n"),
+        "approved":false,"signed":false,"updated_project":false,"python_required":false}));return 0;
+}
+// A disposable, deterministic two-contract case. The first update replaces
+// an authored diagram and creates a second missing one. The second is empty.
+fn fup_sample(root,mode) {
+    let first=starter_contract("items");let second=clone(first);let world=starter_world("items");
+    put(second,"id","op_0000000002");put(second,"title","GET /items/recent");
+    put(second["trigger"],"path","/items/recent");put(second["origin"],"ledger_id","op:GET /items/recent");
+    let old=fg_render([first],world,{});
+    let stamp={"src":"stamped","by":"author","v":"items","note":"keep"};
+    put(old["org"]["elements"][-1]["fields"],"block",stamp);
+    let data={"figures/world.json":dump(world)+"\n"};
+    for c in [first,second] { put(data,c["id"]+".contract.json",dump(c)+"\n"); }
+    for name in keys(old) { if name!="relation" { put(data,"figures/"+name+".json",dump(old[name])+"\n"); } }
+    if has(["--one","--check-one","--bad-inputs"],mode) { put(data,"figures/relation.json",dump(old["relation"])+"\n"); }
+    if mode=="--bad-inputs" { return fup_ambiguous(root,data); }
+    if mode=="--fixture" || mode=="--one" { dk_store(data,root,false);return 0; }
+    if mode=="--check-one" {
+        let folder=root+"/figures/.bled-save-";
+        for label in ["first","second"] {
+            let plan=fup_check(folder+label+"/plan",root,"--settled");
+            let changed=if label=="first" { ["org.json"] } else { [] };
+            require(plan["changed"]==changed && plan["created"]==[],"figure plan: wrong files updated");
+        }
+    }
+    let check=mode=="--check-fixture" || mode=="--check-one";require(check || mode=="--check-restored","figure plan: unknown fixture mode");
+    let found=fup_inputs(root,root+"/figures");let out=fup_compute(found);
+    if check {
+        require(out["plan"]["changed"]==[],"figure plan: second update is not empty");
+        let entries=json(found[2]["org.json"],"org")["elements"];
+        require(slice(entries,0,-1)==old["org"]["elements"] && entries[-1]["id"]=="GET /items/recent" &&
+            entries[-2]["fields"]["block"]==stamp,"figure plan: authored field lost");
+    } else {
+        require(out["plan"]["changed"]==["org.json","relation.json"] && out["plan"]["created"]==["relation.json"] &&
+            !has(found[2],"relation.json"),"figure plan: incomplete restoration");
+    }
+    for key in keys(data) {
+        if !check || key!="figures/org.json" { compare_blob(root+"/"+key,data[key]); }
+    }
+    print(dump({"format":"bled.figure-test/1","checked":true,"updated":check,"approved":false}));return 0;
+}
+fn fup_ambiguous(root,data) {
+    let n=0;
+    for path in ["op_0000000001.contract.json","figures/world.json","figures/org.json"] {
+        let test=clone(data);let raw=test[path];
+        require(front(raw,"{") && has(raw,"\"form\""),"figure plan: invalid duplicate-key fixture");
+        put(test,path,"{\"form\":\"wrong\","+slice(raw,1,size(raw)));
+        n=n+1;let dir1=root+"/bad"+text(n);let pending=dir1+"/figures/.bled-save-x";
+        dk_store(test,dir1,false);
+        let rejected=attempt fup_check(pending,dir1,"--out");
+        require(!rejected["ok"] && has(rejected["error"],"duplicate"),"figure plan: missed duplicate key");
+        require(pathpart(pending,"kind")=="unknown","figure plan: created files before parsing");
+        dk_store(test,dir1,true);
+    }
+    return 0;
+}

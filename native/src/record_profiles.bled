@@ -1,0 +1,215 @@
+// Additional scalar transports. Decode observations as data. No query,
+// executable, script, HDL or XML instructions are evaluated here.
+fn spq_machine(t) { return t=="x86" || t=="arm" || t=="riscv"; }
+fn spq_hdl(t) { return t=="verilog" || t=="systemverilog" || t=="vhdl"; }
+fn spq_bool(k) { return k=="predicate" || k=="bounded-predicate"; }
+fn spq_query(k) { return k=="fee" || k=="invocations" || k=="bounded-predicate"; }
+fn spq_dest(k) {
+    if k=="predicate" { return ["xslt","modelica"]; }
+    let ts=sqa_dest(k);
+    for t in ["xpath","awk"] { push(ts,t); }
+    if k!="subtract" { push(ts,"tsql"); }
+    if k!="fee" { push(ts,"powerquery"); }
+    if k!="derivative" { push(ts,"modelica"); }
+    if spq_query(k) { push(ts,"sql"); }
+    if !sqa_real(k) {
+        for t in words("x86 arm riscv xslt verilog systemverilog vhdl") { push(ts,t); }
+    }
+    return ts;
+}
+fn spq_emit(p,t) {
+    let k=p[0];
+    if spq_machine(t) { return ["scalar-machine",xt_scalar_machine_emit(p,t)]; }
+    if spq_hdl(t) { return ["scalar-hdl",xt_scalar_hdl_emit(p,t)]; }
+    if t=="modelica" {
+        if k=="current" { return ["conductance-modelica",xt_conductance_modelica_emit(p,t)]; }
+        return ["scalar-modelica",xt_scalar_modelica_emit(p,t)];
+    }
+    if t=="xslt" { return ["scalar-xslt",xt_scalar_xslt_emit(p,t)]; }
+    if t=="powerquery" || t=="tsql" { return ["scalar-"+t,xt_scalar_windows_emit(p,t)]; }
+    if has(["awk","sql","xpath"],t) {
+        return [if spq_query(k) { "scalar-query-values" } else { "scalar-query-arithmetic" },xt_scalar_queries_emit(p,t)];
+    }
+    return sqa_emit(p,t);
+}
+fn spq_limit(k,t) {
+    if t=="modelica" && k=="current" { return 32; }
+    if has(["powerquery","tsql","modelica"],t) { return 128; }
+    if spq_hdl(t) { return 256; }
+    return sqa_limit(t);
+}
+fn spq_values(k,t,a,x) {
+    if k=="predicate" {
+        obs_int(x,0,2147483647);return x>a["n"] || (x==a["n"] && a["op"]==">=");
+    }
+    if t=="modelica" && k=="current" {
+        require((kind(x)=="int" || kind(x)=="float") && x>= -1024 && x<=1024 && kind(sqa_number(x*16))=="int",
+            "scalar: voltage must be in sixteenths from -1024 to 1024");
+    }
+    return sqa_compare(k,a,x);
+}
+fn spq_wire(k,t,xs) {
+    if spq_machine(t) {
+        let words1=[];for x in xs { push(words1,x&4294967295); }return words1;
+    }
+    if t=="xslt" {
+        let requests=[];for x in xs { push(requests,"<request amount=\""+text(x)+"\"/>"); }return requests;
+    }
+    if t=="powerquery" {
+        let parts=[];let cast=if sqa_real(k) { "Double.From" } else { "Int64.From" };
+        for x in xs { push(parts,cast+"("+dump(x)+")"); }
+        return "{"+join(parts,",")+"}";
+    }
+    if t=="modelica" && k!="current" {
+        let out=["loadFile(\"BledObserve.mo\");"];
+        for x in xs { push(out,"BledObserve("+text(x)+");"); }
+        push(out,"getErrorString();");return join(out,"\n")+"\n";
+    }
+    if t=="modelica" || t=="sql" || t=="xpath" || spq_hdl(t) { return clone(xs); }
+    return sqa_wire(t,xs);
+}
+fn spq_registers(k,stream,n) {
+    let words1=json(stream,"scalar registers");
+    require(kind(words1)=="list" && size(words1)==n,"scalar: register count");
+    let out=[];
+    for x in words1 {
+        obs_int(x,0,4294967295);
+        if k=="subtract" || k=="counter" { push(out,walk_word(x)); }
+        else if k=="bounded-predicate" { obs_int(x,0,1);push(out,x==1); }
+        else { push(out,obs_int(x,0,if k=="fee" { 2047 } else { 3840 })); }
+    }
+    return out;
+}
+fn spq_bits(t,k,stream,n) {
+    let out=[];let marker="BLED_SCALAR=";
+    for row in vq_lines(stream) {
+        let parts=split(row,marker);if size(parts)==1 { continue; }
+        require(size(parts)==2,"scalar: repeated simulation result");let raw=hw_trim(parts[1]);
+        if spq_bool(k) {
+            let zero=if t=="vhdl" { "'0'" } else { "0" };
+            let one=if t=="vhdl" { "'1'" } else { "1" };
+            require(raw==zero || raw==one,"scalar: undefined bit");push(out,raw==one);
+        } else {
+            require(size(raw)==64,"scalar: expected a 64-bit result");let value=0;let i=0;
+            while i<64 {
+                let bit=byte(raw,i)-48;require(bit==0 || bit==1,"scalar: undefined bit");
+                value=(value<<1)|bit;i=i+1;
+            }
+            push(out,value);
+        }
+    }
+    require(size(out)==n,"scalar: simulator response count");return out;
+}
+fn spq_terminal(stream,xs) {
+    require(size(stream)<=131072,"scalar: CSV size");
+    if size(xs)==0 && stream=="" { return []; }
+    let rows=cv_read(stream,44,true);require(size(rows)>1,"scalar: missing samples");
+    let columns={};let i=0;for name in rows[0] { put(columns,name,i);i=i+1; }
+    let result=null;
+    for row in slice(rows,1,size(rows)) {
+        let values=[];i=0;
+        for x in xs {
+            let idx="["+text(i+1)+"]";let cells=[];
+            for name in ["voltage","positive","negative"] {
+                require(has(columns,name+idx),"scalar: missing terminal");
+                let raw=row[columns[name+idx]];require(size(raw)<=64,"scalar: terminal length");pv_finite(raw);
+                push(cells,sqa_number(vq_scalar(raw)));
+            }
+            require(cells[0]==sqa_number(x) && cells[1]==0-cells[2],"scalar: current or voltage mismatch");
+            push(values,cells[1]);i=i+1;
+        }
+        require(result==null || iu_equal(values,result),"scalar: conductance changed between samples");result=values;
+    }
+    return result;
+}
+fn spq_result(k,t,row) {
+    let logical=spq_bool(k);let raw=row;
+    if t=="xslt" {
+        let tag=if logical { "boolean" } else { "integer" };
+        let prefix="<result type=\""+tag+"\">";
+        require(front(row,prefix) && back(row,"</result>") && size(row)>size(prefix)+9,
+            "scalar: invalid typed XML result");
+        raw=slice(row,size(prefix),-9);
+    }
+    let real=sqa_real(k);
+    if logical && t!="sql" { require(raw=="false" || raw=="true","scalar: boolean syntax");return raw=="true"; }
+    require(size(raw)>0 && size(raw)<=64 && hw_trim(raw)==raw,"scalar: numeric syntax");
+    if t=="awk" { require(size(raw)<=32,"scalar: AWK number too long"); }
+    pv_finite(raw);let value=json(raw,"scalar number");
+    if logical { obs_int(value,0,1);return value==1; }
+    if t=="xpath" { require(kind(value)=="float","scalar: XPath number type"); }
+    else if !real { require(kind(value)=="int","scalar: expected integer"); }
+    let result=sqa_number(value);
+    if !real { obs_int(result,-4294967296,4294967296); }
+    return result;
+}
+fn spq_typed(t,k,stream,n) {
+    let lines=vq_lines(stream);
+    if t=="modelica" {
+        require(size(lines)==n+2 && lines[0]=="true" && lines[n+1]=="\"\"","scalar: simulation status");
+        lines=slice(lines,1,n+1);
+    }
+    require(size(lines)==n,"scalar: typed row count");let values=[];
+    for row in lines { push(values,spq_result(k,t,row)); }
+    return values;
+}
+fn spq_capture(k,t,stream,xs) {
+    require(kind(stream)=="str" && size(stream)<=1048576,"scalar: invalid stream");
+    let n=size(xs);
+    if spq_machine(t) { return spq_registers(k,stream,n); }
+    if spq_hdl(t) { return spq_bits(t,k,stream,n); }
+    if t=="modelica" && k=="current" { return spq_terminal(stream,xs); }
+    if has(["xslt","modelica","sql","xpath","awk"],t) { return spq_typed(t,k,stream,n); }
+    if t=="powerquery" {
+        let response=json(stream,"Power Query recording");
+        require(kind(response)=="list" && size(response)==1 && kind(response[0])=="map" &&
+            get(response[0],"Status",null)=="Passed","scalar: Power Query status");
+        let rows=get(response[0],"Output",null);let lines=[];
+        require(kind(rows)=="list" && size(rows)==n,"scalar: Power Query count");
+        for row in rows {
+            require(kind(row)=="map" && has(row,"Value"),"scalar: Power Query row");push(lines,dump(row["Value"]));
+        }
+        stream=join(lines,"\n");
+    }
+    return sqa_decode(k,t,stream,n);
+}
+fn spq_controls() {
+    let mask="11111111111111111111111111111111";let z="00000000000000000000000000000000";
+    let checked=0;let refused=0;
+    let csv="time,voltage[1],negative[1],positive[1],voltage[2],negative[2],positive[2]\n";
+    let sample=",0.0625,-0.5625,0.5625,-1024,9216,-9216\n";
+    let stable=csv+"0"+sample+"1"+sample;
+    let ok="[{\"Status\":\"Passed\",\"Output\":[{\"Value\":6},{\"Value\":9}]}]";
+    for row in [["subtract","arm",{"n":7},[6,7],"[4294967295,0]","[-1,0]"],
+        ["counter","x86",{"n":0},[-1,1],"[4294967295,1]","[8589934591,1]"],
+        ["bounded-predicate","riscv",{"n":0,"op":">="},[-1,0],"[0,1]","[0,257]"],
+        ["bounded-predicate","vhdl",{"n":0,"op":">="},[0],"probe BLED_SCALAR='1'","BLED_SCALAR='X'"],
+        ["bounded-predicate","systemverilog",{"n":0,"op":">"},[0],"BLED_SCALAR=0","BLED_SCALAR=Z"],
+        ["subtract","verilog",{"n":7},[6],"BLED_SCALAR="+mask+mask,"BLED_SCALAR="+mask+z],
+        ["predicate","xslt",{"n":1,"op":">="},[1],"<result type=\"boolean\">true</result>","<result type=\"integer\">1</result>"],
+        ["counter","xslt",{"n":1},[1],"<result type=\"integer\">2</result>","<result type=\"integer\">2<a/></result>"],
+        ["predicate","modelica",{"n":1,"op":">"},[1],"true\nfalse\n\"\"\n","false\nfalse\n\"\"\n"],
+        ["current","modelica",{"n":9},[decimal("0.0625"),-1024],stable,csv+"0"+sample+"1"+replace(sample,"-9216","9216")],
+        ["bounded-predicate","sql",{"n":0,"op":">="},[-1,1],"0\n1","false\ntrue"],
+        ["counter","xpath",{"n":7},[0],"7.0","7"],
+        ["fee","awk",{"n":9,"op":">=","yes":2,"no":600},[9],"2","2.0"],
+        ["counter","tsql",{"n":7},[0],"7","7.0"],
+        ["current","powerquery",{"n":3},[2,3],ok,replace(ok,"Passed","Failed")]] {
+        let item={"kind":row[0],"target":row[1],"settings":row[2],"inputs":row[3],"stream":row[4]};
+        let got=sqa_request(item);
+        require(got["stream_checked"],"scalar: missing typed control");checked=checked+1;
+        put(item,"stream",row[5]);let bad=attempt sqa_request(item);
+        require(!bad["ok"],"scalar: wrong observation accepted");refused=refused+1;
+    }
+    for raw in [replace(stable,"0.0625","0.125"),replace(stable,"positive[1]","wrong"),csv,
+        csv+"0"+sample+"1"+replace(sample,"9216","9215")] {
+        let bad=attempt spq_terminal(raw,[decimal("0.0625"),-1024]);
+        require(!bad["ok"],"scalar: wrong conductance accepted");refused=refused+1;
+    }
+    for v in [decimal("0.1"),1025,-1025,true] {
+        let bad=attempt spq_values("current","modelica",{"n":9},v);
+        require(!bad["ok"],"scalar: invalid voltage accepted");refused=refused+1;
+    }
+    require(checked==15 && refused==23,"scalar: transport controls");
+    return {"checked":checked,"refused":refused};
+}

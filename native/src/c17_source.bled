@@ -1,0 +1,34 @@
+// The bootstrap and complete compiler share this command. --data-dir
+// supplies the texts for programs using an explicit embed declaration.
+fn c17_program(params) {
+    let files1=params;let root=null;
+    if size(params)>=3 && params[-2]=="--data-dir" {
+        root=scan_local(params[-1]);files1=slice(params,0,-2);
+        require(pathpart(root,"kind")=="directory","c17: missing data directory");
+    }
+    require(size(files1)>0,"c17: sources required");
+    if files1[0]=="--source-dir" {
+        require(size(files1)==2 && pathpart(scan_local(files1[1]),"kind")=="directory","c17: expected --source-dir DIR");
+        files1=tool_files(files1[1]);
+    }
+    require(size(files1)>0 && size(files1)<=1024,"c17: expected 1..1024 Bled sources");
+    let seen={};let stage=tool_inputs(root);
+    for name in files1 {
+        let path=scan_local(name);
+        require(back(path,".bled") && !has(seen,path),"c17: expected distinct .bled files");
+        put(seen,path,true);tool_add(stage,path,sv_path(path,8388608-stage["total"]),null);
+    }
+    return stage;
+}
+fn c17_unit(args) {
+    require(size(args)>=5 && args[0]=="standalone" && args[1]=="source" &&
+        has(["--out","--compare"],args[-2]),"standalone source FILE.bled ... | --source-dir DIR [--data-dir DATA] --out NEW.c | --compare FILE.c");
+    let check=args[-2]=="--compare";let dst=scan_local(args[-1]);
+    require(back(dst,".c") && (check || !exists(dst)),"c17: expected new .c file");
+    let stage=c17_program(slice(args,2,-2));let result=c17_source(tool_finish(stage));let raw=result[0];
+    if check { require(sv_path(dst,33554432)==raw,"c17: different source output"); }
+    else { write(dst,raw); }
+    print(dump({"format":"bled.c17/1","compared":check,"functions":result[1],"instructions":result[2],
+        "literals":result[3],"builtins":result[4],"bytes":size(raw),"compiled":false}));
+    return 0;
+}

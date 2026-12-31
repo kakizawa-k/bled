@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "tool",
+    "引数",
+    ""
+  ],
+  "mounts": [
+    {
+      "name": "/sample",
+      "files": {
+        "alpha.txt": "Hello",
+        "空/zero": "",
+        "abc/x": {
+          "hex": "00ff02"
+        }
+      },
+      "dirs": [
+        "empty"
+      ]
+    },
+    {
+      "name": "data",
+      "files": {
+        "message.txt": "日本語"
+      }
+    }
+  ]
+}

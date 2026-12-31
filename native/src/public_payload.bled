@@ -1,0 +1,114 @@
+// Reproduce and compare Bled's 120-byte, unsigned BSL1 payload.
+// Adapted from bled/seal/seal.py at 08be9c29. No private keys or store writes.
+// An inspected record is data. Only public signatures can be checked here,
+// and these checks never issue a store, a seal, or a distribution approval.
+fn ps_u64(s) {
+    require(size(s)>0 && size(s)<=20 && nonempty_set(s,"0123456789") && (size(s)==1 || byte(s,0)!=48),
+        "seal: expected a canonical unsigned decimal version");
+    let hi=0;let lo=0;let i=0;
+    while i<size(s) {
+        lo=lo*10+(byte(s,i)-48);hi=hi*10+(lo>>32);
+        require(hi<=4294967295,"seal: version outside u64");
+        lo=u32(lo);i=i+1;
+    }
+    return be32(hi)+be32(lo);
+}
+fn ps_32(raw,i) {
+    return (byte(raw,i)<<24)|(byte(raw,i+1)<<16)|(byte(raw,i+2)<<8)|byte(raw,i+3);
+}
+fn ps_decimal(v) {
+    let hi=ps_32(v,0);let lo=ps_32(v,4);let s="";
+    while hi>0 || lo>0 {
+        let n=((hi%10)<<32)+lo;
+        s=text(n%10)+s;hi=hi/10;lo=n/10;
+    }
+    if size(s)==0 { return "0"; }return s;
+}
+fn ps_ge(a,b) {
+    let ah=ps_32(a,0);let bh=ps_32(b,0);
+    return ah>bh || (ah==bh && ps_32(a,4)>=ps_32(b,4));
+}
+fn ps_expressions(entries) {
+    let mids=[];let ordered={};
+    for entry in entries {
+        let n=entry["image"]["mid"];require(!has(ordered,text(n)),"seal: duplicate operation number");
+        put(ordered,text(n),entry["contract"]);push(mids,n);
+    }
+    let data=buffer(0);
+    for n in sorted(mids) {
+        let doc=ordered[text(n)];let exprs=index_by(doc["exprs"],"key");
+        for k in sorted(keys(exprs)) {
+            let e=exprs[k];let names=[];
+            for arg in e["args"] { push(names,dump(get(arg,"name",null))); }
+            let args="["+join(names,", ")+"]";
+            let sql=[];for statement in e["sql"] { push(sql,quote(statement)); }
+            let fields=[quote(doc["id"]),quote(k),"["+join(sql,", ")+"]",args];
+            append(data,"["+join(fields,", ")+"]");
+            require(size(data)<=8388608,"seal: expression table too large");
+        }
+    }
+    return sha256(bytes(data));
+}
+fn ps_shape(raw) {
+    require((size(raw)==120 || size(raw)==184) && slice(raw,0,4)=="BSL1","seal: expected BSL1 payload or record");
+    let version=slice(raw,4,12);let floor=slice(raw,12,20);
+    return {"format":"BSL1","bytes":size(raw),"version":ps_decimal(version),"floor":ps_decimal(floor),
+        "in_range":ps_ge(version,floor),"bundle_sha256":hex(slice(raw,20,52)),"library_sha256":hex(slice(raw,52,84)),
+        "expressions_sha256":hex(slice(raw,84,116)),"operations":ps_32(raw,116),
+        "payload_sha256":fingerprint(slice(raw,0,120)),"has_signature_field":size(raw)==184,
+        "signature_checked":false,"project_compared":false,"store_checked":false,"approved":false};
+}
+fn ps_make(project,version,floor) {
+    require(ps_ge(version,floor),"seal: version below floor");
+    let entries=project["entries"];let bundle=project["bundle"];
+    let review=mf_project(project,mf_headers({}));
+    require(review["candidate"]["approved"]==false && size(entries)>0,"seal: expected candidate");
+    return "BSL1"+version+floor+sha256(bundle["binary"])+sha256(project["library"]["binary"])+ps_expressions(entries)+be32(size(entries));
+}
+fn ps_read(path,limit) {
+    let file=scan_local(path);
+    require(pathpart(file,"kind")=="file" && pathpart(file,"length")<=limit,"seal: input size or type");
+    let raw=read(file);require(size(raw)<=limit,"seal: input too large");return raw;
+}
+fn ps_detached(args) {
+    require(size(args)==5,"seal signature PUBLIC_KEY MESSAGE SIGNATURE");
+    let key=ps_read(args[2],32);let msg=ps_read(args[3],1048576);let sig=ps_read(args[4],64);
+    require(size(key)==32 && size(sig)==64,"seal: expected a 32-byte public key and 64-byte signature");
+    let valid=pe_verify(key,msg,sig);
+    print(dump({"format":"Ed25519","message_bytes":size(msg),"valid":valid,"approved":false,"store_checked":false}));
+    return flag(!valid);
+}
+fn ps_command(args) {
+    let mode=get(args,1,"");
+    if mode=="destinations" { return kdp_command(args); }
+    if mode=="check-build" { return sbp_command(args); }
+    if mode=="signature" { return ps_detached(args); }
+    if mode=="inspect" {
+        require(size(args)==3,"seal inspect PAYLOAD_OR_RECORD");print(dump(ps_shape(ps_read(args[2],184))));return 0;
+    }
+    let create=mode=="payload";
+    require((create || mode=="compare") && size(args)>=4,
+        "seal payload PROJECT --version N --floor N --out NEW.bsl1 | seal compare PROJECT PAYLOAD --version N --floor N [--minimum N]");
+    let flags=if create { {"--version":"one","--floor":"one","--out":"one"} } else { {"--version":"one","--floor":"one","--minimum":"maybe"} };
+    put(flags,"--candidate","maybe");
+    let opts=cli_options(slice(args,if create { 3 } else { 4 },size(args)),flags);
+    let path=if create { opts["--out"] } else { args[3] };
+    let version="";let floor="";let check="";
+    if create {
+        require(back(path,".bsl1") && !exists(path),"seal: expected a new unsigned .bsl1 file");
+        version=ps_u64(opts["--version"]);floor=ps_u64(opts["--floor"]);
+    } else {
+        check=ps_read(path,120);ps_shape(check);
+        version=ps_u64(opts["--version"]);floor=ps_u64(opts["--floor"]);
+        require(version==slice(check,4,12) && floor==slice(check,12,20),"seal: declared version or floor differs");
+        require(ps_ge(version,ps_u64(get(opts,"--minimum","0"))),"seal: version below minimum");
+    }
+    require(ps_ge(version,floor),"seal: version below floor");
+    let project=compile_folder(args[2]);
+    if has(opts,"--candidate") { require_folder(project,opts["--candidate"]); }
+    let expected=ps_make(project,version,floor);
+    if !create { require(check==expected,"seal: unsigned payload differs from project"); }
+    let result=ps_shape(expected);put(result,"candidate_compared",has(opts,"--candidate"));put(result,"project_compared",!create);
+    if create { write(path,expected); }
+    print(dump(result));return 0;
+}

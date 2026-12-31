@@ -1,0 +1,28 @@
+// Three blocks, all current routes, and the relations between their tables.
+fn tg_element(typ,id,keys1,fields) { return {"type":typ,"id":id,"keys":keys1,"fields":fields}; }
+fn tg_decl(v) { return {"src":"declared","v":v,"rule":"sample"}; }
+fn tg_figure(name,items) { return {"form":"bled-whole/2","figure":name,"elements":items}; }
+fn tg_figures(ops,world) {
+    let org=[];
+    for row in [["app","platformteam",null,"the whole sample service"],["tickets","supportteam","app","tickets of a tenant"],
+        ["platform","platformteam","app","audit log and shared tables"]] {
+        let parent=if row[2]==null { {"src":"empty","v":null,"why":"nodata"} } else { tg_decl(row[2]) };
+        push(org,tg_element("block",row[0],{"name":row[0]},
+            {"owner":tg_decl(row[1]),"parent":parent,"purpose":tg_decl({"note":row[3]})}));
+    }
+    for op in ops {
+        let keys1={"method":op["method"],"path":op["path"]};
+        push(org,tg_element("op",op["method"]+" "+op["path"],keys1,{"block":tg_decl("tickets")}));
+    }
+    let relation=[];let correlation=[];
+    for name in ["tickets","ticket_messages","audit_log"] {
+        let owner=if name=="audit_log" { "platform" } else { "tickets" };
+        push(relation,tg_element("table",name,{"name":name},{"owner_block":tg_decl(owner)}));
+        if owner=="tickets" { push(correlation,tg_element("table",name,{"name":name},{"pii":tg_decl(name=="ticket_messages")})); }
+    }
+    push(relation,tg_element("link","tickets->platform",{"from":"tickets","to":"platform"},
+        {"link_name":tg_decl("tickets write the audit log"),"read_allowed":tg_decl(false),"write_allowed":tg_decl(true)}));
+    let dep=tg_element("limits","limits",{"name":"limits"},{"max_chain_len":tg_decl(3),"no_cycle":tg_decl(true)});
+    return {"world":world,"org":tg_figure("org",org),"relation":tg_figure("relation",relation),
+        "correlation":tg_figure("correlation",correlation),"dependency":tg_figure("dependency",[dep])};
+}

@@ -1,0 +1,189 @@
+// Build a freestanding Bled source or BTO1 program from complete observation forms.
+// Only parsed constants and a fixed set of operations can reach the writer.
+// The generated source also contains the transitive closure of its helpers.
+fn lower_literal(v) {
+    if kind(v)=="str" { return quote(v); }
+    if kind(v)=="int" { return text(v); }
+    if kind(v)=="float" { return "decimal("+quote(text(v))+")"; }
+    fail("unsupported observation literal");
+}
+fn lower_args(a) {
+    let pairs=[];
+    for k in sorted(keys(a)) { push(pairs,quote(k)+": "+lower_literal(a[k])); }
+    return "{"+join(pairs,", ")+"}";
+}
+fn lower_expr(plan) {
+    let what=plan[0];let a=plan[1];
+    if has(["predicate","bounded-predicate","fee","echo-if"],what) {
+        let op=a["op"];require(has([">",">="],op),"unsupported relation");
+        let x="obs_int(x, 0, 2147483647)";
+        if what=="bounded-predicate" { x="obs_int(x, -16, 15)"; }
+        if what=="fee" { x="obs_amount(x)"; }
+        let c=x+" "+op+" "+lower_literal(a["n"]);
+        if what=="fee" { return "if "+c+" { "+lower_literal(a["yes"])+" } else { "+lower_literal(a["no"])+" }"; }
+        if what=="echo-if" { return "if "+c+" { [\"free\"] } else { [] }"; }
+        return c;
+    }
+    if has(["subtract","counter"],what) {
+        let op=if what=="counter" { "+" } else { "-" };
+        return "obs_int(x, -1073741824, 1073741824) "+op+" "+lower_literal(a["n"]);
+    }
+    if has(["current","derivative"],what) { return lower_literal(a["n"])+" * obs_int(x, -2147483648, 2147483647)"; }
+    if what=="invocations" { return lower_literal(a["n"])+" * obs_int(x, 0, 256)"; }
+    if what=="variable" || what=="attribute" {
+        let v=a["n"];if what=="variable" { v=text(v); }
+        return "if x == "+lower_literal(a["key"])+" { "+lower_literal(v)+" } else { null }";
+    }
+    if what=="visible-row" { return "big(0, obs_int(x, -2147483648, 2147483647)) / "+lower_literal(a["n"]); }
+    if what=="add32" {
+        return "(obs_int(x["+lower_literal(a["source"])+"], 0, 4294967295) + "+lower_literal(a["n"])+") & 4294967295";
+    }
+    let helper="obs_simple";
+    if has(col_kinds(),what) { helper="col_execute"; }
+    if has(["rounded","decimal-fit"],what) { helper="obs_decimal"; }
+    if has(["nodes","first-text"],what) { helper="obs_nodes"; }
+    if has(["store","block-store","grid-store"],what) { helper="obs_grid"; }
+    if has(["select","graph-nodes","filter-rows","bindings","awk"],what) { helper="obs_query"; }
+    return helper+"("+quote(what)+", "+lower_args(a)+", x)";
+}
+fn lower_licenses() {
+    let parts=[];
+    for key in ["native_notice","blood_mit","bled_notice","bled_license"] {
+        let data=asset(key)+"\n";let i=0;
+        while i<size(data) {
+            let end=utf8_floor(data,i+1800);
+            push(parts,quote(slice(data,i,end)));i=end;
+        }
+    }
+    return "fn licenses() {\n    return join([\n        "+join(parts,",\n        ")+"\n    ], \"\");\n}\n";
+}
+fn lower_entry(group,names) {
+    let call=if group { "observe(name, x)" } else { "observe(x)" };
+    let head="fn evaluate(name, inputs, cost) {\n"+
+        "    require(kind(inputs) == \"list\" && size(inputs) <= 2048, \"expected up to 2048 inputs\");\n"+
+        "    let out = [];\n"+
+        "    for x in inputs {\n"+
+        "        let y = "+call+";\n"+
+        "        put(cost, 0, cost[0] + size(dump(y)) + 1);\n"+
+        "        require(cost[0] <= 4194304, \"result budget exceeded\");\n"+
+        "        push(out, y);\n"+
+        "    }\n    return out;\n}\n\n"+
+        "fn main(args) {\n"+
+        "    if args == [\"--licenses\"] { print(licenses()); return 0; }\n";
+    if group {
+        head=head+
+            "    let names = "+dump(names)+";\n"+
+            "    if args == [\"--list\"] { print(dump(names)); return 0; }\n"+
+            "    require(size(args) == 2, \"NAME INPUTS.json | --batch INPUTS.json | --list | --licenses\");\n"+
+            "    let data = read(args[1]);\n"+
+            "    require(size(data) <= 2097152, \"input budget exceeded\");\n"+
+            "    let rows = json(data, args[1]);\n"+
+            "    if args[0] == \"--batch\" {\n"+
+            "        require(kind(rows) == \"map\", \"expected a map of input lists\");\n"+
+            "        let outputs = {}; let cost = [0];\n"+
+            "        for name in keys(rows) {\n"+
+            "            require(has(names, name), \"unknown observation\");\n"+
+            "            put(outputs, name, evaluate(name, rows[name], cost));\n"+
+            "        }\n"+
+            "        print(dump(outputs));\n"+
+            "    } else {\n"+
+            "        require(has(names, args[0]), \"unknown observation\");\n"+
+            "        print(dump(evaluate(args[0], rows, [0])));\n"+
+            "    }\n";
+    } else {
+        head=head+
+            "    require(size(args) == 1, \"INPUTS.json | --licenses\");\n"+
+            "    let data = read(args[0]);\n"+
+            "    require(size(data) <= 1048576, \"input budget exceeded\");\n"+
+            "    print(dump(evaluate(null, json(data, args[0]), [0])));\n";
+    }
+    return head+"    return 0;\n}\n";
+}
+// Parse the original helper sources with the same compiler. Link every
+// referenced function once. Reparse the final file, as a user would.
+fn lower_link(entry) {
+    return link_standalone(entry,["rt_core","rt_json","rt_values","rt_collections","rt_xml","rt_scalar"],true);
+}
+fn link_standalone(entry,modules,complete) {
+    let library_sources={};let st=tool_inputs(null);
+    tool_add(st,"<entry>",entry,null);
+    let roots=size(st["program"]);
+    for key in modules {
+        tool_add(st,key,asset(key),library_sources);
+    }
+    // A module shared with the compiler can contain unrelated CLI commands.
+    // Check the complete linked program below, including all arities.
+    if complete { tool_finish(st); }
+    return link_selected(entry,st,library_sources,roots);
+}
+fn link_selected(entry,st,library_sources,roots) {
+    let defs=st["program"];
+    let graph={};let hostnames=primitives();
+    for f in defs {
+        let edges=[];
+        for call in f["calls"] {
+            if !has(hostnames,call[0]) && has(st["names"],call[0]) { push(edges,call[0]); }
+        }
+        put(graph,f["name"],edges);
+    }
+    let needed=graph_reach(graph,["main"]);let parts=[entry];let kept=0;
+    for f in defs {
+        let name=f["name"];
+        if has(library_sources,name) && has(needed,name) {
+            push(parts,library_sources[name]+"\n");kept=kept+1;
+        }
+    }
+    let combined=join(parts,"\n");let fresh=tool_inputs(null);
+    tool_add(fresh,"<linked>",combined,null);
+    let result=tool_finish(fresh);
+    require(size(result)==roots+kept && size(needed)==size(result),"standalone linkage mismatch");
+    for f in result {
+        for call in f["calls"] {
+            require(!has(["write","mkdir","warn","exists","dir","directory_entries","pathpart","primitives"],call[0]),"unexpected host operation");
+            if call[0]=="read" || call[0]=="print" { require(f["name"]=="main","unexpected helper I/O"); }
+        }
+    }
+    return [combined,result,kept];
+}
+fn lower_source(group,rows) {
+    let forms=json(asset("observations"),"observation forms");
+    let context=ingest_profiles();let names=sorted(keys(rows));
+    require(size(names)>0 && size(names)<=256,"expected 1..256 named source observations");
+    let cases=[];let branches=[];let kinds={};
+    for name in names {
+        require(gr_good(name),"observation names must be simple identifiers");
+        let r=rows[name];
+        require(kind(r)=="map" && sorted(keys(r))==["language","source"],"each observation needs just language and source");
+        let lang=r["language"];
+        require(kind(lang)=="str" && gr_good(lang) && kind(r["source"])=="str","invalid source record");
+        let plan=obs_plan(ingest_unit(context,lang,r["source"]),forms);
+        let f=if group { "observe_"+name } else { "observe" };
+        push(cases,"// "+lang+" / "+plan[0]+"\nfn "+f+"(x) {\n    return "+lower_expr(plan)+";\n}\n");
+        push(branches,"    if name == "+quote(name)+" { return "+f+"(x); }");
+        put(kinds,plan[0],true);
+    }
+    if group {
+        push(cases,"fn observe(name, x) {\n"+join(branches,"\n")+"\n    fail(\"unknown observation\");\n}\n");
+    }
+    let entry="// Standalone Bled observation. Edit the function definitions below.\n"+
+        "// Includes Bled helpers and portions adapted from Blood (MIT).\n"+
+        "// See licenses() below or run the built tool with --licenses.\n\n"+
+        join(cases,"\n")+"\n"+lower_entry(group,names)+"\n"+lower_licenses();
+    let linked=lower_link(entry);
+    return {"source":linked[0],"program":linked[1],"helpers":linked[2],"count":size(names),"kinds":sorted(keys(kinds))};
+}
+fn lower_command(args) {
+    require(size(args)==5 && args[3]=="--out","lower LANGUAGE SOURCE | --group SOURCES.json --out NEW.bled|NEW.bto");
+    let path=args[4];let compiled=back(path,".bto");
+    require(compiled || back(path,".bled"),"expected .bled or .bto output");
+    let group=args[1]=="--group";let s=read(args[2]);
+    require(size(s)<=2097152,"observation sources exceed 2 MiB");
+    let rows={"single":{"language":args[1],"source":s}};
+    if group { rows=json(s,args[2]);require(kind(rows)=="map","expected a map of named observations"); }
+    let x=lower_source(group,rows);
+    let value=if compiled { bto_program(x["program"]) } else { x["source"] };
+    write(path,value);
+    print(dump({"observations":x["count"],"kinds":x["kinds"],"helpers":x["helpers"],"bytes":size(value),
+        "format":if compiled { "BTO1" } else { "Bled" }}));
+    return 0;
+}

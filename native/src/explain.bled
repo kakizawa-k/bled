@@ -1,0 +1,137 @@
+// Bilingual source hints for the Bled symbolic comparator. The upstream
+// bled/explain.py classifies the first unequal atom of two rendered paths.
+// Here the two event lists are still structured. Never copy their values.
+fn ex_pair(key,en,ja) { return [key,en,ja]; }
+fn ex_event(c,a,b) {
+    let head=a[0];
+    if head!=b[0] {
+        if head=="end" || b[0]=="end" {
+            return ex_pair("end","A path ends at a different point.","処理が終了する位置が異なります。");
+        }
+        return ex_pair("order","The next operations differ.","次に行う処理の種類が異なります。");
+    }
+    if head=="test" {
+        if a[1][0]=="gate" || a[1][0]=="list_in" && size(a[1])>2 && a[1][2]==["ga",["ctx"],"roles"] {
+            return ex_pair("role","A permission test differs.","権限の判定が異なります。");
+        }
+        return ex_pair("condition","The tested value, condition or direction differs.","比較対象、条件または分岐の向きが異なります。");
+    }
+    if head=="call" {
+        if a[1]!=b[1] || a[2]!=b[2] { return ex_pair("expression","The expression or call mode differs.","式または呼び出し方が異なります。"); }
+        for e in c["exprs"] {
+            if e["key"]==a[2] && e["rw"]=="a" { return ex_pair("audit","The audit arguments differ.","監査に渡す値またはその出所が異なります。"); }
+        }
+        if a[4]!=b[4] { return ex_pair("columns","A result column or its type differs.","読み取る列またはその型が異なります。"); }
+        return ex_pair("arguments","Call arguments differ.","式に渡す引数またはその出所が異なります。");
+    }
+    if head=="param" || head=="field" || head=="body" {
+        return ex_pair("input","An input binding or its constraints differ.","入力の対応、型または必須条件が異なります。");
+    }
+    if head=="check" || head=="validation" { return ex_pair("validation","Input validation differs.","入力検査の内容が異なります。"); }
+    if head=="return" { return ex_pair("response","A response or status differs.","応答の値またはステータスが異なります。"); }
+    if head=="error" { return ex_pair("error","An error response differs.","エラー応答の内容が異なります。"); }
+    return ex_pair("step","A processing step differs.","処理の内容が異なります。");
+}
+fn ex_source(c,event) {
+    let k=event[0];let i=0;
+    if k=="call" {
+        for e in c["exprs"] {
+            if e["key"]==event[2] { return "contract.exprs["+text(i)+"]"; }
+            i=i+1;
+        }
+    }
+    if k=="param" || k=="field" {
+        for field in c["input"]["fields"] {
+            if field["in"]+"."+field["name"]==event[2] { return "contract.input.fields["+text(i)+"]"; }
+            i=i+1;
+        }
+        return "contract.input.fields";
+    }
+    if k=="body" { return "contract.input.body"; }
+    if k=="error" || k=="return" { return "contract.branches / flow.main.steps"; }
+    return "flow.main.steps / flow.procs";
+}
+fn ex_diff(c,left,right) {
+    let n=small(size(left),size(right));let i=0;
+    while i<n && left[i]==right[i] { i=i+1; }
+    let a=get(left,i,["end"]);let b=get(right,i,["end"]);
+    let info=ex_event(c,a,b);let place=ex_source(c,a);
+    if info[0]=="role" { place="contract.gates / contract.exprs[].roles"; }
+    if info[0]=="audit" { place=place+" / contract.audits"; }
+    if i==size(left) && i==size(right) { info=ex_pair("condition","The branch decisions differ.","分岐の選択が異なります。"); }
+    return {"common_events":i,"event":i+1,"source_event":a[0],"binary_event":b[0],"info":info,"where":place,"advice":coa_detail(a,b)};
+}
+fn ex_message(info,where,fix,lang) {
+    return {"kind":info[0],"what":cli_say(lang,info[1],info[2]),"where":where,"fix":fix,"approved":false};
+}
+fn ex_result(project,raw,lang) {
+    let lib=project["library"];let p=verify_image(raw,lib);
+    let fix=cli_say(lang,"Review the source and run compile into an empty destination, then compare every file.","該当箇所を確認し、新しい出力先に compile してから compare で全ファイルを照合します。");
+    for item in project["entries"] {
+        if item["image"]["mid"]!=p["mid"] { continue; }
+        let c=item["contract"];let probe=walk_probe(c,item["flow"],p,lib,json(asset("common"),"common"),item["numbers"]);
+        let exact=item["raw"]==raw;let match1=!has(probe,"difference") && exact;let out=null;
+        if has(probe,"difference") {
+            let d=probe["difference"];out=ex_message(d["info"],d["where"],fix,lang);
+            for key in ["path","event","common_events","source_event","binary_event"] {
+                if has(d,key) { put(out,key,d[key]); }
+            }
+        } else if !exact {
+            out=ex_message(ex_pair("bytes","The modeled paths match but the bytes differ.","対象の経路は一致しましたが、再生成したバイト列と異なります。"),"BLEX",fix,lang);
+            put(out,"paths",probe["paths"]);
+        } else {
+            out=ex_message(ex_pair("match","Modeled paths and re-emitted bytes match.","対象の経路と再生成した全バイトが一致しました。"),"BLEX",cli_say(lang,"No action for this comparison.","今回の照合で修正点はありません。"),lang);
+            put(out,"paths",probe["paths"]);
+        }
+        put(out,"operation",c["id"]);put(out,"match",match1);put(out,"exact",exact);
+        return out;
+    }
+    let out=ex_message(ex_pair("operation","The binary's operation ID is absent from the project.","操作IDに対応する定義が見つかりません。"),"contract.id",fix,lang);
+    put(out,"match",false);put(out,"exact",false);return out;
+}
+fn ex_seal(code,lang) {
+    let data={
+      "31":["A seal or store file is missing, unreadable or malformed.","封印または保管ファイルを読めないか、形式が違います。","SEAL.bin / BUNDLE.bin / lib.blex / STORE.json","Check the source and the store directory. Rebuild with the original signing workflow if needed.","元の入力と保管先を点検し、必要なら従来の手順で再構築・再署名します。"],
+      "33":["The library or bundle differs from its sealed copy.","ライブラリまたは束が封印時と異なります。","BUNDLE.bin / lib.blex","Restore the approved copy or rebuild and obtain a fresh signature.","承認された複製に戻すか、再構築して改めて署名を受けます。"],
+      "34":["The signature could not be verified.","署名を確認できません。","SEAL.bin / manifest / public key","Check the trusted public key and the original store. Do not deploy on failure.","信頼できる公開鍵と原本を確認し、確認できるまで配備を中止します。"],
+      "35":["The sealed version is older than the allowed floor.","封印の版が許可された下限を下回っています。","SEAL.bin / version floor","Use an approved newer release.","下限を満たす承認済みの新しい版を使用します。"],
+      "36":["The sealed set has a changed, missing or extra file.","保管先に変更、欠落または追加されたファイルがあります。","store / manifest","Compare the file list against the approved release and restore it from the original.","承認済みのファイル一覧と照合し、原本から復元します。"]
+    };
+    require(has(data,code),"expected a seal code 31, 33, 34, 35 or 36");
+    let row=data[code];let out=ex_message(ex_pair("seal_code",row[0],row[1]),row[2],cli_say(lang,row[3],row[4]),lang);
+    put(out,"code",code);put(out,"checked",false);return out;
+}
+fn ex_command(args) {
+    let paths1=args[1]=="paths";let start=if paths1 { 4 } else { 3 };
+    require(size(args)>=start,"explain paths PROJECT FILE.blex | explain seal CODE");
+    let spec={"--lang":"maybe","--json":"flag"};
+    if paths1 { put(spec,"--also","many"); }
+    let opts=cli_options(slice(args,start,size(args)),spec);
+    let lang=cli_language(opts);let out=null;
+    if paths1 {
+        if has(opts,"--also") {
+            let batch=[args[3]]+opts["--also"];
+            require(size(batch)<=128 && has(opts,"--json"),"explain paths with --also requires --json and up to 128 files");
+            let project=compile_folder(args[2]);let rows=[];let status=0;
+            for file in batch {
+                let row=ex_result(project,read(file),lang);push(rows,row);
+                if !row["match"] { status=1; }
+            }
+            print(dump(rows));return status;
+        }
+        out=ex_result(compile_folder(args[2]),read(args[3]),lang);
+    } else { out=ex_seal(args[2],lang); }
+    if has(opts,"--json") { print(dump(out)); }
+    else {
+        if has(out,"operation") { print(cli_say(lang,"Operation  ","操作　")+out["operation"]); }
+        if has(out,"path") {
+            print(cli_say(lang,"Path  ","経路　")+text(out["path"])+cli_say(lang,"  event  ","　観測番号　")+text(out["event"]));
+        }
+        if !paths1 { print(cli_say(lang,"Reference only. No verification.  ","番号の説明のみです。署名の検証は行いません。　")+out["code"]); }
+        print(cli_say(lang,"What   ","何が　")+out["what"]);
+        print(cli_say(lang,"Where  ","どこで　")+out["where"]);
+        print(cli_say(lang,"Fix    ","直し方　")+out["fix"]);
+        if paths1 { print(cli_say(lang,"Local check only. Unapproved.","ローカルの照合結果です。未承認です。")); }
+    }
+    if paths1 && !out["match"] { return 1; }return 0;
+}

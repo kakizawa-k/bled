@@ -1,0 +1,142 @@
+// The 32-bit portion of repro/wasm_entry_ops.py int_edges, Bled 08be9c29.
+// The two routes share basic integer arithmetic. A digest covers every
+// value and stop in argument order, not just the number of successes.
+fn wk_edges() {
+    let m=4294967295;let h=2147483648;
+    let edges=[0,1,2,m,m-1,h,h+1,h-1,h-2,31,32,33,1431655765,2863311530];
+    for bit in [7,8,15,16] {
+        let v=1<<bit;
+        for x in [v-1,v,v+1,m+1-v,m-v] { push(edges,x); }
+    }
+    let values=sorted(edges);let last=-1;
+    for x in values { require(x>last && x<=m,"wasm test-ops: duplicate edge");last=x; }
+    require(size(values)==34,"wasm test-ops: edge count");return values;
+}
+fn wk_profile() {
+    let ops=[];
+    for family in [[69,"eqz eq ne lt_s lt_u gt_s gt_u le_s le_u ge_s ge_u"],
+        [103,"clz ctz popcnt add sub mul div_s div_u rem_s rem_u and or xor shl shr_s shr_u rotl rotr"],
+        [192,"extend8_s extend16_s"]] {
+        let id=family[0];
+        for name in words(family[1]) {
+            let n=if has([69,103,104,105,192,193],id) { 1 } else { 2 };
+            push(ops,{"opcode":id,"name":"i32."+name,"export":"i32_"+name,"arity":n});id=id+1;
+        }
+    }
+    require(size(ops)==31,"wasm test-ops: profile size");return ops;
+}
+fn wk_module(ops) {
+    let n=wo_u(size(ops));let types=n;let bodies=n;let exports=n;let i=0;
+    for op in ops {
+        let arity=op["arity"];types=types+wo_u(arity-1);
+        let body=unhex("002000");if arity==2 { body=body+unhex("2001"); }
+        bodies=bodies+wo_vec(body+pack(op["opcode"],1)+pack(11,1));
+        exports=exports+wo_vec(op["export"])+pack(0,1)+wo_u(i);i=i+1;
+    }
+    let sig=unhex("0260017f017f60027f7f017f");
+    return unhex("0061736d01000000")+wo_part(1,sig)+wo_part(3,types)+
+        wo_part(5,unhex("010001"))+wo_part(7,exports)+wo_part(10,bodies);
+}
+fn wk_expected(k,args) {
+    if has([109,110,111,112],k) && args[1]==0 { return 106; }
+    if k==109 && args==[2147483648,4294967295] { return 112; }
+    return 0;
+}
+// Reuse a graph only within one generated operator and its fixed library.
+// Every adapter is still emitted, hashed, opened and matched byte for byte
+// outside the u32 operands of the initial push instructions.
+fn wk_shape(lib,n) {
+    require(n==1 || n==2,"wasm test-ops: adapter arity");
+    let args=if n==1 { [0] } else { [0,0] };
+    let base=rv_adapter(lib,"wasm_entry",args);
+    let ins=base["ins"];let i=0;
+    require(lib["ops"]["width"][6]==4 && ins[n][0]==43 && ins[n][2]==5*n,
+        "wasm test-ops: adapter call");
+    while i<n {
+        require(ins[i]==[6,0,5*i],"wasm test-ops: adapter prefix");i=i+1;
+    }
+    return [base,slice(base["code"],n*5,size(base["code"])),slice(ins,n,size(ins)),n];
+}
+fn wk_instance(shape,raw,args) {
+    let p=header(raw);let base=shape[0];let code=p["code"];let n=shape[3];
+    require(size(args)==n && p["mid"]==base["mid"] && p["region"]==base["region"]
+        && p["rows"]==base["rows"] && p["data"]==base["data"] && size(code)==size(base["code"])
+        && slice(code,n*5,size(code))==shape[1],"wasm test-ops: adapter structure");
+    let rows=[];let i=0;
+    for x in args {
+        let pc=i*5;
+        require(byte(code,pc)==6 && unpack(code,pc+1,4)==x,"wasm test-ops: adapter argument");
+        push(rows,[6,x,pc]);i=i+1;
+    }
+    put(p,"ins",rows+shape[2]);
+    for key in ["stmts","L","owner","roots"] { put(p,key,base[key]); }
+    return p;
+}
+fn wk_run(lib,shape,args,recheck) {
+    let raw=rv_image(lib,"wasm_entry",args);
+    let adapter=wk_instance(shape,raw,args);
+    let row=rv_result(lib,"wasm_entry",adapter,1000000);
+    if recheck {
+        let full=verify_image(raw,lib);
+        require(adapter==full && row==rv_result(lib,"wasm_entry",full,1000000),
+            "wasm test-ops: full graph or result differs");
+    }
+    return row;
+}
+fn wk_check(m,op,edges,cases,recheck) {
+    let idx=m["exports"][op["export"]];let n=op["arity"];
+    let model={"ops":m["functions"][idx],"slots":n};
+    require(m["procs"][idx]["params"]==n,"wasm test-ops: argument count");
+    let lib=bl_compile(wa_library(m,idx),["wasm_entry"]);
+    let shape=wk_shape(lib,n);
+    let data=buffer(0);let zero=0;let overflow=0;let count=0;
+    let inner=if n==2 { edges } else { [0] };
+    for a in edges {
+        for b in inner {
+            let args=if n==2 { [a,b] } else { [a] };
+            let row=wa_checked(model,args,wk_run(lib,shape,args,recheck));
+            let stop=row["stop"];let values=row["values"];
+            require(stop==wk_expected(op["opcode"],args) && size(values)==flag(stop==0),
+                    "wasm test-ops: unexpected result for "+op["name"]+" "+dump(args));
+            if stop==106 { zero=zero+1; }
+            if stop==112 { overflow=overflow+1; }
+            append(data,pack(stop,1)+pack(get(values,0,0),4));count=count+1;
+            if cases!=null { push(cases,{"args":args,"stop":stop,"want":values}); }
+        }
+    }
+    return {"name":op["name"],"export":op["export"],"opcode":op["opcode"],"arity":n,
+            "cases":count,"zero_divisor":zero,"signed_overflow":overflow,"results_sha256":fingerprint(bytes(data))};
+}
+fn wk_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--module":"maybe","--only":"maybe","--cases":"maybe",
+        "--out":"maybe","--compare":"maybe"});
+    let ops=wk_profile();let raw=wk_module(ops);let m=wa_open(raw);
+    let image=wa_pack(m);require(m==wa_open(image),"wasm test-ops: BLX4 differs");
+    if has(opts,"--module") {
+        let path=opts["--module"];
+        require(size(keys(opts))==1 && back(path,".wasm") && !exists(path),"wasm test-ops --module NEW.wasm");
+        write(path,raw);print(dump({"bytes":size(raw),"functions":size(ops),"sha256":fingerprint(raw)}));return 0;
+    }
+    stable_report(wk_summary(ops,raw,m,image,opts),opts);return 0;
+}
+fn wk_summary(ops,raw,m,image,opts) {
+    let only=get(opts,"--only",null);let cases=null;
+    if has(opts,"--cases") {
+        let path=opts["--cases"];
+        require(only!=null && size(keys(opts))==2 && back(path,".json") && !exists(path),
+                "wasm test-ops --only i32.OP --cases NEW.json");cases=[];
+    }
+    require(!has(opts,"--out") || !has(opts,"--compare"),"wasm test-ops: choose one output");
+    let edges=wk_edges();let rows=[];let count=0;let zero=0;let overflow=0;
+    for op in ops {
+        if only!=null && op["name"]!=only { continue; }
+        let row=wk_check(m,op,edges,cases,has(opts,"--compare"));push(rows,row);
+        count=count+row["cases"];zero=zero+row["zero_divisor"];overflow=overflow+row["signed_overflow"];
+    }
+    require(size(rows)>0,"wasm test-ops: unknown i32 operation");
+    require(only!=null || (size(rows)==31 && count==29104 && zero==136 && overflow==1),"wasm test-ops: coverage");
+    if cases!=null { write(opts["--cases"],dump(cases)+"\n"); }
+    return {"format":"Bled-i32-edges-1","wasm_sha256":fingerprint(raw),"blx4_sha256":fingerprint(image),
+        "edges":edges,"operations":rows,"cases":count,"returned":count-zero-overflow,"zero_divisor":zero,
+        "signed_overflow":overflow};
+}

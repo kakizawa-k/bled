@@ -1,0 +1,122 @@
+// Static rule projection from the Bled contracts. Port of the rule construction
+// in bled/guard/gen_checks.py at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Database statement numbers differ from operation-local BLEX numbers.
+// This module has no database connection or installation entry point.
+fn gd_ref(ctx,key) {
+    if key=="c.ctx" { return 1; }
+    if key=="c.audit_perm" { return 3; }
+    require(has(ctx["ids"],key),"unsupported guard reference "+ctx["id"]+"/"+key);
+    return ctx["ids"][key];
+}
+fn gd_kind(ctx,key) {
+    let a=ctx["contract"]["audits"][key];
+    return a["category"]+"|"+a["action"];
+}
+fn gd_source(ctx,key,field,mode) {
+    let t=gd_ref(ctx,key);require(t>=1000,"guard binding to a common expression");
+    let e=ctx["exprs"][key];
+    let names=if mode=="c" { e["cols"] } else { column(e["args"],"name") };
+    let index=at_index(names,field);
+    require(index>=0,"unknown guard binding "+ctx["id"]+"/"+key);
+    put(ctx["keep_"+mode],text(t),true);return [t,index];
+}
+fn gd_after(ctx,e,row) {
+    let req=[];let rr=[];
+    for group in ["after","after_any"] {
+        for item in e[group] {
+            let key=item["expr"];let t=gd_ref(ctx,key);
+            if has(item,"col") {
+                let ref=gd_source(ctx,key,item["col"],"c");
+                if group=="after_any" {
+                    push(row["req_any"],{"e":t,"c":ref[1],"v":item["eq"]});
+                } else {
+                    push(rr,t);push(row["req_eq"],[t,ref[1],item["eq"]]);
+                }
+            } else {
+                let need_rows=get(item,"rows",false);
+                if group=="after_any" { push(row["req_any"],{"e":t,"r":need_rows}); }
+                else if need_rows { push(rr,t); } else { push(req,t); }
+            }
+        }
+    }
+    put(row,"req",sorted(unique(req)));put(row,"rr",sorted(unique(rr)));
+}
+fn gd_binds(ctx,e) {
+    let i=0;let binds=[];let prior=ctx["writes"];
+    for arg in e["args"] {
+        let s=arg["src"];let ticket=get(s,"ticket",null);
+        if ticket=="tenant" { push(binds,[i,"t",null,null,null]); }
+        else if ticket=="user" { push(binds,[i,"u",null,null,null]); }
+        else if has(s,"const") { push(binds,[i,"k",null,null,s["const"]]); }
+        else if get(s,"null",false) { push(binds,[i,"k",null,null,null]); }
+        else if has(s,"input") && e["rw"]=="a" && has(prior,dump(s)) {
+            let from=prior[dump(s)];put(ctx["keep_a"],text(from[0]),true);
+            push(binds,[i,"a",from[0],from[1],null]);
+        } else if has(s,"expr") {
+            let key=s["expr"];let mode=if has(s,"arg") { "a" } else { "c" };
+            let name=if mode=="a" { s["arg"] } else { s["col"] };
+            let from=gd_source(ctx,key,name,mode);
+            push(binds,[i,mode,from[0],from[1],null]);
+        }
+        i=i+1;
+    }
+    if e["rw"]=="w" {
+        let recent={};let j=0;
+        for arg in e["args"] {
+            let key=dump(arg["src"]);
+            if !has(recent,key) { put(recent,key,[gd_ref(ctx,e["key"]),j]); }
+            j=j+1;
+        }
+        merge(prior,recent);
+    }
+    return binds;
+}
+fn gd_audit(ctx,e,row) {
+    let need=[];for key in e["audit_need"] { push(need,gd_kind(ctx,key)); }
+    put(row,"aud",sorted(need));
+    if e["rw"]!="a" { return; }
+    let kinds={};
+    for name in e["audit_emit"] {
+        let causes=[];
+        for w in ctx["contract"]["exprs"] {
+            if w["rw"]=="w" && has(w["audit_need"],name) { push(causes,gd_ref(ctx,w["key"])); }
+        }
+        let items=[];for n in sorted(causes) { push(items,{"e":n}); }
+        let key=gd_kind(ctx,name);require(!has(kinds,key),"duplicate guard audit kind");
+        put(kinds,key,{"sa":size(items)==0,"after":items,"binds":[]});
+    }
+    require(size(kinds)==1,"guard requires one audit kind");
+    put(row,"akinds",kinds);put(row,"emit",keys(kinds)[0]);
+}
+fn gd_project(project) { return pf_project(project,0); }
+fn pf_project(project,offset1) {
+    require(offset1==0 || offset1==8,"guard: invalid internal expression range");
+    let all1={};let exprs={};let roles={};let index=offset1;let trace={};
+    for item in project["entries"] {
+        index=index+1;let c=item["contract"];let id=item["id"];let ids={};
+        for g in c["gates"] {
+            if g["kind"]=="role" { put(roles,id+"/"+g["key"],sorted(g["roles"])); }
+        }
+        for k in keys(item["numbers"]) {
+            let blex=item["numbers"][k];let offset=blex-c["expr_base"];
+            require(offset>=0 && offset<1000,"guard slot outside the operation range "+id);
+            let no=index*1000+offset;let key=text(no);
+            require(!has(trace,key),"duplicate database statement number");
+            put(trace,key,[id,k,blex]);put(ids,k,no);
+        }
+        let ctx={"contract":c,"id":id,"exprs":index_by(c["exprs"],"key"),"ids":ids,
+                 "keep_a":{},"keep_c":{},"writes":{}};
+        for e in c["exprs"] {
+            let local_key=e["key"];let key=text(ids[local_key]);
+            let row={"max_rows":get(e,"max_rows",0),"idem":get(c["idempotency"],"mode","none"),
+                     "roles":sorted(get(e,"roles",[])),"kind":e["rw"],"req_eq":[],"req_any":[],
+                     "mx":get(e,"max_calls",1),"binds":gd_binds(ctx,e),"akinds":null,"ac":null,
+                     "emit":null,"sac":null,"keep_a":false,"keep_c":false};
+            gd_after(ctx,e,row);gd_audit(ctx,e,row);
+            put(all1,key,row);
+            put(exprs,key,{"kind":e["rw"],"sql":gd_wrap(c,e),"descr":local_key});
+        }
+        for k in ["keep_a","keep_c"] { for n in keys(ctx[k]) { put(all1[n],k,true); } }
+    }
+    return {"rows":all1,"exprs":exprs,"roles":roles,"numbers":trace};
+}

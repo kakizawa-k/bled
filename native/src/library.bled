@@ -1,0 +1,354 @@
+// Compiler for Bled's editable shared-procedure source. Only the named roots
+// and their transitive calls survive the final link. A rejected program never
+// supplies a candidate image. Sources are data, with no access to host calls.
+fn bl_ident(name,where) {
+    require(size(name)>0 && size(name)<=120 && az(byte(name,0)),where+"expected a name");
+    let i=1;
+    while i<size(name) {
+        let c=byte(name,i);require(az(c) || digit(c),where+"invalid name "+name);i=i+1;
+    }
+    return name;
+}
+fn bl_int(s,maxval,where) {
+    require(size(s)>0 && size(s)<=10 && digit(byte(s,0)),where+"invalid unsigned operand "+s);
+    require(spanbytes(s,0,jdecimal_bytes(),true)==size(s),"bad integer");
+    let value=number(s);
+    require(value>=0 && value<=maxval && text(value)==s,where+"operand outside range "+s);
+    return value;
+}
+fn bl_take(s) {
+    let t=peek(s);require(t!="",s["where"]+"unexpected end of line");
+    put(s,"i",s["i"]+1);return t;
+}
+fn bl_expect(s,k) { require(bl_take(s)==k,s["where"]+"expected "+k); }
+fn bl_vars(p,name,where) {
+    let vars=p["vars"];bl_ident(name,where);
+    require(!has(vars,name) && size(vars)<32,where+"duplicate local or variable limit "+name);
+    put(vars,name,size(vars));
+}
+fn bl_proc(t,where) {
+    let s={"tokens":t,"i":1,"where":where};
+    let name=bl_ident(bl_take(s),where);
+    let p={"name":name,"vars":{},"labels":{},"calls":{},"body":[],"ins":[],"where":where};
+    bl_expect(s,"(");
+    if peek(s)!=")" {
+        while true {
+            bl_vars(p,bl_take(s),where);
+            if peek(s)!="," { break; }
+            bl_take(s);
+        }
+    }
+    bl_expect(s,")");bl_expect(s,"->");
+    let no=bl_int(bl_take(s),8,where);let ni=size(p["vars"]);
+    require(ni<=8 && peek(s)=="",where+"invalid signature");
+    put(p,"in",ni);put(p,"out",no);
+    push(p["ins"],[40,ni+256*no]);
+    let i=ni;while i>0 { i=i-1;push(p["ins"],[11,i]); }
+    return p;
+}
+// Spaces (9..13,32) and separators are byte tests. Keep each comma
+// and parenthesis as a separate token even with no surrounding space.
+// Structured procedures keep the raw line, so after the first token
+// only end and vars need to be distinguished from ordinary body text.
+fn bl_fields(raw,blank,stop,structured) {
+    let out=[];let i=0;let n=size(raw);
+    while i<n {
+        if byte(raw,i)<=32 { i=spanbytes(raw,i,blank,true);if i==n {break;} }
+        let start=i;let b=byte(raw,i);i=i+1;
+        if b!=40 && b!=41 && b!=44 { i=spanbytes(raw,i,stop,false); }
+        let name=slice(raw,start,i);push(out,name);
+        if structured && size(out)==1 && name!="end" && name!="vars" { break; }
+    }
+    return out;
+}
+fn bl_read(src) {
+    require(size(src)<=1048576,"library source exceeds 1 MiB");utf8(src);
+    let m={"id":null,"ops":isa(),"exports":{},"data":buffer(0),"symbols":{},"lengths":{},"stmts":{},"rows":[],"order":[],"procs":{}};
+    let p=null;let n=0;
+    let spaces=zeros(9)+"xxxxx"+zeros(18)+"x";
+    let blank=spaces+zeros(223);
+    let stop=spaces+zeros(7)+"xx"+zeros(2)+"x"+zeros(211);
+    for raw in split(src,"\n") {
+        n=n+1;let where="library:"+text(n)+" ";
+        require(n<=50000 && size(raw)<=8192,where+"source limit");
+        let t=bl_fields(raw,blank,stop,p!=null && p["structured"]);
+        if !size(t) || front(t[0],"//") { continue; }
+        let k=t[0];
+        if p!=null {
+            if k=="end" && size(t)==1 { p=null;continue; }
+            if k=="vars" && size(t)>1 && !size(p["body"]) {
+                for v in slice(t,1,size(t)) { bl_vars(p,v,where); }
+            } else if p["structured"] { push(p["body"],raw); }
+            else { push(p["body"],{"tokens":t,"i":0,"where":where}); }
+            continue;
+        }
+        if k=="proc" || k=="fn" {
+            p=bl_proc(t,where);put(p,"structured",k=="fn");let name=p["name"];
+            require(!has(m["procs"],name) && size(m["order"])<400,where+"duplicate procedure or limit "+name);
+            put(m["procs"],name,p);push(m["order"],name);continue;
+        }
+        require(!size(m["order"]),where+"expected procedure definition");
+        if k=="library" && size(t)==2 && m["id"]==null {
+            let id=bl_int(t[1],4294967295,where);require(id>0,where+"zero library id");put(m,"id",id);
+        } else if k=="stmt" && size(t)==3 {
+            let id=bl_int(t[1],61438,where);let arity=bl_int(t[2],16,where);
+            require(id!=0 && !has(m["stmts"],t[1]) && size(m["rows"])<240,where+"invalid statement");
+            put(m["stmts"],t[1],arity);push(m["rows"],[id,arity]);
+        } else if k=="data" && size(t)>=2 && size(t)<=3 {
+            let name=bl_ident(t[1],where);
+            require(!has(m["symbols"],name),where+"duplicate data "+name);
+            put(m["symbols"],name,size(m["data"]));
+            if size(t)>2 { append(m["data"],unhex(t[2])); }
+            put(m["lengths"],name,size(m["data"])-m["symbols"][name]);
+            append(m["data"],zeros((4-size(m["data"])%4)%4));
+            require(size(m["data"])<=16384,where+"constant data limit");
+        } else if k=="export" && size(t)==4 {
+            let name=bl_ident(t[1],where);
+            require(!has(m["exports"],name),where+"duplicate export "+name);
+            put(m["exports"],name,[bl_int(t[2],8,where),bl_int(t[3],8,where)]);
+        } else { fail(where+"unknown directive or invalid operand count"); }
+    }
+    require(p==null && m["id"]!=null && size(m["order"])>0,"missing library id, procedures or end");
+    for name in keys(m["exports"]) {
+        require(has(m["procs"],name),"unknown export "+name);
+        let proc1=m["procs"][name];
+        require(m["exports"][name]==[proc1["in"],proc1["out"]],"export signature mismatch "+name);
+    }
+    return m;
+}
+
+// Parse one nested call. All arguments are evaluated from left to right.
+// ^ denotes a value carried on the BLEX stack from a preceding statement.
+fn bl_expr(m,p,s,depth) {
+    let where=s["where"];let ins=p["ins"];
+    require(depth<=64,where+"expression nesting limit");
+    let name=bl_take(s);
+    if peek(s)!="(" {
+        if name=="^" { require(size(ins)==s["start"],where+"stack argument must come first");return 1; }
+        if has(p["vars"],name) { push(ins,[10,p["vars"][name]]);return 1; }
+        if front(name,"&") {
+            let data=slice(name,1,size(name));
+            require(has(m["symbols"],data),where+"unknown data "+data);
+            push(ins,[6,m["symbols"][data]]);return 1;
+        }
+        if front(name,"vs.") {
+            push(ins,[6,size(m["data"])+bl_int(slice(name,3,size(name)),131071,where)]);return 1;
+        }
+        push(ins,[6,bl_int(name,4294967295,where)]);return 1;
+    }
+    bl_take(s);
+    let op=0;let value=0;let need=0;let give=0;
+    if front(name,"@") {
+        value=slice(name,1,size(name));op=41;
+        require(has(m["procs"],value),where+"unknown procedure "+value);
+        let target=m["procs"][value];need=target["in"];give=target["out"];
+        put(p["calls"],value,true);
+    } else {
+        let ops=m["ops"];let pair1=split(name,".");
+        op=get(ops["op"],pair1[0],0);
+        require((op>=12 && op<=38) || op==4 || op==5,where+"unknown operator "+name);
+        let width=ops["width"][op];need=ops["need"][op];give=ops["give"][op];
+        if width==0 { require(size(pair1)==1,where+"unexpected immediate"); }
+        else {
+            require(size(pair1)==2,where+"missing immediate");
+            value=bl_int(pair1[1],(1<<(width*8))-1,where);
+            if op==30 { require(value<=9,where+"invalid request selector"); }
+            if op==31 || op==38 { require(has(m["stmts"],text(value)),where+"undeclared statement"); }
+            if op>=26 && op<=29 {
+                let width1=1;if op==27 || op==29 { width1=4; }
+                require(value+width1<=big(64,size(m["data"])),where+"literal offset exceeds region");
+            }
+        }
+    }
+    let i=0;
+    while i<need {
+        if i>0 { bl_expect(s,","); }
+        require(bl_expr(m,p,s,depth+1)==1,where+"expected single argument value");i=i+1;
+    }
+    bl_expect(s,")");push(ins,[op,value]);return give;
+}
+fn bl_one(m,p,s) { require(bl_expr(m,p,s,0)==1,s["where"]+"single value required"); }
+fn bl_line(m,p,s) {
+    let ins=p["ins"];let where=s["where"];let k=bl_take(s);
+    put(s,"start",size(ins));
+    if peek(s)=="=" {
+        bl_take(s);
+        require(has(p["vars"],k),where+"undeclared variable "+k);
+        bl_one(m,p,s);push(ins,[11,p["vars"][k]]);
+    } else if k=="return" {
+        let i=0;
+        while i<p["out"] {
+            if i>0 { bl_expect(s,","); }
+            bl_one(m,p,s);i=i+1;
+        }
+        push(ins,[42,0]);
+    } else if k=="label" {
+        let name=bl_ident(bl_take(s),where);
+        require(!has(p["labels"],name),where+"duplicate label "+name);
+        put(p["labels"],name,size(ins));
+    } else if k=="goto" || k=="when" || k=="unless" {
+        let label=bl_ident(bl_take(s),where);
+        if k!="goto" { bl_one(m,p,s); }
+        push(ins,[{"goto":1,"unless":2,"when":3}[k],label]);
+    } else if k=="dup" { push(ins,[8,0]); }
+    else if k=="swap" { push(ins,[9,0]); }
+    else if k=="drop" { bl_one(m,p,s);push(ins,[7,0]); }
+    else if k=="keep" { require(bl_expr(m,p,s,0)>0,where+"value required"); }
+    else {
+        put(s,"i",0);require(bl_expr(m,p,s,0)==0,where+"unused value");
+    }
+    require(peek(s)=="",where+"unexpected token "+peek(s));
+    require(size(ins)<=65535,where+"procedure length limit");
+}
+fn bl_order(m) {
+    let degree={};let users={};let positions1=positions(m["order"]);let procs=m["procs"];
+    for name in m["order"] { put(degree,name,0); }
+    let count=0;
+    for name in m["order"] {
+        let p=procs[name];
+        if p["structured"] { rv_function(m,p); }
+        else { for s in p["body"] { bl_line(m,p,s); } }
+        count=count+size(p["ins"]);require(count<=262144,"library instruction limit");
+        let ids=[];
+        for dep in keys(p["calls"]) { push(ids,positions1[dep]);put(degree,dep,degree[dep]+1); }
+        let dest=[];for id in sorted(ids) { push(dest,m["order"][id]); }
+        put(users,name,dest);
+        for inst in p["ins"] {
+            if inst[0]>=1 && inst[0]<=3 {
+                let label=inst[1];
+                require(has(p["labels"],label) && p["labels"][label]<size(p["ins"]),p["where"]+"unknown or empty label "+label);
+            }
+        }
+    }
+    // The BLEX ABI requires callers before callees. Ties use definition order.
+    let plan=graph_order({"nodes":m["order"],"degree":degree,"users":users});
+    require(size(plan)==size(m["order"]),"recursive library call graph");
+    put(m,"calls",users);return plan;
+}
+fn bl_select(m,plan,roots) {
+    let keep={};
+    if roots==null { roots=keys(m["exports"]); }
+    require(kind(roots)=="list" && size(roots)>0,"nonempty list of library roots required");
+    for name in roots {
+        require(kind(name)=="str" && has(m["procs"],name),"unknown library root");
+        require(!has(keep,name),"duplicate library root "+name);put(keep,name,true);
+    }
+    let chosen=[];
+    for name in plan {
+        if has(keep,name) {
+            push(chosen,name);
+            for dep in m["calls"][name] { put(keep,dep,true); }
+        }
+    }
+    return chosen;
+}
+fn bl_layout(m,names,check_all) {
+    let at={};let rows=[];let pc=4;let owners=[0,0,0,0];let roots=[0];
+    let abi={};let alias=null;
+    for name in names {
+        let p=m["procs"][name];let public_name=name;
+        // BLEX's historical name table selects the first label at each offset.
+        // A trailing label of the preceding retained procedure can be that label.
+        if alias!=null { public_name=alias; }
+        require(!has(abi,public_name),"ambiguous public procedure "+public_name);
+        put(abi,public_name,size(rows));
+        put(at,name,pc);push(rows,[public_name,p["in"],p["out"]]);push(roots,pc);pc=pc+size(p["ins"]);
+        alias=null;
+        for label in keys(p["labels"]) {
+            if p["labels"][label]==size(p["ins"]) { alias=name+"_"+label;break; }
+        }
+    }
+    let code=[[6,200],[6,0],[6,0],[4,0]];
+    for name in names {
+        let p=m["procs"][name];let base=at[name];
+        for inst in p["ins"] {
+            let op=inst[0];let arg=inst[1];
+            if op==41 { push(code,[op,at[arg]]); }
+            else if op>=1 && op<=3 { push(code,[op,base+p["labels"][arg]]); }
+            else { push(code,inst); }
+            if check_all { push(owners,base); }
+        }
+    }
+    if check_all { bx_visit_graph({"ins":code,"owner":owners,"roots":roots},m["ops"],{},null); }
+    return {"code":code,"names":rows,"abi":abi};
+}
+fn bl_compile(src,roots) {
+    let m=bl_read(src);
+    let order=bl_order(m);
+    let names=bl_select(m,order,roots);
+    require(size(names)<=160,"selected library exceeds BLEX procedure limit");
+    let all1=bl_layout(m,order,true);
+    let linked=all1;
+    if size(order)!=size(names) { linked=bl_layout(m,names,false); }
+    let payload=encode(linked["code"],m["ops"]);let data=bytes(m["data"]);
+    let raw=image(m["id"],big(64,size(data)),payload,data,m["rows"]);
+    let decoded=verify_image(raw,null);
+    require(size(decoded["roots"])==size(names)+1,"library name count");
+    let omitted=[];
+    for name in order { if !has(names,name) { push(omitted,name); } }
+    let structured=[];
+    for key in m["order"] { if m["procs"][key]["structured"] { push(structured,key); } }
+    let plan={"structured":structured,"declared":size(order),"exports":size(m["exports"]),"order":order,"calls":m["calls"],
+              "selected":names,"omitted":omitted,"bytes":size(raw),"fingerprint":fingerprint(raw)};
+    return {"binary":raw,"names":linked["names"],"idx":linked["abi"],"rows":m["rows"],"L":size(data),
+            "ops":m["ops"],"parsed":decoded,"plan":plan};
+}
+// Pre-link instructions for auditing all procedures, including ones omitted
+// from the standard image. Jump destinations are local instruction indices.
+fn bl_listing(src) {
+    let m=bl_read(src);let order=bl_order(m);bl_layout(m,order,true);
+    let out={};let ops=m["ops"];let n=0;
+    for name in m["order"] {
+        let p=m["procs"][name];let lines=[];
+        for ins in p["ins"] {
+            let op=ins[0];let arg=ins[1];let mnemonic=ops["name"][op];
+            if op>=1 && op<=3 { arg=p["labels"][arg]; }
+            if ops["width"][op]==0 { push(lines,[mnemonic]); }
+            else { push(lines,[mnemonic,arg]); }
+        }
+        n=n+size(lines);
+        put(out,name,{"inputs":p["in"],"outputs":p["out"],"locals":p["vars"],"code":lines});
+    }
+    return {"format":"bled.blib.listing/1","id":m["id"],"data":hex(bytes(m["data"])),"rows":m["rows"],
+        "exports":m["exports"],"order":order,"functions":out,"instructions":n};
+}
+fn lib_command(args) {
+    if get(args,1,"")=="table" { return rt_table_command(args); }
+    if get(args,1,"")=="run" { return rv_run_command(args); }
+    if get(args,1,"")=="abi" {
+        require(size(args)==2,"lib abi");
+        print(dump({"constants":rv_constants(),"templates":rv_templates(),"address":rv_language()["address"]}));return 0;
+    }
+    if get(args,1,"")=="listing" {
+        require((size(args)==4 || size(args)==5) && args[-2]=="--out","lib listing [FILE.blib] --out NEW.json");
+        let src1=if size(args)==5 { read(args[2]) } else { asset("shared") };
+        let listing=bl_listing(src1);
+        write(args[-1],dump(listing)+"\n");
+        print(dump({"functions":size(listing["functions"]),"instructions":listing["instructions"]}));return 0;
+    }
+    let mode=get(args,1,"");let i=2;let src=asset("shared");let out=null;let roots=null;
+    if mode=="--out" { mode="build";i=1; }
+    require(has(["check","build","plan","assemble"],mode),"lib check | plan | build [FILE.blib] [--roots NAMES.json] [--out NEW.blex]");
+    if i<size(args) && !front(args[i],"--") { src=read(args[i]);i=i+1; }
+    else { require(mode!="assemble","lib assemble requires a .blexasm source"); }
+    while i<size(args) {
+        let k=args[i];require(i+1<size(args),"missing value for "+k);
+        if k=="--out" && out==null && (mode=="build" || mode=="assemble") { out=args[i+1]; }
+        else if k=="--roots" && roots==null && mode!="assemble" {
+            roots=loadjson(args[i+1]);require(kind(roots)=="list","--roots requires a JSON array");
+        } else { fail("unknown or duplicate library option "+k); }
+        i=i+2;
+    }
+    let lib=null;
+    if mode=="assemble" {
+        lib=assemble(src);put(lib,"parsed",verify_image(lib["binary"],null));
+        require(size(lib["parsed"]["roots"])==size(lib["names"])+1,"assembly name count");
+    } else { lib=bl_compile(src,roots); }
+    if mode=="plan" { print(dump(lib["plan"]));return 0; }
+    if mode!="check" {
+        require(out!=null,"lib build requires --out NEW.blex");
+        require(!exists(out) && !exists(out+".names.json"),"output exists");
+        write(out,lib["binary"]);write(out+".names.json",dump(lib["names"])+"\n");
+    }
+    print(dump(summary(lib["parsed"])));return 0;
+}

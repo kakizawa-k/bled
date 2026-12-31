@@ -1,0 +1,144 @@
+// Windows x64 file, argument and memory adapter. Paths enter as checked
+// UTF-8 strings and leave as UTF-16. Only new files may be written.
+fn os_zero(n) { return win_HeapAlloc(os_state(9),8,n); }
+fn os_grow(p,n) { return win_HeapReAlloc(os_state(9),0,p,n); }
+fn os_release(p) {
+    if !win_HeapFree(os_state(9),0,p) { return os_fault("heap release failed"); }
+    return 0;
+}
+fn os_end(rc) { win_ExitProcess(rc);return rc; }
+fn os_print(channel,p,n) {
+    let h=os_state(11+(channel!=0));let sent=io_state()+1536;
+    if n && (!h || h== -1 || !win_WriteFile(h,p,n,sent,0) || io_read32(sent)!=n) {
+        return os_end(2);
+    }
+    return 0;
+}
+fn os_fill(dst,n,x) {
+    let pattern=x*72340172838076673;
+    while n>=8 { io_write64(dst,pattern);dst=dst+8;n=n-8; }
+    while n>0 { io_write8(dst,x);dst=dst+1;n=n-1; }
+    return 0;
+}
+fn os_move(dst,src,n) {
+    if dst==src || !n { return 0; }
+    if dst>src && dst-src<n {
+        while n>=8 { n=n-8;io_write64(dst+n,io_read64(src+n)); }
+        while n>0 { n=n-1;io_write8(dst+n,io_read8(src+n)); }
+    } else {
+        while n>=8 { io_write64(dst,io_read64(src));dst=dst+8;src=src+8;n=n-8; }
+        while n>0 { io_write8(dst,io_read8(src));dst=dst+1;src=src+1;n=n-1; }
+    }
+    return 0;
+}
+fn ow_path(id,n) {
+    let s=os_path_bytes(id,n);let m=win_MultiByteToWideChar(65001,8,s,n,0,0);
+    if m<=0 || m>32766 { return os_fault("invalid file name"); }
+    let p=os_alloc(2*m+8);
+    if win_MultiByteToWideChar(65001,8,s,n,p,m)!=m { return os_fault("invalid file name"); }
+    return p;
+}
+fn ow_utf8(p) {
+    let n=win_WideCharToMultiByte(65001,128,p,-1,0,0,0,0);
+    if n<=0 || n>33554433 { return os_fault("invalid Windows text"); }
+    let h=sys_new(n);
+    if win_WideCharToMultiByte(65001,128,p,-1,os_span(h,0,n,1),n,0,0)!=n {
+        return os_fault("Windows text conversion failed");
+    }
+    return sys_resize(h,n-1);
+}
+fn os_open(pool,n,count,version) {
+    os_remember(11,win_GetStdHandle(-11));os_remember(12,win_GetStdHandle(-12));
+    let heap=win_GetProcessHeap();if !heap { return os_fault("missing process heap"); }
+    os_remember(9,heap);let initial=os_begin(pool,n,count,version);
+    let next=io_state()+1544;
+    let argv=win_CommandLineToArgvW(win_GetCommandLineW(),next);
+    if !argv { return os_fault("missing arguments"); }
+    let argc=io_read32(next);let args=os_args(argc);let i=1;
+    while i<argc {
+        let arg=io_read64(argv+8*i);
+        if !arg { return os_fault("argument text"); }
+        io_write64(args+8*(i-1),ow_utf8(arg));i=i+1;
+    }
+    win_LocalFree(argv);return initial;
+}
+fn sys_file(id,n,op) {
+    if op==5 { return 1; }
+    let p=ow_path(id,n);let r=0;
+    if op==0 || op==1 {
+        let data=io_state()+1600;
+        if win_GetFileAttributesExW(p,0,data) {
+            let flags=io_read32(data);
+            let kind1=if flags&1024 { 3 } else { if flags&16 { 2 } else { 1 } };
+            if op==0 { r=kind1; }
+            else {
+                r=if kind1==1 { (io_read32(data+28)<<32)|io_read32(data+32) } else { -1 };
+            }
+        } else if op { r= -1; }
+    } else if op==2 {
+        if !win_CreateDirectoryW(p,0) { return os_fault("cannot create new directory"); }
+    } else if op==3 {
+        let m=win_GetFullPathNameW(p,0,0,0);
+        if m<1 || m>32768 { return os_fault("invalid absolute path"); }
+        let buf=os_alloc(2*m);let len=win_GetFullPathNameW(p,m,buf,0);
+        if len<1 || len>=m { return os_fault("invalid absolute path"); }
+        r=ow_utf8(buf);os_release(buf);
+    } else { return os_fault("unknown file operation"); }
+    os_release(p);return r;
+}
+fn sys_dir(id,n) {
+    if sys_file(id,n,0)!=2 { return os_fault("expected directory"); }
+    let p=ow_path(id,n);let k=0;
+    while io_read16(p+k) { k=k+2; }
+    if k>0 && io_read16(p+k-2)!=47 && io_read16(p+k-2)!=92 { io_write16(p+k,92);k=k+2; }
+    io_write16(p+k,42);
+    let item=io_state()+1800;let dir=win_FindFirstFileW(p,item);let err=win_GetLastError();
+    os_release(p);
+    if dir== -1 {
+        if err==2 { return sys_new(0); }
+        return os_fault("cannot list directory");
+    }
+    let result=sys_new(1024);let length=0;let count=0;
+    while true {
+        let name=item+44;
+        let hidden=io_read16(name)==46 && (io_read16(name+2)==0 ||
+            (io_read16(name+2)==46 && io_read16(name+4)==0));
+        if !hidden {
+            let x=ow_utf8(name);let len=sys_len(x);
+            length=os_entry(result,length,os_span(x,0,len,0),len,count);
+            sys_free(x);count=count+1;
+        }
+        if !win_FindNextFileW(dir,item) { err=win_GetLastError();break; }
+    }
+    if !win_FindClose(dir) || err!=18 { return os_fault("incomplete directory listing"); }
+    return sys_resize(result,length);
+}
+fn sys_open(id,n) {
+    let name=ow_path(id,n);
+    let h=win_CreateFileW(name,2147483648,1,0,3,2097152,0);os_release(name);
+    let info=io_state()+1600;let got=info+64;
+    if h== -1 || win_GetFileType(h)!=1 || !win_GetFileInformationByHandle(h,info) ||
+        (io_read32(info)&1040) { return os_fault("expected regular file"); }
+    let size1=io_read32(info+36);
+    if io_read32(info+32) || size1>33554432 { return os_fault("file too large"); }
+    let result=sys_new(size1);
+    if !win_ReadFile(h,os_span(result,0,size1,1),size1,got,0) || io_read32(got)!=size1 ||
+        !win_ReadFile(h,got+8,1,got,0) || io_read32(got)!=0 || !win_CloseHandle(h) {
+        return os_fault("incomplete file read");
+    }
+    return result;
+}
+fn sys_create(id,n,data,len) {
+    let p=os_span(data,32,len,0);let name=ow_path(id,n);let got=io_state()+1664;
+    let h=win_CreateFileW(name,1073741824,0,0,1,128,0);os_release(name);
+    if h== -1 { return os_fault("cannot create new file"); }
+    if !win_WriteFile(h,p,len,got,0) || io_read32(got)!=len || !win_CloseHandle(h) {
+        return os_fault("incomplete write");
+    }
+    return 0;
+}
+fn sys_memory(selector) {
+    let buf=io_state()+1600;io_write32(buf,64);
+    if !win_GlobalMemoryStatusEx(buf) { return 1<<63; }
+    return io_read64(buf+(if selector { 32 } else { 16 }));
+}

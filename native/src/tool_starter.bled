@@ -1,0 +1,62 @@
+// A single file with the same language and test convention as the compiler.
+fn ht_template() {
+    return "// Bled tool. Run the tests with bledc bto test FILE.bled.\n"+ht_fee()+"\n"+ht_checks()+"\n"+ht_main();
+}
+fn ht_fee() {
+    return join([
+        "fn delivery_fee(amount) {",
+        "    require(kind(amount)==\"int\" && amount>=0,\"expected a nonnegative order amount\");",
+        "    if amount>=7000 { return 0; }",
+        "    return 500;",
+        "}",
+        ""
+    ],"\n");
+}
+fn ht_checks() {
+    return join([
+        "fn test_fee_threshold() {",
+        "    require(delivery_fee(6999)==500,\"below the threshold\");",
+        "    require(delivery_fee(7000)==0,\"at the threshold\");",
+        "    require(delivery_fee(7001)==0,\"above the threshold\");",
+        "}",
+        "",
+        "fn test_invalid_order() {",
+        "    let r=attempt delivery_fee(-1);",
+        "    require(!r[\"ok\"] && r[\"error\"]==\"expected a nonnegative order amount\",\"negative order\");",
+        "}",
+        ""
+    ],"\n");
+}
+fn ht_main() {
+    return join([
+        "fn main(args) {",
+        "    require(size(args)<=1,\"expected at most one amount\");",
+        "    let amount=if size(args)==0 { 6999 } else { number(args[0]) };",
+        "    print(text(delivery_fee(amount)));",
+        "    return 0;",
+        "}",
+        ""
+    ],"\n");
+}
+fn ht_new(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--tool":"flag","--run":"flag"});
+    let name=args[1];let path=scan_local(name);
+    require(has(opts,"--tool") && !front(name,"--") && back(name,".bled") &&
+        size(pathpart(path,"name"))>5 && pathpart(path,"kind")=="unknown" && !exists(path),
+        "new --tool: expected a new .bled file in an existing directory");
+    let raw=ht_template();let st=tool_inputs(null);
+    tool_add(st,name,raw,null);let program=tool_finish(st);
+    let image=ti_load(bytes(bto_program(program)));
+    let report={"format":"bled.tool-starter/1","path":name,"bytes":size(raw),"source_sha256":fingerprint(raw),
+        "functions":size(program),"entry":"main","ran":false,"approved":false};
+    write(path,raw);require(sv_path(path,65536)==raw,"new --tool: changed file");
+    if has(opts,"--run") {
+        let suite=tu_report([name],{});
+        require(suite["tests_passed"] && suite["executed"]==2,"new --tool: starter tests failed");
+        let result=tv_eval(image,[],{},100000);
+        require(result["exit"]==0 && result["stderr"]=="" && result["files"]=={} && result["directories"]==[],
+            "new --tool: unexpected I/O");
+        put(report,"ran",true);put(report,"tests",suite["counts"]);put(report,"run",result);
+    }
+    print(dump(report));return 0;
+}

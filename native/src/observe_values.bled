@@ -1,0 +1,188 @@
+// Observation plans apply to bounded data. No language runtime, command,
+// external service, GPU, SQL connection or file specified by a plan is used.
+fn obs_amount(n) { require(kind(n)=="int","expected an integer amount");return n; }
+fn obs_above(a,n) {
+    obs_amount(n);
+    if a["op"]==">=" { return n>=a["n"]; }return n>a["n"];
+}
+fn obs_decimal(what,a,raw) {
+    require(kind(raw)=="str" && size(raw)<=26,"expected a decimal string");
+    if what=="decimal-fit" && front(raw,"-") { raw=slice(raw,1,size(raw)); }
+    let parts=split(raw,".");let maxdigits=18;if what=="rounded" { maxdigits=12; }
+    require(size(parts)<=2,"invalid decimal point");
+    let whole=number(obs_digits(parts[0],maxdigits));let fraction="";
+    if size(parts)==2 { fraction=obs_digits(parts[1],6); }
+    let scale=a["scale"];let digits=a["digits"];
+    if what=="decimal-fit" {
+        let lim=1;let i=scale;while i<digits { lim=lim*10;i=i+1; }
+        if whole>=lim { return false; }
+        i=scale;while i<size(fraction) { if fraction[i]!="0" { return false; }i=i+1; }
+        return true;
+    }
+    let base=1;let i=0;
+    while i<scale { base=base*10;i=i+1; }
+    while size(fraction)<scale { fraction=fraction+"0"; }
+    let dec=number(slice(fraction,0,scale));
+    if size(fraction)>scale && byte(fraction,scale)>=53 { dec=dec+1; }
+    if dec==base { dec=0;whole=whole+1; }
+    if size(text(whole))>digits { return "overflow"; }
+    return text(whole)+"."+slice(text(base+dec),1,scale+1);
+}
+fn obs_text(node,out) {
+    for c in node[2] {
+        if c[0]=="text" && kind(c[2])=="str" { append(out,c[2]); }
+        else if kind(c[2])=="list" { obs_text(c,out); }
+    }
+}
+// Compare decimal XML attributes without truncating, saturating or
+// converting an arbitrarily wide integer to a machine word.
+fn obs_xml_above(a,s) {
+    let at=xml_skip(s,0);let end=size(s);while end>at && space(byte(s,end-1)) { end=end-1; }
+    let negative=at<end && s[at]=="-";
+    if negative || (at<end && s[at]=="+") { at=at+1; }
+    require(at<end && gr_digits(s,at)==end,"observation: expected a decimal XML attribute");
+    while at+1<end && s[at]=="0" { at=at+1; }
+    let value=slice(s,at,end);negative=negative && value!="0";
+    let target=text(a["n"]);let below=front(target,"-");
+    if below { target=slice(target,1,size(target)); }
+    if negative!=below { return !negative; }
+    if value==target { return a["op"]==">="; }
+    let more=if size(value)==size(target) { value>target } else { size(value)>size(target) };
+    return if negative { !more } else { more };
+}
+fn obs_nodes(what,a,data) {
+    let root=xml_preserve(gr_source(data),true);let out=[];
+    if root[0]==a["root"] {
+        for child in xml_children([root],a["child"]) {
+            for attr in child[2] {
+                if attr[0]=="attribute" && attr[1]==a["field"] && obs_xml_above(a,attr[2]) {
+                    let b=buffer(0);obs_text(child,b);push(out,bytes(b));
+                }
+            }
+        }
+    }
+    if what=="first-text" { return get(out,0,""); }
+    return out;
+}
+fn obs_grid(what,a,data) {
+    let buf=data["buffer"];require(kind(buf)=="list" && size(buf)<=65536,"grid buffer size");
+    let start=0;let count=0;
+    if what=="store" {
+        start=obs_int(data["offset"],0,size(buf));count=obs_int(data["count"],1,size(buf));
+    } else {
+        let lanes=obs_int(data["lanes"],1,size(buf));let groups=obs_int(data["groups"],1,size(buf));
+        require(what!="block-store" || groups==1,"overlapping block writes");count=lanes*groups;
+    }
+    require(start+count<=size(buf),"work-item range exceeds buffer");
+    let out=slice(buf,0,size(buf));let i=0;
+    while i<count { put(out,start+i,a["n"]);i=i+1; }
+    return out;
+}
+fn obs_query(what,a,data) {
+    let out=[];
+    if what=="bindings" {
+        let seen={};
+        for triple in data {
+            require(kind(triple)=="list" && size(triple)==3,"triple expected");
+            let key=dump(triple);if has(seen,key) { continue; }put(seen,key,true);
+            if triple[1]=="urn:amount" && obs_above(a,triple[2]) { push(out,triple[0]); }
+        }
+        return sorted(out);
+    }
+    if what=="select" {
+        for row in data[a["table"]] {
+            let v=row[a["field"]];if v!=null && obs_above(a,v) { push(out,row[a["projection"]]); }
+        }
+        return sorted(out);
+    }
+    if what=="awk" {
+        for line in data {
+            let fields=words(line);
+            if obs_above(a,number(fields[a["fieldno"]-1])) { push(out,fields[a["printno"]-1]); }
+        }
+        return out;
+    }
+    for row in data {
+        let v=get(row,"amount",null);
+        if v!=null && obs_above(a,v) {
+            if what=="filter-rows" { push(out,row); } else { push(out,row["id"]); }
+        }
+    }
+    if what=="graph-nodes" { return sorted(out); }
+    return out;
+}
+fn obs_execute(plan,data) {
+    let what=plan[0];let a=plan[1];
+    if has(col_kinds(),what) { return col_execute(what,a,data); }
+    if what=="decimal-fit" || what=="rounded" { return obs_decimal(what,a,data); }
+    if what=="nodes" || what=="first-text" { return obs_nodes(what,a,data); }
+    if has(["store","block-store","grid-store"],what) { return obs_grid(what,a,data); }
+    if has(["select","graph-nodes","filter-rows","bindings","awk"],what) { return obs_query(what,a,data); }
+    return obs_simple(what,a,data);
+}
+fn obs_simple(what,a,data) {
+    let out=[];
+    if what=="rung" {
+        for scan in data {
+            let v=scan[a["contact"]];require(kind(v)=="bool","expected Boolean contact");let result={};put(result,a["coil"],v);push(out,result);
+        }
+        return out;
+    }
+    if what=="variable" || what=="attribute" {
+        if data!=a["key"] { return null; }
+        if what=="variable" { return text(a["n"]); }return a["n"];
+    }
+    if what=="fee" { if obs_above(a,data) { return a["yes"]; }return a["no"]; }
+    if what=="bounded-predicate" { return obs_above(a,obs_int(data,-16,15)); }
+    if what=="current" || what=="derivative" { return a["n"]*obs_int(data,-2147483648,2147483647); }
+    if has(["pixel","position","invocations","quantum"],what) {
+        let count=obs_int(data,0,256);
+        if what=="quantum" { if count<a["n"] { return [0,0]; }return [0,"out-of-range"]; }
+        if what=="invocations" { return a["n"]*count; }
+        let x=a["real"];let v=[x,x,x,x];
+        if what=="pixel" { v=[x,decimal("0.0"),decimal("0.0"),decimal("1.0")]; }
+        while size(out)<count { push(out,clone(v)); }return out;
+    }
+    if what=="predicate" || what=="echo-if" {
+        let condition=obs_above(a,obs_int(data,0,2147483647));
+        if what=="predicate" { return condition; }
+        if condition { return ["free"]; }return [];
+    }
+    if what=="subtract" || what=="counter" {
+        obs_int(data,-1073741824,1073741824);
+        if what=="subtract" { return data-a["n"]; }return a["n"]+data;
+    }
+    if what=="move" {
+        require(has(["G90","G91"],data["mode"]),"expected absolute or relative millimetres");
+        let x=a["n"];if data["mode"]=="G91" { x=x+obs_int(data["x"],-2147483648,2147483647); }
+        return [x,obs_int(data["y"],-2147483648,2147483647),a["feed"]];
+    }
+    if what=="margin" {
+        if get(data,"inline",null)!=null { return data["inline"]; }
+        if has(data["classes"],a["class"]) { return a["n"]; }return data["base"];
+    }
+    if what=="cell" {
+        require(kind(data)=="list" && size(data)==2,"expected row and cell indexes");
+        for n in data { obs_int(n,0,2147483647); }
+        if data!=[0,0] { return null; }return [big(1,small(1000,a["span"])),a["text"]];
+    }
+    if what=="add32" { return (obs_int(data[a["source"]],0,4294967295)+a["n"])&4294967295; }
+    if what=="outdated" { let target=get(data,"build",null);return target==null || target<data[a["prerequisite"]]; }
+    if what=="edge" {
+        let previous=0;let q=null;
+        for tick in data {
+            for key in ["clk","d","alt"] { obs_int(tick[key],0,1); }
+            if previous==0 && tick["clk"]==1 { q=tick[a["wire"]]; }
+            require(q!=null,"expected initial rising edge");push(out,q);previous=tick["clk"];
+        }
+        return out;
+    }
+    fail("unknown observation kind "+what);
+}
+fn obs_digits(s,limit) {
+    require(kind(s)=="str" && size(s)>0 && size(s)<=limit && gr_digits(s,0)==size(s),"expected decimal digits");
+    return s;
+}
+fn obs_int(value,lo,hi) {
+    require(kind(value)=="int" && value>=lo && value<=hi,"observation integer out of range");return value;
+}

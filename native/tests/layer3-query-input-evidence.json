@@ -1,0 +1,92 @@
+[
+  {
+    "language": "sql",
+    "kind": "subtract",
+    "source_runtime": "SQLite 3.50.4",
+    "source_sha256": [
+      "c32b1afe70eff7b2ec72da63afaca5a6e88fd7ebfe4ada7c6602be293f543525",
+      "94a57cf3c8cc4ff21ed073b34b739e05d5737234cb218a8b4d1f49bc13c6aec4"
+    ],
+    "unit_sha256": [
+      "db72b4767b856a2fc181c7180050638171dfca43f3b9c1214aaa7df8e272d618",
+      "d4605dd78d992323ffd4545ca19e89c4edf62f710fd26c749ea8a3a090116873"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "sparql",
+    "kind": "subtract",
+    "source_runtime": "rdflib 7.1.4",
+    "source_sha256": [
+      "e9be530e4c09981dbd698b94847d041679427966d694d70eff6870f169172681",
+      "e2356f1984d852e2d111e0ddb99c3236887784f5eb54c3570e22f808ff65896f"
+    ],
+    "unit_sha256": [
+      "65aad5d722cfdfabf4be444dceba3bb21300b62dac8c72eac2c8eb8d9319ec21",
+      "f74ccb76921413eef7545e4cf759b93136f0e50244474c5c15c67f996e0277a1"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "cypher",
+    "kind": "subtract",
+    "source_runtime": "Neo4j/5.26.0",
+    "source_sha256": [
+      "4dcff87058d7e35779e445179e1bc227b7c26131938e6bfec7c1c0155374e3dd",
+      "34c3753c11e64280c8f4bf24d81a348b3c7c71b41d9c74376f2faec027617a1e"
+    ],
+    "unit_sha256": [
+      "ece81b4621e0e5afe2eb1c761a16f4d7e38fd367f77058849e029effa329e89b",
+      "78c790de6543ac9b733472ace093a89b350ccc0ea16efd5ba80c8c2aede947a2"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  }
+]

@@ -1,0 +1,348 @@
+// Bounded target writers, ported from Bled bled/ingest at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Bled source. No external language engine or build-time code generator needed.
+
+// analog_comparison.py, line 26
+fn xt_analog_comparison_emit(plan, target) {
+    if (target != "verilogams" || !has(["predicate", "bounded-predicate"], plan[0]) ||
+        sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let parts1 = (if plan[0] == "bounded-predicate" { [-(16), 15] } else { [0, 2147483647] });
+    let lo = parts1[0];
+    let hi = parts1[1];
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((lo <= n && n <= hi)) || !has([">", ">="], op)) {
+        return null;
+    }
+    let shift = (if op == ">=" { "-" } else { "+" });
+    return join(["analog V(flag,ref) <+ (V(sample,ref) > ((", text(n), ".0 ", text(shift), " 0.5) / ", text(1073741824),
+        ".0)) ? 1.0 : 0.0;\n"], "");
+}
+
+// conductance_modelica.py, line 4
+fn xt_conductance_modelica_emit(plan, target) {
+    if (target != "modelica" || plan[0] != "current" || sorted(keys(plan[1])) != ["n"]) {
+        return null;
+    }
+    let gain = plan[1]["n"];
+    if (kind(gain) != "int" || !((1 <= gain && gain <= 9))) {
+        return null;
+    }
+    return join(["model BledConductance\n  connector Pin\n    Real v(unit=\"V\");\n    flow Real i(unit=\"A\");\n  end Pin;\n  Pin p, n;\n  final parameter Real G(unit=\"S\") = ",
+        text(gain),
+        ".0;\n  Real voltage(unit=\"V\");\n  Real current(unit=\"A\");\nequation\n  voltage = p.v - n.v;\n  current = G * voltage;\n  p.i = current;\n  n.i = -current;\nend BledConductance;\n"], "");
+}
+
+// decimal_dynamic.py, line 4
+fn xt_decimal_dynamic_emit(plan, target) {
+    if (plan[0] != "decimal-fit" || !has(["ruby", "php"], target)) {
+        return null;
+    }
+    if sorted(keys(plan[1])) != ["digits", "scale"] {
+        return null;
+    }
+    let digits = plan[1]["digits"];
+    let scale = plan[1]["scale"];
+    if (kind(digits) != "int" || kind(scale) != "int" || !((1 <= scale && scale <= digits && digits <= 18))) {
+        return null;
+    }
+    let pattern = "\\A-?([0-9]{1,18})(?:\\.([0-9]{1,6}))?\\z";
+    if target == "ruby" {
+        return join(["def observe(x)\n  parts = /", text(pattern),
+            "/.match(x) if x.is_a?(String)\n  raise ArgumentError, \"expected a bounded decimal string\" unless parts\n  whole = parts[1].sub(/\\A0+/, \"\")\n  fraction = parts[2].to_s\n  whole.length <= ",
+            text((digits - scale)), " && !fraction[", text(scale), "..].to_s.match?(/[1-9]/)\nend\n"], "");
+    }
+    return join(["<?php\ndeclare(strict_types=1);\n\nfunction observe(mixed $x): bool {\n    if (!is_string($x) || !preg_match('/",
+        text(pattern),
+        "/', $x, $parts)) {\n        throw new InvalidArgumentException(\"expected a bounded decimal string\");\n    }\n    $whole = ltrim($parts[1], \"0\");\n    $fraction = $parts[2] ?? \"\";\n    return strlen($whole) <= ",
+        text((digits - scale)), " && trim(substr($fraction, ", text(scale), "), \"0\") === \"\";\n}\n"], "");
+}
+
+// gcode_flag.py, line 25
+fn xt_gcode_flag_emit(plan, target) {
+    if (target != "gcode" || !has(["predicate", "bounded-predicate"], plan[0]) ||
+        sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let parts1 = (if plan[0] == "bounded-predicate" { [-(16), 15] } else { [0, 2147483647] });
+    let lo = parts1[0];
+    let hi = parts1[1];
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((lo <= n && n <= hi)) || !has([">=", ">"], op)) {
+        return null;
+    }
+    let compare = (if op == ">=" { "GE" } else { "GT" });
+    return join(["#<flag> = [#<amount> ", text(compare), " ", text(n), "]\n"], "");
+}
+
+// gcode_increment.py, line 28
+fn xt_gcode_increment_emit(plan, target) {
+    if (target != "gcode" || !has(["subtract", "counter"], plan[0]) || sorted(keys(plan[1])) != ["n"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    if (kind(n) != "int" || !((0 <= n && n <= 2147483647))) {
+        return null;
+    }
+    let distance = (if plan[0] == "subtract" { -(n) } else { n });
+    return replace("G91 G1 X{} F120\n", "{}", text(distance));
+}
+
+// html_number.py, line 23
+fn xt_html_number_emit(plan, target) {
+    if (target != "html" || !has(["predicate", "bounded-predicate"], plan[0])) {
+        return null;
+    }
+    if (sorted(keys(plan[1])) != ["n", "op"] || !has([">=", ">"], plan[1]["op"])) {
+        return null;
+    }
+    let threshold = plan[1]["n"];
+    let parts1 = (if plan[0] == "bounded-predicate" { [-(16), 15] } else { [0, 2147483647] });
+    let lo = parts1[0];
+    let hi = parts1[1];
+    if (kind(threshold) != "int" || !((lo <= threshold && threshold <= hi))) {
+        return null;
+    }
+    return replace("<!doctype html>\n<label>Amount <input type=\"number\" min=\"{}\" step=\"1\" required></label>\n", "{}", text((threshold + (if plan[1]["op"] == ">" { 1 } else { 0 }))));
+}
+
+// ladder_comparison.py, line 12
+fn xt_ladder_comparison_input_variable(index, y, expression) {
+    return join(["          <inVariable localId=\"", text(index),
+        "\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"", text(y),
+        "\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>",
+        text(expression), "</expression>\n          </inVariable>\n"], "");
+}
+
+fn xt_ladder_comparison_pin(name, y, ref) {
+    let source_x = (if ref == 1 { 13 } else { 135 });
+    return join(["              <variable formalParameter=\"", text(name),
+        "\"><connectionPointIn><relPosition x=\"0\" y=\"", text(y), "\"/><connection refLocalId=\"",
+        text(ref), "\"><position x=\"160\" y=\"", text((12 + y)), "\"/><position x=\"", text(source_x),
+        "\" y=\"", text((12 + y)), "\"/></connection></connectionPointIn></variable>\n"], "");
+}
+
+fn xt_ladder_comparison_project(block, first, second) {
+    return (((((((join(["<project xmlns=\"", text("http://www.plcopen.org/xml/tc6_0201"),
+        "\">\n  <fileHeader companyName=\"Bled\" productName=\"Comparator\" productVersion=\"1\" creationDateTime=\"2020-01-01T00:00:00\"/>\n  <contentHeader name=\"Comparator\"><coordinateInfo><fbd><scaling x=\"1\" y=\"1\"/></fbd><ld><scaling x=\"1\" y=\"1\"/></ld><sfc><scaling x=\"1\" y=\"1\"/></sfc></coordinateInfo></contentHeader>\n  <types><dataTypes/><pous><pou name=\"FreeFee\" pouType=\"function\">\n    <interface><returnType><BOOL/></returnType><inputVars><variable name=\"Amount\"><type><DINT/></type></variable></inputVars></interface>\n    <body><LD>\n          <leftPowerRail localId=\"1\" width=\"3\" height=\"25\"><position x=\"10\" y=\"12\"/><connectionPointOut formalParameter=\"\"><relPosition x=\"3\" y=\"13\"/></connectionPointOut></leftPowerRail>\n"], "") + xt_ladder_comparison_input_variable(2, 42, first)) + xt_ladder_comparison_input_variable(3, 72, second)) + join(["          <block localId=\"4\" typeName=\"", text(block),
+        "\" width=\"70\" height=\"85\">\n            <position x=\"160\" y=\"12\"/>\n            <inputVariables>\n"], "")) + xt_ladder_comparison_pin("EN", 13, 1)) + xt_ladder_comparison_pin("IN1", 43, 2)) + xt_ladder_comparison_pin("IN2", 73, 3)) + "            </inputVariables><inOutVariables/>\n            <outputVariables><variable formalParameter=\"ENO\"><connectionPointOut><relPosition x=\"70\" y=\"13\"/></connectionPointOut></variable><variable formalParameter=\"OUT\"><connectionPointOut><relPosition x=\"70\" y=\"43\"/></connectionPointOut></variable></outputVariables>\n          </block>\n          <coil localId=\"5\" width=\"30\" height=\"26\"><position x=\"270\" y=\"42\"/><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"4\" formalParameter=\"OUT\"><position x=\"270\" y=\"55\"/><position x=\"230\" y=\"55\"/></connection></connectionPointIn><connectionPointOut><relPosition x=\"30\" y=\"13\"/></connectionPointOut><variable>FreeFee</variable></coil>\n    </LD></body></pou></pous></types>\n  <instances><configurations/></instances>\n</project>\n");
+}
+
+// ladder_comparison.py, line 65
+fn xt_ladder_comparison_emit(plan, target) {
+    if (!has(["ladder"], target) || !has(["predicate", "bounded-predicate"], plan[0]) ||
+        sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let op = plan[1]["op"];
+    let n = plan[1]["n"];
+    let parts1 = (if plan[0] == "bounded-predicate" { [-(16), 15] } else { [0, 2147483647] });
+    let low = parts1[0];
+    let high = parts1[1];
+    if (kind(n) != "int" || !((low <= n && n <= high)) || !has([">", ">="], op)) {
+        return null;
+    }
+    return xt_ladder_comparison_project((if op == ">=" { "GE" } else { "GT" }), "Amount", join(["DINT#", text(n)], ""));
+}
+
+// make_comparison.py, line 7
+fn xt_make_comparison_emit(plan, target) {
+    let yes = null;
+    let no = null;
+    if (target != "make" || !has(["predicate", "fee", "echo-if"], plan[0])) {
+        return null;
+    }
+    let a = plan[1];
+    let fields = (if plan[0] == "fee" { ["n", "no", "op", "yes"] } else { ["n", "op"] });
+    if (sorted(keys(a)) != fields || kind(a["n"]) != "int" || !((0 <= a["n"] && a["n"] <= 2147483647)) ||
+        !has([">", ">="], a["op"])) {
+        return null;
+    }
+    if plan[0] == "fee" {
+        if ((kind(a["yes"]) != "int" || !((0 <= a["yes"] && a["yes"] <= 2147483647))) ||
+            (kind(a["no"]) != "int" || !((0 <= a["no"] && a["no"] <= 2147483647)))) {
+            return null;
+        }
+        yes = text(a["yes"]);
+        no = text(a["no"]);
+    } else {
+        let parts1 = (if plan[0] == "predicate" { ["true", "false"] } else { ["free", ""] });
+        yes = parts1[0];
+        no = parts1[1];
+    }
+    let digits = "$(amount)";
+    for digit in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] {
+        digits = join(["$(subst ", text(digit), ",", text(digit), " ,", text(digits), ")"], "");
+    }
+    let padding = xt_make_padding();
+    let threshold = (join(["k", xt_fixed10(a["n"])], "") + (if a["op"] == ">" { "z" } else { "" }));
+    return join([text(padding), "\ndigits := $(strip ", text(digits),
+        ")\nifneq ($(words $(amount)),1)\n$(error expected a decimal amount)\nendif\nifneq ($(filter-out 0 1 2 3 4 5 6 7 8 9,$(digits)),)\n$(error invalid digit)\nendif\nifeq ($(origin zeroes_$(words $(digits))),undefined)\n$(error invalid amount width)\nendif\nkey := k$(zeroes_$(words $(digits)))$(strip $(amount))\nifneq ($(lastword $(sort k2147483647 $(key))),k2147483647)\n$(error amount exceeds int32)\nendif\nlimit := ",
+        text(threshold), "\nresult := $(if $(filter $(key),$(lastword $(sort $(key) $(limit)))),",
+        text(yes), ",", text(no), ")\n"], "");
+}
+
+// make_variable.py, line 4
+fn xt_make_variable_emit(plan, target) {
+    // Keep the variable's exact spelling and its untyped string value.
+    if (target != "make" || plan[0] != "variable" || sorted(keys(plan[1])) != ["key", "n"]) {
+        return null;
+    }
+    let key = plan[1]["key"];
+    let value = plan[1]["n"];
+    if (key != "WORKERS" || kind(value) != "int" || !((1 <= value && value <= 9))) {
+        return null;
+    }
+    return join([text(key), " := ", text(value), "\n"], "");
+}
+
+// nix_observations.py, line 14
+fn xt_nix_observations_record(kind, args) {
+    if kind == "outdated" {
+        return join(["let built = x.build or null; in built == null || built < x.\"", text(args["prerequisite"]), "\""], "");
+    }
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "echo-if" {
+        return join(["if builtins.isInt x && x >= 0 && x <= 2147483647\nthen (if x ", text(comparison),
+            " then [ \"free\" ] else [ ])\nelse throw \"expected a nonnegative int32\""], "");
+    }
+    if kind == "bindings" {
+        return join(["let\n  triples = builtins.attrValues (builtins.foldl' (seen: triple:\n    seen // { ${builtins.toJSON triple} = triple; }) { } x);\n  selected = builtins.filter (triple:\n    builtins.elemAt triple 1 == \"urn:amount\"\n    && builtins.elemAt triple 2 ",
+            text(comparison),
+            ") triples;\nin builtins.sort builtins.lessThan (builtins.map (triple: builtins.elemAt triple 0) selected)"], "");
+    }
+    if kind == "awk" {
+        return join(["builtins.concatMap (line:\n  let\n    fields = builtins.filter (field: builtins.isString field && field != \"\")\n      (builtins.split \"[ \\t]+\" line);\n    matched = builtins.match \"([+-]?)0*([1-9][0-9]*|0)\"\n      (builtins.elemAt fields ",
+            text((args["fieldno"] - 1)),
+            ");\n    digits = builtins.elemAt matched 1;\n    magnitude = if builtins.stringLength digits > 10 then 2147483648\n      else builtins.fromJSON digits;\n    amount = if builtins.elemAt matched 0 == \"-\" then 0 - magnitude else magnitude;\n  in if matched == null then throw \"expected an integer field\"\n     else if amount ",
+            text(comparison), " then [ (builtins.elemAt fields ", text((args["printno"] - 1)),
+            ") ]\n     else [ ]) x"], "");
+    }
+    let rows = (if kind == "select" { join(["x.\"", text(args["table"]), "\""], "") } else { "x" });
+    let field = (if kind == "select" { args["field"] } else { "amount" });
+    let projection = (if kind == "select" { args["projection"] } else { "id" });
+    let result = (if kind == "filter-rows" { "selected" } else { join(["builtins.sort builtins.lessThan (builtins.map (row: row.\"", text(projection), "\") selected)"], "") });
+    return join(["let selected = builtins.filter (row:\n      let amount = row.\"", text(field),
+        "\" or null;\n      in if amount == null then false else if builtins.isInt amount then amount ",
+        text(comparison), "\n         else throw \"expected an integer amount\") ", text(rows),
+        ";\nin ", text(result)], "");
+}
+
+// nix_observations.py, line 65
+fn xt_nix_observations_scalar(kind, args) {
+    let expression = null;
+    let operator = null;
+    let yes = null;
+    let no = null;
+    let constant = get(args, "n", null);
+    let parts1 = get({"bounded-predicate": [-(16), 15], "invocations": [1, 256]}, kind, [0, 2147483647]);
+    let lo = parts1[0];
+    let hi = parts1[1];
+    if (kind(constant) != "int" || !((lo <= constant && constant <= hi))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*"}, kind) {
+        expression = (if sorted(keys(args)) == ["n"] { join(["x ", text({"subtract": "-", "counter": "+", "invocations": "*"}[kind]), " ", text(constant)], "") } else { null });
+    } else if kind == "bounded-predicate" {
+        operator = get(args, "op", null);
+        expression = (if (sorted(keys(args)) == ["n", "op"] && has([">", ">="], operator)) { join(["x ", text(operator), " ", text(constant)], "") } else { null });
+    } else if (sorted(keys(args)) == ["n", "no", "op", "yes"] && has([">", ">="], args["op"])) {
+        yes = get(args, "yes", null);
+        no = get(args, "no", null);
+        if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+            (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+            return null;
+        }
+        expression = join(["if x ", text(args["op"]), " ", text(constant), " then ", text(yes), " else ", text(no)], "");
+    } else {
+        return null;
+    }
+    if expression == null {
+        return null;
+    }
+    let parts2 = {"subtract": [-1073741824, 1073741824], "counter": [-1073741824, 1073741824], "fee": [0, 2147483647], "bounded-predicate": [-16, 15], "invocations": [0, 256]}[kind];
+    lo = parts2[0];
+    hi = parts2[1];
+    return join(["if builtins.isInt x && x >= ", text(lo), " && x <= ", text(hi), "\nthen ", text(expression),
+        "\nelse throw \"expected an in-range integer\""], "");
+}
+
+// nix_observations.py, line 92
+fn xt_nix_observations_emit(plan, target) {
+    // Return a native Nix function or None outside the record and integer profiles.
+    let body = null;
+    if target != "nix" {
+        return null;
+    }
+    let kind = plan[0];
+    let args = plan[1];
+    if (has(["select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"], kind) &&
+        xt_record_dynamic_valid(kind, args)) {
+        body = xt_nix_observations_record(kind, args);
+    } else if has(["subtract", "counter", "fee", "bounded-predicate", "invocations"], kind) {
+        body = xt_nix_observations_scalar(kind, args);
+    } else {
+        return null;
+    }
+    return (if body != null { ("x:\n" + xt_indent(body, "  ", true, false)) } else { null });
+}
+
+// openqasm_comparison.py, line 18
+fn xt_openqasm_comparison_valid_amount(value) {
+    return (kind(value) == "int" && (0 <= value && value <= 2147483647));
+}
+
+// openqasm_comparison.py, line 44
+fn xt_openqasm_comparison_emit(plan, target) {
+    // Encode the Bled comparison as conditional X and a scalar measurement.
+    if (!has(["openqasm"], target) || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let op = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">=", ">"], op) || !(xt_openqasm_comparison_valid_amount(threshold))) {
+        return null;
+    }
+    return (("OPENQASM 3.0;\ninput int[32] amount;\nqubit q;\nbit observed;\n" + join(["if (amount ", text(op), " ", text(threshold), ") { x q; }\n"], "")) + "observed = measure q;\n");
+}
+
+// xml_dynamic.py, line 9
+fn xt_xml_dynamic_emit(plan, target) {
+    let result = null;
+    if (!has(["nodes", "first-text"], plan[0]) || !has(["ruby", "php"], target)) {
+        return null;
+    }
+    let parts1 = [plan[1]["root"], plan[1]["child"], plan[1]["field"], plan[1]["op"], plan[1]["n"]];
+    let root = parts1[0];
+    let child = parts1[1];
+    let field = parts1[2];
+    let op = parts1[3];
+    let n = parts1[4];
+    if (!((xt_xml_name(root) && xt_xml_name(child) && xt_xml_name(field))) || !has([">", ">="], op) ||
+        kind(n) != "int" || !((0 <= n && n < 1000000000))) {
+        return null;
+    }
+    let first = plan[0] == "first-text";
+    if target == "ruby" {
+        result = (if first { "values.fetch(0, '')" } else { "values" });
+        return join(["require 'rexml/document'\nrequire 'rexml/xpath'\n\ndef observe(xml)\n  raise ArgumentError, 'expected XML without a DTD' if xml.include?('<!DOCTYPE') || xml.include?(\"\\0\")\n  parent = REXML::Document.new(xml).root\n  values = []\n  if parent && parent.namespace.empty? && parent.name == '",
+            text(root),
+            "'\n    parent.each_element do |node|\n      next unless node.namespace.empty? && node.name == '",
+            text(child), "'\n      amount = node.attributes.to_a.find { |attr| attr.expanded_name == '",
+            text(field), "' }\n      next unless amount\n      if Integer(amount.value, 10) ", text(op),
+            " ", text(n),
+            "\n        values << REXML::XPath.match(node, './/text()').map(&:value).join\n      end\n    end\n  end\n  ",
+            text(result), "\nend\n"], "");
+    }
+    result = (if first { "($values[0] ?? '')" } else { "$values" });
+    return join(["<?php\nfunction observe(string $xml): ", text((if first { "string" } else { "array" })),
+        " {\n    if (str_contains($xml, '<!DOCTYPE') || str_contains($xml, \"\\0\")) {\n        throw new InvalidArgumentException('expected XML without a DTD');\n    }\n    $document = new DOMDocument();\n    if (!$document->loadXML($xml, LIBXML_NONET)) {\n        throw new InvalidArgumentException('invalid XML document');\n    }\n    $values = [];\n    $path = new DOMXPath($document);\n    foreach ($path->query('/",
+        text(root), "/", text(child), "') as $node) {\n        if (!$node->hasAttribute('", text(field),
+        "')) continue;\n        $amount = trim($node->getAttribute('", text(field),
+        "'));\n        if (!preg_match('/^[+-]?[0-9]+$/D', $amount)) {\n            throw new InvalidArgumentException('expected a decimal integer');\n        }\n        if ((int)$amount ",
+        text(op), " ", text(n),
+        ") {\n            $values[] = $node->textContent;\n        }\n    }\n    return ", text(result),
+        ";\n}\n"], "");
+}

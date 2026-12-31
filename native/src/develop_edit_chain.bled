@@ -1,0 +1,91 @@
+// Hand-edit the published Notes delete view. The expected flow is built
+// separately, without calling the text parser or the view writer for it.
+// Formula, role, argument, branch and path checks remain in op_prepare.
+fn ech_edit(frame,choice) {
+    let f=clone(frame["tree"]);let steps1=f["main"]["steps"];
+    let chunks=cx_shallow(frame["chunks"]);let prefix="";let at=6;
+    let a="";let b="";
+    if choice=="const" {
+        at=7;a="\"success\"";b="\"success_x\"";
+        put(steps1[7]["v"][2][0],1,"success_x");prefix="F22 incorrect argument source ";
+    } else if choice=="cond" {
+        a=" == 0)";b=" != 0)";put(steps1[6]["cond"],1,"!=");
+    } else if choice=="bound" {
+        a=" == 0)";b=" == 2)";put(steps1[6]["cond"][3],1,2);
+    } else if choice=="step" {
+        let seq=[{"op":"set","to":"ed_tally","v":["dict",[]]},
+            {"op":"setitem","on":["l","ed_tally"],"key":["c","n"],"v":["c","edited17"]}];
+        put(f["main"],"steps",slice(steps1,0,2)+seq+slice(steps1,2,size(steps1)));
+        chunks=ve_insert(chunks,2,"    ed_tally = {}\n    ed_tally['n'] = 'edited17'");
+    } else if choice=="bad_expr" {
+        let call={"op":"do","v":["write","no_such_expr_zz",[]]};
+        put(f["main"],"steps",ve_insert(steps1,2,call));
+        chunks=ve_insert(chunks,2,"    db.write('no_such_expr_zz', [])");prefix="F20 unknown expression ";
+    } else if choice=="bad_code" {
+        a="flow.fail(";b="flow.fail(code='E_EDITED_ZZ', status=418, ";
+        let err=steps1[6]["then"][0];put(err,"code","E_EDITED_ZZ");put(err,"status",418);
+        prefix="F30 unsupported inline error";
+    } else {
+        require(choice=="bad_branch","edit chain: unknown edit");
+        a="\"not_found\"";b="'no_such_branch_zz'";put(steps1[6]["then"][0],"branch","no_such_branch_zz");
+        prefix="F30 invalid error branch";
+    }
+    if a!="" {
+        require(size(split(chunks[at],a))==2,"edit chain: ambiguous replacement "+choice);
+        put(chunks,at,replace(chunks[at],a,b));
+    }
+    require(!iu_equal(frame["tree"],f),"edit chain: unchanged tree");
+    let source=join(frame["prefix"]+chunks+frame["suffix"],"\n");
+    let got=pv_for_run(source,frame["meta"]);
+    require(iu_equal(f,got),"edit chain: read-back changed "+choice);
+    return [f,got,prefix,fingerprint(source)];
+}
+fn ech_trial(ctx,base,inputs,frame,choice) {
+    let edit=ech_edit(frame,choice);let c=base["contract"];let id=c["id"];let lib=ctx["lib"];
+    let ref=attempt op_prepare(c,edit[0],id,lib,ctx);
+    let parsed=attempt op_prepare(c,edit[1],id,lib,ctx);
+    if edit[2]!="" {
+        require(!ref["ok"] && !parsed["ok"] && front(ref["error"],edit[2]) && front(parsed["error"],edit[2]),
+            "edit chain: wrong refusal "+choice+" "+get(parsed,"error","accepted"));
+        return {"accepted":false,"reason":split(parsed["error"],"\n")[0],"text":edit[3]};
+    }
+    require(ref["ok"] && parsed["ok"],"edit chain: valid edit "+choice+" "+get(parsed,"error",""));
+    let a=ref["value"];let b=parsed["value"];
+    require(iu_equal(a["numbers"],base["numbers"]) && iu_equal(a["numbers"],b["numbers"]) &&
+        a["raw"]==b["raw"] && b["raw"]!=base["raw"],"edit chain: emission "+choice);
+    mt_canonical(ctx,c,edit[1],base["numbers"],b["raw"]);
+    let stale=attempt mt_canonical(ctx,c,edit[1],base["numbers"],base["raw"]);
+    require(!stale["ok"] && front(stale["error"],"conform: binary differs from re-emission"),"edit chain: stale image");
+    let pair={"key":id,"direct":{"entries":[a],"library":lib},"view":{"entries":[b],"library":lib}};
+    let checks=[];let calls=0;let ticks=0;
+    for x in inputs {
+        let result=vrn_run(pair,x[0],x[1]);
+        require(result["stop"]==0,"edit chain: stop "+choice);
+        calls=calls+size(result["calls"]);ticks=ticks+result["fuel_used"];
+        push(checks,[result["status"],fingerprint(dump(result))]);
+    }
+    require(size(checks)==10 && calls>0 && ticks>0,"edit chain: missing inputs");
+    return {"accepted":true,"image":fingerprint(b["raw"]),"stale_refused":true,
+        "text":edit[3],"checks":checks,"calls":calls,"instructions":ticks};
+}
+fn ech_report(root) {
+    let fixture=rpr_fixture(root);let ctx=rpr_context();
+    require(fixture["sha256"]=="5747c5f6057c410515a674f255ca0d119c4d466c9b70222c5683e17103096971","edit chain: sample changed");
+    let row=fixture["rows"][2];require(row[1]=="op_0000000a03","edit chain: wrong operation");
+    let pair=vrn_fixture(ctx,row,loadjson(sample_path(root,"notes")["reference"]));
+    let base=pair["direct"]["entries"][0];let inputs=slice(vrn_inputs(pair),0,10);
+    let frame=ve_layout(base["flow"]);let records={};let images={};let count=0;
+    for choice in words("const cond step bound bad_expr bad_code bad_branch") {
+        let trial=ech_trial(ctx,base,inputs,frame,choice);put(records,choice,trial);
+        if trial["accepted"] { count=count+1;put(images,trial["image"],true); }
+    }
+    require(count==3 && size(images)==3 && size(records)==7,"edit chain: missing cases");
+    return {"format":"bled.edit-chain/1","passed":true,"python_required":false,"python_executed":false,
+        "approved":false,"independently_verified":false,"mock":true,"operation":row[1],"original":pair["image"],
+        "input":fingerprint(dump(inputs)),"admitted":count,"stale_refused":count,"refused":7-count,
+        "comparisons":count*size(inputs),"records":records};
+}
+fn ech_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(ech_report(scan_local(get(opts,"--root","."))),opts);return 0;
+}

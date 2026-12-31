@@ -1,0 +1,67 @@
+// Decode the serialized table independently before asserting dispatch.
+// The raw image must bind each route to the same emitted operation.
+fn dr_table(compiled,ops) {
+    let blob=compiled["binary"];let table=compiled["routes"];
+    let by=index_by(ops,"id");let i=0;let rows=[];
+    for row in table {
+        let at=i*32;let meta=by[row[2]];let offset=unpack(blob,at+16,4);
+        let start=unpack(blob,at+8,4);let n=unpack(blob,at+4,4);
+        let target=unpack(blob,at+20,4);let length=unpack(blob,at+12,4);
+        require(start>=(size(table)+1)*32 && offset==compiled["offsets"][row[2]] && offset%8==0 &&
+            offset+length<=compiled["allow"] && length==size(meta["raw"]),"routes: invalid image bounds");
+        require(slice(blob,offset,offset+length)==meta["raw"] && target==meta["image"]["mid"] &&
+            unpack(blob,at+28,4)==0,"routes: unexpected operation image");
+        let now=[unpack(blob,at,4),slice(blob,start,start+n),row[2],unpack(blob,at+24,4)];
+        require(now==row,"routes: header differs");push(rows,now);i=i+1;
+    }
+    require(slice(blob,32*i,32*(i+1))==zeros(32),"routes: missing terminator");
+    return rows;
+}
+fn dr_target(rows,item,path) {
+    let name=item["id"];let method=item["contract"]["trigger"]["method"];
+    require(dispatch(rows,method,path)==name && dispatch(rows,method,path+"?v=1")==name,
+        "routes: dispatched to wrong operation "+name);
+}
+fn dr_routes(root,checked) {
+    let project=dk_fixture(checked,sample_path(root,"notes")["source"]);let spec=op_inputs();
+    let ops=project["entries"];let origin=index_by(ops,"id")["op_0000000a03"];
+    let src=origin["contract"];let path=src["trigger"]["path"];let method=src["trigger"]["method"];
+    require(path=="/notes/{id}" && method=="DELETE","routes: missing fixture");
+    let trials=0;let seen={};let targets={};let before=0;let after=0;
+    for id in words("op_00000aaa01 op_00000aaa02 op_00000aaa03 op_00000aaa04") {
+        let c=clone(src);let f=clone(origin["flow"]);put(c,"id",id);put(f,"contract",id);
+        put(c["trigger"],"path",path+"/tags");
+        let extra=op_prepare(c,f,id,project["library"],spec);
+        let mid=extra["image"]["mid"];let base=origin["image"]["mid"];
+        require(mid!=base && !has(targets,text(mid)),"routes: duplicate id");put(targets,text(mid),id);
+        if mid<base { before=before+1; } else { after=after+1; }
+        let initial=null;
+        for input in [[extra]+ops,ops+[extra]] {
+            let built=make_bundle(input,spec["common"]);let rows=dr_table(built,input);
+            dr_target(rows,origin,"/notes/5");dr_target(rows,extra,"/notes/5/tags");
+            let stamp=fingerprint(built["binary"]);
+            if initial==null {
+                initial=stamp;put(seen,id,stamp);let broken=cx_shallow(built);
+                put(broken,"binary",dk_mutate(built["binary"],20));
+                let check=attempt dr_table(broken,input);
+                require(!check["ok"] && has(check["error"],"unexpected operation image"),"routes: damaged id accepted");
+            } else { require(stamp==initial,"routes: build order changes route bytes"); }
+            trials=trials+1;
+        }
+    }
+    let literal=clone(origin);put(literal,"id","op_00000aaa05");put(literal["contract"],"id",literal["id"]);
+    put(literal["contract"]["trigger"],"path","/notes/zz");
+    let conflicts=0;let errors={};
+    for input in [ops+[literal],[literal]+ops] {
+        let trial=attempt route_rows(input);qa_refused(errors,"overlap "+text(conflicts),trial,"overlapping route");
+        conflicts=conflicts+1;
+    }
+    let bad=["/a b","/a//b","/a/{x}{y}","/a/{x","/a\\b","/a:b","a","/a/","/notes/a{id}","/notes/{id}.json","/notes/{a}-{b}","/a/%2e"];
+    for value in bad {
+        let c=clone(src);put(c["trigger"],"path",value);
+        let trial=attempt cr_validate(spec,c);qa_refused(errors,value,trial,"schema");
+    }
+    require(trials==8 && size(seen)==4 && size(errors)==14 && before>0 && after>0,"routes: incomplete coverage");
+    return {"bundles":trials,"dispatches":trials*4,"invalid":size(bad),"collisions":conflicts,"tampered":4,
+        "before":before,"after":after,"outputs":seen};
+}

@@ -1,0 +1,83 @@
+// Only an explicit, trusted installation of the value library is useful.
+// Validate basic shape and ABI names, and never execute either input or output.
+fn dx_runtime(dir1) {
+    let path=scan_local(dir1+"/"+dx_name());let len=pathpart(path,"length");
+    require(pathpart(path,"kind")=="file" && len>=1024 && len<=4194304,"direct: expected BledValues-1.dll from the Bled distribution");
+    let data=read(path);require(front(data,"MZ") && size(data)==len,"direct: runtime file header");
+    let nt=unpack(data,60,4);
+    require(nt>=64 && nt+264<=len && slice(data,nt,nt+4)=="PE\0\0" && unpack(data,nt+4,2)==34404 &&
+        (unpack(data,nt+22,2)&8192)==8192 && unpack(data,nt+24,2)==523,"direct: incompatible runtime DLL");
+    for name in dx_abi() {
+        require(find(data,"BledV1"+name+"\0",0)>=0,"direct: missing BledV1"+name);
+    }
+    return data;
+}
+fn dx_command(argv) {
+    let obj=size(argv)>1 && argv[1]=="obj";let system1="win64";let args=argv;
+    let core1=size(argv)>1 && argv[1]=="core";
+    if obj || core1 {
+        require(size(argv)>=7 && has(["win64","linux64"],argv[2]),"direct obj|core win64|linux64 tool SOURCES... | mock PROJECT [--kit DIR] --out NEW_DIR | --compare DIR");
+        args=slice(argv,1,size(argv));
+    }
+    if size(args)>1 && has(["win64","linux64"],args[1]) {
+        system1=args[1];args=slice(args,1,size(args));
+    }
+    let linux1=system1=="linux64";
+    require(size(args)>=5 && has(["tool","mock"],args[1]) && has(["--out","--compare"],args[-2]),
+            "direct tool SOURCE.bled ... | tool --source-dir DIR | mock PROJECT [--runtime DIR] --out NEW_DIR | --compare DIR");
+    let output=scan_local(args[-1]);let compare=args[-2]=="--compare";let mode=args[1];
+    require(size(args[-1])>0 && (compare || !exists(output)),"direct: expected new directory");
+    let runtime="bin";let stop=size(args)-2;
+    let kit=".";
+    if core1 && stop>=5 && args[stop-2]=="--kit" { kit=scan_local(args[stop-1]);stop=stop-2; }
+    if stop>=5 && args[stop-2]=="--runtime" {
+        require(!obj && !core1,"direct: --runtime is only for the BledValues backend");
+        runtime=args[stop-1];stop=stop-2;require(runtime!="","direct: empty runtime directory");
+    }
+    let result=dx_selected(mode,slice(args,2,stop),obj,linux1,runtime,if core1 { kit } else { null });
+    let products=result[0];let info=result[1];
+    if !compare {
+        mkdir(output);
+        for name in sorted(keys(products)) { write(output+"/"+name,products[name]); }
+    }
+    native_compare(products,output);put(info,"compared",compare);put(info,"matched",true);print(dump(info));return 0;
+}
+
+fn dx_selected(mode,inputs,obj,linux1,runtime,kit) {
+    let dll="";let unit=null;
+    if kit!=null {
+        require(!obj,"direct core: incompatible object request");
+        dll=if linux1 { dl_check_library(kit+"/bin",du_host(true),"BledWord_",du_names()) } else { du_windows(kit+"/bin") };
+        unit=du_unit(kit+"/values/src",linux1);
+    } else if !obj { dll=if linux1 { dl_runtime(runtime) } else { dx_runtime(runtime) }; }
+    let program=null;let ops=0;
+    if mode=="tool" { program=native_inputs(inputs); }
+    else {
+        require(mode=="mock" && size(inputs)==1,"direct mock PROJECT [--runtime DIR] --out NEW_DIR | --compare DIR");
+        let project=compile_folder(inputs[0]);ops=size(project["entries"]);program=mock_program(project)[1];
+    }
+    return dx_render(program,mode,ops,obj,linux1,dll,unit);
+}
+fn dx_output(program,mode,ops,obj,linux1,dll) { return dx_render(program,mode,ops,obj,linux1,dll,null); }
+fn dx_render(program,mode,ops,obj,linux1,dll,unit) {
+    let intermediate=ti_load(bytes(bto_program(program)));
+    let data=ti_link(intermediate);let im=ti_load(data);
+    require(ti_link(im)==data && ti_reach(intermediate,"main")==ti_reach(im,"main"),"direct: link differs on second pass");
+    let result=if obj { xo_image(im,data,linux1) } else { if linux1 { dl_elf(im,data,unit) } else { dx_pe(im,data,unit) } };let info=result[1];
+    put(info,"mode",mode);put(info,"operations",ops);put(info,"runtime_bytes",size(dll));
+    put(info,"before_link",size(intermediate["functions"]));
+    if unit!=null {
+        put(info,"format",if linux1 { "Bled core ELF64 1" } else { "Bled core PE32+ 1" });
+        put(info,"system_entries",size(du_names()));put(info,"word_functions",unit["functions"]);
+        put(info,"word_sources",unit["source_files"]);put(info,"word_calls",unit["calls"]);
+        put(info,"word_literals",unit["literals"]);put(info,"word_text",size(unit["text"]));
+        put(info,"link_required",false);put(info,"c_required",false);
+    }
+    let products={"project.json":dump(info)+"\n",
+        "LICENSE":asset("bled_license"),"Bled-NOTICE":asset("bled_notice"),
+        "NOTICE":asset("native_notice"),"Blood-MIT.txt":asset("blood_mit")};
+    if obj { put(products,info["object"],result[0]);put(products,"CMakeLists.txt",xo_project()); }
+    else if linux1 { put(products,"bled-app",result[0]);put(products,info["host"],dll); }
+    else { put(products,"bled-app.exe",result[0]);put(products,info["host"],dll); }
+    return [products,info];
+}

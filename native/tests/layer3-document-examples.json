@@ -1,0 +1,66 @@
+[
+  {
+    "language": "xslt",
+    "kind": "cell",
+    "targets": [
+      "html",
+      "python",
+      "javascript"
+    ],
+    "source": "<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\"><xsl:template match=\"/\"><table><tr><td colspan=\"~\">Total</td></tr></table></xsl:template></xsl:stylesheet>",
+    "operands": [
+      "7",
+      "8"
+    ],
+    "inputs": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "expected": [
+      [
+        [
+          7,
+          "Total"
+        ],
+        null,
+        null,
+        null,
+        [
+          7,
+          "Total"
+        ]
+      ],
+      [
+        [
+          8,
+          "Total"
+        ],
+        null,
+        null,
+        null,
+        [
+          8,
+          "Total"
+        ]
+      ]
+    ]
+  }
+]

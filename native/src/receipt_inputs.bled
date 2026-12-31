@@ -1,0 +1,83 @@
+// Check the bounded net-deduction receipts in repro/layer3_net_runtime.py
+// at Bled 08be9c29. This module does not run the named vendor runtimes.
+fn ns_version(id,label) {
+    if kind(label)!="str" || size(label)==0 || size(label)>4096 { return false; }
+    let prefix=get({"sas":"SAS ","rpg":"IBM i ILE RPG ","pli":"IBM Enterprise PL/I "},id,null);
+    if prefix==null || !front(label,prefix) { return false; }
+    let pos=size(prefix);let n=size(label);
+    if id=="pli" && front(slice(label,pos,n),"for z/OS ") { pos=pos+9; }
+    if id!="sas" && pos<n && byte(label,pos)==86 { pos=pos+1; }
+    let start=pos;
+    while pos<n && digit(byte(label,pos)) { pos=pos+1; }
+    if pos==start { return false; }
+    if id=="sas" {
+        if pos+1>=n || byte(label,pos)!=46 || !digit(byte(label,pos+1)) { return false; }
+        pos=pos+2;
+    }
+    while pos<n {
+        let b=byte(label,pos);if !az(b) && !digit(b) && b!=32 && b!=46 && b!=45 { return false; }
+        pos=pos+1;
+    }
+    return true;
+}
+fn ns_program(ctx,id,n,xs,ys) {
+    let profiles=ctx["profiles"];let forms=ctx["forms"];
+    let p=profiles["patterns"][id][0];
+    require(p["kind"]=="subtract","receipts: expected deduction input");
+    let original=p["before"]+ld_operand(p,n)+p["after"]+"\n";
+    let sql="BEGIN net := amount - "+text(n)+"; END;";
+    let origin=ingest_unit(profiles,"plsql",sql);
+    let targets=xt_request(ctx["config"],profiles,forms,{"unit":origin});
+    require(targets["kind"]=="subtract" && iu_equal(targets["args"],{"n":n}),
+        "receipts: different source plan");
+    let made=targets["outputs"][id];
+    for source in [original,made] {
+        let check=obs_request(profiles,forms,id,source,xs);
+        require(check["kind"]=="subtract" && iu_equal(check["args"],{"n":n}) && iu_equal(check["values"],ys),
+            "receipts: changed deduction "+id);
+    }
+    require(original==made,"receipts: output differs from authored deduction "+id);
+    return fingerprint(original);
+}
+fn ns_reference() {
+    let ctx={"config":json(asset("targets"),"receipt targets"),"profiles":ingest_profiles(),
+        "forms":json(asset("observations"),"receipt observations")};
+    let xs=[-1,0,6,7,8];let control=[-1073741824,-1,0,8,9,10,1073741824];
+    let pins=lc_reimport();let table={};
+    for id in sorted(keys(pins)) {
+        let hashes=[];let values=[];let extra=null;
+        for fee in [7,8,9] {
+            let inputs=if fee==9 { control } else { xs };let result=[];
+            for x in inputs { push(result,x-fee); }
+            let h=ns_program(ctx,id,fee,inputs,result);
+            if fee==9 {
+                extra={"deduction":9,"source_sha256":h,"output_sha256":h,
+                    "inputs":inputs,"source_values":result,"output_values":result};
+            } else { push(hashes,h);push(values,result); }
+        }
+        require(pins[id]==hashes,"receipts: canonical program differs "+id);
+        put(table,id,{"id":id,"kind":"subtract","method":"separate-run","source":hashes,"output":hashes,
+            "inputs_sha256":fingerprint(dump(xs)),"source_values":values,"output_values":values,"control":extra});
+    }
+    return table;
+}
+fn ns_validate(ref,records) {
+    require(kind(records)=="list" && size(records)<=3,"receipts: expected a list of up to three records");
+    let ids=[];
+    for r in records {
+        require(kind(r)=="map" && kind(get(r,"id",null))=="str" && has(ref,r["id"]),
+            "receipts: expected sas, rpg or pli");
+        let id=r["id"];require(!has(ids,id),"receipts: duplicate "+id);
+        let sample=clone(ref[id]);
+        for k in ["source_runtime","output_runtime"] {
+            require(ns_version(id,get(r,k,null)),"receipts: missing dialect or version in "+k);
+            put(sample,k,r[k]);
+        }
+        require(sorted(keys(sample))==sorted(keys(r)),"receipts: unexpected record fields "+id);
+        for k in keys(sample) {
+            require(iu_equal(sample[k],r[k]),"receipts: program or observation differs "+id+"/"+k);
+        }
+        push(ids,id);
+    }
+    return sorted(ids);
+}

@@ -1,0 +1,86 @@
+// The C17 adapter and value sources travel with the compiler. Project
+// generation is deterministic and never runs a compiler or the program.
+fn c17_values(directory) {
+    if directory!=null {
+        let root=scan_local(directory);
+        require(pathpart(root,"kind")=="directory","standalone: expected Bled value source directory");
+        return wv_generate(tool_files(root));
+    }
+    let stage=wv_inputs();
+    for name in words("calls decimal errors files maps numbers primitives storage strings") {
+        tool_add(stage,"values/src/"+name+".bled",asset("word_"+name),{});
+    }
+    return wv_finish(stage);
+}
+fn c17_recipe() {
+    return "cmake_minimum_required(VERSION 3.20)\n"+
+        "cmake_policy(SET CMP0091 NEW)\n"+
+        "project(BledApp LANGUAGES C)\n"+
+        "include(\"${CMAKE_CURRENT_SOURCE_DIR}/single.cmake\")\n"+
+        "set(app \"${CMAKE_CURRENT_SOURCE_DIR}\")\n"+
+        "bled_single_program(bled-app \"${app}/program.c\" \"${app}\" \"${app}\")\n"+
+        "install(TARGETS bled-app RUNTIME DESTINATION bin)\n"+
+        "install(FILES LICENSE Bled-NOTICE NOTICE Blood-MIT.txt DESTINATION licenses)\n";
+}
+fn c17_command(args) {
+    if get(args,1,"")=="seed" { return c17_seed(args); }
+    if get(args,1,"")=="source" { return c17_unit(args); }
+    require(size(args)>=5 && has(["tool","mock"],args[1]) && has(["--out","--compare"],args[-2]),
+        "standalone tool FILE.bled ... | tool --source-dir DIR | mock PROJECT [--values WORD_SOURCE_DIR] --out NEW_DIR | --compare DIR");
+    let dest=scan_local(args[-1]);let check=args[-2]=="--compare";let mode=args[1];
+    require(check || !exists(dest),"standalone: expected new directory");
+    let param=slice(args,2,-2);let src=null;
+    if size(param)>=3 && param[-2]=="--values" { src=param[-1];param=slice(param,0,-2); }
+    let ops=0;let program=null;
+    if mode=="tool" { program=tool_finish(c17_program(param)); }
+    else {
+        require(size(param)==1,"standalone mock expects one service");
+        let project=compile_folder(param[0]);ops=size(project["entries"]);program=mock_program(project)[1];
+    }
+    let impl=c17_values(src);let result=c17_source(program);
+    let products={"program.c":result[0],"values.inc":impl[0],"CMakeLists.txt":c17_recipe(),
+        "entry.c":asset("adapter_entry"),
+        "system.h":asset("adapter_system"),
+        "platform.h":asset("adapter_platform"),
+        "single.h":asset("adapter_single"),
+        "single.cmake":asset("adapter_cmake"),
+        "LICENSE":asset("bled_license"),"Bled-NOTICE":asset("bled_notice"),
+        "NOTICE":asset("native_notice"),"Blood-MIT.txt":asset("blood_mit")};
+    let counts={};let total=0;
+    for key in sorted(keys(products)) {
+        let length=size(products[key]);total=total+length;
+        require(length>0 && length<=33554432 && total<=100663296,"standalone: output limit");
+        put(counts,key,length);
+    }
+    let report={"format":"bled.standalone/1","mode":mode,"operations":ops,"approved":false,
+        "python_required":false,"vm_required":false,"cxx_required":false,"compiled":false,
+        "functions":result[1],"instructions":result[2],"literals":result[3],"builtin_calls":result[4],
+        "value_functions":impl[1],"value_sha256":fingerprint(impl[0]),"payload_sizes":counts};
+    put(products,"project.json",dump(report)+"\n");
+    if !check {
+        mkdir(dest);
+        for name in sorted(keys(products)) { write(dest+"/"+name,products[name]); }
+    }
+    native_compare(products,dest);
+    put(report,"compared",check);put(report,"matched",true);print(dump(report));return 0;
+}
+
+// For the source tree only. Both bootstrap files are ordinary source
+// text and are distributed alongside the parent project's notices.
+fn c17_seed(args) {
+    require(size(args)==5 && has(["--out","--compare"],args[3]),"standalone seed NATIVE_SOURCE_DIR --out NEW_DIR | --compare DIR");
+    let check=args[3]=="--compare";let dst=scan_local(args[4]);let root=scan_local(args[2]);
+    require(pathpart(root,"kind")=="directory" && (check || !exists(dst)),"standalone: seed root or destination");
+    let built=c17_source(seed_program(root));
+    let values=c17_values(root+"/values/src");
+    let payload={"seed.c":built[0],"values.inc":values[0]};
+    if !check {
+        mkdir(dst);
+        for name in keys(payload) { write(dst+"/"+name,payload[name]); }
+    }
+    native_compare(payload,dst);
+    print(dump({"format":"bled.bootstrap/1","compared":check,"functions":built[1],"instructions":built[2],
+        "seed_bytes":size(built[0]),"seed_sha256":fingerprint(built[0]),"value_sha256":fingerprint(values[0]),
+        "word_functions":values[1],"compiled":false,"approved":false,"notices_required":true}));
+    return 0;
+}

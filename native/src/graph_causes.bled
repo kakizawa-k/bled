@@ -1,0 +1,61 @@
+// The queue, distance and predecessor checks adapt Blood
+// pkg/graph/traversal.blood:332-363 and pkg/graph/graph.blood:485-520,
+// f3debcfbd7e3a89b7097d254384a85dd083634ef. Copyright (c) 2026 Anomaly.
+// MIT. See licenses/Blood-MIT.txt. Bled starts at multiple sources and
+// follows reversed dependency edges, so reconstruction is in caller order.
+fn numbered_cause_path(next,flags,k,start,limit) {
+    let n=size(next);let cursor=start;let path=[];
+    require(n==size(flags) && cursor>=0 && cursor<n,"graph: explanation origin");
+    if next[cursor]==-1 { return path; }
+    let steps=0;
+    while (flags[cursor]&k)==0 {
+        require(steps<n && steps<limit,"graph: cyclic explanation");
+        push(path,cursor);let previous=next[cursor];
+        require(previous>=0 && previous<n,"graph: missing predecessor");
+        cursor=previous;steps=steps+1;
+    }
+    require(next[cursor]==cursor,"graph: inconsistent source");push(path,cursor);
+    return path;
+}
+// Explain propagated graph flags. Reverse edges once, then start a breadth
+// first search at all vertices carrying a given bit. Input vertex order
+// and sorted adjacency lists break ties. Source vertices point to themselves.
+fn numbered_causes_bit(g,bit1,start) {
+    let nodes=g["nodes"];let users=g["requires"];let flags=g["flags"];
+    let pending=[];let next=[];let j=0;
+    for m in flags {
+        if (m&bit1)!=0 { push(pending,j);push(next,j); }
+        else { push(next,-1); }
+        j=j+1;
+    }
+    let direct=size(pending);let current=0;let depth=0;
+    while current<size(pending) {
+        let stop=size(pending);
+        while current<stop {
+            let id=pending[current];current=current+1;
+            for x in users[nodes[id]] {
+                let index1=number(x);
+                if next[index1]==-1 { put(next,index1,id);push(pending,index1); }
+            }
+        }
+        if size(pending)>stop { depth=depth+1; }
+    }
+    let report={"flag":bit1,"direct":direct,"reachable":size(pending),"max_distance":depth};
+    if start==null { put(report,"next",next);return report; }
+    let path=numbered_cause_path(next,flags,bit1,start,depth);
+    put(report,"path",path);return report;
+}
+fn numbered_causes(g,mask,origin) {
+    require(mask>0 && mask<=2147483647,"graph: expected a positive flag mask");
+    let n=size(g["nodes"]);let start=null;
+    if origin!=null { start=bl_int(origin,n-1,"graph: "); }
+    let bits=[];let bit1=1;
+    while bit1<=mask {
+        if (mask&bit1)!=0 { push(bits,bit1); }
+        bit1=bit1*2;
+    }
+    require(size(bits)*n<=1048576 && size(bits)*g["edges"]<=8388608,"graph: explanation exceeds work limit");
+    let reasons=[];
+    for item in bits { push(reasons,numbered_causes_bit(g,item,start)); }
+    return {"vertices":n,"edges":g["edges"],"mask":mask,"from":start,"reasons":reasons};
+}

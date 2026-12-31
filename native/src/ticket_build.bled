@@ -1,0 +1,83 @@
+// Compute required and optional expressions from each flow path.
+// Copy the two lists at a branch so appending a later step cannot change it.
+fn tg_walk(steps,must,may,paths) {
+    for step1 in steps {
+        let k=step1["op"];
+        if k=="authz" { push(must,step1["expr"]); }
+        else if k=="gate" { put(paths,"gate_"+step1["gate"],{"must":must+["c.audit_perm"],"may":[]}); }
+        else if k=="check" {
+            for name in step1["branches"] { put(paths,name,{"must":clone(must),"may":clone(may)}); }
+        } else if k=="set" && has(["rows","write"],step1["v"][0]) {
+            push(must,step1["v"][1]);
+        } else if k=="do" {
+            require(has(["audit","outbox","enqueue"],step1["v"][0]),"tickets: expected a declared effect");
+            push(must,step1["v"][1]);
+        } else if k=="for" {
+            for body in step1["do"] {
+                if body["op"]=="set" && has(["rows","write"],body["v"][0]) { push(may,body["v"][1]); }
+            }
+        } else if k=="if" {
+            tg_walk(step1["then"],clone(must),clone(may),paths);
+            tg_walk(step1["else"],clone(must),clone(may),paths);
+        } else if k=="fail" || k=="end" {
+            put(paths,step1["branch"],{"must":clone(must),"may":clone(may)});
+        }
+    }
+}
+fn tg_branches(op,paths,role) {
+    let out=[{"key":"gate_g1","by":"gate","gate":"g1","audit":"c.unauth",
+        "must":["c.ctx"],"may":["c.audit_auth"],"built":true}];
+    if role!=null {
+        push(out,{"key":"gate_g2","by":"gate","gate":"g2","audit":"c.permission_denied",
+            "must":paths["gate_g2"]["must"],"may":[],"built":true});
+    }
+    for name in keys(op["branches"]) {
+        let d={"key":name};merge(d,op["branches"][name]);
+        require(has(paths,name),"tickets: missing flow branch "+name);
+        put(d,"must",paths[name]["must"]);put(d,"may",paths[name]["may"]);put(d,"built",true);
+        if !has(d,"audit") { put(d,"audit",null); }
+        push(out,d);
+    }
+    return out;
+}
+fn tg_build(op) {
+    let n=op["n"];require(n>=1 && n<=14,"tickets: operation number");
+    let cid="op_0000000c"+hex(pack(n,1));let role=get(op,"role",null);
+    let gates=[{"key":"g1","kind":"login","from":["session"],"change":"same"}];
+    let steps=[];let exprs=[];
+    if role!=null {
+        push(gates,{"key":"g2","kind":"role","roles":tg_role(role),"from":["session"],"change":"same"});
+        push(steps,{"op":"authz","expr":"authz_facts","gates":["g2"]});
+        push(steps,{"op":"gate","gate":"g2"});push(exprs,tg_authz(role));
+    }
+    push(steps,tg_assign("user",["ctx"]));
+    for item in op["steps"] {
+        if item["op"]=="set" && item["to"]=="user" { continue; }
+        push(steps,item);
+    }
+    let paths={};tg_walk(steps,["c.ctx"],[],paths);
+    let branches=tg_branches(op,paths,role);
+    exprs=exprs+clone(op["exprs"]);let slot=0;let nums={};
+    for e in exprs {
+        slot=slot+1;put(e,"slot",slot);put(nums,e["key"],9999+slot);
+        if e["rw"]=="w" { put(e,"roles",if role!=null { tg_role(role) } else { ["requester","agent","admin"] }); }
+    }
+    let title=op["method"]+" "+op["path"];
+    let body=false;for field in op["fields"] { if field["in"]=="body" { body=true; } }
+    let media=if body { "json" } else { "none" };let limit=if body { 4096 } else { 0 };
+    let c={"form":"bled-contract/2","id":cid,"rev":1,"kind":op["kind"],"title":title,"block":"tickets","expr_base":10000,
+        "trigger":{"type":"http","method":op["method"],"path":op["path"]},
+        "origin":{"relation":"copy","ledger_id":"op:"+title,"ledger_digest":"0000000000000000","handler":null,
+            "file":null,"line":null,"lines":null,"run_records":[]},
+        "input":{"dialect":"strict","body":{"media":media,"required":body,"extra":"ignore","max_bytes":limit},
+            "fields":op["fields"]},
+        "gates":gates,"texts":get(op,"texts",{}),"audits":get(op,"audits",{}),"exprs":exprs,"branches":branches,
+        "outputs":{"ok":{"media":"json","open":false,"fields":op["out"]}},
+        "egress":[],"enqueues":[],"idempotency":get(op,"idem",{"mode":if op["kind"]=="read" { "na" } else { "none" }}),
+        "limits":{"time_ms":4000,"mem_kb":256,"req_bytes":8192,"resp_bytes":262144,"db_calls":16},
+        "parts":[],"filled":{"input":"machine","gates":"machine","exprs":"machine","branches":"machine",
+            "outputs":"machine","effects":"machine","limits":"default"},"unknown":[],"accept":[]};
+    let flow={"form":"bled-figure/1","contract":cid,"contract_rev":1,"frame":"http_tx1",
+        "main":{"steps":steps},"procs":[],"filled":"machine","unknown":[],"differs":[]};
+    return {"contract":c,"flow":flow,"numbers":nums};
+}

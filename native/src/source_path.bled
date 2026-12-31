@@ -1,0 +1,20 @@
+// Local paths and bounded reads shared by the compiler and the C17 bootstrap.
+fn scan_local(input) {
+    let path=replace(input,"\\","/");
+    require(size(path)>0 && !front(path,"//") && find(path,":",2)<0 && !front(path,":"),"scan: expected local path");
+    let p=pathpart(input,"absolute");
+    if pathpart(p,"name")=="" { p=pathpart(p,"parent"); }
+    let cur=pathpart(p,"parent");let seen=0;let chain=[];
+    while cur!="" {
+        push(chain,cur);let parent=pathpart(cur,"parent");
+        if parent==cur { break; }cur=parent;seen=seen+1;
+        require(seen<=256,"scan: path depth");
+    }
+    while size(chain)>0 { require(pathpart(pop(chain),"kind")=="directory","scan: unknown or linked parent"); }
+    return p;
+}
+fn sv_path(path,limit) {
+    let name=scan_local(path);
+    require(pathpart(name,"kind")=="file" && pathpart(name,"length")<=limit,"runtime: file type or size");
+    let raw=read(name);require(size(raw)<=limit,"runtime: input size");return raw;
+}

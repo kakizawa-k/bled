@@ -1,0 +1,231 @@
+// Decode handler semantics from BLEX instructions. Addresses in a BLEX image
+// point into the combined library and operation data. Do not read emitter state.
+fn binary_text(ctx,address,n) {
+    let p=ctx["p"];let offset=address-p["L"];
+    require(offset>=0 && n>=0 && offset+n<=size(p["data"]),"conform literal outside data");
+    return utf8(sliceat(p["data"],offset,n));
+}
+fn walk_header(ctx) {
+    let p=ctx["p"];let c=ctx["c"];let ins=p["ins"];
+    require(size(p["roots"])>1,"conform missing handler");
+    let end=p["roots"][1];let method=null;let parts=[];let handler=null;let i=0;
+    let nparams=0;
+    while i<end {
+        let r=ins[i];let k=r[0];let name="";
+        if k==43 { name=ctx["lib"][r[1]][0]; }
+        if k==35 || name=="route" {
+            require(i>=2 && ins[i-1][0]==6 && ins[i-2][0]==6,"conform route shape");
+            let literal1=binary_text(ctx,ins[i-2][1],ins[i-1][1]);
+            if k==35 { push(parts,literal1); }
+            else { require(method==null,"conform duplicate method");method=literal1; }
+        }
+        if name=="set_path" { nparams=nparams+1; }
+        if k==41 { require(handler==null,"conform multiple handlers");handler=r[1]; }
+        i=i+1;
+    }
+    require(handler==end && ins[end][1]==256,"conform HTTP handler signature");
+    let expected=[];let path=c["trigger"]["path"];
+    for name in ctx["params"] {
+        let m=split(path,"{"+name+"}");
+        require(size(m)==2,"conform path arguments");
+        if size(m[0])>0 { push(expected,m[0]); }path=m[1];
+    }
+    if size(path)>0 { push(expected,path); }
+    if method!=c["trigger"]["method"] {
+        return {"difference":{"info":ex_pair("method","The HTTP method differs.","HTTP メソッドが異なります。"),"where":"contract.trigger.method"}};
+    }
+    if parts!=expected || nparams!=size(ctx["params"]) {
+        return {"difference":{"info":ex_pair("route","The route or its parameter count differs.","経路またはパス引数の個数が異なります。"),"where":"contract.trigger.path"}};
+    }
+    return {"handler":handler};
+}
+fn binary_handle(ctx,v) {
+    if kind(v)!="int" { return v; }
+    let p=ctx["p"];let off=v-p["L"];
+    if off==64 { return ["c",null]; }
+    if off==80 || off==96 { return ["c",off==96]; }
+    if off>=0 && off+12<=size(p["data"]) && unpack(p["data"],off,4)==3 {
+        return ["c",walk_word(unpack(p["data"],off+8,4))];
+    }
+    if v==0 { return ["ptr",0]; }
+    fail("unmodeled BLEX value handle");
+}
+fn binary_param(ctx,s,ptr) {
+    let w=[];let i=0;
+    while i<12 { push(w,s["mem"][text(ptr+4*i)]);i=i+1; }
+    let field=binary_text(ctx,w[1],w[2]);
+    let opts=[];
+    for val in slice(w,6,12) { push(opts,binary_handle(ctx,val)); }
+    observe(s,["param",w[0],field,w[3],w[4],w[5],opts]);
+    return ["in",field];
+}
+fn binary_db(ctx,s,name,a) {
+    let no=text(a[0]);
+    require(has(ctx["p"]["stmts"],no) && has(ctx["names"],no),"conform undeclared expression");
+    let key=ctx["names"][no];let list1=a[1];
+    require(list1[0]=="list","conform argument container");
+    let args=clone(list1[1]);
+    require(size(args)==ctx["p"]["stmts"][no],"conform DB arity");
+    if name=="x_rows" {
+        let data=ctx["p"]["data"];let off=a[2]-ctx["p"]["L"];
+        let cols=[];let i=0;require(a[3]<=16384 && off>=0,"conform column limits");
+        while i<a[3] {
+            let typ=byte(data,off);let len=byte(data,off+1);
+            push(cols,[utf8(sliceat(data,off+2,len)),typ]);
+            off=off+2+len;i=i+1;
+        }
+        observe(s,["call","rows",key,args,cols]);return ["rows",key,args];
+    }
+    if name=="x_run" { observe(s,["call","run",key,args,[]]);return ["auth",key]; }
+    observe(s,["call","exec",key,args,[]]);return ["exec",key,args];
+}
+fn binary_lib(ctx,s,name,a) {
+    if name=="v_lit" { return ["c",binary_text(ctx,a[0],a[1])]; }
+    if name=="v_int" {
+        if kind(a[0])=="int" { return ["c",walk_word(a[0])]; }
+        return ["int",a[0]];
+    }
+    if name=="v_flit" { return ["c",decimal(binary_text(ctx,a[0],a[1]))]; }
+    if name=="v_list" { return ["list",[]]; }
+    if name=="v_dict" { return ["dict",[]]; }
+    if name=="v_push" {
+        require(a[0][0]=="list","conform list builder");
+        push(a[0][1],binary_handle(ctx,a[1]));return null;
+    }
+    if name=="v_dset" {
+        require(a[0][0]=="dict","conform dict builder");
+        push(a[0][1],[binary_handle(ctx,a[1]),binary_handle(ctx,a[2])]);return null;
+    }
+    if name=="v_setitem" { observe(s,["setitem",binary_handle(ctx,a[0]),binary_handle(ctx,a[1]),binary_handle(ctx,a[2])]);return null; }
+    if name=="ctx_get" { return ["ctx"]; }
+    if name=="rv_ipstr" { return ["ip"]; }
+    if name=="rv_ridstr" { return ["rid"]; }
+    if name=="req_path" { return ["req","path",a[0]]; }
+    if name=="req_query" { return ["req","query",binary_text(ctx,a[0],a[1]),a[2]]; }
+    if name=="req_header" { return ["req","header",binary_text(ctx,a[0],a[1])]; }
+    if name=="param_conv" { return binary_param(ctx,s,a[0]); }
+    if name=="verr_flush" { observe(s,["check"]);return null; }
+    if name=="verr_add" { observe(s,["validation",binary_text(ctx,a[0],a[1]),binary_text(ctx,a[2],a[3])]);return null; }
+    if name=="body_pre" { let body=["body",a[0]];observe(s,body);return body; }
+    if name=="body_is_dict" { return ["bodydict",a[0]]; }
+    if name=="bchk" {
+        observe(s,["field",a[0],binary_text(ctx,a[1],a[2]),binary_text(ctx,a[3],a[4]),a[5],a[6],a[7]]);return null;
+    }
+    if name=="x_rows" || name=="x_exec" || name=="x_run" { return binary_db(ctx,s,name,a); }
+    if name=="cell_true" { require(a[0][0]=="auth","conform gate facts");return ["gate",a[1],a[0][1]]; }
+    if name=="app_err" {
+        observe(s,["error",a[0],binary_text(ctx,a[1],a[2]),binary_handle(ctx,a[3]),binary_handle(ctx,a[4])]);
+        put(s,"error",true);return ["c",null];
+    }
+    if name=="v_getattr" { return ["ga",binary_handle(ctx,a[0]),binary_text(ctx,a[1],a[2])]; }
+    if name=="v_getattr_d" { return ["gad",binary_handle(ctx,a[0]),binary_text(ctx,a[1],a[2]),binary_handle(ctx,a[3])]; }
+    if name=="v_getitem" { return ["gi",binary_handle(ctx,a[0]),binary_handle(ctx,a[1])]; }
+    if name=="v_slice" { return ["sl",binary_handle(ctx,a[0]),binary_handle(ctx,a[1]),binary_handle(ctx,a[2])]; }
+    if name=="v_neg" { return ["neg",binary_handle(ctx,a[0])]; }
+    if name=="v_str_of" { return ["str",binary_handle(ctx,a[0])]; }
+    if name=="v_first" { return ["first",binary_handle(ctx,a[0])]; }
+    if name=="v_col0" { return ["col0",binary_handle(ctx,a[0])]; }
+    if name=="v_concat" { return ["fstr",a[0][1]]; }
+    if name=="v_iter" { return ["iter",binary_handle(ctx,a[0])]; }
+    if name=="v_list_len" { return ["len",a[0]]; }
+    if name=="v_list_get" { return ["elem",a[0],a[1]]; }
+    if name=="v_leni" { return ["leni",binary_handle(ctx,a[0])]; }
+    if name=="v_is_none" { return ["isnone",binary_handle(ctx,a[0])]; }
+    if name=="v_isinstance" { return ["isinst",binary_handle(ctx,a[0]),a[1]]; }
+    if name=="v_list_in" { return ["list_in",binary_handle(ctx,a[0]),binary_handle(ctx,a[1])]; }
+    if name=="v_truthy" { return ["truthy",binary_handle(ctx,a[0])]; }
+    if name=="v_bool" {
+        if kind(a[0])=="int" { return ["c",a[0]!=0]; }
+        return ["bool",a[0]];
+    }
+    if name=="v_builtin" { return ["builtin",a[0],a[1]]; }
+    if name=="v_add" { return ["bin","+",binary_handle(ctx,a[0]),binary_handle(ctx,a[1])]; }
+    if front(name,"m_") {
+        let meth=slice(name,2,size(name));let obj=binary_handle(ctx,a[0]);let vs=a[1][1];
+        observe(s,["method",meth,obj,vs]);return ["result",meth,obj,vs];
+    }
+    let cmp={"v_eq":"==","v_ne":"!=","v_lt":"<","v_gt":">","v_le":"<=","v_ge":">=","v_in":"in"};
+    if has(cmp,name) { return ["cmp",cmp[name],binary_handle(ctx,a[0]),binary_handle(ctx,a[1])]; }
+    fail("unmodeled BLEX library call "+name);
+}
+fn sym_pop(st,n) {
+    let a=[];let i=0;
+    while i<n { push(a,pop(st));i=i+1; }
+    return reverse(a);
+}
+fn walk_binary(ctx,s,root) {
+    put(s,"mem",{});
+    walk_run(ctx,s,root,vm_locals(),get(s,"arguments",[]),-1);
+}
+// A positive stop is used only for the bounded prefix experiment. It is
+// always the address of a library call, before consuming its arguments.
+fn walk_run(ctx,s,ip,locs,st,stop) {
+    let p=ctx["p"];let ins=p["ins"];let frames=[];
+    while true {
+        walk_tick(s);
+        let row=ins[ip];put(ctx["covered"],text(ip),true);
+        let k=row[0];let v=row[1];ip=ip+1;
+        if k==40 { continue; }
+        if k==6 { push(st,v);continue; }
+        if k==10 { push(st,locs[v]);continue; }
+        if k==11 { put(locs,v,pop(st));continue; }
+        if k==7 { pop(st);continue; }
+        if k==1 { ip=v;continue; }
+        if k==2 || k==3 {
+            let test=pop(st);
+            if kind(test)=="list" && test[0]=="gad" { test=["nz",test]; }
+            if choose_path(s,test)==(k==3) { ip=v; }
+            continue;
+        }
+        if k==12 { let b=pop(st);let a=pop(st);push(st,u32(a+b));continue; }
+        if k==24 {
+            let b=pop(st);let a=pop(st);
+            if kind(b)=="list" && b[0]=="len" { push(st,["loop",a,b[1]]); }
+            else { push(st,["ltu",a,b]); }
+            continue;
+        }
+        if k==25 {
+            let term=pop(st);
+            if kind(term)=="int" { push(st,flag(term==0)); }
+            else if term[0]=="invert" { push(st,term[1]); }
+            else { push(st,["invert",term]); }
+            continue;
+        }
+        if k==29 {
+            let value=pop(st);let addr=pop(st)+v;
+            if addr==p["L"]+20 { put(s,"status",value); }
+            else {
+                require(addr>=p["L"]+256 && addr+4<=p["L"]+size(p["data"]),"unmodeled BLEX memory write");
+                put(s["mem"],text(addr),value);
+            }
+            continue;
+        }
+        if k==43 {
+            if ip-1==stop {
+                require(size(frames)==0 && !has(s,"error"),"segments: unexpected return frame");
+                put(s,"steps",s["steps"]-1);put(s,"paused",true);return;
+            }
+            let sig=ctx["lib"][v];let args=sym_pop(st,sig[1]);
+            let res=binary_lib(ctx,s,sig[0],args);
+            if sig[2]==1 { push(st,res); }
+            else { require(sig[2]==0,"unmodeled library returns"); }
+            continue;
+        }
+        if k==41 {
+            require(size(frames)<64 && ins[v][0]==40 && (ins[v][1]>>8)==1,"unmodeled nested call");
+            let params=sym_pop(st,ins[v][1]&255);let args=[];
+            for a in params { push(args,binary_handle(ctx,a)); }
+            if has(s,"invocations") { push(st,pp_result(s,v,args));continue; }
+            observe(s,["enter",args]);push(frames,[ip,st,locs]);
+            ip=v;st=params;locs=vm_locals();continue;
+        }
+        if k==42 {
+            let value=binary_handle(ctx,pop(st));
+            if has(s,"error") { require(value==["c",null],"unmodeled error return");return; }
+            if size(frames)==0 { observe(s,["return",s["status"],value]);return; }
+            observe(s,["leave",value]);
+            let frame1=pop(frames);ip=frame1[0];st=frame1[1];locs=frame1[2];push(st,value);continue;
+        }
+        fail("unmodeled BLEX instruction "+text(k));
+    }
+}

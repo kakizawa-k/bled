@@ -1,0 +1,52 @@
+// Rule identifiers and scope from bled/figures/wf_rules.py at 08be9c29.
+// This catalogue is separate from the 132 operation diagnostics.
+fn fgh_rows(lang) {
+    let items=[
+        ["R0_contract_shape","The contract has an invalid shape.","Check the types of id, trigger, exprs, egress and enqueues with contract check.","契約の構造が不正です。","contract check で id、trigger、exprs、egress、enqueues の型を確認してください。"],
+        ["R1_exists","The contract names a block missing from the org figure.","Check the block name against the org figure and declare the intended block.","契約が指定したブロックが組織図にありません。","ブロック名を照合し、必要なブロックを組織図に記載してください。"],
+        ["R1_leaf","The operation belongs to a block with children.","Place the operation in its responsible leaf block.","操作の所属先に子ブロックがあります。","担当の末端ブロックに操作を移してください。"],
+        ["R1_consistent","The contract and the org figure assign different blocks.","Make the operation's block agree with the reviewed contract.","契約と組織図で所属先が異なります。","操作の所属先を確認し、契約と組織図を合わせてください。"],
+        ["R1_op_listed","The operation is not in the org figure.","Match the method, path and block to the contract and regenerate the org figure.","組織図に操作がありません。","契約のメソッド、パスと所属先を確認し、組織図を再生成してください。"],
+        ["R1_op_has_contract","An operation in the org figure lacks a contract.","Include all operation contracts in the check and remove obsolete entries.","組織図の操作に対応する契約がありません。","検査に全契約を含め、不要になった操作を組織図から取り除いてください。"],
+        ["R1_block_used","A leaf block has no operation or table to manage.","Confirm the intended owner or remove the unused block.","操作も表も担当しない末端ブロックがあります。","担当先を確認し、不要なブロックを取り除いてください。"],
+        ["R2_unknown_table","A contract uses a table missing from the relation figure.","Check the table name and record its owner in the relation figure.","契約で使う表が関係図にありません。","表の名前を照合し、所有ブロックを関係図に記載してください。"],
+        ["R2_write_owner","The writer is outside the table's owning block.","Move the write to the owner and confirm the data boundary.","書き込み元が表の所有ブロックの外にあります。","表の所有者に書き込みを担当させ、データの境界を確認してください。"],
+        ["R2_write_link","The relation figure lacks the required write permission.","Review the intended direction and write_allowed on the link. Remove unintended writes.","関係図に必要な書き込み許可がありません。","リンクの向きと write_allowed の設定を確認し、意図しない書き込みを取り除いてください。"],
+        ["R2_read_owner","The reader is outside the table's owning block.","Perform the read in the owner block or review the declared relationship.","読み取り元が表の所有ブロックの外にあります。","所有ブロックで読み取るか、宣言した関係を確認してください。"],
+        ["R2_read_link","The relation figure lacks the required read permission.","Check link direction and read_allowed against the intended access policy.","関係図に必要な読み取り許可がありません。","意図した権限とリンクの向き、read_allowed の設定を照合してください。"],
+        ["R2_table_used","A declared table is absent from every contract.","Include all contracts and remove obsolete table declarations.","どの契約にも現れない表があります。","検査に全契約を含め、不要になった表の宣言を取り除いてください。"],
+        ["R2_link_used","A cross-block relationship has no matching access.","Check all contracts and remove the unused relationship.","ブロック間の関係に対応するアクセスがありません。","全契約を確認し、使わない関係を取り除いてください。"],
+        ["R2_own_write","An ordinary write must belong to the table's owner.","Move this write to the owning block. A link alone cannot authorize it.","通常の書き込みは表の所有ブロックが担当します。","所有ブロックに書き込みを移してください。リンクの追加だけでは許可されません。"],
+        ["R3_dest_listed","An outbound destination is missing from the correlation figure.","Check the destination and list only reviewed recipients and fields.","外部出力先が相関図にありません。","出力先を確認し、確認済みの送信先と項目だけを記載してください。"],
+        ["R3_party_used","A declared recipient is unused.","Check all outbound declarations and remove unused recipients.","使われていない送信先があります。","各契約の外部出力を確認し、不要な送信先を取り除いてください。"],
+        ["R4_job_listed","The dependency figure lacks the named job.","Check the queued job name and the corresponding task declaration.","依存関係図に対象の仕事がありません。","登録する仕事の名前とタスクの宣言を照合してください。"],
+        ["R4_edge_listed","A task calls an undeclared successor.","Compare the enqueue with the calling task's calls list and correct the discrepancy.","タスクの呼び出し先が宣言されていません。","仕事の登録先と呼び出し元の calls を照合し、差異を直してください。"],
+        ["R4_acyclic","The job graph contains a cycle.","Review the sequence of enqueues and remove the edge that closes the cycle.","仕事の呼び出しが循環しています。","仕事を登録する順序を確認し、循環する呼び出しを取り除いてください。"],
+        ["R4_limit","The job chain exceeds its limit.","Shorten the chain and check max_chain_len in the dependency figure.","仕事の連鎖が上限を超えています。","連鎖を短くして、依存関係図の max_chain_len を確認してください。"],
+        ["R4_task_used","A declared task is unreachable.","Review the entry jobs and remove unreachable tasks.","到達できないタスクがあります。","起点となる仕事を確認し、到達しないタスクを取り除いてください。"],
+        ["R4_no_cycle_off","The dependency figure permits cycles.","Set no_cycle to true and check that the task graph is acyclic.","依存関係図が循環を許しています。","no_cycle を true にし、仕事が循環しないことを確かめてください。"]
+    ];
+    let rows={};
+    for item in items {
+        let code=item[0];let label=lower(code);let what=cli_say(lang,item[1],item[3]);let fix=cli_say(lang,item[2],item[4]);
+        require(!has(rows,label) && size(what)>0 && size(fix)>0,"figures: duplicate or empty explanation");
+        put(rows,label,{"code":code,"what":what,"fix":fix});
+    }
+    require(size(rows)==23,"figures: incomplete explanations");return rows;
+}
+fn fgh_line(row,lang) {
+    return row["code"]+"  "+row["what"]+cli_say(lang," [fix: "," [直し方　")+row["fix"]+"]";
+}
+fn fgh_command(args) {
+    let code="";let i=2;
+    if size(args)>i && !front(args[i],"--") { code=lower(args[i]);i=i+1; }
+    let opts=cli_options(slice(args,i,size(args)),{"--lang":"maybe","--json":"flag"});
+    let lang=cli_language(opts);let rows=fgh_rows(lang);let list1=[];
+    if code!="" {
+        require(has(rows,code),"figures: unknown rule"+spelling_hint(code,keys(rows)));
+        push(list1,rows[code]);
+    } else { for name in sorted(keys(rows)) { push(list1,rows[name]); } }
+    if has(opts,"--json") { print(dump(if code!="" { list1[0] } else { list1 })); }
+    else { for row in list1 { print(fgh_line(row,lang)); } }
+    return 0;
+}

@@ -1,0 +1,141 @@
+// Reuse a private buffer for bytes(source) at a proven last use.
+// Never consume a borrowed value: check both the future control flow
+// and the runtime owner count. The original three instructions remain.
+fn fr_plan(im,f,points,i) {
+    let body=f["code"];let at=i*5;let end1=f["size"];
+    if i+3>=end1 || byte(body,at)!=1 || byte(body,at+5)!=10 || byte(body,at+10)!=2 ||
+        im["pool"][unpack(body,at+6,4)]!="bytes" || get(im["primitives"],"bytes",0)!=1 ||
+        has(points,text(i+1)) || has(points,text(i+2)) { return null; }
+    let src=unpack(body,at+1,4);let dst=unpack(body,at+11,4);
+    if src>=f["locals"] || dst>=f["locals"] { return null; }
+    if src!=dst {
+        // Conservative bounded liveness. An iterator reads two slots.
+        // A jump to the old prefix could re-read the consumed local.
+        if end1-i>1024 { return null; }
+        at=at+15;
+        while at<size(body) {
+            let op=byte(body,at);let n=unpack(body,at+1,4);
+            if (op==1 && n==src) || (op==18 && (n==src || n+1==src)) ||
+                (op>=12 && op<=15 && n<i+3) { return null; }
+            at=at+5;
+        }
+    }
+    return {"index":src,"dst":dst,"sum": -1,"reserve":1,"scratch":1,"slots":{}};
+}
+fn fr_emit(d,f,p,pc,jumps) {
+    let code=buffer(0);let before=size(d["code"]);let slow=[];let linux=d["sysv"];
+    let work={"loops":d["loops"],"code":code,"start":d["start"]+before,"sysv":linux};
+    let scratch=pack(8*f["locals"],4);
+    let src=pack(8*p["index"],4);let dst=pack(8*p["dst"],4);let same=src==dst;
+    il_frame(work,f,p,slow);
+    // At the empty operand stack, check all three ticks before any write.
+    append(code,unhex("4983fa03"));il_jump(work,"0f82",slow);
+    if !same { append(code,unhex("4983bb")+dst+unhex("00"));il_jump(work,"0f85",slow); }
+    append(code,unhex("4885c9"));il_jump(work,"0f84",slow);
+    append(code,unhex("f6c103"));il_jump(work,"0f85",slow);
+    let off=pack(if linux { 0 } else { 32 },1);
+    append(code,unhex("4c895c24")+off+unhex("48c1e902"));
+    if linux { append(code,unhex("4889cf")); }
+    il_rel(work,"e8",d["loops"]["length"]);
+    append(code,unhex("483d20000000"));il_jump(work,"0f82",slow);
+    append(code,unhex("483d00000010"));il_jump(work,"0f87",slow);
+    append(code,unhex("4c8b5c24")+off+unhex("498983")+scratch+unhex(if linux { "498bbb" } else { "498b8b" })+src);
+    if linux { append(code,unhex("48c1ef0231f64889c2b901000000")); }
+    else { append(code,unhex("48c1e90231d24989c041b901000000")); }
+    il_rel(work,"e8",d["loops"]["span"]);
+    // [tag=buffer, owners=1, logical bytes, no metadata]. The buffer
+    // length must fit the checked span, excluding its header.
+    append(code,unhex("4c8b5c24")+off+unhex("498b8b")+scratch+unhex("4883e92048394810"));il_jump(work,"0f87",slow);
+    append(code,unhex("48833807"));il_jump(work,"0f85",slow);
+    append(code,unhex("4883780801"));il_jump(work,"0f85",slow);
+    append(code,unhex("4881781000000002"));il_jump(work,"0f87",slow);
+    append(code,unhex("4883781800"));il_jump(work,"0f85",slow);
+    // No allocation, call, or possible failure beyond this point.
+    append(code,unhex("48c70004000000"));
+    if !same {
+        append(code,unhex("498b8b")+src+unhex("49898b")+dst);
+        append(code,unhex("49c783")+src+zeros(4));
+    }
+    il_state(work,"4c8b15",7);append(code,unhex("4983ea03"));il_state(work,"4c8915",7);
+    append(code,d["jmp"]);push(jumps,[before+size(code)-4,pc+3]);il_patch(work,slow);
+    require(size(code)<=512,"buffer freeze: emitted size");
+    append(d["code"],bytes(code));put(d,"loop_bytes",d["loop_bytes"]+size(code));
+    let stats=get(d,"reductions",{});put(stats,"freeze",get(stats,"freeze",0)+1);put(d,"reductions",stats);
+}
+
+fn fr_trial(body,want) {
+    let im=ti_load(dk_image("fn main(args) { let a=buffer(4);let b=null;let i=0;"+body+"return i; }"));
+    let f=im["functions"][0];let points=vp_targets(f);let found=0;let emitted=0;let branches=0;let i=0;
+    while i<f["size"] {
+        let p=fr_plan(im,f,points,i);
+        if p!=null {
+            found=found+1;
+            for address in [i+1,i+2] {
+                let blocked=vp_targets(f);put(blocked,text(address),true);
+                require(fr_plan(im,f,blocked,i)==null,"freeze: interior target");
+                branches=branches+1;
+            }
+            for sysv in [false,true] {
+                let d={"sysv":sysv,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                    "code":buffer(0),"jmp":unhex("e900000000"),"loop_count":0,"loop_bytes":0};
+                let jumps=[];fr_emit(d,f,p,i,jumps);
+                require(d["reductions"]["freeze"]==1 && d["loop_bytes"]==size(d["code"]) &&
+                    size(d["code"])<=512 && jumps==[[size(d["code"])-4,i+3]],"freeze: commit edge");
+                emitted=emitted+1;
+            }
+        }
+        i=i+1;
+    }
+    require(found==want,"freeze: selection "+body);return [found,emitted,branches];
+}
+// Test the final branch displacement as well as the candidate list.
+// A last-use Load following a loop exit must land on the first guard.
+fn fr_edge() {
+    let src="fn main(args) { let a=buffer(4);let i=1;while i { i=i-1; } let b=bytes(a);return size(b); }";
+    let im=ti_load(dk_image(src));let count=0;let iat={};
+    for name in words("startup Begin End Enter Abort Return Const Load Store Drop Tick Host False Binary .checked-pair") {
+        put(iat,name,16384);
+    }
+    for linux in [false,true] {
+        let ro={"iat":iat,"sysv":linux,"unwind":1024,"pool":8192,
+            "loops":{"state":4096,"get":8192,"length":8208,"span":8224}};
+        let output=dx_emit(im,ro,65536,64);let code=output["code"];
+        require(output["reductions"]["freeze"]==1,"freeze: exit candidate");
+        let at=find(code,unhex("0f85"),output["main_size"]);
+        require(at>=0 && at+6<=size(code),"freeze: missing conditional exit");
+        let dest=at+6+unpack(code,at+2,4);
+        let first=unhex(if linux { "488b3d" } else { "488b0d" })+pack(4096+128+32-65536-dest-7,4);
+        require(dest>=at+6 && dest+7<=size(code) && slice(code,dest,dest+7)==first,"freeze: target skips guard");
+        count=count+1;
+    }
+    return count;
+}
+fn fr_self() {
+    let accepted=0;let skipped=0;let emitted=0;let blocked=0;
+    for body in [
+        "b=bytes(a);i=size(b);",
+        "a=bytes(a);i=size(a);",
+        "let c=bytes(a);i=size(c);",
+        "b=bytes(a);while i<size(b) { i=i+1; }",
+        "let c=a;b=bytes(a);append(c,\"more\");i=size(b);",
+        "if i==0 { b=bytes(a); } i=size(b);"
+    ] {
+        let r=fr_trial(body,1);
+        accepted=accepted+r[0];emitted=emitted+r[1];blocked=blocked+r[2];
+    }
+    for body in [
+        "b=bytes(a);append(a,\"x\");",
+        "b=bytes(a);i=size(a);",
+        "b=bytes(a);if i>0 { i=byte(a,i); }",
+        "while i<2 { b=bytes(a);i=i+1; }",
+        "b=bytes(a);b=a;",
+        "print(bytes(a));",
+        "bytes(a);",
+        "b=bytes(buffer(2));",
+        "b=bytes(\"literal\");",
+        "b=slice(a,0,1);",
+        "b=size(a);",
+        "b=bytes(a)+\"end\";"
+    ] { fr_trial(body,0);skipped=skipped+1; }
+    return {"selected":accepted,"emitted":emitted,"excluded":skipped,"branches":blocked,"targets":fr_edge()};
+}

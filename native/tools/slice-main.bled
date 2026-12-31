@@ -1,0 +1,44 @@
+// Entry point for a generated Bled byte-slice trial. The dispatcher is
+// generated with the code, accepts only numbered study cases and never
+// interprets text as source. Arguments in batch form have JSON types.
+fn study_arg(v,tag,cli) {
+    if tag=="[u8]" {
+        require(kind(v)=="str" && size(v)<=8192,"bytes require at most 8192 hex digits");
+        return unhex(v);
+    }
+    if tag=="str" {
+        require(kind(v)=="str" && size(v)<=4096 && isutf8(v),"string argument");return v;
+    }
+    if !cli { return v; }
+    if tag=="bool" { require(v=="true" || v=="false","expected true or false");return v=="true"; }
+    require(tag=="u64" || tag=="u8","unsupported case type");
+    require(size(v)>0 && size(v)<=10,"expected up to ten decimal digits");
+    let n=0;let i=0;
+    while i<size(v) {
+        let c=byte(v,i);require(digit(c),"expected decimal digit");n=n*10+c-48;i=i+1;
+    }
+    return n;
+}
+fn study_one(row,cli) {
+    require(kind(row)=="list" && size(row)>0 && size(row)<=9,"expected id and arguments");
+    let id=study_arg(row[0],"u64",cli);require(kind(id)=="int" && id>=0 && id<145375,"invalid id");
+    return study_apply(id,slice(row,1,size(row)),cli);
+}
+fn study_call(row,cli) {
+    let result=attempt study_one(row,cli);
+    if !result["ok"] { return result; }
+    let ok=result["value"];
+    return {"id":ok[0],"ok":true,"type":ok[1],"value":ok[2]};
+}
+fn main(args) {
+    if get(args,0,"")=="--batch" {
+        require(size(args)==2,"--batch FILE.json");
+        let data=read(args[1]);require(size(data)<=1048576,"batch exceeds 1 MiB");
+        let rows=json(data,"cases");require(kind(rows)=="list" && size(rows)<=512,"expected up to 512 cases");
+        let out=[];
+        for row in rows { push(out,study_call(row,false)); }
+        print(dump(out));return 0;
+    }
+    require(size(args)>=1,"ID ARG ... | --batch FILE.json");
+    let result=study_call(args,true);print(dump(result));if !result["ok"] { return 3; }return 0;
+}

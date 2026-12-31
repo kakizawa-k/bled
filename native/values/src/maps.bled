@@ -1,0 +1,125 @@
+// Keys and values stay in insertion order. The auxiliary table stores
+// pair indices plus one and is rebuilt on a resize or deletion.
+fn v_map() { return v_new(6,0,0,0); }
+// String bytes are final before use as a key. The low 16 bits hold
+// the primitive binding. Zero in the upper part means not cached, so a
+// zero hash is just as reusable as any other. Equality still checks bytes.
+fn vm_key(k) {
+    let h=v_string(k);let info=sys_get(h,3);let cached=info>>16;
+    if cached { return cached-1; }
+    let hash=2166136261;let i=0;let n=sys_get(h,2);
+    while i<n { hash=((hash^sys_byte(h,32+i))*16777619)&4294967295;i=i+1; }
+    sys_put(h,3,((hash+1)<<16)|(info&65535));return hash;
+}
+fn vm_same(a,b) {
+    if a==b { return 1; }
+    let n=sys_get(a>>2,2);
+    return n==sys_get(b>>2,2) && sys_compare(a>>2,32,b>>2,32,n)==0;
+}
+fn vm_seek(x,tab,k) {
+    let mask=(sys_len(tab)>>3)-1;let j=vm_key(k)&mask;
+    while true {
+        let idx=sys_get(tab,j);
+        if idx==0 || vm_same(v_item(x,2*(idx-1)),k) { return j; }
+        j=(j+1)&mask;
+    }
+}
+fn vm_index(x,k) {
+    let tab=sys_get(x>>2,3);v_check(k,4);
+    if !tab { return -1; }
+    return sys_get(tab,vm_seek(x,tab,k))-1;
+}
+fn vm_rebuild(x,n) {
+    let h=x>>2;let tab=sys_get(h,3);
+    if tab { sys_free(tab); }
+    tab=sys_new(n*8);sys_put(h,3,tab);
+    let i=0;let count=sys_get(h,2);
+    while i<count {
+        let at=vm_seek(x,tab,v_item(x,2*i));sys_put(tab,at,i+1);i=i+1;
+    }
+    return tab;
+}
+fn vm_set(x,k,v,unique) {
+    v_check(x,6);v_check(k,4);
+    let h=x>>2;let n=sys_get(h,2);let tab=sys_get(h,3);
+    if !tab { tab=vm_rebuild(x,8); }
+    let s=vm_seek(x,tab,k);let index=sys_get(tab,s);
+    if index {
+        if unique { vd_data("duplicate key: ",k,v_size(k)); }
+        v_set_item(x,2*index-1,v);return 0;
+    }
+    v_must(n<1048576,"map too large");
+    if 2*n>=(sys_len(tab)>>3) {
+        tab=vm_rebuild(x,sys_len(tab)/4);s=vm_seek(x,tab,k);
+    }
+    v_room(h,(n+1)*16);sys_put(tab,s,n+1);
+    sys_put(h,4+n*2,v_share(k));sys_put(h,5+n*2,v_share(v));
+    sys_put(h,2,n+1);return 0;
+}
+fn vm_del(x,k) {
+    v_check(x,6);let i=vm_index(x,k);
+    if i<0 { return 0; }
+    let h=x>>2;let n=v_size(x);
+    v_drop(v_item(x,i*2));v_drop(v_item(x,i*2+1));
+    sys_move(h,32+i*16,h,48+i*16,16*(n-i-1));sys_put(h,2,n-1);
+    vm_rebuild(x,sys_len(sys_get(h,3))/8);return 1;
+}
+fn vm_keys(x) {
+    v_check(x,6);let n=v_size(x);let out=v_reserve(n);let i=0;
+    while i<n { v_add(out,v_item(x,i*2));i=i+1; }
+    return out;
+}
+fn vm_field(x,id,v) {
+    let name=v_literal(id);vm_set(x,name,v,1);v_drop(name);return 0;
+}
+fn v_eq(a,b,level) {
+    let tag=v_tag(a);if tag!=v_tag(b) { return 0; }
+    v_must(level<=160,"comparison exceeds depth limit");
+    if a==b { return 1; }
+    if tag==3 { return sys_get(a>>2,3)==sys_get(b>>2,3) || (!v_truth(a) && !v_truth(b)); }
+    if tag==2 { return v_number(a)==v_number(b); }
+    if tag<2 { return 0; }
+    let n=v_size(a);if n!=v_size(b) { return 0; }
+    if tag==4 || tag==7 { return vm_same(a,b); }
+    let i=0;
+    while i<n {
+        let u=i;let v=i;
+        if tag==6 {
+            let match1=vm_index(b,v_item(a,i*2));if match1<0 { return 0; }
+            u=2*i+1;v=2*match1+1;
+        }
+        if !v_eq(v_item(a,u),v_item(b,v),level+1) { return 0; }
+        i=i+1;
+    }
+    return 1;
+}
+fn v_at(x,k,optional,otherwise) {
+    let t=v_tag(x);
+    if t==6 {
+        let index=vm_index(x,k);
+        if index<0 {
+            if optional { return v_share(otherwise); }
+            vd_data("missing key: ",k,150);
+        }
+        return v_share(v_item(x,index*2+1));
+    }
+    let n=v_size(x);let i=v_number(k);
+    if optional && t==5 && (i>=n || i< -n) { return v_share(otherwise); }
+    i=v_offset(i,n,0);
+    if t==5 { return v_share(v_item(x,i)); }
+    if t==4 {
+        let cache=sys_state(9);
+        if cache { return v_share(sys_get(cache,v_byte(x,i))); }
+        return v_copy(4,x>>2,32+i,1);
+    }
+    if t==7 { return v_int(v_byte(x,i)); }
+    return vd_literal("cannot index value");
+}
+fn v_set(x,k,v) {
+    let t=v_tag(x);
+    if t==6 { return vm_set(x,k,v,0); }
+    let i=v_offset(v_number(k),v_size(x),0);
+    if t==5 { return v_set_item(x,i,v); }
+    if t==7 { return v_store(x,i,v_number(v)); }
+    return vd_literal("cannot assign to value");
+}

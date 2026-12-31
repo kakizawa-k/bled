@@ -1,0 +1,119 @@
+// Compile the driver's actual public argument checker. Give each case a
+// new in-memory filesystem. No dispatch, process API or host file reads.
+fn pfq_files() {
+    let out={"bin/compiler":"fixture","ready.zip":"fixture","review.bled":"fixture",
+        "sample/figures/world.json":"{}","previous/summary.json":"{}","previous/reports/r":"{}",
+        "previous/commands/c":"{}","previous/inputs/i":"{}","plain/validation.json":"{}",
+        "plain/details/x":"","plain/verify/x":"","full/validation.json":"{}","full/details/x":"",
+        "full/verify/x":"","full/repro/x":"","full/measure.json":"{}","full/vectors.json":"{}",
+        "old/validation.json":"{}","old/details/x":"","old/verify/x":"","old/repro/x":"","old/measure.json":"{}",
+        "extra/validation.json":"{}","extra/details/x":"","extra/verify/x":"","extra/vectors.json":"{}",
+        "quick/validation.json":"{}","quick/details/x":"","quick/verify/x":"","quick/repro/x":"","parts/summary.json":"{}","parts/all.json":"{}","parts/pieces/x":""};
+    for name in ["Win","Linux"] { put(out,name+"/verified.json","{}");put(out,name+"/tests.json","{}"); }
+    put(out,"delivery/distribution.json","{}");return out;
+}
+fn pfq_accept(pin) {
+    let jobs=[];
+    for line in [
+        "--help","samples --list","test --list","test --only compiler","test --out saved.json --only compiler",
+        "test --compare saved.json","published --self","published --docs docs","coverage","coverage --original-tests tests",
+        "run selftest","measure selftest","platform","port-check","port-check --self","ports --workers 1 --port 8080","inherited-limits",
+        "examples notes","guide --lang ja","limit 1 64 selftest","limit 360 5120 selftest",
+        "refresh sample --backup Original","refresh-test Sample","rebuild Next --catalog review.bled",
+        "groups Next","groups --check parts","validate Next","validate Next --quick","validate Next --full",
+        "validate --check plain","validate --check full --full","validate --check quick --quick",
+        "detailed Next","detailed Next --against previous","detailed --check previous",
+        "collect Win Linux Next","timing notes Next","timing tickets Next","repro all Next","repro rewrite Next --quick"
+    ] { push(jobs,words(line)); }
+    for cmd in words("unpack from-source starter") { push(jobs,[cmd,"ready.zip",pin,"Next"]); }
+    for cmd in words("cases regression views links") { push(jobs,[cmd,"Next","--against","previous"]); }
+    for cmd in words("growth rebuild check verify probe forms view-errors cli-faults replay privacy leaves workflow projects shipping cases regression views links") {
+        push(jobs,[cmd,"Next"]);
+    }
+    push(jobs,words("distribute Win Linux Result"));push(jobs,words("distribute --check Win Linux delivery"));
+    return jobs;
+}
+fn pfq_refuse(pin) {
+    let jobs=[];
+    for row in [
+        ["distribute Win Win Next","two runs"],["distribute Win bin Next","completed verify"],
+        ["distribute Win Linux bin","occupied path"],["distribute --check Win Linux bin","missing manifest"],
+        ["distribute --check Win Linux","bled-dev distribute"],["unknown","expected run"],["run","expected run"],["measure","bled-dev measure"],
+        ["limit 361 5120 selftest","resource limit"],["limit 1 5121 selftest","resource limit"],
+        ["limit 0 5120 selftest","resource limit"],["limit 360 63 selftest","resource limit"],
+        ["limit 01 64 selftest","resource limit"],["limit 1 5120","bled-dev limit"],
+        ["coverage --out unused --compare used","repeated option"],["coverage --only compiler","unexpected option"],
+        ["test --list --only compiler","option pairs"],["test --only compiler --only ports","repeated option"],
+        ["test --out --only","missing value"],["published --self --out unused","option pairs"],
+        ["published --docs missing --out unused","repeated option"],["published","missing option"],
+        ["port-check --extra","bled-dev port-check"],["port-check --self --self","bled-dev port-check"],
+        ["port-check 8745","bled-dev port-check"],
+        ["inherited-limits extra","takes no options"],["platform extra","takes no arguments"],
+        ["examples --root","bled-dev examples"],["ports --unknown 1","ports: option"],
+        ["samples","bled-dev samples"],["refresh sample --backup bad.x","use letters"],
+        ["refresh bin --backup valid","missing or linked figures"],["refresh-test bin","occupied path"],
+        ["groups --check bin","expected complete run"],["groups a/b","local folder name"],
+        ["validate --check bin","expected completed run"],["validate --check plain --full","scope differs"],
+        ["validate --check full","scope differs"],
+        ["validate --check old --full","vector scope differs"],["validate --check extra","vector scope differs"],
+        ["validate --check full --quick","measurement scope differs"],
+        ["validate --check quick --full","measurement scope differs"],["validate Next --other","bled-dev validate"],
+        ["detailed --check bin","expected completed run"],["detailed Next --against bin","expected prior run"],
+        ["collect Win Win Next","bled-dev collect"],["collect bin Win Next","expected completed verify"],
+        ["rebuild Next --catalog missing.bled","--catalog"],["repro invalid Next","bled-dev repro"],
+        ["repro source bin","new directory"],["repro source Next --other","bled-dev repro"],
+        ["shipping","needs a new directory"],["shipping bin","new directory"],["shipping x/y","new local folder"],
+        ["projects","needs a new directory"],["projects bin","new directory"],["projects x/y","new local folder"],
+        ["rebuild","needs a new directory"],["timing other Next","bled-dev timing"],
+        ["unpack ready.zip","bled-dev unpack"],["from-source ready.zip ZZ Next","bled-dev from-source"],
+        ["starter ready.zip ZZ Next","bled-dev starter"]
+    ] { push(jobs,[words(row[0]),row[1]]); }
+    for cmd in words("views links cases regression") {
+        push(jobs,[[cmd,"Next","--against","bin"],"expected previous"]);
+        push(jobs,[[cmd],"bled-dev "+cmd]);
+    }
+    for cmd in words("starter from-source") {
+        push(jobs,[[cmd,"missing.zip",pin,"Next"],"regular file"]);
+        push(jobs,[[cmd,"ready.zip","X"+slice(pin,1,64),"Next"],"invalid digest"]);
+        push(jobs,[[cmd,"ready.zip",pin,"bin"],"new directory"]);
+        push(jobs,[[cmd,"ready.zip",pin,"x/y"],"new local folder"]);
+        push(jobs,[[cmd,"review.bled",pin,"Next"],"bled-dev "+cmd]);
+    }
+    for path in ["x/y","x\\y",".local","-new","bad.","bad "] { push(jobs,[["verify",path],"new local folder"]); }
+    for path in ["x*","x?","bad|","bad<","bad>","bad\"","bad\n"] { push(jobs,[["check",path],"unsafe folder name"]); }
+    let many=["run"];while size(many)<129 { push(many,"X"); }
+    let large=hex(zeros(2048));
+    push(jobs,[many,"too many arguments"]);push(jobs,[["run","x\0y"],"invalid argument"]);
+    push(jobs,[["run",large+"a"],"invalid argument"]);push(jobs,[["run",large,large,large],"start in the kit root"]);
+    return jobs;
+}
+fn pfq_self() {
+    let src=kr_application();let im=ti_load(dk_image(src));let files=pfq_files();let pin=hex(zeros(32));
+    let good=pfq_accept(pin);let bad=pfq_refuse(pin);let n=0;let records=[];
+    for pair in [[good,true],[bad,false]] {
+        for item in pair[0] {
+            let args=if pair[1] { item } else { item[0] };
+            let env=tv_environment(files,200000);
+            let rc=tv_call(im,im["functions"][im["entry"]],[args],env,1);n=n+1;
+            let label="preflight: case "+text(n)+" "+args[0];
+            require(size(env["created"])==0 && size(env["stderr"])==0,label+" unexpected effects");
+            if pair[1] {
+                require(rc["ok"] && rc["value"]==0,label+" valid case refused "+get(rc,"error",""));
+                if args[0]=="samples" { require(bytes(env["stdout"])==join(sm_names(),"\n")+"\n" && size(sm_names())==78,label+" sample list"); }
+                else if args[0]=="--help" { require(has(bytes(env["stdout"]),"starter FILE.zip SHA256 NEW_DIR"),label+" usage"); }
+                else { require(size(env["stdout"])==0,label+" unexpected output"); }
+                push(records,[args[0],0]);
+            } else {
+                require(!rc["ok"] && has(rc["error"],item[1]) && size(env["stdout"])==0,label+" refusal "+get(rc,"error","accepted"));
+                push(records,[args[0],2,rc["error"]]);
+            }
+        }
+    }
+    require(size(good)==67 && size(bad)==97 && size(records)==164,"preflight: controls");
+    return {"format":"bled.driver-preflight/1","accepted":size(good),"refused":size(bad),"source_sha256":fingerprint(src),
+        "results_sha256":fingerprint(dump(records)),"virtual":true,"children":0,"host_writes":0,"independent":false};
+}
+fn pfq_command(args) {
+    require(size(args)==3 && args[2]=="--self","dev preflight --self");
+    print(dump(pfq_self()));return 0;
+}

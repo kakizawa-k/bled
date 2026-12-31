@@ -1,0 +1,4984 @@
+// Bled shared library. Adapted from Bled revision 08be9c297ddbb8506c470a961e3717ee51219378.
+// SPDX-License-Identifier: Apache-2.0
+// Independent editable definitions. Declaration order breaks ties in the call graph.
+// See docs/library.md for the grammar and limits. Arguments and results are u32.
+// fn uses structured Bled control flow. proc uses the low-level BLEX form.
+// ABI names and helpers are defined in src/runtime_abi.bled.
+library 4026531841
+stmt 10 0
+stmt 11 4
+stmt 12 6
+data k0 455f415554485f5245515549524544
+data k1 61757468656e7469636174696f6e207265717569726564
+data k2 455f454d455247454e43595f53544f505f414354495645
+data k3 e38193e381aee38386e3838ae383b3e38388e381afe7b78ae680a5e5819ce6ada2e4b8ade381a7e38199e3808220e5bea9e697a7e381bee381a7e3818ae5be85e381a1e3818fe381a0e38195e38184e38082
+data k4 455f54454e414e545f53555350454e444544
+data k5 e38193e381aee38386e3838ae383b3e38388e381aee588a9e794a8e381afe5819ce6ada2e38195e3828ce381a6e38184e381bee38199e3808220e7aea1e79086e88085e381abe3818ae5958fe38184e59088e3828fe3819be3818fe381a0e38195e38184e38082
+data k6 455f494e5445524e414c
+data k7 e382b5e383bce38390e383bce58685e983a8e381a7e382a8e383a9e383bce3818ce799bae7949fe38197e381bee38197e3819fe38082e69982e99693e38292e3818ae38184e381a6e5868de5baa6e3818ae8a9a6e38197e3818fe381a0e38195e38184
+data k8 6170706c69636174696f6e2f
+data k9 6a736f6e
+data k10 2b6a736f6e
+data k11 455f48545450
+data k12 4e6f7420466f756e64
+data k13 4d6574686f64204e6f7420416c6c6f776564
+data k14 455f56414c49444154494f4e
+data k15 726571756573742076616c69646174696f6e206661696c6564
+data k16 30
+data k17 31
+data k18 7b226572726f72223a7b22636f6465223a22
+data k19 222c226d657373616765223a22
+data k20 222c2274696d657374616d70223a22
+data k21 22
+data k22 2c2264657461696c73223a
+data k23 2c22726571756573745f6964223a22
+data k24 227d2c226d657461223a7b22726571756573745f6964223a22
+data k25 227d7d
+data k26 2c
+data k27 7b226c6f63223a22
+data k28 222c2274797065223a22
+data k29 227d
+data k30 7b226669656c6473223a5b
+data k31 5d7d
+data k32 302e30
+data k33 2d302e30
+data k34 4e6f6e65
+data k35 54727565
+data k36 46616c7365
+data k37 446563696d616c28
+data k38 5c6e
+data k39 5c72
+data k40 5c74
+data k41 5c78
+data k42 7365742829
+data k43 2c20
+data k44 3a20
+data k45 737461747573
+data k46 6d657373616765
+data k47 636f6465
+data k48 64657461696c73
+data k49 2e30
+data k50 80000000bf000000d7000000d7000000df000000ff000000500200006f03000090050000ff0f000000200000ff200000002100002521000090210000b5240000d0240000ff2b0000003000003fa6000000ac0000ffff000000f00100ffff1000
+data k51 6d697373696e6700000000000000000000000000000000000000000000000007696e745f70617273696e6700000000000000000000000000000000000000000b666c6f61745f70617273696e670000000000000000000000000000000000000d626f6f6c5f70617273696e67000000000000000000000000000000000000000c6c69746572616c5f6572726f720000000000000000000000000000000000000d677265617465725f7468616e5f657175616c00000000000000000000000000126c6573735f7468616e5f657175616c000000000000000000000000000000000f737472696e675f746f6f5f73686f727400000000000000000000000000000010737472696e675f746f6f5f6c6f6e67000000000000000000000000000000000f737472696e675f7479706500000000000000000000000000000000000000000b696e745f74797065000000000000000000000000000000000000000000000008666c6f61745f747970650000000000000000000000000000000000000000000a626f6f6c5f7479706500000000000000000000000000000000000000000000096c6973745f747970650000000000000000000000000000000000000000000009646963745f7479706500000000000000000000000000000000000000000000096a736f6e5f696e76616c6964000000000000000000000000000000000000000c6d6f64656c5f617474726962757465735f747970650000000000000000000015
+data k52 6c6f63
+data k53 74797065
+data k54 6669656c6473
+data k55 6f726967696e
+data k56 6964656d706f74656e63792d6b6579
+data k57 6261642072657175657374
+data k58 626f6479
+data k59 626f64792e30
+data k60 10040c022040
+data k61 0110310000000000041074727565000002106f6e000000000310796573000000011074000000000001107900000000000100300000000000050066616c73650003006f666600000002006e6f00000000010066000000000001006e0000000000
+data k62 000007757365725f696400010974656e616e745f6964020205726f6c6573
+data k63 014e
+data k64 74727565
+data k65 66616c7365
+data k66 000000000000000062746e006672000000000000000000000000000000000000
+data k67 5c753030
+data k68 30313233343536373839616263646566
+data k69 6e756c6c
+
+// Default entry points used by the application emitter.
+export begin 3 0
+export route 4 0
+export rv_init 3 0
+export rv_ctx_build 0 0
+export set_path 3 0
+export out_ok 1 0
+export out_exc 0 0
+export ctx_get 0 1
+export v_list 0 1
+export v_dict 0 1
+export v_push 2 0
+export v_dset 3 0
+export v_lit 2 1
+export v_int 1 1
+export v_getattr 3 1
+export x_rows 4 1
+export x_exec 2 1
+export rv_ridstr 0 1
+export rv_ipstr 0 1
+export req_query 3 1
+export param_conv 1 1
+export app_err 5 1
+export verr_flush 0 0
+export req_path 1 1
+export x_run 2 1
+export cell_true 2 1
+export v_eq 2 1
+export v_ne 2 1
+export body_pre 1 1
+export body_is_dict 1 1
+export bchk 8 0
+export v_getitem 2 1
+export req_header 2 1
+export v_truthy 1 1
+export v_setitem 3 0
+export v_getattr_d 4 1
+export v_is_none 1 1
+export v_isinstance 2 1
+export v_leni 1 1
+export verr_add 4 0
+export v_iter 1 1
+export v_list_len 1 1
+export v_list_get 2 1
+export v_lt 2 1
+export v_gt 2 1
+export v_le 2 1
+export v_ge 2 1
+export v_builtin 2 1
+export v_in 2 1
+export v_list_in 2 1
+export v_bool 1 1
+export v_add 2 1
+export v_neg 1 1
+export v_slice 3 1
+export v_str_of 1 1
+export v_concat 1 1
+export v_first 1 1
+export v_col0 1 1
+export v_flit 2 1
+export m_get 2 1
+export m_items 2 1
+export m_append 2 1
+export m_pop 2 1
+export m_clear 2 1
+export m_setdefault 2 1
+export m_count 2 1
+export m_endswith 2 1
+export m_removesuffix 2 1
+export m_replace 2 1
+export m_lower 2 1
+export m_split 2 1
+export m_strip 2 1
+
+// bledlib  (27)
+
+proc begin(ctx, outp, outc) -> 0
+    vars st
+    @head(ctx, outp, outc)
+    @pathprep(ctx)
+    st = call.10(add(ctx, 60), 0)
+    @chk500(ctx, st)
+    @rid(ctx)
+    @gate(ctx)
+    return
+end
+
+proc head(ctx, outp, outc) -> 0
+    vars t
+    st32.52(ctx, outp)
+    st32.56(ctx, outc)
+    t = req.1(add(ctx, 188), 1600)
+    unless E1 eqz(ltu(t, 4294967294))
+    t = 0
+    label E1
+    st32.0(ctx, t)
+    t = req.0(add(ctx, 1888), 2048)
+    unless E3 eqz(ltu(t, 4294967294))
+    t = 0
+    label E3
+    st32.4(ctx, t)
+    t = req.4(add(ctx, 4000), 16)
+    unless E5 eqz(ltu(t, 4294967294))
+    t = 0
+    label E5
+    st32.8(ctx, t)
+    t = req.6(add(ctx, 4032), 256)
+    unless E7 eqz(ltu(t, 4294967294))
+    t = 0
+    label E7
+    st32.12(ctx, t)
+    return
+end
+
+proc rid(ctx) -> 0
+    vars t
+    t = req.7(add(ctx, 4304), 64)
+    unless E1 eqz(ltu(t, 4294967294))
+    t = 0
+    label E1
+    st32.16(ctx, t)
+    t = req.8(add(ctx, 4384), 64)
+    unless E3 eqz(ltu(t, 4294967294))
+    t = 0
+    label E3
+    st32.20(ctx, t)
+    return
+end
+
+proc gate(ctx) -> 0
+    vars gl c
+    gl = resc(0, add(ctx, 6576), 8)
+    unless E1 eqz(ltu(gl, 4294967294))
+    gl = 0
+    label E1
+    unless E3 eqz(eq(gl, 0))
+    c = ld8.0(add(ctx, 6576))
+    unless E5 eq(c, 65)
+    @fail(ctx, 401, &k0, 15, &k1, 23, 3)
+    label E5
+    unless E7 eq(c, 69)
+    @fail(ctx, 503, &k2, 23, &k3, 82, 0)
+    label E7
+    @fail(ctx, 503, &k4, 18, &k5, 103, 0)
+    label E3
+    return
+end
+
+proc chk500(ctx, st) -> 0
+    unless E1 eqz(eq(st, 0))
+    @fail(ctx, 500, &k6, 10, &k7, 99, 0)
+    label E1
+    return
+end
+
+proc pathprep(ctx) -> 0
+    vars i j k x c t
+    st32.32(ctx, ld32.4(ctx))
+    i = 0
+    label W1
+    unless X2 ltu(i, ld32.4(ctx))
+    unless E3 eq(ld8.0(add(add(ctx, 1888), i)), 63)
+    st32.32(ctx, i)
+    i = ld32.4(ctx)
+    label E3
+    i = add(i, 1)
+    goto W1
+    label X2
+    t = @decode(add(ctx, 1888), ld32.32(ctx), add(ctx, 4464))
+    st32.24(ctx, t)
+    st32.28(ctx, 0)
+    j = ld32.12(ctx)
+    unless E6 ltu(0, ld32.12(ctx))
+    label W8
+    unless X9 1
+    k = j
+    label W10
+    unless X11 and(eqz(eq(ltu(0, j), 0)), eqz(eq(eqz(eq(ld8.0(add(add(ctx, 4032), sub(j, 1))), 44)), 0)))
+    j = sub(j, 1)
+    goto W10
+    label X11
+    x = j
+    label W12
+    unless X13 and(eqz(eq(ltu(x, k), 0)), eqz(eq(eq(ld8.0(add(add(ctx, 4032), x)), 32), 0)))
+    x = add(x, 1)
+    goto W12
+    label X13
+    c = k
+    label W14
+    unless X15 and(eqz(eq(ltu(x, c), 0)), eqz(eq(eq(ld8.0(add(add(ctx, 4032), sub(c, 1))), 32), 0)))
+    c = sub(c, 1)
+    goto W14
+    label X15
+    unless E16 ltu(x, c)
+    cpy(add(ctx, 6592), add(add(ctx, 4032), x), sub(c, x))
+    st32.28(ctx, sub(c, x))
+    goto IPD5
+    label E16
+    unless E18 eq(j, 0)
+    goto IPD5
+    label E18
+    j = sub(j, 1)
+    label N19
+    goto W8
+    label X9
+    label E6
+    label IPD5
+    return
+end
+
+proc qget(ctx, name, nl, dst, qk) -> 2
+    vars found vl ps pe eq t
+    found = 0
+    vl = 0
+    ps = add(ld32.32(ctx), 1)
+    unless E1 ltu(ld32.32(ctx), ld32.4(ctx))
+    label W3
+    unless X4 eqz(ltu(ld32.4(ctx), ps))
+    pe = ps
+    label W5
+    unless X6 and(eqz(eq(ltu(pe, ld32.4(ctx)), 0)), eqz(eq(eqz(eq(ld8.0(add(add(ctx, 1888), pe)), 38)), 0)))
+    pe = add(pe, 1)
+    goto W5
+    label X6
+    unless E7 ltu(ps, pe)
+    eq = ps
+    label W9
+    unless X10 and(eqz(eq(ltu(eq, pe), 0)), eqz(eq(eqz(eq(ld8.0(add(add(ctx, 1888), eq)), 61)), 0)))
+    eq = add(eq, 1)
+    goto W9
+    label X10
+    t = @decode(add(add(ctx, 1888), ps), sub(eq, ps), qk)
+    unless E11 and(eqz(eq(eq(t, nl), 0)), eqz(eq(meq(qk, name, t), 0)))
+    found = 1
+    unless E13 ltu(eq, pe)
+    keep @decode(add(add(ctx, 1888), add(eq, 1)), sub(pe, add(eq, 1)), dst)
+    goto N14
+    label E13
+    keep @decode(add(add(ctx, 1888), add(eq, 1)), 0, dst)
+    label N14
+    vl = ^
+    label E11
+    label E7
+    ps = add(pe, 1)
+    goto W3
+    label X4
+    label E1
+    return found, vl
+end
+
+proc ctjson(ctb, ctl, wbuf) -> 1
+    vars ct_json j k l x2 wl c i
+    ct_json = 0
+    j = 0
+    label W1
+    unless X2 and(eqz(eq(ltu(j, ctl), 0)), eqz(eq(eqz(eq(ld8.0(add(ctb, j)), 59)), 0)))
+    j = add(j, 1)
+    goto W1
+    label X2
+    k = 0
+    label W3
+    unless X4 and(eqz(eq(ltu(k, j), 0)), eqz(eq(eq(ld8.0(add(ctb, k)), 32), 0)))
+    k = add(k, 1)
+    goto W3
+    label X4
+    l = j
+    label W5
+    unless X6 and(eqz(eq(ltu(k, l), 0)), eqz(eq(eq(ld8.0(add(ctb, sub(l, 1))), 32), 0)))
+    l = sub(l, 1)
+    goto W5
+    label X6
+    wl = @lower(add(ctb, k), sub(l, k), wbuf)
+    unless E7 and(eqz(eq(eqz(ltu(wl, 16)), 0)), eqz(eq(meq(wbuf, &k8, 12), 0)))
+    x2 = sub(wl, 12)
+    unless E9 and(eqz(eq(eq(x2, 4), 0)), eqz(eq(meq(add(wbuf, 12), &k9, 4), 0)))
+    ct_json = 1
+    label E9
+    unless E11 and(eqz(eq(eqz(ltu(x2, 5)), 0)), eqz(eq(meq(add(wbuf, add(12, sub(x2, 5))), &k10, 5), 0)))
+    ct_json = 1
+    i = 0
+    label W13
+    unless X14 ltu(i, sub(x2, 5))
+    c = ld8.0(add(wbuf, add(12, i)))
+    unless E15 or(eqz(eq(or(eqz(eq(eq(c, 47), 0)), eqz(eq(eq(c, 59), 0))), 0)), eqz(eq(or(eqz(eq(eq(c, 32), 0)), eqz(eq(ltu(sub(c, 9), 5), 0))), 0)))
+    ct_json = 0
+    label E15
+    i = add(i, 1)
+    goto W13
+    label X14
+    label E11
+    label E7
+    return ct_json
+end
+
+proc route(ctx, ok, k, kn) -> 0
+    unless E1 eqz(ok)
+    @f404(ctx)
+    label E1
+    unless E3 eqz(and(eqz(eq(eq(ld32.8(ctx), kn), 0)), eqz(eq(meq(add(ctx, 4000), k, kn), 0))))
+    @f405(ctx)
+    label E3
+    return
+end
+
+proc f404(ctx) -> 0
+    @fail(ctx, 404, &k11, 6, &k12, 9, 0)
+    return
+end
+
+proc f405(ctx) -> 0
+    @fail(ctx, 405, &k11, 6, &k13, 18, 0)
+    return
+end
+
+proc f422k(ctx) -> 0
+    @fail(ctx, 422, &k14, 12, &k15, 25, 16)
+    return
+end
+
+proc f500(ctx) -> 0
+    @fail(ctx, 500, &k6, 10, &k7, 99, 0)
+    return
+end
+
+proc fail(ctx, status, cp, cl, mp, ml, audit) -> 0
+    vars st orgp ob o
+    unless E1 eq(and(audit, 16), 0)
+    st32.40(ctx, 0)
+    label E1
+    audit = and(audit, 15)
+    unless E3 and(eqz(eq(eq(audit, 0), 0)), eqz(eq(eqz(eq(ld32.48(ctx), 0)), 0)))
+    audit = 4
+    label E3
+    unless E5 eqz(eq(audit, 0))
+    st = 0
+    unless E7 eq(audit, 3)
+    st32.0(add(ctx, 60), add(ctx, 4000))
+    st32.4(add(ctx, 60), ld32.8(ctx))
+    st32.8(add(ctx, 60), add(ctx, 4464))
+    st32.12(add(ctx, 60), ld32.24(ctx))
+    st32.16(add(ctx, 60), add(ctx, 6592))
+    st32.20(add(ctx, 60), ld32.28(ctx))
+    st32.24(add(ctx, 60), add(ctx, 4304))
+    st32.28(add(ctx, 60), ld32.16(ctx))
+    st = call.11(add(ctx, 60), 4)
+    label E7
+    unless E9 or(eqz(eq(eq(audit, 1), 0)), eqz(eq(eq(audit, 2), 0)))
+    orgp = &k16
+    unless E11 eq(audit, 2)
+    orgp = &k17
+    label E11
+    st32.0(add(ctx, 60), add(ctx, 4000))
+    st32.4(add(ctx, 60), ld32.8(ctx))
+    st32.8(add(ctx, 60), add(ctx, 4464))
+    st32.12(add(ctx, 60), ld32.24(ctx))
+    st32.16(add(ctx, 60), add(ctx, 6592))
+    st32.20(add(ctx, 60), ld32.28(ctx))
+    st32.24(add(ctx, 60), cp)
+    st32.28(add(ctx, 60), cl)
+    st32.32(add(ctx, 60), add(ctx, 4304))
+    st32.36(add(ctx, 60), ld32.16(ctx))
+    st32.40(add(ctx, 60), orgp)
+    st32.44(add(ctx, 60), 1)
+    st = call.12(add(ctx, 60), 6)
+    label E9
+    unless E13 eq(st, 0)
+    st = txc()
+    label E13
+    unless E15 eqz(eq(st, 0))
+    status = 500
+    cp = &k6
+    cl = 10
+    mp = &k7
+    ml = 99
+    st32.40(ctx, 0)
+    label E15
+    label E5
+    ob = ld32.52(ctx)
+    o = 0
+    cpy(add(ob, o), &k18, 18)
+    o = add(o, 18)
+    cpy(add(ob, o), cp, cl)
+    o = add(o, cl)
+    cpy(add(ob, o), &k19, 13)
+    o = add(o, 13)
+    cpy(add(ob, o), mp, ml)
+    o = add(o, ml)
+    cpy(add(ob, o), &k20, 15)
+    o = add(o, 15)
+    cpy(add(ob, o), add(ctx, 4384), ld32.20(ctx))
+    o = add(o, ld32.20(ctx))
+    cpy(add(ob, o), &k21, 1)
+    o = add(o, 1)
+    unless E17 eqz(eq(ld32.40(ctx), 0))
+    cpy(add(ob, o), &k22, 11)
+    o = add(o, 11)
+    cpy(add(ob, o), add(ctx, 8496), ld32.40(ctx))
+    o = add(o, ld32.40(ctx))
+    label E17
+    cpy(add(ob, o), &k23, 15)
+    o = add(o, 15)
+    cpy(add(ob, o), add(ctx, 4304), ld32.16(ctx))
+    o = add(o, ld32.16(ctx))
+    cpy(add(ob, o), &k24, 25)
+    o = add(o, 25)
+    cpy(add(ob, o), add(ctx, 4304), ld32.16(ctx))
+    o = add(o, ld32.16(ctx))
+    cpy(add(ob, o), &k25, 3)
+    o = add(o, 3)
+    resp(status, ob, o)
+end
+
+proc decode(src, n, dst) -> 1
+    vars len i c h1 h2
+    label W1
+    unless X2 ltu(i, n)
+    c = ld8.0(add(src, i))
+    unless E3 eq(c, 43)
+    st8.0(add(dst, len), 32)
+    len = add(len, 1)
+    i = add(i, 1)
+    goto N4
+    label E3
+    h1 = 4294967295
+    unless E5 and(eqz(eq(eq(c, 37), 0)), eqz(eq(ltu(add(i, 2), n), 0)))
+    c = ld8.0(add(src, add(i, 1)))
+    h1 = 4294967295
+    unless E7 ltu(sub(c, 48), 10)
+    h1 = sub(c, 48)
+    label E7
+    unless E9 ltu(sub(c, 97), 6)
+    h1 = sub(c, 87)
+    label E9
+    unless E11 ltu(sub(c, 65), 6)
+    h1 = sub(c, 55)
+    label E11
+    c = ld8.0(add(src, add(i, 2)))
+    h2 = 4294967295
+    unless E13 ltu(sub(c, 48), 10)
+    h2 = sub(c, 48)
+    label E13
+    unless E15 ltu(sub(c, 97), 6)
+    h2 = sub(c, 87)
+    label E15
+    unless E17 ltu(sub(c, 65), 6)
+    h2 = sub(c, 55)
+    label E17
+    unless E19 and(eqz(eq(eqz(eq(h1, 4294967295)), 0)), eqz(eq(eqz(eq(h2, 4294967295)), 0)))
+    st8.0(add(dst, len), or(shl(h1, 4), h2))
+    len = add(len, 1)
+    i = add(i, 3)
+    goto N20
+    label E19
+    st8.0(add(dst, len), 37)
+    len = add(len, 1)
+    i = add(i, 1)
+    label N20
+    goto N6
+    label E5
+    st8.0(add(dst, len), ld8.0(add(src, i)))
+    len = add(len, 1)
+    i = add(i, 1)
+    label N6
+    label N4
+    goto W1
+    label X2
+    return len
+end
+
+proc lower(src, n, dst) -> 1
+    vars x c
+    label W1
+    unless X2 ltu(x, n)
+    c = ld8.0(add(src, x))
+    unless E3 ltu(sub(c, 65), 26)
+    c = add(c, 32)
+    label E3
+    st8.0(add(dst, x), c)
+    x = add(x, 1)
+    goto W1
+    label X2
+    return n
+end
+
+proc intlax(src, n, lo, hi) -> 2
+    vars err val pp e neg nd ch big prev
+    e = n
+    label W1
+    unless X2 and(eqz(eq(ltu(pp, e), 0)), eqz(eq(or(eqz(eq(eq(ld8.0(add(src, pp)), 32), 0)), eqz(eq(ltu(sub(ld8.0(add(src, pp)), 9), 5), 0))), 0)))
+    pp = add(pp, 1)
+    goto W1
+    label X2
+    label W3
+    unless X4 and(eqz(eq(ltu(pp, e), 0)), eqz(eq(or(eqz(eq(eq(ld8.0(add(src, sub(e, 1))), 32), 0)), eqz(eq(ltu(sub(ld8.0(add(src, sub(e, 1))), 9), 5), 0))), 0)))
+    e = sub(e, 1)
+    goto W3
+    label X4
+    unless E5 ltu(pp, e)
+    ch = ld8.0(add(src, pp))
+    unless E7 eq(ch, 45)
+    neg = 1
+    pp = add(pp, 1)
+    label E7
+    unless E9 eq(ch, 43)
+    pp = add(pp, 1)
+    label E9
+    label E5
+    label W14
+    unless X15 ltu(pp, e)
+    ch = ld8.0(add(src, pp))
+    unless E16 ltu(sub(ch, 48), 10)
+    unless E18 ltu(99999999, val)
+    big = 1
+    label E18
+    unless E20 eqz(big)
+    val = add(mul(val, 10), sub(ch, 48))
+    label E20
+    nd = add(nd, 1)
+    prev = 1
+    pp = add(pp, 1)
+    goto N17
+    label E16
+    unless E22 and(eqz(eq(eq(ch, 95), 0)), eqz(eq(eq(prev, 1), 0)))
+    prev = 2
+    pp = add(pp, 1)
+    goto N23
+    label E22
+    unless E24 eq(ch, 46)
+    goto IF13
+    label E24
+    goto IE11
+    label N25
+    label N23
+    label N17
+    goto W14
+    label X15
+    label IF13
+    unless E26 or(eqz(eq(eq(nd, 0), 0)), eqz(eq(eq(prev, 2), 0)))
+    goto IE11
+    label E26
+    unless E28 ltu(pp, e)
+    unless E30 eqz(eq(ld8.0(add(src, pp)), 46))
+    goto IE11
+    label E30
+    pp = add(pp, 1)
+    unless E32 eqz(ltu(pp, e))
+    goto IE11
+    label E32
+    label W34
+    unless X35 ltu(pp, e)
+    unless E36 eqz(eq(ld8.0(add(src, pp)), 48))
+    goto IE11
+    label E36
+    pp = add(pp, 1)
+    goto W34
+    label X35
+    label E28
+    unless E38 or(eqz(eq(neg, 0)), eqz(eq(ltu(val, lo), 0)))
+    err = 2
+    goto N39
+    label E38
+    unless E40 or(eqz(eq(big, 0)), eqz(eq(ltu(hi, val), 0)))
+    err = 3
+    label E40
+    label N39
+    goto ID12
+    label IE11
+    err = 1
+    label ID12
+    return err, val
+end
+
+proc itoa(val, nb, nt) -> 1
+    vars len i
+    unless E1 eq(val, 0)
+    st8.0(nb, 48)
+    len = 1
+    goto N2
+    label E1
+    label W3
+    unless X4 eqz(eq(val, 0))
+    st8.0(add(nt, i), add(48, remu(val, 10)))
+    val = divu(val, 10)
+    i = add(i, 1)
+    goto W3
+    label X4
+    label W5
+    unless X6 eqz(eq(i, 0))
+    i = add(i, 4294967295)
+    st8.0(add(nb, len), ld8.0(add(nt, i)))
+    len = add(len, 1)
+    goto W5
+    label X6
+    label N2
+    return len
+end
+
+proc uintc(ctx, col) -> 1
+    vars l val i
+    l = resc(col, add(ctx, 6864), 15)
+    unless E1 ltu(l, 4294967294)
+    label W3
+    unless X4 ltu(i, l)
+    val = add(mul(val, 10), sub(ld8.0(add(add(ctx, 6864), i)), 48))
+    i = add(i, 1)
+    goto W3
+    label X4
+    label E1
+    return val
+end
+
+proc bcolp(ctx, col) -> 1
+    vars gl
+    gl = resc(col, add(ctx, 6576), 8)
+    return and(eqz(eq(ltu(gl, 4294967294), 0)), eqz(eq(eq(ld8.0(add(ctx, 6576)), 116), 0)))
+end
+
+proc colz(i, dst, cap) -> 1
+    vars l
+    l = resc(i, dst, cap)
+    unless E1 eqz(ltu(l, 4294967294))
+    l = 0
+    label E1
+    return l
+end
+
+proc colapp(i, dst, cap) -> 1
+    vars l
+    l = resc(i, dst, cap)
+    return mul(ltu(l, 4294967294), l)
+end
+
+proc ferr(ctx, locp, locl, typp, typl) -> 0
+    vars ob o
+    ob = add(ctx, 8496)
+    o = ld32.40(ctx)
+    unless E1 eqz(eq(ld32.44(ctx), 0))
+    cpy(add(ob, o), &k26, 1)
+    o = add(o, 1)
+    label E1
+    cpy(add(ob, o), &k27, 8)
+    o = add(o, 8)
+    cpy(add(ob, o), locp, locl)
+    o = add(o, locl)
+    cpy(add(ob, o), &k28, 10)
+    o = add(o, 10)
+    cpy(add(ob, o), typp, typl)
+    o = add(o, typl)
+    cpy(add(ob, o), &k29, 2)
+    o = add(o, 2)
+    st32.40(ctx, o)
+    st32.44(ctx, add(ld32.44(ctx), 1))
+    return
+end
+
+proc fldbegin(ctx) -> 0
+    vars ob o
+    st32.40(ctx, 0)
+    ob = add(ctx, 8496)
+    o = 0
+    cpy(add(ob, o), &k30, 11)
+    o = add(o, 11)
+    st32.40(ctx, o)
+    st32.44(ctx, 0)
+    return
+end
+
+proc fldend(ctx) -> 0
+    vars ob o
+    ob = add(ctx, 8496)
+    o = ld32.40(ctx)
+    cpy(add(ob, o), &k31, 2)
+    o = add(o, 2)
+    st32.40(ctx, o)
+    return
+end
+
+proc eqc(ptr, n, k, kn) -> 1
+    return and(eqz(eq(eq(n, kn), 0)), eqz(eq(meq(ptr, k, kn), 0)))
+end
+
+proc flagc(ctx, col) -> 1
+    vars gl
+    gl = resc(col, add(ctx, 6576), 8)
+    return eq(ld8.0(add(ctx, 6576)), 116)
+end
+
+// rvlib_core  (75)
+
+fn rt_lget(l, i) -> 1
+    return ld32((ld32(l, 12) + (i << 2)));
+end
+
+fn rt_dkey(d, i) -> 1
+    return ld32((ld32(d, 12) + (i << 2)));
+end
+
+fn rt_dval(d, i) -> 1
+    return ld32((ld32(d, 16) + (i << 2)));
+end
+
+fn rv_init(hb, he, ctx) -> 0
+    setV(HP, hb);
+    setV(HEND, he);
+    setV(CTX, ctx);
+    setV(HBASE, hb);
+    setV(STATUS, 200);
+    st32((LIBL + 64), T_NONE);
+    st32((LIBL + 80), T_BOOL);
+    st32((LIBL + 84), 0);
+    st32((LIBL + 96), T_BOOL);
+    st32((LIBL + 100), 1);
+end
+
+fn rt_raise(t, v) -> 0
+    if (V(EXC) == 0) {
+        setV(EXC, t);
+        setV(EXCV, v);
+    }
+end
+
+fn rt_thr(t) -> 1
+    rt_raise(t, NONE);
+    return NONE;
+end
+
+fn rt_alloc(n) -> 1
+    vars p e
+    p = ((V(HP) + 7) & 4294967288);
+    e = (p + n);
+    if ((e < p) || (e > V(HEND))) {
+        OOM();
+    }
+    setV(HP, e);
+    return p;
+end
+
+fn v_none() -> 1
+    return NONE;
+end
+
+fn v_true() -> 1
+    return TRUE;
+end
+
+fn v_false() -> 1
+    return FALSE;
+end
+
+fn v_bool(b) -> 1
+    if b {
+        return TRUE;
+    }
+    return FALSE;
+end
+
+fn v_int(v) -> 1
+    vars p
+    p = rt_alloc(16);
+    st32(p, T_INT);
+    st32((p + 8), v);
+    st32((p + 12), sx(v));
+    return p;
+end
+
+fn rt_mk_txt(tag, p, n, copy) -> 1
+    vars o
+    if copy {
+        o = rt_alloc((12 + n));
+        st32((o + 8), (o + 12));
+        cpy((o + 12), p, n);
+    } else {
+        o = rt_alloc(12);
+        st32((o + 8), p);
+    }
+    st32(o, tag);
+    st32((o + 4), n);
+    return o;
+end
+
+fn v_str(p, n) -> 1
+    return rt_mk_txt(T_STR, p, n, 1);
+end
+
+fn v_lit(p, n) -> 1
+    return rt_mk_txt(T_STR, p, n, 0);
+end
+
+fn rt_mk_seq(tag, cap) -> 1
+    vars o
+    if (cap < 2) {
+        cap = 2;
+    }
+    o = rt_alloc(16);
+    st32(o, tag);
+    st32((o + 8), cap);
+    st32((o + 12), rt_alloc((cap << 2)));
+    return o;
+end
+
+fn v_list() -> 1
+    return rt_mk_seq(T_LIST, 4);
+end
+
+fn v_push(l, v) -> 0
+    vars n cap nd
+    n = ld32(l, 4);
+    cap = ld32(l, 8);
+    if (n >= cap) {
+        cap = ((cap << 1) + 2);
+        nd = rt_alloc((cap << 2));
+        cpy(nd, ld32(l, 12), (n << 2));
+        st32((l + 12), nd);
+        st32((l + 8), cap);
+    }
+    st32((ld32(l, 12) + (n << 2)), v);
+    st32((l + 4), (n + 1));
+end
+
+fn v_dict() -> 1
+    vars o
+    o = rt_alloc(20);
+    st32(o, T_DICT);
+    st32((o + 8), 4);
+    st32((o + 12), rt_alloc(20));
+    st32((o + 16), rt_alloc(20));
+    return o;
+end
+
+fn rt_dfind(d, k) -> 1
+    vars n i
+    n = ld32(d, 4);
+    i = 0;
+    while (i < n) {
+        if rt_eqs(dkey(d, i), k) {
+            return i;
+        }
+        i = i + 1;
+    }
+    return NO_VAL;
+end
+
+fn v_dset(d, k, v) -> 0
+    vars i n cap nk nv
+    i = rt_dfind(d, k);
+    if (i != NO_VAL) {
+        dvset(d, i, v);
+        return;
+    }
+    n = ld32(d, 4);
+    cap = ld32(d, 8);
+    if (n >= cap) {
+        cap = ((cap << 1) + 2);
+        nk = rt_alloc((cap << 2));
+        nv = rt_alloc((cap << 2));
+        cpy(nk, ld32(d, 12), (n << 2));
+        cpy(nv, ld32(d, 16), (n << 2));
+        st32((d + 12), nk);
+        st32((d + 16), nv);
+        st32((d + 8), cap);
+    }
+    st32((ld32(d, 12) + (n << 2)), k);
+    st32((ld32(d, 16) + (n << 2)), v);
+    st32((d + 4), (n + 1));
+end
+
+fn rt_ival(h) -> 1
+    if (ld32(h) == T_BOOL) {
+        return ld32(h, 4);
+    }
+    return ld32(h, 8);
+end
+
+fn rt_eqs(a, b) -> 1
+    vars ta tb
+    ta = ld32(a);
+    tb = ld32(b);
+    if ((ta == T_FLOAT) || (tb == T_FLOAT)) {
+        if ((ta == T_DEC) || (tb == T_DEC)) {
+            rt_raise(9, NONE);
+            return 0;
+        }
+        if ((ISNUM(a) || (ta == T_FLOAT)) && (ISNUM(b) || (tb == T_FLOAT))) {
+            return (rt_deccmp(a, b) == 0);
+        }
+    }
+    if (ISNUM(a) && ISNUM(b)) {
+        if (ISINT(a) && ISINT(b)) {
+            return (rt_ival(a) == rt_ival(b));
+        }
+        return (rt_deccmp(a, b) == 0);
+    }
+    if (ta != tb) {
+        return 0;
+    }
+    if (ta == T_NONE) {
+        return 1;
+    }
+    if ((ta == T_STR) || (ta == T_DT)) {
+        return ((ld32(a, 4) == ld32(b, 4)) && meq(ld32(a, 8), ld32(b, 8), ld32(a, 4)));
+    }
+    return 0;
+end
+
+fn v_eq(a, b) -> 1
+    vars base sp res t n i x y j
+    if ((ISCONT(a) == 0) || (ISCONT(b) == 0)) {
+        return rt_eqs(a, b);
+    }
+    if ((ld32(a) != ld32(b)) || (ld32(a, 4) != ld32(b, 4))) {
+        return 0;
+    }
+    base = ((V(HP) + 7) & 4294967288);
+    sp = base;
+    res = 1;
+    st32(sp, a);
+    st32((sp + 4), b);
+    sp = sp + 8;
+    setV(HP, sp);
+    while ((sp != base) && res) {
+        sp = sp - 8;
+        setV(HP, sp);
+        a = ld32(sp);
+        b = ld32(sp, 4);
+        t = ld32(a);
+        n = ld32(a, 4);
+        i = 0;
+        while ((i < n) && res) {
+            x = 0;
+            if (t == T_LIST) {
+                x = lget(a, i);
+                y = lget(b, i);
+            } else {
+                if (t == T_DICT) {
+                    j = rt_dfind(b, dkey(a, i));
+                    if (j == NO_VAL) {
+                        res = 0;
+                    } else {
+                        x = dval(a, i);
+                        y = dval(b, j);
+                    }
+                } else {
+                    rt_raise(9, NONE);
+                    res = 0;
+                }
+            }
+            if x {
+                if (ISCONT(x) && ISCONT(y)) {
+                    if ((ld32(x) != ld32(y)) || (ld32(x, 4) != ld32(y, 4))) {
+                        res = 0;
+                    } else {
+                        if ((sp + 16) > V(HEND)) {
+                            rt_raise(9, NONE);
+                            res = 0;
+                        } else {
+                            st32(sp, x);
+                            st32((sp + 4), y);
+                            sp = sp + 8;
+                            setV(HP, sp);
+                        }
+                    }
+                } else {
+                    if (rt_eqs(x, y) == 0) {
+                        res = 0;
+                    }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    setV(HP, base);
+    return res;
+end
+
+fn v_ne(a, b) -> 1
+    return (v_eq(a, b) == 0);
+end
+
+fn v_isinstance(v, tid) -> 1
+    vars t
+    t = ld32(v);
+    if (tid == T_INT) {
+        return ((t == T_INT) || (t == T_BOOL));
+    }
+    return (t == tid);
+end
+
+fn v_is_none(v) -> 1
+    return (ld32(v) == T_NONE);
+end
+
+fn v_truthy(v) -> 1
+    vars t n p i c
+    t = ld32(v);
+    if (t == T_NONE) {
+        return 0;
+    }
+    if (t == T_BOOL) {
+        return ld32(v, 4);
+    }
+    if (t == T_INT) {
+        return (ld32(v, 8) != 0);
+    }
+    if (t == T_FLOAT) {
+        n = ld32(v, 20);
+        if (n == 0) {
+            rt_raise(9, NONE);
+            return 0;
+        }
+        return !((((n == 3) && meq(ld32(v, 16), S("k32"), 3)) || ((n == 4) && meq(ld32(v, 16), S("k33"), 4))));
+    }
+    if (t == T_DEC) {
+        p = sptr(v);
+        n = slen(v);
+        i = 0;
+        while (i < n) {
+            c = ld8((p + i));
+            if ((c == 69) || (c == 101)) {
+                return 0;
+            }
+            if or_else(((c >= 49) && (c <= 57)), (c == 78), (c == 73)) {
+                return 1;
+            }
+            i = i + 1;
+        }
+        return 0;
+    }
+    return (ld32(v, 4) != 0);
+end
+
+fn v_leni(o) -> 1
+    vars t
+    t = ld32(o);
+    if (t == T_STR) {
+        return rt_u8count(sptr(o), slen(o));
+    }
+    if ISCONT(o) {
+        return ld32(o, 4);
+    }
+    rt_raise(4, NONE);
+    return 0;
+end
+
+fn v_list_len(l) -> 1
+    return ld32(l, 4);
+end
+
+fn v_list_get(l, i) -> 1
+    if (i >= ld32(l, 4)) {
+        return rt_thr(3);
+    }
+    return lget(l, i);
+end
+
+fn v_getattr_d(o, p, n, d) -> 1
+    vars i
+    if (ld32(o) == T_DICT) {
+        st32((LIBL + 36), T_STR);
+        st32((LIBL + 40), n);
+        st32((LIBL + 44), p);
+        i = rt_dfind(o, (LIBL + 36));
+        if (i != NO_VAL) {
+            return dval(o, i);
+        }
+    }
+    return d;
+end
+
+fn v_getattr(o, p, n) -> 1
+    vars r
+    r = v_getattr_d(o, p, n, 0);
+    if (r == 0) {
+        return rt_thr(7);
+    }
+    return r;
+end
+
+fn rt_u8count(p, n) -> 1
+    vars i k
+    i = 0;
+    k = 0;
+    while (i < n) {
+        if ((ld8((p + i)) & 192) != 128) {
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    return k;
+end
+
+fn rt_u8off(p, n, k) -> 1
+    vars i
+    i = 0;
+    while (i < n) {
+        if ((ld8((p + i)) & 192) != 128) {
+            if (k == 0) {
+                return i;
+            }
+            k = k - 1;
+        }
+        i = i + 1;
+    }
+    return n;
+end
+
+fn rt_u8clen(p, i, n) -> 1
+    vars c l
+    c = 0;
+    if (i < n) {
+        c = ld8((p + i));
+    }
+    l = 1;
+    if (c >= 240) {
+        l = 4;
+    } else {
+        if (c >= 224) {
+            l = 3;
+        } else {
+            if (c >= 192) {
+                l = 2;
+            }
+        }
+    }
+    if ((i + l) > n) {
+        l = (n - i);
+    }
+    return l;
+end
+
+fn rt_norm_idx(k, n) -> 1
+    vars i
+    i = rt_ival(k);
+    if lts(i, 0) {
+        i = i + n;
+    }
+    if (lts(i, 0) || ges(i, n)) {
+        return NO_VAL;
+    }
+    return i;
+end
+
+fn v_getitem(o, k) -> 1
+    vars t i p n off
+    t = ld32(o);
+    if (t == T_DICT) {
+        if ISINT(k) {
+            i = rt_norm_idx(k, ld32(o, 4));
+            if (i == NO_VAL) {
+                return rt_thr(3);
+            }
+            return dval(o, i);
+        }
+        i = rt_dfind(o, k);
+        if (i == NO_VAL) {
+            rt_raise(2, k);
+            return NONE;
+        }
+        return dval(o, i);
+    }
+    if (t == T_LIST) {
+        if (ISINT(k) == 0) {
+            return rt_thr(4);
+        }
+        i = rt_norm_idx(k, ld32(o, 4));
+        if (i == NO_VAL) {
+            return rt_thr(3);
+        }
+        return lget(o, i);
+    }
+    if (t == T_STR) {
+        if (ISINT(k) == 0) {
+            return rt_thr(4);
+        }
+        p = sptr(o);
+        n = slen(o);
+        i = rt_norm_idx(k, rt_u8count(p, n));
+        if (i == NO_VAL) {
+            return rt_thr(3);
+        }
+        off = rt_u8off(p, n, i);
+        return v_str((p + off), rt_u8clen(p, off, n));
+    }
+    return rt_thr(4);
+end
+
+fn rt_lcopy(l, tag) -> 1
+    vars n o
+    n = ld32(l, 4);
+    o = rt_mk_seq(tag, n);
+    cpy(ld32(o, 12), ld32(l, 12), (n << 2));
+    st32((o + 4), n);
+    return o;
+end
+
+fn v_iter(o) -> 1
+    vars t n r i p cl
+    t = ld32(o);
+    if (t == T_LIST) {
+        return o;
+    }
+    if (t == T_SET) {
+        return rt_lcopy(o, T_LIST);
+    }
+    if (t == T_DICT) {
+        n = ld32(o, 4);
+        r = rt_mk_seq(T_LIST, n);
+        i = 0;
+        while (i < n) {
+            v_push(r, dkey(o, i));
+            i = i + 1;
+        }
+        return r;
+    }
+    if (t == T_STR) {
+        p = sptr(o);
+        n = slen(o);
+        r = v_list();
+        i = 0;
+        while (i < n) {
+            cl = rt_u8clen(p, i, n);
+            v_push(r, v_str((p + i), cl));
+            i = i + cl;
+        }
+        return r;
+    }
+    return rt_thr(4);
+end
+
+fn rt_find_pos(h, hn, nd, nn, frm) -> 1
+    vars i
+    i = frm;
+    while ((i + nn) <= hn) {
+        if meq((h + i), nd, nn) {
+            return i;
+        }
+        i = i + 1;
+    }
+    return NO_VAL;
+end
+
+fn v_in(a, c) -> 1
+    vars t n i
+    t = ld32(c);
+    if (t == T_STR) {
+        if (ld32(a) != T_STR) {
+            rt_raise(4, NONE);
+            return 0;
+        }
+        return (rt_find_pos(sptr(c), slen(c), sptr(a), slen(a), 0) != NO_VAL);
+    }
+    if ((t == T_LIST) || (t == T_SET)) {
+        n = ld32(c, 4);
+        i = 0;
+        while (i < n) {
+            if v_eq(lget(c, i), a) {
+                return 1;
+            }
+            i = i + 1;
+        }
+        return 0;
+    }
+    if (t == T_DICT) {
+        return (rt_dfind(c, a) != NO_VAL);
+    }
+    rt_raise(4, NONE);
+    return 0;
+end
+
+fn v_list_in(a, c) -> 1
+    if ((c == 0) || (ld32(c) != T_LIST)) {
+        return 0;
+    }
+    return v_in(a, c);
+end
+
+fn rt_sb_begin() -> 1
+    return rt_alloc(12);
+end
+
+fn rt_sb_c(c) -> 0
+    vars hp
+    hp = V(HP);
+    if (hp >= V(HEND)) {
+        OOM();
+    }
+    st8(hp, c);
+    setV(HP, (hp + 1));
+end
+
+fn rt_sb_put(p, n) -> 0
+    vars hp
+    hp = V(HP);
+    if (((hp + n) < hp) || ((hp + n) > V(HEND))) {
+        OOM();
+    }
+    cpy(hp, p, n);
+    setV(HP, (hp + n));
+end
+
+fn rt_sb_end(s, tag) -> 1
+    st32(s, tag);
+    st32((s + 4), (V(HP) - (s + 12)));
+    st32((s + 8), (s + 12));
+    return s;
+end
+
+fn rt_sb_int(v) -> 0
+    vars u n t hp i
+    u = v;
+    if lts(v, 0) {
+        rt_sb_c(45);
+        u = (0 - v);
+    }
+    n = 1;
+    t = u;
+    while (t >= 10) {
+        t = (t / 10);
+        n = n + 1;
+    }
+    hp = V(HP);
+    if ((hp + n) > V(HEND)) {
+        OOM();
+    }
+    setV(HP, (hp + n));
+    i = n;
+    while (i > 0) {
+        i = i - 1;
+        st8((hp + i), (48 + (u % 10)));
+        u = (u / 10);
+    }
+end
+
+fn rt_sb_scalar(v, q) -> 0
+    vars t p n qc a1 a2 i c
+    t = ld32(v);
+    if (t == T_NONE) {
+        PUT("k34");
+    } else {
+        if (t == T_BOOL) {
+            if ld32(v, 4) {
+                PUT("k35");
+            } else {
+                PUT("k36");
+            }
+        } else {
+            if (t == T_INT) {
+                rt_sb_int(ld32(v, 8));
+            } else {
+                if (((t == T_STR) && q) || ((t == T_DEC) && q)) {
+                    p = sptr(v);
+                    n = slen(v);
+                    if (t == T_DEC) {
+                        PUT("k37");
+                    }
+                    qc = 39;
+                    a1 = 0;
+                    a2 = 0;
+                    i = 0;
+                    while (i < n) {
+                        c = ld8((p + i));
+                        if (c == 39) {
+                            a1 = 1;
+                        }
+                        if (c == 34) {
+                            a2 = 1;
+                        }
+                        i = i + 1;
+                    }
+                    if (a1 && (a2 == 0)) {
+                        qc = 34;
+                    }
+                    rt_sb_c(qc);
+                    i = 0;
+                    while (i < n) {
+                        c = ld8((p + i));
+                        if ((c == qc) || (c == 92)) {
+                            rt_sb_c(92);
+                            rt_sb_c(c);
+                        } else {
+                            if (c == 10) {
+                                PUT("k38");
+                            } else {
+                                if (c == 13) {
+                                    PUT("k39");
+                                } else {
+                                    if (c == 9) {
+                                        PUT("k40");
+                                    } else {
+                                        if ((c < 32) || (c == 127)) {
+                                            PUT("k41");
+                                            a1 = (c >> 4);
+                                            a2 = (c & 15);
+                                            rt_sb_c(if (a1 < 10) { (48 + a1) } else { (87 + a1) });
+                                            rt_sb_c(if (a2 < 10) { (48 + a2) } else { (87 + a2) });
+                                        } else {
+                                            rt_sb_c(c);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        i = i + 1;
+                    }
+                    rt_sb_c(qc);
+                    if (t == T_DEC) {
+                        rt_sb_c(41);
+                    }
+                } else {
+                    if or_else((t == T_STR), (t == T_DEC), (t == T_DT)) {
+                        rt_sb_put(sptr(v), slen(v));
+                    } else {
+                        if ((t == T_FLOAT) && (ld32(v, 20) != 0)) {
+                            rt_sb_put(ld32(v, 16), ld32(v, 20));
+                        } else {
+                            rt_raise(9, NONE);
+                        }
+                    }
+                }
+            }
+        }
+    }
+end
+
+fn rt_repr_cont(v, stk) -> 0
+    vars d cur t n f c i
+    d = 0;
+    cur = v;
+    while 1 {
+        t = ld32(cur);
+        if ISCONT(cur) {
+            n = ld32(cur, 4);
+            if ((t == T_SET) && (n == 0)) {
+                PUT("k42");
+            } else {
+                rt_sb_c(if (t == T_LIST) { 91 } else { 123 });
+                if (n == 0) {
+                    rt_sb_c(if (t == T_LIST) { 93 } else { 125 });
+                } else {
+                    if ((d >= 32) || (stk == 0)) {
+                        rt_raise(9, NONE);
+                        return;
+                    }
+                    st32((stk + (d << 3)), cur);
+                    st32(((stk + (d << 3)) + 4), 0);
+                    d = d + 1;
+                }
+            }
+        } else {
+            rt_sb_scalar(cur, d);
+        }
+        cur = 0;
+        while ((d > 0) && (cur == 0)) {
+            f = (stk + ((d - 1) << 3));
+            c = ld32(f);
+            i = ld32(f, 4);
+            t = ld32(c);
+            if (i >= ld32(c, 4)) {
+                rt_sb_c(if (t == T_LIST) { 93 } else { 125 });
+                d = d - 1;
+            } else {
+                if (i > 0) {
+                    PUT("k43");
+                }
+                st32((f + 4), (i + 1));
+                if (t == T_DICT) {
+                    rt_sb_scalar(dkey(c, i), 1);
+                    PUT("k44");
+                    cur = dval(c, i);
+                } else {
+                    cur = lget(c, i);
+                }
+            }
+        }
+        if (cur == 0) {
+            break;
+        }
+    }
+end
+
+fn v_str_of(v) -> 1
+    vars stk s st ms
+    if (ld32(v) == T_STR) {
+        return v;
+    }
+    if ((ld32(v) == T_DICT) && (ld32(v, 4) == 4)) {
+        st = v_getattr_d(v, S("k45"), 6, 0);
+        ms = v_getattr_d(v, S("k46"), 7, 0);
+        if and_then(st, ms, v_getattr_d(v, S("k47"), 4, 0), v_getattr_d(v, S("k48"), 7, 0)) {
+            if ((ld32(st) == T_INT) && (ld32(ms) == T_STR)) {
+                s = rt_sb_begin();
+                rt_sb_int(ld32(st, 8));
+                PUT("k44");
+                rt_sb_put(sptr(ms), slen(ms));
+                return rt_sb_end(s, T_STR);
+            }
+        }
+    }
+    stk = 0;
+    if ISCONT(v) {
+        stk = rt_alloc(264);
+    }
+    s = rt_sb_begin();
+    rt_repr_cont(v, stk);
+    return rt_sb_end(s, T_STR);
+end
+
+fn v_concat(l) -> 1
+    vars n stk i s x
+    n = ld32(l, 4);
+    stk = 0;
+    i = 0;
+    while (i < n) {
+        x = lget(l, i);
+        if ISCONT(x) {
+            stk = rt_alloc(264);
+            break;
+        }
+        i = i + 1;
+    }
+    s = rt_sb_begin();
+    i = 0;
+    while (i < n) {
+        rt_repr_cont(lget(l, i), stk);
+        i = i + 1;
+    }
+    return rt_sb_end(s, T_STR);
+end
+
+fn v_first(l) -> 1
+    if (v_list_len(l) == 0) {
+        return NONE;
+    }
+    return v_list_get(l, 0);
+end
+
+fn v_col0(l) -> 1
+    vars r n i
+    r = v_list();
+    n = v_list_len(l);
+    i = 0;
+    while (i < n) {
+        v_push(r, dval(v_list_get(l, i), 0));
+        i = i + 1;
+    }
+    return r;
+end
+
+fn rt_decparse(h) -> 5
+    vars p n i ng ip il fp fl s0 c
+    if ((ld32(h) != T_DEC) && (ld32(h) != T_FLOAT)) {
+        s0 = rt_sb_begin();
+        rt_sb_int(rt_ival(h));
+        h = rt_sb_end(s0, T_DEC);
+    }
+    p = sptr(h);
+    n = slen(h);
+    if (ld32(h) == T_FLOAT) {
+        p = ld32(h, 16);
+        n = ld32(h, 20);
+    }
+    i = 0;
+    while (i < n) {
+        c = ld8((p + i));
+        if ((c == 69) || (c == 101)) {
+            rt_raise(9, NONE);
+        }
+        i = i + 1;
+    }
+    ng = 0;
+    i = 0;
+    if ((n > 0) && (ld8(p) == 45)) {
+        ng = 1;
+        i = 1;
+    } else {
+        if ((n > 0) && (ld8(p) == 43)) {
+            i = 1;
+        }
+    }
+    ip = (p + i);
+    while ((i < n) && (ld8((p + i)) != 46)) {
+        i = i + 1;
+    }
+    il = ((p + i) - ip);
+    while ((il > 0) && (ld8(ip) == 48)) {
+        ip = ip + 1;
+        il = il - 1;
+    }
+    fp = ((p + i) + 1);
+    fl = 0;
+    if (i < n) {
+        fl = ((n - i) - 1);
+    }
+    while ((fl > 0) && (ld8(((fp + fl) - 1)) == 48)) {
+        fl = fl - 1;
+    }
+    if ((il == 0) && (fl == 0)) {
+        ng = 0;
+    }
+    return ng, ip, il, fp, fl;
+end
+
+fn rt_deccmp(ha, hb) -> 1
+    vars nga ipa ila fpa fla ngb ipb ilb fpb flb c seg pa la pb lb m i x y
+    nga, ipa, ila, fpa, fla = rt_decparse(ha);
+    ngb, ipb, ilb, fpb, flb = rt_decparse(hb);
+    if (nga != ngb) {
+        if nga {
+            return M1;
+        }
+        return 1;
+    }
+    c = 0;
+    seg = 0;
+    while ((seg < 2) && (c == 0)) {
+        pa = ipa;
+        la = ila;
+        pb = ipb;
+        lb = ilb;
+        if seg {
+            pa = fpa;
+            la = fla;
+            pb = fpb;
+            lb = flb;
+        } else {
+            if (la != lb) {
+                c = 1;
+                if (la < lb) {
+                    c = M1;
+                }
+            }
+        }
+        m = la;
+        if (lb < m) {
+            m = lb;
+        }
+        i = 0;
+        while ((i < m) && (c == 0)) {
+            x = ld8((pa + i));
+            y = ld8((pb + i));
+            if (x != y) {
+                c = 1;
+                if (x < y) {
+                    c = M1;
+                }
+            }
+            i = i + 1;
+        }
+        if and_then(seg, (c == 0), (la != lb)) {
+            c = 1;
+            if (la < lb) {
+                c = M1;
+            }
+        }
+        seg = seg + 1;
+    }
+    if nga {
+        c = (0 - c);
+    }
+    return c;
+end
+
+fn rt_cmpv(a, b) -> 1
+    vars ta tb n m i la lb pa pb x y
+    if ((ld32(a) == T_LIST) && (ld32(b) == T_LIST)) {
+        n = ld32(a, 4);
+        m = ld32(b, 4);
+        i = 0;
+        while ((i < n) && (i < m)) {
+            x = lget(a, i);
+            y = lget(b, i);
+            if (ISCONT(x) || ISCONT(y)) {
+                if (ISCONT(x) && ISCONT(y)) {
+                    rt_raise(9, NONE);
+                } else {
+                    rt_raise(4, NONE);
+                }
+                return 3;
+            }
+            if (rt_eqs(x, y) == 0) {
+                break;
+            }
+            i = i + 1;
+        }
+        if ((i >= n) || (i >= m)) {
+            if (n == m) {
+                return 0;
+            }
+            if (n < m) {
+                return M1;
+            }
+            return 1;
+        }
+        a = x;
+        b = y;
+    }
+    ta = ld32(a);
+    tb = ld32(b);
+    if ((ta == T_FLOAT) || (tb == T_FLOAT)) {
+        if ((ta == T_DEC) || (tb == T_DEC)) {
+            rt_raise(9, NONE);
+            return 3;
+        }
+        if ((ISNUM(a) || (ta == T_FLOAT)) && (ISNUM(b) || (tb == T_FLOAT))) {
+            return rt_deccmp(a, b);
+        }
+    }
+    if (ISNUM(a) && ISNUM(b)) {
+        if (ISINT(a) && ISINT(b)) {
+            x = rt_ival(a);
+            y = rt_ival(b);
+            if (x == y) {
+                return 0;
+            }
+            if lts(x, y) {
+                return M1;
+            }
+            return 1;
+        }
+        return rt_deccmp(a, b);
+    }
+    if ((ta == tb) && ((ta == T_STR) || (ta == T_DT))) {
+        la = slen(a);
+        lb = slen(b);
+        pa = sptr(a);
+        pb = sptr(b);
+        m = la;
+        if (lb < m) {
+            m = lb;
+        }
+        i = 0;
+        while (i < m) {
+            x = ld8((pa + i));
+            y = ld8((pb + i));
+            if (x != y) {
+                if (x < y) {
+                    return M1;
+                }
+                return 1;
+            }
+            i = i + 1;
+        }
+        if (la == lb) {
+            return 0;
+        }
+        if (la < lb) {
+            return M1;
+        }
+        return 1;
+    }
+    rt_raise(4, NONE);
+    return 3;
+end
+
+fn v_lt(a, b) -> 1
+    return (rt_cmpv(a, b) == M1);
+end
+
+fn v_gt(a, b) -> 1
+    return (rt_cmpv(a, b) == 1);
+end
+
+fn v_le(a, b) -> 1
+    vars r
+    r = rt_cmpv(a, b);
+    return ((r == M1) || (r == 0));
+end
+
+fn v_ge(a, b) -> 1
+    vars r
+    r = rt_cmpv(a, b);
+    return ((r == 1) || (r == 0));
+end
+
+fn v_float(x) -> 1
+    return rt_thr(9);
+end
+
+fn v_flit(p, n) -> 1
+    vars o
+    o = rt_alloc(24);
+    st32(o, T_FLOAT);
+    st32((o + 16), p);
+    st32((o + 20), n);
+    return o;
+end
+
+fn rt_fmk(s) -> 1
+    vars t
+    t = rt_sb_end(s, T_STR);
+    return v_flit(sptr(t), slen(t));
+end
+
+fn rt_fneg(a, flip) -> 1
+    vars p n neg s
+    p = ld32(a, 16);
+    n = ld32(a, 20);
+    if (n == 0) {
+        return rt_thr(9);
+    }
+    neg = (ld8(p) == 45);
+    if (flip == 0) {
+        if (neg == 0) {
+            return a;
+        }
+        return v_flit((p + 1), (n - 1));
+    }
+    if neg {
+        return v_flit((p + 1), (n - 1));
+    }
+    s = rt_sb_begin();
+    rt_sb_c(45);
+    rt_sb_put(p, n);
+    return rt_fmk(s);
+end
+
+fn rt_ftext(p, n, ws) -> 1
+    vars i e ng ip il fp fl lead s c
+    i = 0;
+    e = n;
+    if ws {
+        while ((i < e) && WS(ld8((p + i)))) {
+            i = i + 1;
+        }
+        while ((e > i) && WS(ld8(((p + e) - 1)))) {
+            e = e - 1;
+        }
+    }
+    ng = 0;
+    if ((i < e) && ((ld8((p + i)) == 45) || (ld8((p + i)) == 43))) {
+        ng = (ld8((p + i)) == 45);
+        i = i + 1;
+    }
+    ip = (p + i);
+    while ((i < e) && ((ld8((p + i)) - 48) < 10)) {
+        i = i + 1;
+    }
+    il = ((p + i) - ip);
+    fp = (p + i);
+    fl = 0;
+    if ((i < e) && (ld8((p + i)) == 46)) {
+        i = i + 1;
+        fp = (p + i);
+        while ((i < e) && ((ld8((p + i)) - 48) < 10)) {
+            i = i + 1;
+        }
+        fl = ((p + i) - fp);
+    }
+    if (i < e) {
+        c = ld8((p + i));
+        if (c == 95) {
+            return rt_thr(9);
+        }
+        c = (c | 32);
+        if (c == 101) {
+            return rt_thr(9);
+        }
+        if and_then((il == 0), (fl == 0), ((c == 105) || (c == 110))) {
+            return rt_thr(9);
+        }
+        return rt_thr(5);
+    }
+    if ((il == 0) && (fl == 0)) {
+        return rt_thr(5);
+    }
+    while ((il > 0) && (ld8(ip) == 48)) {
+        ip = ip + 1;
+        il = il - 1;
+    }
+    while ((fl > 0) && (ld8(((fp + fl) - 1)) == 48)) {
+        fl = fl - 1;
+    }
+    lead = 0;
+    if (il == 0) {
+        while ((lead < fl) && (ld8((fp + lead)) == 48)) {
+            lead = lead + 1;
+        }
+        if (lead >= 4) {
+            return rt_thr(9);
+        }
+    }
+    if (((il + fl) - lead) > 15) {
+        return rt_thr(9);
+    }
+    s = rt_sb_begin();
+    if ng {
+        rt_sb_c(45);
+    }
+    if (il == 0) {
+        rt_sb_c(48);
+    } else {
+        rt_sb_put(ip, il);
+    }
+    rt_sb_c(46);
+    if (fl == 0) {
+        rt_sb_c(48);
+    } else {
+        rt_sb_put(fp, fl);
+    }
+    return rt_fmk(s);
+end
+
+fn rt_float_cvt(a) -> 1
+    vars t s
+    if (a == 0) {
+        return v_flit(S("k32"), 3);
+    }
+    t = ld32(a);
+    if (t == T_FLOAT) {
+        return a;
+    }
+    if ISINT(a) {
+        s = rt_sb_begin();
+        rt_sb_int(rt_ival(a));
+        rt_sb_put(S("k49"), 2);
+        return rt_fmk(s);
+    }
+    if (t == T_STR) {
+        return rt_ftext(sptr(a), slen(a), 1);
+    }
+    if (t == T_DEC) {
+        return rt_ftext(sptr(a), slen(a), 0);
+    }
+    return rt_thr(4);
+end
+
+fn rt_round(args) -> 1
+    vars a nd k has t ng ip il fp fl d up m b i s z e v c j
+    a = ARG(args, 0);
+    nd = ARG(args, 1);
+    if ((a == 0) || (ld32(args, 4) > 2)) {
+        return rt_thr(4);
+    }
+    k = 0;
+    has = 0;
+    if ((nd != 0) && (ld32(nd) != T_NONE)) {
+        if (ISINT(nd) == 0) {
+            return rt_thr(4);
+        }
+        k = rt_ival(nd);
+        has = 1;
+        if lts(k, 0) {
+            return rt_thr(9);
+        }
+    }
+    t = ld32(a);
+    if ISINT(a) {
+        return v_int(rt_ival(a));
+    }
+    if (t != T_FLOAT) {
+        if (t == T_DEC) {
+            return rt_thr(9);
+        }
+        return rt_thr(4);
+    }
+    ng, ip, il, fp, fl = rt_decparse(a);
+    if V(EXC) {
+        return NONE;
+    }
+    if (has && (fl <= k)) {
+        return a;
+    }
+    if ((has == 0) || (k == 0)) {
+        up = 0;
+        if (fl > 0) {
+            d = (ld8(fp) - 48);
+            if ((d > 5) || ((d == 5) && (fl > 1))) {
+                up = 1;
+            } else {
+                if (d == 5) {
+                    if (il > 0) {
+                        up = ((ld8(((ip + il) - 1)) - 48) & 1);
+                    }
+                }
+            }
+        }
+        v = 0;
+        i = 0;
+        while (i < il) {
+            j = (ld8((ip + i)) - 48);
+            if (v > ((2147483647 - j) / 10)) {
+                return rt_thr(9);
+            }
+            v = ((v * 10) + j);
+            i = i + 1;
+        }
+        if ((v + up) > 2147483647) {
+            return rt_thr(9);
+        }
+        v = v + up;
+        if has {
+            s = rt_sb_begin();
+            if ng {
+                rt_sb_c(45);
+            }
+            rt_sb_int(v);
+            rt_sb_put(S("k49"), 2);
+            return rt_fmk(s);
+        }
+        if ng {
+            v = (0 - v);
+        }
+        return v_int(v);
+    }
+    d = (ld8((fp + k)) - 48);
+    up = 0;
+    if ((d > 5) || ((d == 5) && (fl > (k + 1)))) {
+        up = 1;
+    } else {
+        if (d == 5) {
+            return rt_thr(9);
+        }
+    }
+    m = (il + k);
+    b = rt_alloc((m + 1));
+    st8(b, 48);
+    cpy((b + 1), ip, il);
+    cpy(((b + 1) + il), fp, k);
+    i = m;
+    while (up && (i > 0)) {
+        c = ld8((b + i));
+        if (c == 57) {
+            st8((b + i), 48);
+            i = i - 1;
+        } else {
+            st8((b + i), (c + 1));
+            up = 0;
+        }
+    }
+    if up {
+        st8(b, 49);
+    }
+    s = rt_sb_begin();
+    if ng {
+        rt_sb_c(45);
+    }
+    z = 0;
+    while ((z < il) && (ld8((b + z)) == 48)) {
+        z = z + 1;
+    }
+    if ((z == (il + 1)) || (z > il)) {
+        rt_sb_c(48);
+    } else {
+        rt_sb_put((b + z), ((il + 1) - z));
+    }
+    rt_sb_c(46);
+    e = ((il + 1) + k);
+    while ((e > (il + 1)) && (ld8(((b + e) - 1)) == 48)) {
+        e = e - 1;
+    }
+    if (e == (il + 1)) {
+        rt_sb_c(48);
+    } else {
+        rt_sb_put(((b + il) + 1), ((e - il) - 1));
+    }
+    return rt_fmk(s);
+end
+
+fn v_add(a, b) -> 1
+    vars ta tb x y r s n i
+    ta = ld32(a);
+    tb = ld32(b);
+    if (ISINT(a) && ISINT(b)) {
+        x = rt_ival(a);
+        y = rt_ival(b);
+        r = (x + y);
+        if (((x ^ r) & (y ^ r)) >> 31) {
+            rt_raise(9, NONE);
+            return v_int(0);
+        }
+        return v_int(r);
+    }
+    if ((ta == T_STR) && (tb == T_STR)) {
+        s = rt_sb_begin();
+        rt_sb_put(sptr(a), slen(a));
+        rt_sb_put(sptr(b), slen(b));
+        return rt_sb_end(s, T_STR);
+    }
+    if ((ta == T_LIST) && (tb == T_LIST)) {
+        s = rt_lcopy(a, T_LIST);
+        n = ld32(b, 4);
+        i = 0;
+        while (i < n) {
+            v_push(s, lget(b, i));
+            i = i + 1;
+        }
+        return s;
+    }
+    if ((ISNUM(a) || (ta == T_FLOAT)) && (ISNUM(b) || (tb == T_FLOAT))) {
+        return rt_thr(9);
+    }
+    return rt_thr(4);
+end
+
+fn v_neg(a) -> 1
+    vars t x p n s
+    t = ld32(a);
+    if ((t == T_BOOL) || (t == T_INT)) {
+        x = rt_ival(a);
+        if (x == SIGN) {
+            rt_raise(9, NONE);
+            return v_int(0);
+        }
+        return v_int((0 - x));
+    }
+    if (t == T_DEC) {
+        p = sptr(a);
+        n = slen(a);
+        s = rt_sb_begin();
+        if ((n > 0) && (ld8(p) == 45)) {
+            rt_sb_put((p + 1), (n - 1));
+        } else {
+            rt_sb_c(45);
+            rt_sb_put(p, n);
+        }
+        return rt_sb_end(s, T_DEC);
+    }
+    if (t == T_FLOAT) {
+        return rt_fneg(a, 1);
+    }
+    return rt_thr(4);
+end
+
+fn v_setitem(o, k, v) -> 0
+    vars t i
+    t = ld32(o);
+    if (t == T_DICT) {
+        v_dset(o, k, v);
+    } else {
+        if (t == T_LIST) {
+            if (ISINT(k) == 0) {
+                rt_raise(4, NONE);
+                return;
+            }
+            i = rt_norm_idx(k, ld32(o, 4));
+            if (i == NO_VAL) {
+                rt_raise(3, NONE);
+                return;
+            }
+            lset(o, i, v);
+        } else {
+            rt_raise(4, NONE);
+        }
+    }
+end
+
+fn v_slice(o, s, e) -> 1
+    vars t p n a b k r L h i oa ob
+    t = ld32(o);
+    if ((t != T_STR) && (t != T_LIST)) {
+        return rt_thr(4);
+    }
+    p = 0;
+    n = 0;
+    if (t == T_STR) {
+        p = sptr(o);
+        n = slen(o);
+        L = rt_u8count(p, n);
+    } else {
+        L = ld32(o, 4);
+    }
+    a = 0;
+    b = L;
+    k = 0;
+    while (k < 2) {
+        h = s;
+        i = 0;
+        if k {
+            h = e;
+            i = L;
+        }
+        if (ld32(h) != T_NONE) {
+            if (ISINT(h) == 0) {
+                rt_raise(4, NONE);
+            } else {
+                i = rt_ival(h);
+                if lts(i, 0) {
+                    i = i + L;
+                    if lts(i, 0) {
+                        i = 0;
+                    }
+                }
+                if gts(i, L) {
+                    i = L;
+                }
+            }
+        }
+        if k {
+            b = i;
+        } else {
+            a = i;
+        }
+        k = k + 1;
+    }
+    if V(EXC) {
+        return NONE;
+    }
+    if (b < a) {
+        b = a;
+    }
+    if (t == T_STR) {
+        oa = rt_u8off(p, n, a);
+        ob = rt_u8off(p, n, b);
+        return v_str((p + oa), (ob - oa));
+    }
+    r = rt_mk_seq(T_LIST, (b - a));
+    while (a < b) {
+        v_push(r, lget(o, a));
+        a = a + 1;
+    }
+    return r;
+end
+
+fn rt_sorted(src, keys, rev) -> 1
+    vars n kp a b i w r lo t mid hi l k kl kr tr
+    n = ld32(src, 4);
+    kp = ld32(src, 12);
+    if ((keys != 0) && (ld32(keys) != T_NONE)) {
+        if ((ld32(keys) != T_LIST) || (ld32(keys, 4) != n)) {
+            return rt_thr(5);
+        }
+        kp = ld32(keys, 12);
+    }
+    a = rt_alloc(((n << 2) + 4));
+    b = rt_alloc(((n << 2) + 4));
+    i = 0;
+    while (i < n) {
+        st32((a + (i << 2)), i);
+        i = i + 1;
+    }
+    w = 1;
+    while (w < n) {
+        lo = 0;
+        while (lo < n) {
+            mid = (lo + w);
+            if (mid > n) {
+                mid = n;
+            }
+            hi = (lo + (w << 1));
+            if (hi > n) {
+                hi = n;
+            }
+            l = lo;
+            r = mid;
+            k = lo;
+            while ((l < mid) && (r < hi)) {
+                kl = ld32((kp + (ld32((a + (l << 2))) << 2)));
+                kr = ld32((kp + (ld32((a + (r << 2))) << 2)));
+                if rev {
+                    tr = (rt_cmpv(kl, kr) == M1);
+                } else {
+                    tr = (rt_cmpv(kr, kl) == M1);
+                }
+                if tr {
+                    st32((b + (k << 2)), ld32((a + (r << 2))));
+                    r = r + 1;
+                } else {
+                    st32((b + (k << 2)), ld32((a + (l << 2))));
+                    l = l + 1;
+                }
+                k = k + 1;
+            }
+            while (l < mid) {
+                st32((b + (k << 2)), ld32((a + (l << 2))));
+                l = l + 1;
+                k = k + 1;
+            }
+            while (r < hi) {
+                st32((b + (k << 2)), ld32((a + (r << 2))));
+                r = r + 1;
+                k = k + 1;
+            }
+            lo = lo + (w << 1);
+        }
+        t = a;
+        a = b;
+        b = t;
+        w = (w << 1);
+    }
+    if V(EXC) {
+        return NONE;
+    }
+    r = rt_mk_seq(T_LIST, n);
+    i = 0;
+    while (i < n) {
+        v_push(r, lget(src, ld32((a + (i << 2)))));
+        i = i + 1;
+    }
+    return r;
+end
+
+fn rt_bi2(bid, args) -> 1
+    vars a l n i t p e neg c m v ov st r j x
+    a = ARG(args, 0);
+    if (bid == 2) {
+        if (a == 0) {
+            return v_int(0);
+        }
+        if (ld32(args, 4) > 1) {
+            return rt_thr(9);
+        }
+        t = ld32(a);
+        if ISINT(a) {
+            return v_int(rt_ival(a));
+        }
+        if and_then((t != T_STR), (t != T_DEC), (t != T_FLOAT)) {
+            return rt_thr(4);
+        }
+        p = sptr(a);
+        n = slen(a);
+        if (t == T_FLOAT) {
+            p = ld32(a, 16);
+            n = ld32(a, 20);
+        }
+        i = 0;
+        e = n;
+        if (t == T_STR) {
+            while ((i < e) && WS(ld8((p + i)))) {
+                i = i + 1;
+            }
+            while ((e > i) && WS(ld8(((p + e) - 1)))) {
+                e = e - 1;
+            }
+        } else {
+            e = 0;
+            while ((e < n) && (ld8((p + e)) != 46)) {
+                e = e + 1;
+            }
+        }
+        neg = 0;
+        c = 0;
+        if (i < e) {
+            c = ld8((p + i));
+        }
+        if ((c == 45) || (c == 43)) {
+            neg = (c == 45);
+            i = i + 1;
+        }
+        m = (2147483647 + neg);
+        v = 0;
+        ov = 0;
+        st = 1;
+        if ((i >= e) && (t == T_STR)) {
+            st = 0;
+        }
+        while (i < e) {
+            j = (ld8((p + i)) - 48);
+            if (j >= 10) {
+                st = 0;
+                break;
+            }
+            if (v > ((m - j) / 10)) {
+                ov = 1;
+            } else {
+                v = ((v * 10) + j);
+            }
+            i = i + 1;
+        }
+        if ((st == 0) && ((t == T_DEC) || (t == T_FLOAT))) {
+            return rt_thr(9);
+        }
+        if (st == 0) {
+            return rt_thr(5);
+        }
+        if ov {
+            return rt_thr(9);
+        }
+        if neg {
+            v = (0 - v);
+        }
+        return v_int(v);
+    }
+    if (bid == 7) {
+        if (a == 0) {
+            return v_dict();
+        }
+        if (ld32(a) == T_DICT) {
+            r = v_dict();
+            n = ld32(a, 4);
+            i = 0;
+            while (i < n) {
+                v_dset(r, dkey(a, i), dval(a, i));
+                i = i + 1;
+            }
+            return r;
+        }
+        l = v_iter(a);
+        if V(EXC) {
+            return NONE;
+        }
+        r = v_dict();
+        n = ld32(l, 4);
+        i = 0;
+        while (i < n) {
+            x = v_iter(lget(l, i));
+            if V(EXC) {
+                return NONE;
+            }
+            if (ld32(x, 4) != 2) {
+                return rt_thr(5);
+            }
+            v_dset(r, lget(x, 0), lget(x, 1));
+            i = i + 1;
+        }
+        return r;
+    }
+    if (bid == 8) {
+        r = rt_mk_seq(T_SET, 4);
+        if (a == 0) {
+            return r;
+        }
+        l = v_iter(a);
+        if V(EXC) {
+            return NONE;
+        }
+        n = ld32(l, 4);
+        i = 0;
+        while (i < n) {
+            x = lget(l, i);
+            if (v_in(x, r) == 0) {
+                v_push(r, x);
+            }
+            i = i + 1;
+        }
+        return r;
+    }
+    if ((bid == 10) || (bid == 11)) {
+        m = 1;
+        if (bid == 10) {
+            m = M1;
+        }
+        if (ld32(args, 4) == 1) {
+            l = v_iter(a);
+            if V(EXC) {
+                return NONE;
+            }
+        } else {
+            l = args;
+        }
+        n = ld32(l, 4);
+        if (n == 0) {
+            return rt_thr(5);
+        }
+        v = lget(l, 0);
+        i = 1;
+        while (i < n) {
+            x = lget(l, i);
+            if (rt_cmpv(x, v) == m) {
+                v = x;
+            }
+            i = i + 1;
+        }
+        if V(EXC) {
+            return NONE;
+        }
+        return v;
+    }
+    l = v_iter(a);
+    if V(EXC) {
+        return NONE;
+    }
+    n = ld32(l, 4);
+    i = 0;
+    if (bid == 12) {
+        v = ARG(args, 1);
+        if (v == 0) {
+            v = v_int(0);
+        }
+        while ((i < n) && (V(EXC) == 0)) {
+            v = v_add(v, lget(l, i));
+            i = i + 1;
+        }
+        return v;
+    }
+    if ((bid == 13) || (bid == 14)) {
+        while (i < n) {
+            m = v_truthy(lget(l, i));
+            if ((bid == 14) && (m == 0)) {
+                return FALSE;
+            }
+            if ((bid == 13) && m) {
+                return TRUE;
+            }
+            i = i + 1;
+        }
+        return v_bool((bid == 14));
+    }
+    return rt_thr(5);
+end
+
+fn v_builtin(bid, args) -> 1
+    vars a t l k stk s
+    a = ARG(args, 0);
+    if and_then((V(EXC) == 0), (a == 0), (TAGIN(bid, 1114620) == 0)) {
+        return rt_thr(4);
+    }
+    if (bid == 1) {
+        t = v_leni(a);
+        if V(EXC) {
+            return NONE;
+        }
+        return v_int(t);
+    }
+    if (bid == 3) {
+        if (ld32(args, 4) > 1) {
+            return rt_thr(4);
+        }
+        return rt_float_cvt(a);
+    }
+    if (bid == 19) {
+        return rt_round(args);
+    }
+    if (bid == 4) {
+        if (a == 0) {
+            return v_lit(LIBL, 0);
+        }
+        return v_str_of(a);
+    }
+    if (bid == 5) {
+        if (a == 0) {
+            return FALSE;
+        }
+        return v_bool(v_truthy(a));
+    }
+    if ((bid == 6) || (bid == 20)) {
+        if (a == 0) {
+            return v_list();
+        }
+        l = v_iter(a);
+        if V(EXC) {
+            return NONE;
+        }
+        return rt_lcopy(l, T_LIST);
+    }
+    if (bid == 9) {
+        l = v_iter(a);
+        if V(EXC) {
+            return NONE;
+        }
+        k = ARG(args, 2);
+        if k {
+            k = v_truthy(k);
+        }
+        return rt_sorted(l, ARG(args, 1), k);
+    }
+    if (bid == 18) {
+        t = ld32(a);
+        if ISINT(a) {
+            if lts(rt_ival(a), 0) {
+                return v_neg(a);
+            }
+            return v_int(rt_ival(a));
+        }
+        if (t == T_DEC) {
+            if ((slen(a) > 0) && (ld8(sptr(a)) == 45)) {
+                return v_neg(a);
+            }
+            return a;
+        }
+        if (t == T_FLOAT) {
+            return rt_fneg(a, 0);
+        }
+        return rt_thr(4);
+    }
+    if (bid == 21) {
+        stk = 0;
+        if ISCONT(a) {
+            stk = rt_alloc(264);
+        }
+        s = rt_sb_begin();
+        if stk {
+            rt_repr_cont(a, stk);
+        } else {
+            rt_sb_scalar(a, 1);
+        }
+        return rt_sb_end(s, T_STR);
+    }
+    if or_else((bid == 2), (bid == 7), (bid == 8), ((bid >= 10) && (bid <= 14))) {
+        return rt_bi2(bid, args);
+    }
+    return rt_thr(9);
+end
+
+// rvlib_meth  (20)
+
+proc rm_dfind(d, k) -> 1
+    vars n i karr key kl kp
+    unless E1 eq(ld32.0(k), 5)
+    n = ld32.4(d)
+    i = 0
+    karr = ld32.12(d)
+    kl = ld32.4(k)
+    kp = ld32.8(k)
+    label W3
+    unless X4 ltu(i, n)
+    key = ld32.0(add(karr, shl(i, 2)))
+    unless E5 and(eqz(eq(eq(ld32.0(key), 5), 0)), eqz(eq(eq(ld32.4(key), kl), 0)))
+    unless E7 meq(ld32.8(key), kp, kl)
+    return i
+    label E7
+    label E5
+    i = add(i, 1)
+    goto W3
+    label X4
+    return 4294967295
+    label E1
+    return @rt_dfind(d, k)
+end
+
+proc rm_starts_one(o, x, end) -> 1
+    vars n xn
+    n = ld32.4(o)
+    xn = ld32.4(x)
+    unless E1 ltu(n, xn)
+    return 0
+    label E1
+    unless E3 end
+    return meq(add(ld32.8(o), sub(n, xn)), ld32.8(x), xn)
+    label E3
+    return meq(ld32.8(o), ld32.8(x), xn)
+end
+
+proc rm_ws_len(p, i, n) -> 1
+    vars c c1 c2
+    unless E1 eqz(ltu(i, n))
+    return 0
+    label E1
+    c = ld8.0(add(p, i))
+    unless E3 or(eqz(eq(or(eqz(eq(and(eqz(eq(eqz(ltu(sub(c, 9), 0)), 0)), eqz(eq(eqz(ltu(4, sub(c, 9))), 0))), 0)), eqz(eq(eq(c, 32), 0))), 0)), eqz(eq(and(eqz(eq(eqz(ltu(sub(c, 28), 0)), 0)), eqz(eq(eqz(ltu(3, sub(c, 28))), 0))), 0)))
+    return 1
+    label E3
+    c1 = 0
+    c2 = 0
+    unless E5 ltu(add(i, 1), n)
+    c1 = ld8.0(add(p, add(i, 1)))
+    label E5
+    unless E7 ltu(add(i, 2), n)
+    c2 = ld8.0(add(p, add(i, 2)))
+    label E7
+    unless E9 and(eqz(eq(eq(c, 194), 0)), eqz(eq(or(eqz(eq(eq(c1, 133), 0)), eqz(eq(eq(c1, 160), 0))), 0)))
+    return 2
+    label E9
+    unless E11 and(eqz(eq(and(eqz(eq(eq(c, 227), 0)), eqz(eq(eq(c1, 128), 0))), 0)), eqz(eq(eq(c2, 128), 0)))
+    return 3
+    label E11
+    unless E13 and(eqz(eq(and(eqz(eq(eq(c, 226), 0)), eqz(eq(eq(c1, 128), 0))), 0)), eqz(eq(or(eqz(eq(or(eqz(eq(or(eqz(eq(and(eqz(eq(eqz(ltu(sub(c2, 128), 0)), 0)), eqz(eq(eqz(ltu(10, sub(c2, 128))), 0))), 0)), eqz(eq(eq(c2, 168), 0))), 0)), eqz(eq(eq(c2, 169), 0))), 0)), eqz(eq(eq(c2, 175), 0))), 0)))
+    return 3
+    label E13
+    unless E15 and(eqz(eq(and(eqz(eq(eq(c, 225), 0)), eqz(eq(eq(c1, 154), 0))), 0)), eqz(eq(eq(c2, 128), 0)))
+    return 3
+    label E15
+    unless E17 and(eqz(eq(and(eqz(eq(eq(c, 226), 0)), eqz(eq(eq(c1, 129), 0))), 0)), eqz(eq(eq(c2, 159), 0)))
+    return 3
+    label E17
+    return 0
+end
+
+proc rm_ws_back(p, e, lo) -> 1
+    vars j l
+    unless E1 eqz(ltu(lo, e))
+    return 0
+    label E1
+    j = sub(e, 1)
+    label W3
+    unless X4 and(eqz(eq(ltu(lo, j), 0)), eqz(eq(eq(and(ld8.0(add(p, j)), 192), 128), 0)))
+    j = sub(j, 1)
+    goto W3
+    label X4
+    l = @rm_ws_len(p, j, e)
+    unless E5 eq(add(j, l), e)
+    return l
+    label E5
+    return 0
+end
+
+proc m_get(o, args) -> 1
+    vars a b i
+    unless E1 eqz(eq(ld32.0(o), 7))
+    return @rt_thr(7)
+    label E1
+    a = 0
+    unless E3 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    unless E5 eq(a, 0)
+    return @rt_thr(4)
+    label E5
+    i = @rm_dfind(o, a)
+    unless E7 eqz(eq(i, 4294967295))
+    return ld32.0(add(ld32.16(o), shl(i, 2)))
+    label E7
+    b = 0
+    unless E9 ltu(1, ld32.4(args))
+    b = ld32.0(add(ld32.12(args), shl(1, 2)))
+    label E9
+    unless E11 b
+    return b
+    label E11
+    return vs.64
+end
+
+proc m_items(o, args) -> 1
+    vars n r i pr ra
+    unless E1 eqz(eq(ld32.0(o), 7))
+    return @rt_thr(7)
+    label E1
+    n = ld32.4(o)
+    r = @rt_mk_seq(6, n)
+    ra = ld32.12(r)
+    i = 0
+    label W3
+    unless X4 ltu(i, n)
+    pr = @rt_mk_seq(6, 2)
+    st32.0(ld32.12(pr), ld32.0(add(ld32.12(o), shl(i, 2))))
+    st32.4(ld32.12(pr), ld32.0(add(ld32.16(o), shl(i, 2))))
+    st32.4(pr, 2)
+    st32.0(add(ra, shl(i, 2)), pr)
+    i = add(i, 1)
+    goto W3
+    label X4
+    st32.4(r, n)
+    return r
+end
+
+proc m_append(o, args) -> 1
+    vars a
+    unless E1 eqz(eq(ld32.0(o), 6))
+    return @rt_thr(7)
+    label E1
+    a = 0
+    unless E3 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    unless E5 eq(a, 0)
+    return @rt_thr(4)
+    label E5
+    @v_push(o, a)
+    return vs.64
+end
+
+proc m_pop(o, args) -> 1
+    vars t n i a b arr x j nk vals
+    t = ld32.0(o)
+    a = 0
+    unless E1 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E1
+    unless E3 eq(t, 6)
+    n = ld32.4(o)
+    unless E5 a
+    unless E7 eqz(or(eqz(eq(eq(ld32.0(a), 3), 0)), eqz(eq(eq(ld32.0(a), 2), 0))))
+    return @rt_thr(4)
+    label E7
+    label E5
+    unless E9 eq(n, 0)
+    return @rt_thr(3)
+    label E9
+    i = sub(n, 1)
+    unless E11 a
+    i = @rt_norm_idx(a, n)
+    unless E13 eq(i, 4294967295)
+    return @rt_thr(3)
+    label E13
+    label E11
+    arr = ld32.12(o)
+    x = ld32.0(add(arr, shl(i, 2)))
+    j = i
+    label W15
+    unless X16 ltu(add(j, 1), n)
+    st32.0(add(arr, shl(j, 2)), ld32.0(add(arr, shl(add(j, 1), 2))))
+    j = add(j, 1)
+    goto W15
+    label X16
+    st32.4(o, sub(n, 1))
+    return x
+    label E3
+    unless E17 eq(t, 7)
+    unless E19 eq(a, 0)
+    return @rt_thr(4)
+    label E19
+    i = @rm_dfind(o, a)
+    unless E21 eq(i, 4294967295)
+    b = 0
+    unless E23 ltu(1, ld32.4(args))
+    b = ld32.0(add(ld32.12(args), shl(1, 2)))
+    label E23
+    unless E25 b
+    return b
+    label E25
+    @rt_raise(2, a)
+    return vs.64
+    label E21
+    vals = ld32.16(o)
+    x = ld32.0(add(vals, shl(i, 2)))
+    n = ld32.4(o)
+    nk = @rt_alloc(add(shl(ld32.8(o), 2), 4))
+    j = 0
+    label W27
+    unless X28 ltu(j, n)
+    st32.0(add(nk, shl(j, 2)), ld32.0(add(ld32.12(o), shl(j, 2))))
+    j = add(j, 1)
+    goto W27
+    label X28
+    j = i
+    label W29
+    unless X30 ltu(add(j, 1), n)
+    st32.0(add(nk, shl(j, 2)), ld32.0(add(nk, shl(add(j, 1), 2))))
+    st32.0(add(vals, shl(j, 2)), ld32.0(add(vals, shl(add(j, 1), 2))))
+    j = add(j, 1)
+    goto W29
+    label X30
+    st32.12(o, nk)
+    st32.4(o, sub(n, 1))
+    return x
+    label E17
+    return @rt_thr(7)
+end
+
+proc m_clear(o, args) -> 1
+    vars t
+    t = ld32.0(o)
+    unless E1 or(eqz(eq(eq(t, 6), 0)), eqz(eq(eq(t, 10), 0)))
+    st32.4(o, 0)
+    return vs.64
+    label E1
+    unless E3 eq(t, 7)
+    st32.4(o, 0)
+    st32.8(o, 0)
+    return vs.64
+    label E3
+    return @rt_thr(7)
+end
+
+proc m_setdefault(o, args) -> 1
+    vars a b i x
+    unless E1 eqz(eq(ld32.0(o), 7))
+    return @rt_thr(7)
+    label E1
+    a = 0
+    unless E3 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    unless E5 eq(a, 0)
+    return @rt_thr(4)
+    label E5
+    i = @rm_dfind(o, a)
+    unless E7 eqz(eq(i, 4294967295))
+    return ld32.0(add(ld32.16(o), shl(i, 2)))
+    label E7
+    b = 0
+    unless E9 ltu(1, ld32.4(args))
+    b = ld32.0(add(ld32.12(args), shl(1, 2)))
+    label E9
+    x = vs.64
+    unless E11 b
+    x = b
+    label E11
+    @v_dset(o, a, x)
+    return x
+end
+
+proc m_count(o, args) -> 1
+    vars t a p n an st c j i arr
+    t = ld32.0(o)
+    a = 0
+    unless E1 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E1
+    unless E3 eq(t, 5)
+    unless E5 eq(a, 0)
+    return @rt_thr(4)
+    label E5
+    unless E7 eqz(eq(ld32.0(a), 5))
+    return @rt_thr(4)
+    label E7
+    p = ld32.8(o)
+    n = ld32.4(o)
+    an = ld32.4(a)
+    unless E9 eq(an, 0)
+    c = @rt_u8count(p, n)
+    return @v_int(add(c, 1))
+    label E9
+    st = 0
+    c = 0
+    label CT11
+    j = @rt_find_pos(p, n, ld32.8(a), an, st)
+    when CE12 eq(j, 4294967295)
+    c = add(c, 1)
+    st = add(j, an)
+    goto CT11
+    label CE12
+    return @v_int(c)
+    label E3
+    unless E13 eq(t, 6)
+    unless E15 eq(a, 0)
+    return @rt_thr(4)
+    label E15
+    n = ld32.4(o)
+    arr = ld32.12(o)
+    i = 0
+    c = 0
+    label W17
+    unless X18 ltu(i, n)
+    c = add(@v_eq(ld32.0(add(arr, shl(i, 2))), a), c)
+    i = add(i, 1)
+    goto W17
+    label X18
+    return @v_int(c)
+    label E13
+    return @rt_thr(7)
+end
+
+proc m_encode(o, args) -> 1
+    vars i n q
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    n = ld32.4(o)
+    q = ld32.8(o)
+    i = 0
+    label W3
+    unless X4 ltu(i, n)
+    unless E5 eqz(ltu(ld8.0(add(q, i)), 128))
+    @rt_raise(9, vs.64)
+    return vs.64
+    label E5
+    i = add(i, 1)
+    goto W3
+    label X4
+    return o
+end
+
+proc rv_utf8len(o) -> 1
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    return @v_int(ld32.4(o))
+end
+
+proc m_endswith(o, args) -> 1
+    vars x t n i y arr
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    x = 0
+    unless E3 ltu(0, ld32.4(args))
+    x = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    unless E5 eq(x, 0)
+    return @rt_thr(4)
+    label E5
+    t = ld32.0(x)
+    unless E7 eq(t, 5)
+    n = @rm_starts_one(o, x, 1)
+    return add(vs.80, mul(eqz(eq(n, 0)), 16))
+    label E7
+    unless E9 eq(t, 6)
+    n = ld32.4(x)
+    arr = ld32.12(x)
+    i = 0
+    label W12
+    unless X13 ltu(i, n)
+    y = ld32.0(add(arr, shl(i, 2)))
+    unless E14 eqz(eq(ld32.0(y), 5))
+    return @rt_thr(4)
+    label E14
+    unless EN11 @rm_starts_one(o, y, 1)
+    return vs.96
+    label EN11
+    i = add(i, 1)
+    goto W12
+    label X13
+    return vs.80
+    label E9
+    return @rt_thr(4)
+end
+
+proc m_removesuffix(o, args) -> 1
+    vars a n an s
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    a = 0
+    unless E3 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    unless E5 eq(a, 0)
+    return @rt_thr(4)
+    label E5
+    unless E7 eqz(eq(ld32.0(a), 5))
+    return @rt_thr(4)
+    label E7
+    n = ld32.4(o)
+    an = ld32.4(a)
+    unless E9 eq(an, 0)
+    return o
+    label E9
+    s = @rm_starts_one(o, a, 1)
+    unless E11 s
+    return @v_str(ld32.8(o), sub(n, an))
+    label E11
+    return o
+end
+
+proc m_replace(o, args) -> 1
+    vars a b c p n an bn ap bp mx cnt st j s i cl go
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    a = 0
+    unless E3 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    b = 0
+    unless E5 ltu(1, ld32.4(args))
+    b = ld32.0(add(ld32.12(args), shl(1, 2)))
+    label E5
+    unless E7 eq(b, 0)
+    return @rt_thr(4)
+    label E7
+    unless E9 or(eqz(eq(eqz(eq(ld32.0(a), 5)), 0)), eqz(eq(eqz(eq(ld32.0(b), 5)), 0)))
+    return @rt_thr(4)
+    label E9
+    p = ld32.8(o)
+    n = ld32.4(o)
+    an = ld32.4(a)
+    bn = ld32.4(b)
+    ap = ld32.8(a)
+    bp = ld32.8(b)
+    mx = 4294967295
+    c = 0
+    unless E11 ltu(2, ld32.4(args))
+    c = ld32.0(add(ld32.12(args), shl(2, 2)))
+    label E11
+    unless E13 c
+    unless E15 eqz(or(eqz(eq(eq(ld32.0(c), 3), 0)), eqz(eq(eq(ld32.0(c), 2), 0))))
+    return @rt_thr(4)
+    label E15
+    mx = @rt_ival(c)
+    label E13
+    cnt = 0
+    s = @rt_sb_begin()
+    go = 1
+    unless E17 eq(an, 0)
+    i = 0
+    label W19
+    unless X20 and(eqz(eq(go, 0)), eqz(eq(or(eqz(eq(shru(mx, 31), 0)), eqz(eq(ltu(cnt, mx), 0))), 0)))
+    @rt_sb_put(bp, bn)
+    cnt = add(cnt, 1)
+    unless E21 ltu(i, n)
+    cl = @rt_u8clen(p, i, n)
+    @rt_sb_put(add(p, i), cl)
+    i = add(i, cl)
+    goto N22
+    label E21
+    go = 0
+    label N22
+    goto W19
+    label X20
+    @rt_sb_put(add(p, i), sub(n, i))
+    return @rt_sb_end(s, 5)
+    label E17
+    st = 0
+    label W23
+    unless X24 and(eqz(eq(go, 0)), eqz(eq(or(eqz(eq(shru(mx, 31), 0)), eqz(eq(ltu(cnt, mx), 0))), 0)))
+    j = @rt_find_pos(p, n, ap, an, st)
+    unless E25 eqz(eq(j, 4294967295))
+    @rt_sb_put(add(p, st), sub(j, st))
+    @rt_sb_put(bp, bn)
+    st = add(j, an)
+    cnt = add(cnt, 1)
+    goto N26
+    label E25
+    go = 0
+    label N26
+    goto W23
+    label X24
+    unless E27 eq(cnt, 0)
+    return o
+    label E27
+    @rt_sb_put(add(p, st), sub(n, st))
+    return @rt_sb_end(s, 5)
+end
+
+proc m_lower(o, args) -> 1
+    vars n q s i c l cp k ok mp
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    n = ld32.4(o)
+    q = ld32.8(o)
+    s = @rt_sb_begin()
+    i = 0
+    label W3
+    unless X4 ltu(i, n)
+    c = ld8.0(add(q, i))
+    unless E5 ltu(c, 128)
+    unless E7 and(eqz(eq(eqz(ltu(sub(c, 65), 0)), 0)), eqz(eq(eqz(ltu(25, sub(c, 65))), 0)))
+    c = add(c, 32)
+    label E7
+    @rt_sb_c(c)
+    i = add(i, 1)
+    goto N6
+    label E5
+    l = @rt_u8clen(q, i, n)
+    cp = and(c, shru(127, l))
+    k = 1
+    label W9
+    unless X10 ltu(k, l)
+    cp = or(shl(cp, 6), and(ld8.0(add(q, add(i, k))), 63))
+    k = add(k, 1)
+    goto W9
+    label X10
+    ok = 0
+    mp = 0
+    unless E11 or(eqz(eq(and(eqz(eq(and(eqz(eq(eqz(ltu(cp, 192)), 0)), eqz(eq(eqz(ltu(222, cp)), 0))), 0)), eqz(eq(eqz(eq(cp, 215)), 0))), 0)), eqz(eq(and(eqz(eq(eqz(ltu(cp, 65313)), 0)), eqz(eq(eqz(ltu(65338, cp)), 0))), 0)))
+    ok = 1
+    mp = 1
+    cp = add(cp, 32)
+    label E11
+    k = 0
+    label W13
+    unless X14 and(eqz(eq(eq(ok, 0), 0)), eqz(eq(ltu(k, 12), 0)))
+    unless E15 and(eqz(eq(eqz(ltu(cp, ld32.0(add(&k50, shl(k, 3))))), 0)), eqz(eq(eqz(ltu(ld32.4(add(&k50, shl(k, 3))), cp)), 0)))
+    ok = 1
+    label E15
+    k = add(k, 1)
+    goto W13
+    label X14
+    unless E17 eq(ok, 0)
+    @rt_raise(9, vs.64)
+    return vs.64
+    label E17
+    unless E19 mp
+    unless E21 eq(l, 2)
+    @rt_sb_c(or(192, shru(cp, 6)))
+    @rt_sb_c(or(128, and(cp, 63)))
+    goto N22
+    label E21
+    @rt_sb_c(or(224, shru(cp, 12)))
+    @rt_sb_c(or(128, and(shru(cp, 6), 63)))
+    @rt_sb_c(or(128, and(cp, 63)))
+    label N22
+    goto N20
+    label E19
+    k = 0
+    label W23
+    unless X24 ltu(k, l)
+    @rt_sb_c(ld8.0(add(q, add(i, k))))
+    k = add(k, 1)
+    goto W23
+    label X24
+    label N20
+    i = add(i, l)
+    label N6
+    goto W3
+    label X4
+    return @rt_sb_end(s, 5)
+end
+
+proc m_split(o, args) -> 1
+    vars p n i j r sep sp sn mx cnt k st m go sk t
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    p = ld32.8(o)
+    n = ld32.4(o)
+    sep = 0
+    unless E3 ltu(0, ld32.4(args))
+    sep = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    mx = 4294967295
+    m = 0
+    unless E5 ltu(1, ld32.4(args))
+    m = ld32.0(add(ld32.12(args), shl(1, 2)))
+    label E5
+    unless E7 m
+    unless E9 eqz(or(eqz(eq(eq(ld32.0(m), 3), 0)), eqz(eq(eq(ld32.0(m), 2), 0))))
+    return @rt_thr(4)
+    label E9
+    mx = @rt_ival(m)
+    label E7
+    r = @v_list()
+    cnt = 0
+    i = 0
+    go = eq(sep, 0)
+    unless E11 eqz(eq(sep, 0))
+    go = eq(ld32.0(sep), 1)
+    label E11
+    unless E13 go
+    go = 1
+    label W15
+    unless X16 go
+    sk = 1
+    label W17
+    unless X18 sk
+    k = @rm_ws_len(p, i, n)
+    unless E19 k
+    i = add(i, k)
+    goto N20
+    label E19
+    sk = 0
+    label N20
+    goto W17
+    label X18
+    unless E21 ltu(i, n)
+    unless E23 and(eqz(eq(eq(shru(mx, 31), 0), 0)), eqz(eq(eqz(ltu(cnt, mx)), 0)))
+    t = @v_str(add(p, i), sub(n, i))
+    @v_push(r, t)
+    return r
+    label E23
+    st = i
+    sk = 1
+    label W25
+    unless X26 sk
+    k = @rm_ws_len(p, i, n)
+    unless E27 k
+    sk = 0
+    goto N28
+    label E27
+    i = add(i, 1)
+    label N28
+    unless E29 eqz(ltu(i, n))
+    sk = 0
+    label E29
+    goto W25
+    label X26
+    t = @v_str(add(p, st), sub(i, st))
+    @v_push(r, t)
+    cnt = add(cnt, 1)
+    goto N22
+    label E21
+    go = 0
+    label N22
+    goto W15
+    label X16
+    return r
+    label E13
+    unless E31 eqz(eq(ld32.0(sep), 5))
+    return @rt_thr(4)
+    label E31
+    sp = ld32.8(sep)
+    sn = ld32.4(sep)
+    unless E33 eq(sn, 0)
+    return @rt_thr(5)
+    label E33
+    st = 0
+    go = 1
+    label W35
+    unless X36 go
+    unless E37 eqz(and(eqz(eq(eq(shru(mx, 31), 0), 0)), eqz(eq(eqz(ltu(cnt, mx)), 0))))
+    j = @rt_find_pos(p, n, sp, sn, st)
+    unless E39 eqz(eq(j, 4294967295))
+    t = @v_str(add(p, st), sub(j, st))
+    @v_push(r, t)
+    st = add(j, sn)
+    cnt = add(cnt, 1)
+    goto N40
+    label E39
+    go = 0
+    label N40
+    goto N38
+    label E37
+    go = 0
+    label N38
+    goto W35
+    label X36
+    t = @v_str(add(p, st), sub(n, st))
+    @v_push(r, t)
+    return r
+end
+
+proc m_strip(o, args) -> 1
+    vars p n i e a cp cn chars k j cl go
+    unless E1 eqz(eq(ld32.0(o), 5))
+    return @rt_thr(7)
+    label E1
+    p = ld32.8(o)
+    n = ld32.4(o)
+    e = n
+    i = 0
+    chars = 0
+    a = 0
+    unless E3 ltu(0, ld32.4(args))
+    a = ld32.0(add(ld32.12(args), shl(0, 2)))
+    label E3
+    unless E5 eqz(eq(a, 0))
+    unless E7 eqz(eq(ld32.0(a), 1))
+    unless E9 eqz(eq(ld32.0(a), 5))
+    return @rt_thr(4)
+    label E9
+    chars = 1
+    cp = ld32.8(a)
+    cn = ld32.4(a)
+    label E7
+    label E5
+    go = 1
+    label W11
+    unless X12 and(eqz(eq(go, 0)), eqz(eq(ltu(i, e), 0)))
+    unless E13 chars
+    cl = @rt_u8clen(p, i, e)
+    k = @rt_find_pos(cp, cn, add(p, i), cl, 0)
+    unless E15 eq(k, 4294967295)
+    k = 0
+    goto N16
+    label E15
+    k = cl
+    label N16
+    goto N14
+    label E13
+    k = @rm_ws_len(p, i, e)
+    label N14
+    unless E17 k
+    i = add(i, k)
+    goto N18
+    label E17
+    go = 0
+    label N18
+    goto W11
+    label X12
+    go = 1
+    label W19
+    unless X20 and(eqz(eq(go, 0)), eqz(eq(ltu(i, e), 0)))
+    unless E21 chars
+    j = sub(e, 1)
+    label W23
+    unless X24 and(eqz(eq(ltu(i, j), 0)), eqz(eq(eq(and(ld8.0(add(p, j)), 192), 128), 0)))
+    j = sub(j, 1)
+    goto W23
+    label X24
+    cl = sub(e, j)
+    k = @rt_find_pos(cp, cn, add(p, j), cl, 0)
+    unless E25 eq(k, 4294967295)
+    k = 0
+    goto N26
+    label E25
+    k = cl
+    label N26
+    goto N22
+    label E21
+    k = @rm_ws_back(p, e, i)
+    label N22
+    unless E27 k
+    e = sub(e, k)
+    goto N28
+    label E27
+    go = 0
+    label N28
+    goto W19
+    label X20
+    unless E29 and(eqz(eq(eq(i, 0), 0)), eqz(eq(eq(e, n), 0)))
+    return o
+    label E29
+    return @v_str(add(p, i), sub(e, i))
+end
+
+proc m_isoformat(o, args) -> 1
+    vars t
+    t = ld32.0(o)
+    unless E1 eq(t, 9)
+    return @v_str(ld32.8(o), ld32.4(o))
+    label E1
+    unless E3 eq(t, 5)
+    return @rt_thr(4)
+    label E3
+    return @rt_thr(7)
+end
+
+// rvlib_app  (44)
+
+proc ap_sys(k, a, b, c) -> 1
+    unless E1 eq(k, 0)
+    return resc(a, b, c)
+    label E1
+    unless E3 eq(k, 1)
+    return req.2(a, b)
+    label E3
+    unless E5 eq(k, 2)
+    return calld(a, b, c)
+    label E5
+    unless E7 eq(k, 5)
+    return req.3(a, b)
+    label E7
+    unless E9 eq(k, 3)
+    return txc()
+    label E9
+    unless E11 eq(k, 4)
+    resp(a, b, c)
+    label E11
+    return 0
+end
+
+fn ap_vt(lp, ll, i) -> 0
+    vars t
+    t = (S("k51") + (i * 32));
+    verr_add(lp, ll, t, ld8((t + 31)));
+end
+
+fn verr_add(lp, ll, tp, tl) -> 0
+    vars d
+    if !(V(A_VERR)) {
+        setV(A_VERR, v_list());
+    }
+    d = v_dict();
+    v_dset(d, v_lit(S("k52"), 3), v_lit(lp, ll));
+    v_dset(d, v_lit(S("k53"), 4), v_lit(tp, tl));
+    v_push(V(A_VERR), d);
+end
+
+fn verr_flush() -> 0
+    vars e d
+    e = V(A_VERR);
+    if !(e) {
+        return;
+    }
+    if !(v_list_len(e)) {
+        return;
+    }
+    d = v_dict();
+    v_dset(d, v_lit(S("k54"), 6), e);
+    app_err(422, S("k14"), 12, v_lit(S("k15"), 25), d);
+end
+
+fn app_err(st, cp, cl, msg, det) -> 1
+    vars d
+    d = v_dict();
+    v_dset(d, v_lit(S("k45"), 6), v_int(st));
+    v_dset(d, v_lit(S("k47"), 4), v_lit(cp, cl));
+    v_dset(d, v_lit(S("k46"), 7), msg);
+    v_dset(d, v_lit(S("k48"), 7), det);
+    rt_raise(1, d);
+    return NONE;
+end
+
+fn app_err0(st, cp, cl, msg, det) -> 1
+    vars d
+    app_err(st, cp, cl, msg, det);
+    if (V(EXC) == 1) {
+        d = V(EXCV);
+        if (tag(d) == T_DICT) {
+            v_dset(d, v_lit(S("k55"), 6), FALSE);
+        }
+    }
+    return NONE;
+end
+
+fn set_path(i, p, n) -> 0
+    if (i < 8) {
+        st32(((LIBL + 112) + (i * 8)), p);
+        st32(((LIBL + 116) + (i * 8)), n);
+    }
+end
+
+fn req_path(i) -> 1
+    if (i >= 8) {
+        return rt_thr(9);
+    }
+    return v_str(ld32(((LIBL + 112) + (i * 8))), ld32(((LIBL + 116) + (i * 8))));
+end
+
+fn req_header(np, nn) -> 1
+    vars d l
+    if (nn != 15) {
+        return NONE;
+    }
+    if (meq(S("k56"), np, 15) == 0) {
+        return NONE;
+    }
+    d = rt_alloc(0);
+    l = ap_sys(5, d, (V(HEND) - d), 0);
+    if (l >= TOO_BIG) {
+        return NONE;
+    }
+    setV(HP, (d + l));
+    return v_str(d, l);
+end
+
+fn ap_body() -> 2
+    vars d cap l
+    if !(V(A_BPTR)) {
+        d = rt_alloc(0);
+        cap = (V(HEND) - d);
+        if (cap > 45056) {
+            cap = 45056;
+        }
+        l = ap_sys(1, d, cap, 0);
+        if (l == TOO_BIG) {
+            ap_sys(4, 413, S("k57"), 11);
+        }
+        if (l >= TOO_BIG) {
+            l = 0;
+        }
+        setV(A_BPTR, d);
+        setV(A_BLEN, l);
+        setV(HP, (d + l));
+    }
+    return V(A_BPTR), V(A_BLEN);
+end
+
+fn body_pre(required) -> 1
+    vars p n b e
+    p, n = ap_body();
+    if !(n) {
+        if required {
+            ap_vt(S("k58"), 4, 0);
+        }
+        return NONE;
+    }
+    b = v_from_json(p, n);
+    e = V(EXC);
+    if e {
+        if (e != 5) {
+            return NONE;
+        }
+        setV(EXC, 0);
+        ap_vt(S("k59"), 6, 15);
+        return NONE;
+    }
+    if (tag(b) == T_NONE) {
+        if required {
+            ap_vt(S("k58"), 4, 0);
+        }
+    }
+    return b;
+end
+
+fn body_is_dict(b) -> 1
+    vars t
+    t = tag(b);
+    if (t == T_NONE) {
+        return 0;
+    }
+    if (t != T_DICT) {
+        ap_vt(S("k58"), 4, 16);
+        return 0;
+    }
+    return 1;
+end
+
+fn bchk(d, locp, locl, np, nl, kind, nullable, required) -> 0
+    vars v t k
+    v = v_getattr_d(d, np, nl, 0);
+    if !(v) {
+        if required {
+            ap_vt(locp, locl, 0);
+        }
+        return;
+    }
+    t = tag(v);
+    k = kind;
+    if (k > 6) {
+        k = 6;
+    }
+    if (t == T_NONE) {
+        if (nullable || !(kind)) {
+            return;
+        }
+        ap_vt(locp, locl, (8 + k));
+        return;
+    }
+    if (!(kind) || (kind > 6)) {
+        return;
+    }
+    if (((ld8(((S("k60") + kind) - 1)) >> (t - 1)) & 1) == 0) {
+        ap_vt(locp, locl, (8 + k));
+    }
+end
+
+fn param_one(blk, raw) -> 1
+    vars lp ll kind s p n i a v e
+    lp = ld32(blk, 4);
+    ll = ld32(blk, 8);
+    kind = ld32(blk, 12);
+    if !(kind) {
+        a = ld32(blk, 44);
+        if ((tag(a) != T_NONE) && !(v_in(raw, a))) {
+            ap_vt(lp, ll, 4);
+            return NONE;
+        }
+        a = ld32(blk, 36);
+        if ((tag(a) != T_NONE) && (ld32(a, 8) > v_leni(raw))) {
+            ap_vt(lp, ll, 7);
+            return NONE;
+        }
+        a = ld32(blk, 40);
+        if ((tag(a) != T_NONE) && (v_leni(raw) > ld32(a, 8))) {
+            ap_vt(lp, ll, 8);
+            return NONE;
+        }
+        return raw;
+    }
+    if (kind <= 2) {
+        a = v_list();
+        v_push(a, raw);
+        v = v_builtin((kind + 1), a);
+        e = V(EXC);
+        if e {
+            if ((e == 9) || (e == 10)) {
+                return NONE;
+            }
+            setV(EXC, 0);
+            ap_vt(lp, ll, kind);
+            return NONE;
+        }
+        a = ld32(blk, 28);
+        if ((tag(a) != T_NONE) && v_lt(v, a)) {
+            ap_vt(lp, ll, 5);
+            return NONE;
+        }
+        a = ld32(blk, 32);
+        if ((tag(a) != T_NONE) && v_gt(v, a)) {
+            ap_vt(lp, ll, 6);
+            return NONE;
+        }
+        return v;
+    }
+    s = m_lower(raw, v_list());
+    if V(EXC) {
+        return NONE;
+    }
+    p = sptr(s);
+    n = slen(s);
+    i = 0;
+    while (i < 12) {
+        a = (S("k61") + (i * 8));
+        if ((ld8(a) == n) && meq((a + 2), p, n)) {
+            return ((ld8(a, 1) + LIBL) + 80);
+        }
+        i = (i + 1);
+    }
+    ap_vt(lp, ll, 3);
+    return NONE;
+end
+
+fn param_conv(blk) -> 1
+    vars raw lp ll req dflt n out i
+    raw = ld32(blk, 0);
+    lp = ld32(blk, 4);
+    ll = ld32(blk, 8);
+    req = ld32(blk, 16);
+    dflt = ld32(blk, 24);
+    if ld32(blk, 20) {
+        n = v_list_len(raw);
+        if !(n) {
+            if req {
+                ap_vt(lp, ll, 0);
+                return NONE;
+            }
+            return dflt;
+        }
+        out = v_list();
+        i = 0;
+        while (i < n) {
+            v_push(out, param_one(blk, v_list_get(raw, i)));
+            i = (i + 1);
+        }
+        return out;
+    }
+    if (tag(raw) == T_NONE) {
+        if req {
+            ap_vt(lp, ll, 0);
+            return NONE;
+        }
+        return dflt;
+    }
+    return param_one(blk, raw);
+end
+
+fn req_query(np, nn, all) -> 1
+    vars ctx res pql qpos ql qp found i s e q scr kl n o
+    ctx = V(CTX);
+    res = v_list();
+    pql = ld32((ctx + CX_pql));
+    qpos = ld32((ctx + CX_qpos));
+    ql = 0;
+    if (qpos < pql) {
+        ql = ((pql - qpos) - 1);
+    }
+    qp = (((ctx + CX_PQ) + qpos) + 1);
+    found = 0;
+    i = 0;
+    while (i < ql) {
+        s = i;
+        e = s;
+        while ((e < ql) && (ld8((qp + e)) != 38)) {
+            e = (e + 1);
+        }
+        q = s;
+        while ((q < e) && (ld8((qp + q)) != 61)) {
+            q = (q + 1);
+        }
+        scr = rt_alloc(((q - s) + 4));
+        kl = decode((qp + s), (q - s), scr);
+        if ((kl == nn) && meq(scr, np, nn)) {
+            if (q < e) {
+                n = ((e - q) - 1);
+                o = rt_alloc((12 + n));
+                st32(o, 0, T_STR);
+                st32(o, 4, decode(((qp + q) + 1), n, (o + 12)));
+                st32(o, 8, (o + 12));
+            } else {
+                o = v_str(0, 0);
+            }
+            v_push(res, o);
+            found = 1;
+            if !(all) {
+                break;
+            }
+        }
+        i = (e + 1);
+    }
+    if all {
+        return res;
+    }
+    if found {
+        return v_list_get(res, 0);
+    }
+    return NONE;
+end
+
+fn ctx_get() -> 1
+    return V(DCTX);
+end
+
+fn rv_ridstr() -> 1
+    vars ctx
+    ctx = V(CTX);
+    return v_str((ctx + CX_RID), ld32((ctx + CX_ridl)));
+end
+
+fn rv_ipstr() -> 1
+    vars ctx
+    ctx = V(CTX);
+    return v_str((ctx + CX_IP), ld32((ctx + CX_ipl)));
+end
+
+fn ap_cell(c) -> 3
+    vars d l
+    d = rt_alloc(0);
+    l = ap_sys(0, (c + 1), d, (V(HEND) - d));
+    if (l == NO_VAL) {
+        return 0, 0, 1;
+    }
+    if (l == TOO_BIG) {
+        rt_thr(10);
+        return 0, 0, 1;
+    }
+    setV(HP, (d + l));
+    return d, l, 0;
+end
+
+fn ap_dec(p, l) -> 1
+    vars v i
+    v = 0;
+    i = 0;
+    while (i < l) {
+        v = (((v * 10) + ld8((p + i))) - 48);
+        i = (i + 1);
+    }
+    return v;
+end
+
+fn cell_true(r, c) -> 1
+    vars p l nl
+    p, l, nl = ap_cell(c);
+    if !(l) {
+        return 0;
+    }
+    return (ld8(p) == 116);
+end
+
+fn rv_ctx_build() -> 0
+    vars d t i k n p l nl h
+    d = v_dict();
+    t = S("k62");
+    i = 0;
+    while (i < 3) {
+        k = ld8(t);
+        n = ld8(t, 2);
+        p, l, nl = ap_cell(ld8(t, 1));
+        if !(k) {
+            h = v_lit(p, l);
+        } else {
+            if (k == 1) {
+                h = v_int(ap_dec(p, l));
+            } else {
+                h = v_from_json(p, l);
+            }
+        }
+        v_dset(d, v_lit((t + 3), n), h);
+        t = ((t + 3) + n);
+        i = (i + 1);
+    }
+    setV(DCTX, d);
+end
+
+fn x_run(no, args) -> 1
+    vars n argv i v t p l e r
+    if V(EXC) {
+        return 0;
+    }
+    n = v_list_len(args);
+    if (n > 16) {
+        rt_thr(9);
+        return 0;
+    }
+    argv = (V(CTX) + CX_ARGV);
+    i = 0;
+    while (i < n) {
+        v = v_list_get(args, i);
+        t = tag(v);
+        if (t == T_NONE) {
+            p = S("k63");
+            l = 2;
+        } else {
+            if (t == T_BOOL) {
+                if ld32(v, 4) {
+                    p = S("k64");
+                    l = 4;
+                } else {
+                    p = S("k65");
+                    l = 5;
+                }
+            } else {
+                if or_else((t == T_LIST), (t == T_DICT), (t == T_SET)) {
+                    p = rt_alloc(0);
+                    e = (V(HEND) - 512);
+                    l = 0;
+                    if (e > p) {
+                        l = v_to_json(v, p, (e - p));
+                    } else {
+                        rt_thr(10);
+                    }
+                    setV(HP, (p + l));
+                } else {
+                    r = v_str_of(v);
+                    p = sptr(r);
+                    l = slen(r);
+                }
+            }
+        }
+        st32((argv + (i * 8)), p);
+        st32(((argv + (i * 8)) + 4), l);
+        i = (i + 1);
+    }
+    if V(EXC) {
+        return 0;
+    }
+    if ap_sys(2, no, argv, n) {
+        rt_thr(8);
+        return 0;
+    }
+    return 1;
+end
+
+fn x_rows(no, args, spec, ncols) -> 1
+    if !(x_run(no, args)) {
+        return NONE;
+    }
+    return v_rows(spec, ncols);
+end
+
+fn x_exec(no, args) -> 1
+    vars p l nl
+    if !(x_run(no, args)) {
+        return 4294967295;
+    }
+    p, l, nl = ap_cell(0);
+    return ap_dec(p, l);
+end
+
+fn out_exc() -> 0
+    vars e ctx d st c m det au mp ml q n
+    e = V(EXC);
+    ctx = V(CTX);
+    if (e == 9) {
+        ap_sys(4, 599, S("k64"), 4);
+        return;
+    }
+    if (e != 1) {
+        f500(ctx);
+        return;
+    }
+    d = V(EXCV);
+    st = ld32(v_getattr(d, S("k45"), 6), 8);
+    c = v_getattr(d, S("k47"), 4);
+    m = v_getattr(d, S("k46"), 7);
+    det = v_getattr(d, S("k48"), 7);
+    setV(EXC, 0);
+    au = 0;
+    if (tag(det) != T_NONE) {
+        n = v_to_json(det, (ctx + CX_DET), 3072);
+        if V(EXC) {
+            setV(EXC, 0);
+            f500(ctx);
+            return;
+        }
+        st32((ctx + CX_o_DET), n);
+        au = 16;
+    } else {
+        st32((ctx + CX_o_DET), 0);
+    }
+    if (st == 403) {
+        au = (au + 1);
+        if v_truthy(v_getattr_d(d, S("k55"), 6, TRUE)) {
+            au = (au + 1);
+        }
+    }
+    mp = sptr(m);
+    ml = slen(m);
+    q = rt_alloc(0);
+    n = (V(HEND) - 512);
+    if ((tag(m) == T_STR) && (n > q)) {
+        n = v_to_json(m, q, (n - q));
+        if V(EXC) {
+            setV(EXC, 0);
+            f500(ctx);
+            return;
+        }
+        mp = (q + 1);
+        ml = (n - 2);
+    }
+    fail(ctx, st, sptr(c), slen(c), mp, ml, au);
+end
+
+fn out_ok(h) -> 0
+    vars ctx outp st n
+    if V(EXC) {
+        out_exc();
+        return;
+    }
+    if !(V(A_TXD)) {
+        if ap_sys(3, 0, 0, 0) {
+            rt_thr(8);
+            out_exc();
+            return;
+        }
+    }
+    ctx = V(CTX);
+    outp = ld32((ctx + CX_outp));
+    st = V(STATUS);
+    if !(st) {
+        st = 200;
+    }
+    if (st == 204) {
+        ap_sys(4, 204, outp, 0);
+        return;
+    }
+    n = v_to_json(h, outp, ld32((ctx + CX_outc)));
+    if V(EXC) {
+        out_exc();
+        return;
+    }
+    ap_sys(4, st, outp, n);
+end
+
+fn ap_jb(c) -> 0
+    vars p
+    p = V(A_JP);
+    if (p < V(A_JE)) {
+        st8(p, 0, c);
+        setV(A_JP, (p + 1));
+    } else {
+        rt_thr(10);
+    }
+end
+
+fn ap_jmem(s, n) -> 0
+    vars p
+    p = V(A_JP);
+    if (n > (V(A_JE) - p)) {
+        rt_thr(10);
+        return;
+    }
+    cpy(p, s, n);
+    setV(A_JP, (p + n));
+end
+
+fn ap_jstr(s, n) -> 0
+    vars i c e
+    ap_jb(34);
+    i = 0;
+    while (i < n) {
+        c = ld8((s + i));
+        if ((c == 34) || (c == 92)) {
+            ap_jb(92);
+            ap_jb(c);
+        } else {
+            if (c < 32) {
+                e = ld8((S("k66") + c));
+                if e {
+                    ap_jb(92);
+                    ap_jb(e);
+                } else {
+                    ap_jmem(S("k67"), 4);
+                    ap_jb(ld8((S("k68") + (c >> 4))));
+                    ap_jb(ld8((S("k68") + (c & 15))));
+                }
+            } else {
+                ap_jb(c);
+            }
+        }
+        i = (i + 1);
+    }
+    ap_jb(34);
+end
+
+fn ap_jwint(v) -> 0
+    vars dv
+    if (v > 2147483647) {
+        ap_jb(45);
+        v = (0 - v);
+    }
+    dv = 1;
+    while ((v / dv) >= 10) {
+        dv = (dv * 10);
+    }
+    while dv {
+        ap_jb((48 + (v / dv)));
+        v = (v % dv);
+        dv = (dv / 10);
+    }
+end
+
+fn v_to_json(v, dst, cap) -> 1
+    vars sb sp mode t fr c i k
+    sb = (V(HEND) - 512);
+    if (sb < V(HP)) {
+        rt_thr(10);
+        return 0;
+    }
+    setV(A_JP, dst);
+    setV(A_JE, (dst + cap));
+    sp = 0;
+    mode = 0;
+    while 1 {
+        if !(mode) {
+            t = tag(v);
+            mode = 2;
+            if (t == T_NONE) {
+                ap_jmem(S("k69"), 4);
+            } else {
+                if (t == T_BOOL) {
+                    if ld32(v, 4) {
+                        ap_jmem(S("k64"), 4);
+                    } else {
+                        ap_jmem(S("k65"), 5);
+                    }
+                } else {
+                    if (t == T_INT) {
+                        ap_jwint(ld32(v, 8));
+                    } else {
+                        if ((t == T_STR) || (t == T_DT)) {
+                            ap_jstr(sptr(v), slen(v));
+                        } else {
+                            if (t == T_DEC) {
+                                ap_jmem(sptr(v), slen(v));
+                            } else {
+                                if or_else((t == T_LIST), (t == T_SET), (t == T_DICT)) {
+                                    if (t == T_DICT) {
+                                        ap_jb(123);
+                                    } else {
+                                        ap_jb(91);
+                                    }
+                                    if (sp >= 64) {
+                                        rt_thr(10);
+                                        break;
+                                    }
+                                    st32((sb + (sp * 8)), v);
+                                    st32(((sb + (sp * 8)) + 4), 0);
+                                    sp = (sp + 1);
+                                    mode = 1;
+                                } else {
+                                    if ((t == T_FLOAT) && ld32(v, 20)) {
+                                        ap_jmem(ld32(v, 16), ld32(v, 20));
+                                        mode = 2;
+                                        continue;
+                                    }
+                                    if (t == T_FLOAT) {
+                                        rt_thr(9);
+                                    } else {
+                                        rt_thr(4);
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            if (mode == 1) {
+                fr = ((sb + (sp * 8)) - 8);
+                c = ld32(fr);
+                i = ld32(fr, 4);
+                if (i >= ld32(c, 4)) {
+                    if (tag(c) == T_DICT) {
+                        ap_jb(125);
+                    } else {
+                        ap_jb(93);
+                    }
+                    sp = (sp - 1);
+                    mode = 2;
+                } else {
+                    if i {
+                        ap_jb(44);
+                    }
+                    st32(fr, 4, (i + 1));
+                    if (tag(c) == T_DICT) {
+                        k = dkey(c, i);
+                        if (tag(k) != T_STR) {
+                            rt_thr(4);
+                            break;
+                        }
+                        ap_jstr(sptr(k), slen(k));
+                        ap_jb(58);
+                        v = dval(c, i);
+                    } else {
+                        v = lget(c, i);
+                    }
+                    mode = 0;
+                }
+            } else {
+                if !(sp) {
+                    break;
+                }
+                mode = 1;
+            }
+        }
+    }
+    return (V(A_JP) - dst);
+end
+
+fn ap_jc() -> 1
+    vars p
+    p = V(A_RP);
+    if (p < V(A_RE)) {
+        return ld8(p);
+    }
+    return 4294967295;
+end
+
+fn ap_jws() -> 0
+    vars p e c
+    p = V(A_RP);
+    e = V(A_RE);
+    while (p < e) {
+        c = ld8(p);
+        if or_else((c == 32), (c == 9), (c == 10), (c == 13)) {
+            p = (p + 1);
+        } else {
+            break;
+        }
+    }
+    setV(A_RP, p);
+end
+
+fn ap_jexp(ch) -> 0
+    ap_jws();
+    if (ap_jc() == ch) {
+        setV(A_RP, (V(A_RP) + 1));
+    } else {
+        rt_thr(5);
+    }
+end
+
+fn ap_jlit(k, n) -> 1
+    vars p
+    p = V(A_RP);
+    if (((V(A_RE) - p) >= n) && meq(p, k, n)) {
+        setV(A_RP, (p + n));
+        return 1;
+    }
+    rt_thr(5);
+    return 0;
+end
+
+fn ap_jscan() -> 3
+    vars s e i esc c
+    s = (V(A_RP) + 1);
+    e = V(A_RE);
+    i = s;
+    esc = 0;
+    while (i < e) {
+        c = ld8(i);
+        if (c == 34) {
+            setV(A_RP, (i + 1));
+            return s, (i - s), esc;
+        }
+        if (c < 32) {
+            break;
+        }
+        if (c == 92) {
+            esc = 1;
+            i = (i + 2);
+        } else {
+            i = (i + 1);
+        }
+    }
+    rt_thr(5);
+    return 0, 0, 0;
+end
+
+fn ap_jstrval() -> 1
+    vars s n esc o w i e pend c x r cp j y
+    s, n, esc = ap_jscan();
+    if V(EXC) {
+        return NONE;
+    }
+    if !(esc) {
+        return rt_mk_txt(T_STR, s, n, 0);
+    }
+    o = rt_alloc((12 + n));
+    w = (o + 12);
+    i = s;
+    e = (s + n);
+    pend = 0;
+    while (i < e) {
+        c = ld8(i);
+        if (c != 92) {
+            st8(w, 0, c);
+            w = (w + 1);
+            i = (i + 1);
+        } else {
+            x = ld8((i + 1));
+            i = (i + 2);
+            r = 4294967295;
+            if or_else((x == 34), (x == 92), (x == 47)) {
+                r = x;
+            } else {
+                if (x == 98) {
+                    r = 8;
+                } else {
+                    if (x == 102) {
+                        r = 12;
+                    } else {
+                        if (x == 110) {
+                            r = 10;
+                        } else {
+                            if (x == 114) {
+                                r = 13;
+                            } else {
+                                if (x == 116) {
+                                    r = 9;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (r != 4294967295) {
+                st8(w, 0, r);
+                w = (w + 1);
+            } else {
+                if ((x == 117) && ((i + 4) <= e)) {
+                    cp = 0;
+                    j = 0;
+                    while (j < 4) {
+                        y = ld8((i + j));
+                        if ((y - 48) < 10) {
+                            y = (y - 48);
+                        } else {
+                            if (((y | 32) - 97) < 6) {
+                                y = ((y | 32) - 87);
+                            } else {
+                                y = 4294967295;
+                                break;
+                            }
+                        }
+                        cp = ((cp << 4) | y);
+                        j = (j + 1);
+                    }
+                    if (y == 4294967295) {
+                        return rt_thr(5);
+                    }
+                    i = (i + 4);
+                    if pend {
+                        if ((cp < 56320) || (cp >= 57344)) {
+                            return rt_thr(5);
+                        }
+                        cp = (65536 + (((pend - 55296) << 10) | (cp - 56320)));
+                        pend = 0;
+                    } else {
+                        if and_then((cp >= 55296), (cp < 56320), ((i + 2) <= e), (ld8(i) == 92), (ld8((i + 1)) == 117)) {
+                            pend = cp;
+                        }
+                    }
+                    if !(pend) {
+                        j = (((1 + (cp >= 128)) + (cp >= 2048)) + (cp >= 65536));
+                        if (j == 1) {
+                            st8(w, 0, cp);
+                        } else {
+                            x = (j - 1);
+                            while (x > 0) {
+                                st8((w + x), (128 | (cp & 63)));
+                                cp = (cp >> 6);
+                                x = (x - 1);
+                            }
+                            st8(w, 0, (((65280 >> j) & 255) | cp));
+                        }
+                        w = (w + j);
+                    }
+                } else {
+                    return rt_thr(5);
+                }
+            }
+        }
+    }
+    if pend {
+        return rt_thr(5);
+    }
+    st32(o, 0, T_STR);
+    st32(o, 4, ((w - o) - 12));
+    st32(o, 8, (o + 12));
+    return o;
+end
+
+fn ap_jnum(mk) -> 3
+    vars s e i c f v big nint f0 isf ex fs fe neg z o
+    s = V(A_RP);
+    e = V(A_RE);
+    i = s;
+    if (ld8(i) == 45) {
+        i = (i + 1);
+    }
+    c = 0;
+    if (i < e) {
+        c = ld8(i);
+    }
+    if ((c == 73) || (c == 78)) {
+        rt_thr(9);
+        return NONE, 0, 0;
+    }
+    f = i;
+    v = 0;
+    big = 0;
+    while ((i < e) && ((ld8(i) - 48) < 10)) {
+        c = (ld8(i) - 48);
+        if ((v > 214748364) || ((v == 214748364) && (c > 8))) {
+            big = 1;
+        } else {
+            v = ((v * 10) + c);
+        }
+        i = (i + 1);
+    }
+    if ((i == f) || (((i - f) > 1) && (ld8(f) == 48))) {
+        rt_thr(5);
+        return NONE, 0, 0;
+    }
+    nint = (i - f);
+    f0 = f;
+    isf = 0;
+    ex = 0;
+    fs = i;
+    if ((i < e) && (ld8(i) == 46)) {
+        isf = 1;
+        i = (i + 1);
+        f = i;
+        fs = i;
+        while ((i < e) && ((ld8(i) - 48) < 10)) {
+            i = (i + 1);
+        }
+        if (i == f) {
+            rt_thr(5);
+            return NONE, 0, 0;
+        }
+    }
+    fe = i;
+    if ((i < e) && ((ld8(i) | 32) == 101)) {
+        isf = 1;
+        ex = 1;
+        i = (i + 1);
+        if ((i < e) && ((ld8(i) == 43) || (ld8(i) == 45))) {
+            i = (i + 1);
+        }
+        f = i;
+        while ((i < e) && ((ld8(i) - 48) < 10)) {
+            i = (i + 1);
+        }
+        if (i == f) {
+            rt_thr(5);
+            return NONE, 0, 0;
+        }
+    }
+    setV(A_RP, i);
+    if !(mk) {
+        return s, (i - s), isf;
+    }
+    if and_then(isf, !(ex), (((nint + fe) - fs) <= 15), (((fe - fs) == 1) || (ld8((fe - 1)) != 48))) {
+        z = 0;
+        while and_then((z < 4), ((fs + z) < fe), (ld8((fs + z)) == 48)) {
+            z = (z + 1);
+        }
+        if or_else((z < 4), (nint != 1), (ld8(f0) != 48)) {
+            o = rt_alloc(24);
+            st32(o, 0, T_FLOAT);
+            st32((o + 16), s);
+            st32((o + 20), (i - s));
+            return o, 0, 0;
+        }
+    }
+    neg = (ld8(s) == 45);
+    if or_else(isf, big, (!(neg) && (v > 2147483647))) {
+        rt_thr(9);
+        return NONE, 0, isf;
+    }
+    if neg {
+        v = (0 - v);
+    }
+    return v_int(v), 0, 0;
+end
+
+fn ap_jval(sb) -> 1
+    vars sp need c r push att pk fr cont x y
+    sp = 0;
+    need = 0;
+    while 1 {
+        if need {
+            ap_jws();
+            if (ap_jc() != 34) {
+                return rt_thr(5);
+            }
+            pk = ap_jstrval();
+            ap_jexp(58);
+            if V(EXC) {
+                return NONE;
+            }
+            st32(((sb + (sp * 8)) - 4), pk);
+            need = 0;
+        }
+        ap_jws();
+        c = ap_jc();
+        r = NONE;
+        push = 0;
+        if (c == 34) {
+            r = ap_jstrval();
+        } else {
+            if (c == 91) {
+                setV(A_RP, (V(A_RP) + 1));
+                r = v_list();
+                ap_jws();
+                if (ap_jc() == 93) {
+                    setV(A_RP, (V(A_RP) + 1));
+                } else {
+                    push = 1;
+                }
+            } else {
+                if (c == 123) {
+                    setV(A_RP, (V(A_RP) + 1));
+                    r = v_dict();
+                    ap_jws();
+                    if (ap_jc() == 125) {
+                        setV(A_RP, (V(A_RP) + 1));
+                    } else {
+                        push = 2;
+                    }
+                } else {
+                    if (c == 116) {
+                        ap_jlit(S("k64"), 4);
+                        r = TRUE;
+                    } else {
+                        if (c == 102) {
+                            ap_jlit(S("k65"), 5);
+                            r = FALSE;
+                        } else {
+                            if (c == 110) {
+                                ap_jlit(S("k69"), 4);
+                            } else {
+                                if or_else((c == 45), ((c - 48) < 10), (c == 73), (c == 78)) {
+                                    r, x, y = ap_jnum(1);
+                                } else {
+                                    rt_thr(5);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if V(EXC) {
+            return NONE;
+        }
+        if push {
+            if (sp >= 127) {
+                return rt_thr(5);
+            }
+            st32((sb + (sp * 8)), r);
+            sp = (sp + 1);
+            if (push == 2) {
+                need = 1;
+            }
+            continue;
+        }
+        att = 1;
+        while att {
+            if !(sp) {
+                return r;
+            }
+            fr = ((sb + (sp * 8)) - 8);
+            cont = ld32(fr);
+            if (tag(cont) == T_LIST) {
+                v_push(cont, r);
+            } else {
+                v_dset(cont, ld32(fr, 4), r);
+            }
+            ap_jws();
+            c = ap_jc();
+            setV(A_RP, (V(A_RP) + 1));
+            if (c == 44) {
+                if (tag(cont) == T_DICT) {
+                    need = 1;
+                }
+                att = 0;
+            } else {
+                if (((c == 93) && (tag(cont) == T_LIST)) || ((c == 125) && (tag(cont) == T_DICT))) {
+                    sp = (sp - 1);
+                    r = cont;
+                } else {
+                    return rt_thr(5);
+                }
+            }
+        }
+    }
+end
+
+fn v_from_json(p, n) -> 1
+    vars hs nh r
+    hs = V(HEND);
+    nh = (hs - 1024);
+    if (nh < V(HP)) {
+        return rt_thr(10);
+    }
+    setV(A_RP, p);
+    setV(A_RE, (p + n));
+    setV(HEND, nh);
+    r = ap_jval(nh);
+    if !(V(EXC)) {
+        ap_jws();
+        if (V(A_RP) != V(A_RE)) {
+            rt_thr(5);
+        }
+    }
+    setV(HEND, hs);
+    if V(EXC) {
+        return NONE;
+    }
+    return r;
+end
+
+fn ap_rcell(tc, sb) -> 1
+    vars c s l esc o w i isf k nz h x y m
+    ap_jws();
+    c = ap_jc();
+    if (c == 110) {
+        ap_jlit(S("k69"), 4);
+        return NONE;
+    }
+    if (tc == 9) {
+        return ap_jval(sb);
+    }
+    if (tc == 1) {
+        if ((c == 45) || ((c - 48) < 10)) {
+            h, x, y = ap_jnum(1);
+            if (tag(h) == T_FLOAT) {
+                return rt_thr(4);
+            }
+            return h;
+        }
+        return rt_thr(4);
+    }
+    if (tc == 4) {
+        if (c == 116) {
+            ap_jlit(S("k64"), 4);
+            return TRUE;
+        }
+        if (c == 102) {
+            ap_jlit(S("k65"), 5);
+            return FALSE;
+        }
+        return rt_thr(4);
+    }
+    if ((tc == 3) && (c != 34)) {
+        s, l, isf = ap_jnum(0);
+        return rt_mk_txt(T_DEC, s, l, 0);
+    }
+    if (!(tc) || (tc == 8)) {
+        if (c != 34) {
+            return rt_thr(4);
+        }
+        return ap_jstrval();
+    }
+    if (tc == 2) {
+        return rt_thr(9);
+    }
+    if (c != 34) {
+        return rt_thr(4);
+    }
+    s, l, esc = ap_jscan();
+    if V(EXC) {
+        return NONE;
+    }
+    if esc {
+        return rt_thr(4);
+    }
+    if (tc == 3) {
+        return rt_mk_txt(T_DEC, s, l, 0);
+    }
+    if ((tc != 5) || (l < 19)) {
+        return rt_mk_txt(T_DT, s, l, 0);
+    }
+    o = rt_alloc((l + 20));
+    w = (o + 12);
+    cpy(w, s, 19);
+    st8(w, 10, 84);
+    w = (w + 19);
+    i = 19;
+    if ((l > 19) && (ld8((s + 19)) == 46)) {
+        i = 20;
+        k = 0;
+        nz = 0;
+        while (((i + k) < l) && ((ld8(((s + i) + k)) - 48) < 10)) {
+            if (ld8(((s + i) + k)) != 48) {
+                nz = 1;
+            }
+            k = (k + 1);
+        }
+        if nz {
+            st8(w, 0, 46);
+            w = (w + 1);
+            m = k;
+            if (m > 6) {
+                m = 6;
+            }
+            cpy(w, (s + i), m);
+            w = (w + m);
+            while (m < 6) {
+                st8(w, 0, 48);
+                w = (w + 1);
+                m = (m + 1);
+            }
+        }
+        i = (i + k);
+    }
+    cpy(w, (s + i), (l - i));
+    w = ((w + l) - i);
+    st32(o, 0, T_DT);
+    st32(o, 4, ((w - o) - 12));
+    st32(o, 8, (o + 12));
+    return o;
+end
+
+fn v_rows(spec, ncols) -> 1
+    vars tp tl tn res hs sb keys sc i more n vals d cells c kp kl esc
+    tp, tl, tn = ap_cell(0);
+    if V(EXC) {
+        return NONE;
+    }
+    res = v_list();
+    if tn {
+        return res;
+    }
+    hs = V(HEND);
+    sb = (hs - 1024);
+    if (sb < V(HP)) {
+        return rt_thr(10);
+    }
+    setV(HEND, sb);
+    setV(A_RP, tp);
+    setV(A_RE, (tp + tl));
+    keys = rt_alloc(((ncols * 4) + 4));
+    sc = spec;
+    i = 0;
+    while (i < ncols) {
+        n = ld8(sc, 1);
+        st32((keys + (i * 4)), v_lit((sc + 2), n));
+        sc = ((sc + 2) + n);
+        i = (i + 1);
+    }
+    ap_jexp(91);
+    ap_jws();
+    more = 1;
+    if (ap_jc() == 93) {
+        setV(A_RP, (V(A_RP) + 1));
+        more = 0;
+    }
+    while (more && !(V(EXC))) {
+        ap_jexp(123);
+        vals = rt_alloc(((ncols * 4) + 4));
+        d = rt_alloc(20);
+        st32(d, 0, T_DICT);
+        st32(d, 4, ncols);
+        st32(d, 8, ncols);
+        st32(d, 12, keys);
+        st32(d, 16, vals);
+        ap_jws();
+        cells = 1;
+        if (ap_jc() == 125) {
+            setV(A_RP, (V(A_RP) + 1));
+            cells = 0;
+        }
+        while (cells && !(V(EXC))) {
+            ap_jws();
+            if (ap_jc() != 34) {
+                rt_thr(5);
+                break;
+            }
+            kp, kl, esc = ap_jscan();
+            ap_jexp(58);
+            sc = spec;
+            i = 0;
+            while (i < ncols) {
+                n = ld8(sc, 1);
+                if ((n == kl) && meq((sc + 2), kp, kl)) {
+                    break;
+                }
+                sc = ((sc + 2) + n);
+                i = (i + 1);
+            }
+            if ((i == ncols) || esc) {
+                rt_thr(4);
+                break;
+            }
+            st32((vals + (i * 4)), ap_rcell(ld8(sc), sb));
+            ap_jws();
+            c = ap_jc();
+            setV(A_RP, (V(A_RP) + 1));
+            if (c == 125) {
+                cells = 0;
+            } else {
+                if (c != 44) {
+                    rt_thr(5);
+                }
+            }
+        }
+        i = 0;
+        while ((i < ncols) && !(V(EXC))) {
+            if !(ld32((vals + (i * 4)))) {
+                rt_thr(4);
+            }
+            i = (i + 1);
+        }
+        v_push(res, d);
+        ap_jws();
+        c = ap_jc();
+        setV(A_RP, (V(A_RP) + 1));
+        if (c == 93) {
+            more = 0;
+        } else {
+            if (c != 44) {
+                rt_thr(5);
+            }
+        }
+    }
+    if !(V(EXC)) {
+        ap_jws();
+        if (V(A_RP) != V(A_RE)) {
+            rt_thr(5);
+        }
+    }
+    setV(HEND, hs);
+    if V(EXC) {
+        return NONE;
+    }
+    return res;
+end
+
+// rvlib_re  (3)
+
+fn rt_re_step(a, p, e) -> 1
+    vars c t q ok
+    c = ld8(p);
+    t = ld8((a + 2));
+    if (c < 128) {
+        ok = 0;
+        if (t == 0) {
+            ok = (ld8((a + 3)) == c);
+        } else {
+            if (t == 1) {
+                ok = (c != 10);
+            } else {
+                ok = ((ld8(((a + 6) + (c >> 3))) >> (c & 7)) & 1);
+            }
+        }
+        if ok {
+            return (p + 1);
+        }
+        return NO_VAL;
+    }
+    if (t == 0) {
+        return NO_VAL;
+    }
+    if ld8((a + 4)) {
+        rt_raise(9, NONE);
+        return NO_VAL;
+    }
+    if ((t == 2) && (ld8((a + 3)) == 0)) {
+        return NO_VAL;
+    }
+    q = (p + 1);
+    while ((q < e) && ((ld8(q) & 192) == 128)) {
+        q = q + 1;
+    }
+    return q;
+end
+
+fn rt_re_at(prog, e, st, ar) -> 1
+    vars na endan ai p mode res done found a mx cnt q r
+    na = ld8((prog + 1));
+    endan = (ld8(prog) & 2);
+    ai = 0;
+    p = st;
+    mode = 0;
+    res = 0;
+    done = 0;
+    while (done == 0) {
+        if (mode == 0) {
+            if (ai == na) {
+                if ((endan == 0) || (p == e)) {
+                    res = 1;
+                    done = 1;
+                }
+                mode = 1;
+            } else {
+                a = ((prog + 8) + (ai * 24));
+                mx = ld8((a + 1));
+                cnt = 0;
+                q = p;
+                while (((mx == 255) || (cnt < mx)) && (q < e)) {
+                    r = rt_re_step(a, q, e);
+                    if (r == NO_VAL) {
+                        break;
+                    }
+                    q = r;
+                    cnt = cnt + 1;
+                }
+                if V(EXC) {
+                    done = 1;
+                }
+                if (cnt < ld8(a)) {
+                    mode = 1;
+                } else {
+                    st32((ar + (ai * 8)), cnt);
+                    st32(((ar + (ai * 8)) + 4), q);
+                    p = q;
+                    ai = ai + 1;
+                }
+            }
+        } else {
+            found = 0;
+            while ((ai > 0) && (found == 0)) {
+                ai = ai - 1;
+                a = ((prog + 8) + (ai * 24));
+                cnt = ld32((ar + (ai * 8)));
+                if (cnt > ld8(a)) {
+                    q = (ld32(((ar + (ai * 8)) + 4)) - 1);
+                    while ((ld8(q) & 192) == 128) {
+                        q = q - 1;
+                    }
+                    st32((ar + (ai * 8)), (cnt - 1));
+                    st32(((ar + (ai * 8)) + 4), q);
+                    p = q;
+                    ai = ai + 1;
+                    found = 1;
+                }
+            }
+            if (found == 0) {
+                done = 1;
+            }
+            mode = 0;
+        }
+    }
+    return res;
+end
+
+fn rt_re_search(prog, s) -> 1
+    vars pp sp e ar st res done
+    if ((ld32(s) != T_STR) || (ld32(prog) != T_STR)) {
+        rt_raise(4, NONE);
+        return 0;
+    }
+    pp = ld32(prog, 8);
+    sp = ld32(s, 8);
+    e = (sp + ld32(s, 4));
+    ar = rt_alloc(((ld8((pp + 1)) * 8) + 8));
+    st = sp;
+    res = 0;
+    done = 0;
+    while (done == 0) {
+        if rt_re_at(pp, e, st, ar) {
+            res = 1;
+            done = 1;
+        } else {
+            if or_else(V(EXC), (ld8(pp) & 1), (st >= e)) {
+                done = 1;
+            } else {
+                st = st + 1;
+                while ((st < e) && ((ld8(st) & 192) == 128)) {
+                    st = st + 1;
+                }
+            }
+        }
+    }
+    return res;
+end

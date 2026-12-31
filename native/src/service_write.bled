@@ -1,0 +1,143 @@
+// One portable service source for review and compilation. mock fixtures,
+// generated binaries, signatures, credentials and environment files are excluded.
+fn svc_name(k) { if gr_good(k) { return k; }return quote(k); }
+fn svc_comma(xs) { return join(xs,", "); }
+fn svc_literal(value,pad) {
+    if !has(["list","map"],kind(value)) { return dump(value); }
+    let flat=dump(value);if size(flat)<=110 { return flat; }
+    let rows=[];let indent=pad+"  ";
+    if kind(value)=="list" {
+        for x in value { push(rows,indent+svc_literal(x,indent)); }
+        return "[\n"+join(rows,",\n")+"\n"+pad+"]";
+    }
+    for k in keys(value) { push(rows,indent+quote(k)+": "+svc_literal(value[k],indent)); }
+    return "{\n"+join(rows,",\n")+"\n"+pad+"}";
+}
+fn svc_draw(v) {
+    if kind(v)!="list" || !size(v) { return dump(v); }
+    let i=0;let start="[";let stop="]";
+    if kind(v[0])=="str" && gr_good(v[0]) {
+        let k=v[0];
+        if k=="l" && size(v)==2 && kind(v[1])=="str" { return "$"+svc_name(v[1]); }
+        if has(words("c ctx role ga gad gi sl bin cmp isinst str first len not neg and or ife fstr list dict builtin meth callfn write rows audit outbox enqueue col0 one col count"),k) || (k=="text" && size(v)==1) {
+            start=k+"(";stop=")";i=1;
+        }
+    }
+    let values=[];
+    while i<size(v) { push(values,svc_draw(v[i]));i=i+1; }
+    return start+svc_comma(values)+stop;
+}
+fn svc_note(obj,used) {
+    let extra=pv_except(obj,used);
+    if !size(extra) { return ""; }return " with "+dump(extra);
+}
+fn svc_output(out,seq,indent,fields) {
+    append(out,"{\n");let pad=indent+"  ";
+    for step1 in seq {
+        let k=step1["op"];let known=["op"];
+        append(out,pad+k);
+        if k=="set" {
+            known=known+["to","v"];
+            append(out," "+svc_name(step1["to"])+" = "+svc_draw(step1["v"]));
+        } else if k=="if" {
+            known=known+["cond","then","else"];
+            append(out," "+svc_draw(step1["cond"])+" ");svc_output(out,step1["then"],pad,fields);
+            append(out," else ");svc_output(out,step1["else"],pad,fields);
+        } else if k=="for" {
+            known=known+["to","in","do"];let name=step1["to"];
+            if kind(name)=="str" { name=svc_name(name); } else { name=dump(name); }
+            append(out," "+name+" in "+svc_draw(step1["in"])+" ");svc_output(out,step1["do"],pad,fields);
+        } else {
+            require(has(fields,k),"unknown service step "+k);
+            let parts=[];
+            for field1 in fields[k] {
+                if k=="return" && !has(step1,"v") { push(parts,"void"); }
+                else { push(parts,svc_draw(step1[field1])); }
+                push(known,field1);
+            }
+            if size(parts) { append(out," "+svc_comma(parts)); }
+        }
+        append(out,svc_note(step1,known)+";\n");
+    }
+    append(out,indent+"}");
+}
+fn svc_section(out,item,flow,fields) {
+    append(out,"{\n");
+    for k in keys(item) {
+        let v=item[k];append(out,"    "+svc_name(k)+" ");
+        if flow && k=="main" {
+            let attrs=svc_note(v,["steps"]);if attrs!="" { append(out,slice(attrs,1,size(attrs))+" "); }
+            svc_output(out,v["steps"],"    ",fields);append(out,"\n");
+        } else if flow && k=="procs" {
+            append(out,"{");
+            for p in v {
+                let params=[];for param in p["params"] { push(params,svc_name(param)); }
+                append(out,"\n      proc "+svc_name(p["name"])+"("+svc_comma(params)+")"+svc_note(p,["name","params","steps"])+" ");
+                svc_output(out,p["steps"],"      ",fields);append(out,"\n");
+            }
+            if size(v) { append(out,"    "); }
+            append(out,"}\n");
+        } else { append(out,svc_literal(v,"    ")+";\n"); }
+    }
+    append(out,"  }\n");
+}
+fn svc_emit_operation(out,entry,fields) {
+    append(out,"\noperation "+svc_name(entry["id"])+" {\n  contract ");
+    svc_section(out,entry["contract"],false,fields);
+    append(out,"  numbers "+svc_literal(entry["numbers"],"  ")+";\n  flow ");
+    svc_section(out,entry["flow"],true,fields);
+    append(out,"}\n");
+}
+fn svc_write(project) {
+    let out=buffer(0);append(out,"service 1;\n");let fields=svc_step_fields();
+    for entry in project["entries"] {
+        svc_emit_operation(out,entry,fields);
+    }
+    let figs=project["figures"];
+    append(out,"\nworld "+svc_literal(figs["world"],"")+";\n");
+    for k in sorted(keys(figs)) {
+        if k!="world" { append(out,"\nfigure "+svc_name(k)+" "+svc_literal(figs[k],"")+";\n"); }
+    }
+    let text1=bytes(out);let parsed=svc_read(text1,"round trip");
+    require(size(parsed["units"])==size(project["entries"]) && parsed["figures"]==figs,"service figure round trip mismatch");
+    for entry in project["entries"] {
+        let unit=parsed["units"][entry["id"]];
+        for name in ["contract","flow","numbers"] { require(unit[name]==entry[name],"service round trip mismatch "+entry["id"]+" "+name); }
+    }
+    return text1;
+}
+fn svc_documents(project) {
+    let docs={};
+    for entry in project["entries"] {
+        let name=entry["id"];
+        require(size(name)==13 && front(name,"op_") && charset(slice(name,3,13),"0123456789abcdef"),"invalid operation file name");
+        put(docs,name+".contract.json",entry["contract"]);put(docs,name+".flow.json",entry["flow"]);
+        put(docs,name+".exprno.json",entry["numbers"]);
+    }
+    for name in keys(project["figures"]) {
+        require(gr_good(name),"invalid figure file name");
+        put(docs,"figures/"+name+".json",project["figures"][name]);
+    }
+    return docs;
+}
+fn svc_materialize(project,target) {
+    let docs=svc_documents(project);
+    mkdir(target);mkdir(target+"/figures");
+    for path in sorted(keys(docs)) { write(target+"/"+path,svc_literal(docs[path],"")+"\n"); }
+}
+fn svc_command(args) {
+    require(size(args)==5 && args[3]=="--out","source export PROJECT --out NEW.bled | source import APP.bled --out NEW_PROJECT");
+    let src=args[2];let out=args[4];require(!exists(out),"output exists");
+    if args[1]=="export" {
+        require(dir(src) && back(out,".bled"),"expected a project directory and new .bled file");
+        let project=compile_folder(src);let contents=svc_write(project);
+        write(out,contents);print(dump({"operations":size(project["entries"]),"bytes":size(contents),"mock_data":false}));
+        return 0;
+    }
+    require(args[1]=="import" && back(src,".bled") && !dir(src),"expected a .bled service source");
+    let project=compile_folder(src);
+    svc_materialize(project,out);
+    let again=compile_folder(out);
+    require(project["bundle"]["binary"]==again["bundle"]["binary"] && project["index"]==again["index"] && project["figures"]==again["figures"],"service materialization mismatch");
+    print(dump({"operations":size(project["entries"]),"approved":false}));return 0;
+}

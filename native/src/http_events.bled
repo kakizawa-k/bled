@@ -1,0 +1,103 @@
+// Closed mock event loop over synthetic, timestamped input. The per-slot
+// buffer, first-byte request deadline and unread suffix mirror the roles
+// of Bled runtime/rtev.py and lxev.py. No clock or descriptor is consulted.
+fn he_slot(now) { return {"idle":now,"since":null,"parse":hw_fresh()}; }
+fn he_output(sim,slot,f) {
+    require(sim["count"]<256,"http events: response count");
+    let result=rb_execute(sim,f);
+    let report=hw_visible(result);
+    put(sim,"sent",sim["sent"]+report["response_bytes"]);
+    put(sim,"count",sim["count"]+1);
+    put(sim,"steps",sim["steps"]+report["fuel_used"]);
+    require(sim["sent"]<=3145728 && sim["steps"]<=30000000,"http events: output or execution limit");
+    push(sim["log"],{"kind":"reply","at":sim["now"],"slot":number(slot),"result":report});
+    if report["close"] { del(sim["active"],slot); }
+    return report["close"];
+}
+fn he_end(sim,key,cause) {
+    push(sim["log"],{"kind":cause,"at":sim["now"],"slot":number(key)});
+    del(sim["active"],key);
+}
+fn he_tick(sim,now) {
+    require(kind(now)=="int" && now>=sim["now"] && now<=86400000,"http events: monotone milliseconds in one day");
+    let active=sim["active"];put(sim,"now",now);
+    for key in sorted(keys(active)) {
+        let s=active[key];let began=s["since"];
+        if began==null {
+            if now-s["idle"]>=10000 { he_end(sim,key,"idle"); }
+        } else if now-began>=3000 { he_output(sim,key,hw_error(408)); }
+    }
+}
+fn he_receive(sim,key,part) {
+    require(size(part)>=1 && size(part)<=65536,"http events: data must contain 1..65536 bytes");
+    put(sim,"received",sim["received"]+size(part));require(sim["received"]<=2097152,"http events: input limit");
+    let active=sim["active"];let now=sim["now"];
+    while size(part)>0 {
+        let s=active[key];let parser=s["parse"];
+        if s["since"]==null { put(s,"since",now); }
+        let msg=hw_feed(parser,part);
+        if msg==null { return null; }
+        let n=size(parser["buffer"]);let used=msg["bytes"];
+        if he_output(sim,key,msg) {
+            if used>0 { put(sim,"discarded",sim["discarded"]+n-used); }
+            return null;
+        }
+        require(used>0 && used<=n,"http events: consume bounds");
+        part=slice(parser["buffer"],used,n);
+        put(active,key,he_slot(now));
+    }
+}
+fn he_play(project,events,db,fuel,policy) {
+    require(kind(events)=="list" && size(events)>=1 && size(events)<=4096,"http events: expected 1..4096 events");
+    require(kind(db)=="map" && fuel>=0 && fuel<=30000000,"http events: mock fixtures or fuel");
+    let active={};
+    let sim={"project":project,"db":db,"active":active,"now":0,"log":[],"count":0,
+        "policy":policy,"bucket":rb_state(),"limited":0,"allowed":0,
+        "steps":0,"fuel":fuel,"received":0,"sent":0,"discarded":0};
+    for item in events {
+        require(kind(item)=="map" && has(item,"at") && has(item,"kind"),"http events: expected at and kind");
+        let op=item["kind"];he_tick(sim,item["at"]);
+        if op=="tick" { require(size(item)==2,"http events: tick fields");continue; }
+        let slot=get(item,"slot",null);
+        require(kind(slot)=="int" && slot>=0 && slot<64,"http events: slot 0..63");let key=text(slot);
+        if op=="open" {
+            require(size(item)==3 && !has(active,key),"http events: unexpected open");
+            put(active,key,he_slot(item["at"]));continue;
+        }
+        require(has(active,key),"http events: slot is not active");
+        if op=="end" {
+            require(size(item)==3,"http events: end fields");
+            if active[key]["since"]!=null { he_output(sim,key,hw_error(400)); } else { he_end(sim,key,"end"); }
+            continue;
+        }
+        require(op=="data" && size(item)==4 && has(item,"text")!=has(item,"hex"),"http events: expected data, end, tick or open");
+        let data=get(item,"text",get(item,"hex",""));require(kind(data)=="str","http events: expected bytes");
+        if has(item,"hex") { require(size(data)<=131072,"http events: hex limit");data=unhex(data); }
+        he_receive(sim,key,data);
+    }
+    let pending=[];
+    for key in sorted(keys(active)) {
+        let s=active[key];let h=s["parse"]["head"];let since=s["since"];
+        let deadline=if since==null { s["idle"]+10000 } else { since+3000 };
+        push(pending,{"slot":number(key),"deadline":deadline,"received":size(s["parse"]["buffer"]),
+            "needed":if h==null { null } else { h["bytes"] }});
+    }
+    let report={"format":"bled.http-events/1","events":size(events),"log":sim["log"],"active":pending,
+        "responses":sim["count"],"instructions":sim["steps"],"remaining_after_close":sim["discarded"],
+        "received":sim["received"],"sent":sim["sent"],"network":false,"mock":true,"approved":false};
+    if policy!=null {
+        put(report,"format","bled.http-events/2");
+        put(report,"rate",{"allowed":sim["allowed"],"limited":sim["limited"]});
+    }
+    return report;
+}
+fn he_command(project_path,params) {
+    let opts=cli_options(params,{"--events":"one","--rate":"maybe","--db":"maybe","--fuel":"maybe","--out":"maybe","--compare":"maybe"});
+    let db={};if has(opts,"--db") { db=loadjson(opts["--db"]); }
+    let policy=null;if has(opts,"--rate") { policy=rb_policy(loadjson(opts["--rate"])); }
+    let report=he_play(compile_folder(project_path),loadjson(opts["--events"]),db,number(get(opts,"--fuel","30000000")),policy);
+    if has(opts,"--out") || has(opts,"--compare") {
+        return hw_save({"mock":true,"network":false,"approved":false,"responses":report["responses"]},dump(report)+"\n",opts);
+    }
+    print(dump(report));return 0;
+}

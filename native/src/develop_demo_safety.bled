@@ -1,0 +1,82 @@
+// Public demo controls. No real credentials, folders, ports or DB clients.
+// Model the failed startup used by the original mock and cross-check the
+// child policy against the audited driver bodies, not process settings.
+fn dms_options(port) {
+    require(kind(port)=="int" && port>=1024 && port<=65535,"demo controls: port");
+    return ["-p",text(port),"-c","listen_addresses=127.0.0.1","-c","unix_socket_directories=",
+        "-c","max_connections=30","-c","shared_buffers=32MB"];
+}
+fn dms_child(policy,settings) {
+    require(policy["compiler_readers"]==0,"demo controls: compiler access");
+    let child={};
+    for k in policy["child"] {
+        if k=="SystemRoot" { put(child,k,settings[k]); }
+        else if k=="PATH=" { put(child,"PATH",""); }
+        else if k=="LC_ALL=C.UTF-8" { put(child,"LC_ALL","C.UTF-8"); }
+        else { fail("demo controls: undeclared setting"); }
+    }
+    for name in keys(child) {
+        require(!front(name,"PG") && name!="BLED_PSQL","demo controls: leaked name");
+    }
+    return child;
+}
+fn dms_start(child,flags,work,phase) {
+    require(flags==dms_options(5498),"demo controls: settings differ");
+    require(size(child)==2 && !has(child,"PGPASSWORD") && !has(child,"BLED_PSQL"),"demo controls: inherited settings");
+    put(work,"log","opened");
+    if phase=="start" { return 1; }
+    put(child,"PGPASSWORD","synthetic-child");
+    if phase=="operation" { fail("synthetic-child"); }
+    require(phase=="done","demo controls: stage");
+    return 0;
+}
+fn dms_trial(policy,parent,folders,phase) {
+    require(!has(folders,"created"),"demo controls: existing work area");
+    let options=dms_options(5498);let child=dms_child(policy,parent);let saved=cx_shallow(child);
+    let work={};put(folders,"created",work);
+    let run=attempt dms_start(child,options,work,phase);
+    let ok=run["ok"] && run["value"]==0;
+    require(get(work,"log","")=="opened","demo controls: child not entered");
+    if phase=="operation" {
+        require(!run["ok"] && has(run["error"],"synthetic-child") && child["PGPASSWORD"]=="synthetic-child",
+            "demo controls: expected injected error");
+    }
+    del(folders,"created");
+    return {"options":options,"exit":if ok { 0 } else { 1 },"removed":!has(folders,"created"),
+        "message":if ok { "complete" } else { "demo failed" },"names":sorted(keys(saved))};
+}
+fn dms_checks(win,linux) {
+    let env={"SystemRoot":"local","PATH":"ignored","PGSERVICE":"outside","PGHOSTADDR":"outside",
+        "PGPASSWORD":"synthetic-parent","BLED_PSQL":"outside","PGOTHER":"outside"};
+    let original=clone(env);let folders={"keep":{"data":"unchanged"}};let saved=clone(folders);
+    let n=0;let refused=0;let restored=0;
+    for host in [win,linux] {
+        for phase in ["start","operation","done"] {
+            let report=dms_trial(host,env,folders,phase);
+            require(report["exit"]==if phase=="done" { 0 } else { 1 },"demo controls: exit");
+            require(report["removed"] && folders==saved && env==original,"demo controls: parent changed");
+            require(has(report["options"],"listen_addresses=127.0.0.1") &&
+                has(report["options"],"unix_socket_directories="),"demo controls: socket policy");
+            for mark in ["outside","synthetic-parent","synthetic-child","PGPASSWORD","BLED_PSQL"] {
+                require(!has(dump(report),mark),"demo controls: diagnostic content");
+            }
+            n=n+1;if phase!="done" { restored=restored+1; }
+        }
+        for key in ["PGSERVICE","PGHOSTADDR","PGPASSWORD","BLED_PSQL","PGOTHER"] {
+            let bad=clone(host);push(bad["child"],key);
+            let check=attempt dms_trial(bad,env,folders,"start");
+            require(!check["ok"] && has(check["error"],"undeclared setting") && folders==saved,"demo controls: child setting");
+            refused=refused+1;
+        }
+        let busy={"created":{"keep":1}};let prior=clone(busy);
+        let exists1=attempt dms_trial(host,env,busy,"start");
+        require(!exists1["ok"] && has(exists1["error"],"existing work area") && busy==prior,"demo controls: existing data");
+        refused=refused+1;
+    }
+    for bad in [1023,65536,"5498",null] {
+        let value=attempt dms_options(bad);require(!value["ok"],"demo controls: invalid port");refused=refused+1;
+    }
+    require(n==6 && refused==16 && restored==4 && env==original && folders==saved,"demo controls: incomplete checks");
+    return {"mock":true,"trials":n,"refused":refused,"failures_cleaned":restored,"parent_unchanged":true,
+        "settings_read":false,"options":dms_options(5498),"host_writes":0,"processes":0,"connected":false};
+}

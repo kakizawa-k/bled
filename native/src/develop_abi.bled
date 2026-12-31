@@ -1,0 +1,95 @@
+// Static compatibility with runtime/osplat.py (Bled 08be9c29).
+// Parent flags and component names are data for comparison. They never
+// detach a process or change the safeguards on the Bled development driver.
+fn abi_names(plat,names) {
+    require(kind(names)=="list" && size(names)<=64,"abi: parent name list");
+    let result=[];
+    for key in names {
+        require(kind(key)=="str" && size(key)>0 && size(key)<=64 && !text_fault(key),"abi: invalid parent name");
+        push(result,if plat["name"]=="linux" && key=="killjob" { "killpar" } else { key });
+    }
+    return result;
+}
+fn abi_parent(plat,names) {
+    let linux=plat["name"]=="linux";
+    let label=if linux { "killpar" } else { "killjob" };
+    require(names==[] || names==[label],"abi: parent label does not match target");
+    return {"legacy_module":if linux { "lxparent" } else { "rtparent" },
+        "labels":names,"parent_death_test":linux && names==[label],
+        "detach":if linux { {"start_new_session":true} } else { {"creationflags":134217728+512+8} }};
+}
+fn abi_recipe(os,machine,bits) {
+    let plat=plt_select(os,machine,bits);let linux=plat["name"]=="linux";
+    let config=sv_config({"platform":os,"machine":machine,"bits":bits,"tag":"x","workers":8});
+    return {"platform":plat,"name":os,"target":os,"worker":pathpart(config["files"]["worker"],"name"),
+        "constructor":if linux { "ElfImage" } else { "Image" },
+        "components":if linux { ["LxEv","LxSandbox","LxOS"] } else { [] },
+        "normalized":plt_normal(plat,if linux { "/a/Bin" } else { "A/Bin" }),
+        "parent":abi_parent(plat,abi_names(plat,["killjob"])),"idle":abi_parent(plat,[]),
+        "operating_parent":false,"server":false,"legacy_component_names":true};
+}
+fn abi_verify(item,driver) {
+    let plat=item["platform"];let linux=item["name"]=="linux";
+    let sample=if linux { "linux" } else { "windows" };
+    require(item==abi_recipe(sample,"x86_64",64) && item["target"]==sample,"abi: altered profile");
+    require(plat["target"]==driver["target"] && plat["image"]==driver["container"] && driver["driver"] &&
+        !driver["writable_executable"],"abi: wrong driver");
+    // Keep the original profile intact and account separately for the
+    // file operations used by the reversible diagram writer.
+    let added=if linux { words("flock renameat2 link unlink") } else { words("MoveFileExW ReplaceFileW") };
+    let bindings=if linux { words("socket bind getsockname") } else {
+        words("WSAStartup WSACleanup WSAGetLastError socket setsockopt bind getsockname closesocket") };
+    added=added+bindings;
+    let legacy=if linux { 36 } else { 43 };let found=[];
+    for entry in kr_imports(linux) { if has(added,entry[1]) { push(found,entry[1]); } }
+    require(sorted(found)==sorted(added) && driver["imports"]-size(found)==legacy,"abi: diagram writer and local bind imports");
+    require(item["parent"]["labels"]==if linux { ["killpar"] } else { ["killjob"] },"abi: parent translation");
+    require(item["parent"]["parent_death_test"]==linux && !item["idle"]["parent_death_test"],"abi: parent states");
+    require(item["worker"]==if linux { "bled_rt_x" } else { "bled_rt_x.exe" },"abi: worker name");
+    require(plat["codes"]["seal"]==[31,33,34,35,36] &&
+        plat["codes"]["sandbox"]==if linux { [41,42,43,44,45,46,47] } else { [] },"abi: exit codes");
+    if linux {
+        require(item["constructor"]=="ElfImage" && item["components"]==words("LxEv LxSandbox LxOS") &&
+            item["parent"]["detach"]=={"start_new_session":true} && item["normalized"]=="/a/Bin" &&
+            item["parent"]["legacy_module"]=="lxparent" && plat["image"]=="ELF64","abi: Linux values");
+    } else {
+        require(item["constructor"]=="Image" && !item["components"] &&
+            item["parent"]["detach"]=={"creationflags":134218248} && item["normalized"]=="a\\bin" &&
+            item["parent"]["legacy_module"]=="rtparent" && plat["image"]=="PE32+","abi: Windows values");
+    }
+    return true;
+}
+fn abi_matrix() {
+    let reports={};let rejected=0;let cases=0;
+    for os in ["windows","linux"] {
+        let linux=os=="linux";let row=abi_recipe(os,"AMD64",64);let p=row["platform"];
+        let names=["killjob","x"];let translated=abi_names(p,names);
+        require(names==["killjob","x"] && translated==if linux { ["killpar","x"] } else { ["killjob","x"] },
+            "abi: changed the wrong label");
+        let invalid=attempt abi_parent(p,if linux { ["killjob"] } else { ["killpar"] });
+        require(!invalid["ok"] && has(invalid["error"],"parent label"),"abi: wrong parent");rejected=rejected+1;
+        let built=kr_build(linux);let key=built[1]["program"];
+        let driver=plt_actual(linux,built[0][key],true);abi_verify(row,driver);
+        for pair in [["AMD64",64],["amd64",64],["X86_64",64],["x86_64",64],["ARM64",64],["aarch64",64],
+            ["AMD64",32],["x86_64",32],["x86",64],["AMD64","64"]] {
+            let ok=has(["amd64","x86_64"],lower(pair[0])) && kind(pair[1])=="int" && pair[1]==64;
+            let probe=attempt abi_recipe(os,pair[0],pair[1]);
+            require(probe["ok"]==ok,"abi: supported machine");cases=cases+1;
+            if !ok { rejected=rejected+1; }
+        }
+        for name in ["parent","components","constructor","worker","normalized","target"] {
+            let wrong=clone(row);put(wrong,name,null);let test=attempt abi_verify(wrong,driver);
+            require(!test["ok"] && has(test["error"],"altered profile"),"abi: missed profile change");rejected=rejected+1;
+        }
+        put(reports,os,{"profile":row,"driver":driver});
+    }
+    let invalid=attempt abi_recipe("mac","X86_64",64);
+    require(!invalid["ok"] && has(invalid["error"],"expected Windows or Linux"),"abi: unsupported target");
+    require(cases==20 && rejected==26,"abi: coverage");
+    return {"format":"bled.abi/1","profiles":reports,"machine_cases":cases,"refused":rejected+1,
+        "python_required":false,"server":false,"started":false,"approved":false};
+}
+fn abi_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    stable_report(abi_matrix(),opts);return 0;
+}

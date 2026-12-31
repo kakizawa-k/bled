@@ -1,0 +1,95 @@
+// Public development configuration only. No sockets, discovery, processes or
+// filesystem writes. The private driver reads exactly three port variables.
+fn prt_number(raw) {
+    let s=gd_trim(raw);let i=0;let sign=1;
+    if front(s,"+") || front(s,"-") { if front(s,"-") { sign=-1; }i=1; }
+    if size(s)<=i || size(s)>64 { return null; }
+    let n=0;
+    while i<size(s) {
+        let b=byte(s,i);if !digit(b) { return null; }
+        if n<65536 { n=n*10+b-48; }
+        i=i+1;
+    }
+    if n>65535 { n=65536; }
+    return n*sign;
+}
+fn prt_range(raw) {
+    let s=gd_trim(raw);if s=="" || s=="unset" { return sv_ports(""); }
+    let pair=split(s,"-");require(size(pair)==2,"ports: BLED_PORTS expects LOW-HIGH");
+    let lo=prt_number(pair[0]);let hi=prt_number(pair[1]);
+    require(lo!=null && hi!=null,"ports: BLED_PORTS expects two numbers");return sv_ports([lo,hi]);
+}
+fn prt_pick(opts,key,env,source,default1,warnings) {
+    if has(opts,key) {
+        let val=prt_number(opts[key]);require(val!=null,"ports: invalid "+key);
+        return [val,"argument"];
+    }
+    let raw=get(opts,env,"unset");
+    if raw!="unset" && raw!="" {
+        let n=prt_number(raw);
+        if n!=null { return [n,"environment"]; }
+        push(warnings,"ignored "+source);
+    }
+    return [default1,"default"];
+}
+fn prt_plan(opts) {
+    let tag=sv_tag(get(opts,"--tag","main"));
+    let workers=mr_int(prt_number(get(opts,"--workers","2")),1,64,"worker count");
+    let range=prt_range(get(opts,"--env-range","unset"));let ports=[];let n=range[0];
+    while n<=range[1] { push(ports,n);n=n+1; }
+    let warnings=[];let errors=[];
+    let a=prt_pick(opts,"--port","--env-port","BLED_PORT",8720,warnings);
+    let b=prt_pick(opts,"--db-port","--env-db","BLED_DB_PORT",8723,warnings);
+    if !has(ports,a[0]) { push(errors,"HTTP outside allowed range"); }
+    if !has(ports,b[0]) { push(errors,"mock DB outside allowed range"); }
+    if a[0]==b[0] { push(errors,"ports must differ"); }
+    let valid=size(errors)==0;let host="127.0.0.1";
+    if valid {
+        let checked=sv_config({"tag":tag,"workers":workers,"ports":range,"port":a[0],"db_port":b[0]});
+        require(checked["address"]==host,"ports: loopback only");
+    }
+    return {"format":"bled.local-ports/1","tag":tag,"workers":workers,"address":host,"allowed":ports,
+        "port":a[0],"db_port":b[0],"port_source":a[1],"db_source":b[1],"warnings":warnings,"errors":errors,
+        "valid":valid,"listening":false,"busy_checked":false,"connected":false,"approved":false,"python_required":false};
+}
+fn prt_self() {
+    let normal=prt_plan({});let custom=prt_plan({"--env-range":"8745-8749","--env-port":"8746","--env-db":"8748"});
+    let fallback=prt_plan({"--env-port":"invalid","--env-db":"abc"});
+    let override1=prt_plan({"--port":"8721","--db-port":"8724","--env-port":"8746","--env-db":"8888"});
+    require(normal["allowed"]==[8720,8721,8722,8723,8724] && normal["port"]==8720 && normal["db_port"]==8723 &&
+        normal["address"]=="127.0.0.1" && normal["valid"],"ports: defaults");
+    require(custom["allowed"]==[8745,8746,8747,8748,8749] && custom["port"]==8746 && custom["db_port"]==8748 &&
+        custom["valid"] && custom["port_source"]=="environment","ports: custom settings");
+    require(fallback["port"]==8720 && fallback["db_port"]==8723 && size(fallback["warnings"])==2 &&
+        fallback["valid"],"ports: fallback");
+    require(override1["port"]==8721 && override1["db_port"]==8724 && override1["port_source"]=="argument" &&
+        override1["valid"],"ports: overrides");
+    let bad=0;
+    for config in [{"--env-port":"8723","--env-db":"8723"},{"--env-port":"99999","--env-db":"8720"},
+        {"--port":"8720","--db-port":"1023"},{"--port":"-1","--db-port":"8720"}] {
+        let test=prt_plan(config);require(!test["valid"] && size(test["errors"])>0 && !test["connected"],"ports: unsafe pair");
+        bad=bad+1;
+    }
+    let rejected=0;
+    for raw in ["80-90","9000-9500","x","8749-8745","1024-1124","65535-65536","-","1-2-3","1024-"] {
+        let check=attempt prt_plan({"--env-range":raw});require(!check["ok"],"ports: accepted range");rejected=rejected+1;
+    }
+    let too_long="0123456789abcdef";too_long=too_long+too_long;too_long=too_long+too_long;
+    for label in ["",".","..","../task","test/path",too_long+"x","a\\b",".dot"] {
+        let check=attempt prt_plan({"--tag":label});require(!check["ok"],"ports: accepted tag");rejected=rejected+1;
+    }
+    for value in ["0","65","x","-1"] {
+        let check=attempt prt_plan({"--workers":value});require(!check["ok"],"ports: accepted workers");rejected=rejected+1;
+    }
+    let limit=prt_plan({"--tag":too_long,"--workers":"64","--env-range":"65436-65535","--port":"65535","--db-port":"65436"});
+    require(limit["valid"] && size(limit["allowed"])==100 && limit["workers"]==64 && rejected==21 && bad==4,
+        "ports: boundary cases");
+    return {"format":"bled.local-ports-checks/1","positive":5,"invalid_pairs":bad,"refused":rejected,"passed":true,
+        "address":normal["address"],"listening":false,"connected":false,"approved":false,"python_required":false};
+}
+fn prt_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--port":"maybe","--db-port":"maybe","--tag":"maybe","--workers":"maybe",
+        "--env-range":"maybe","--env-port":"maybe","--env-db":"maybe","--self":"flag"});
+    if has(opts,"--self") { require(size(opts)==1,"ports: --self takes no options");print(dump(prt_self()));return 0; }
+    let r=prt_plan(opts);print(dump(r));if !r["valid"] { return 1; }return 0;
+}

@@ -1,0 +1,89 @@
+// Bounded observation profiles. Port of the Bled banking, embedded, science,
+// and collection modules at 08be9c297ddbb8506c470a961e3717ee51219378.
+fn col_kinds() {
+    return ["posting-round","currency-total","register-field","ring-next","decode-u16",
+        "sample-quantile","grid-curvature","query-values","visible-row","checksum-fold"];
+}
+fn col_rows(rows) {
+    require(kind(rows)=="list" && size(rows)<=128,"expected up to 128 records");return rows;
+}
+fn col_xml(s) {
+    require(kind(s)=="str" && size(s)<=1024 && chars(s)<=256,"expected up to 256 Unicode characters");
+    require(!has(s,chr(65534)) && !has(s,chr(65535)),"invalid XML character");
+    let i=0;
+    while i<size(s) {
+        let b=byte(s,i);require(b>=32 || b==9 || b==10 || b==13,"invalid XML control byte");i=i+1;
+    }
+    return s;
+}
+fn col_quarter(x) {
+    require((kind(x)=="int" || kind(x)=="float") && x>= -1000000 && x<=1000000,"sample outside permitted range");
+    if kind(x)=="int" { return decimal(text(x)); }
+    if x==decimal("0.0") { return x; }
+    // Nonzero multiples of a quarter have at most two fractional bits.
+    let bits=unpack(floatbytes(x),0,8);let exp=((bits>>52)&2047)-1023;
+    require(exp>= -2 && exp<=19 && (bits&((1<<(50-exp))-1))==0,"expected a quarter-unit sample");
+    return x;
+}
+fn col_science(what,n,data) {
+    let samples=[];
+    for x in col_rows(data) {
+        if x==null && what=="sample-quantile" { continue; }
+        push(samples,col_quarter(x));
+    }
+    if what=="sample-quantile" {
+        if !size(samples) { return null; }
+        let xs=sorted(samples);let scale=(size(xs)-1)*n;let lo=scale/100;
+        let hi=small(lo+1,size(xs)-1);
+        return xs[lo]+(xs[hi]-xs[lo])*(scale%100)/100;
+    }
+    let out=[];let i=2;
+    while i<size(samples) {
+        let left=samples[i-2];let mid=samples[i-1];let right=samples[i];
+        push(out,((right-mid)-(mid-left))/(n*n));i=i+1;
+    }
+    return out;
+}
+fn col_execute(what,a,x) {
+    if what=="posting-round" {
+        let cents=obs_int(x,-10000000,10000000);let sign=if cents<0 { -1 } else { 1 };
+        return sign*((sign*cents*a["rate"]+50)/100);
+    }
+    if what=="currency-total" {
+        let total=0;
+        for row in col_rows(x) {
+            require(kind(row)=="list" && size(row)==2 && pat_currency(row[0]),"expected a currency and a posting");
+            let cents=obs_int(row[1],-10000000,10000000);
+            if row[0]==a["currency"] { total=total+cents; }
+        }
+        return total;
+    }
+    if what=="decode-u16" {
+        require(kind(x)=="list" && size(x)==2,"expected two bytes");
+        let left=obs_int(x[0],0,255);let right=obs_int(x[1],0,255);
+        if a["order"]=="little" { return left+right*256; }return left*256+right;
+    }
+    if what=="register-field" { return (obs_int(x,0,4294967295)>>a["shift"])&31; }
+    if what=="ring-next" { return (obs_int(x,0,4294967295)+1)&a["mask"]; }
+    if what=="visible-row" { return big(0,obs_int(x,-2147483648,2147483647))/a["n"]; }
+    if what=="query-values" {
+        let out=[];
+        for pair in col_rows(x) {
+            require(kind(pair)=="list" && size(pair)==2,"expected a key and value");
+            let k=col_xml(pair[0]);let v=col_xml(pair[1]);
+            if k==a["key"] { push(out,v); }
+        }
+        return out;
+    }
+    if what=="checksum-fold" {
+        let state=0;
+        for x1 in col_rows(x) { state=(state*a["n"]+obs_int(x1,0,9))%97; }
+        return state;
+    }
+    return col_science(what,a["n"],x);
+}
+fn pat_currency(s) {
+    if kind(s)!="str" || size(s)!=3 { return false; }
+    for i in [0,1,2] { if byte(s,i)<65 || byte(s,i)>90 { return false; } }
+    return true;
+}

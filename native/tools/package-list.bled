@@ -1,0 +1,9 @@
+// Compatibility front end. Build with src/core.bled and src/package_catalog.bled.
+// The same implementation is available as bledc dev catalog.
+fn main(args) {
+    require(size(args)==2 && !exists(args[1]),"package-list PUBLIC_SOURCE NEW.bled");
+    let result=catalog_project(args[0]);write(args[1],result[0]);
+    print(text(size(result[1]))+" shared names, "+text(size(result[2]))+" source names, "+
+        text(size(result[3]))+" public support files");
+    return 0;
+}

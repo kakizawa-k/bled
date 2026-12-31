@@ -1,0 +1,216 @@
+// A bounded, read-only control-flow pass. Input dependence and non-null
+// evidence are tracked separately. This does not replace the path comparator.
+fn rev_deref(d,x,known,maybe,at) {
+    if kind(x)!="list" || !x { return; }
+    let k=x[0];
+    if (k=="ga" || k=="gi") && x[1][0]=="l" && has(maybe,x[1][1]) && !has(known,x[1][1]) { rev_hit(d,"N09b",at); }
+    if k=="and" || k=="or" {
+        for term in x[1] {
+            rev_deref(d,term,known,maybe,at);
+            let n=rev_null_name(term,k=="and");
+            if n!=null { known=known+[n]; }
+        }
+        return;
+    }
+    if k=="ife" {
+        rev_deref(d,x[1],known,maybe,at);
+        rev_deref(d,x[2],known+[rev_null_name(x[1],true)],maybe,at);
+        rev_deref(d,x[3],known+[rev_null_name(x[1],false)],maybe,at);
+        return;
+    }
+    for v in x { if kind(v)=="list" { rev_deref(d,v,known,maybe,at); } }
+}
+fn rev_nullable(d,seq,path,known,maybe) {
+    let i=0;
+    for s in seq {
+        let at=path+"["+text(i)+"]";let k=s["op"];i=i+1;
+        for x in inh_values(s) { rev_deref(d,x,known,maybe,at); }
+        if k=="set" && kind(s["to"])=="str" {
+            let v=s["v"];let to=s["to"];
+            known=except_keys(known,[to]);maybe=except_keys(maybe,[to]);
+            if v[0]=="first" || (v[0]=="callfn" && has(d["maybe"],v[1])) { maybe=maybe+[to]; }
+        } else if k=="if" {
+            let yes=rev_null_names(s["cond"],true);let no=rev_null_names(s["cond"],false);
+            rev_nullable(d,s["then"],at+".then",known+yes,maybe);
+            rev_nullable(d,s["else"],at+".else",known+no,maybe);
+            if rev_terminal(s["then"],false) { known=unique(known+no); }
+            if rev_terminal(s["else"],false) { known=unique(known+yes); }
+        } else if k=="for" || k=="while" || k=="try" {
+            rev_nullable(d,s["do"],at+".do",known,maybe);
+            if k=="try" {
+                let hi=0;
+                for h in s["catch"] {
+                    rev_nullable(d,h["do"],at+".catch["+text(hi)+"]",known,maybe);
+                    hi=hi+1;
+                }
+                rev_nullable(d,s["else"],at+".else",known,maybe);
+            }
+        }
+        if k=="todo" { return; }
+    }
+}
+fn rev_dependencies(d) {
+    let backwards={};let pending=[];
+    for name in keys(d["bodies"]) {
+        let b=d["bodies"][name];if b["reads"] { push(pending,name); }
+        for n in keys(b["called"]) {
+            let users=get(backwards,n,[]);push(users,name);put(backwards,n,users);
+        }
+    }
+    let i=0;
+    while i<size(pending) {
+        let name=pending[i];i=i+1;
+        for n in get(backwards,name,[]) {
+            if !d["bodies"][n]["reads"] { put(d["bodies"][n],"reads",true);push(pending,n); }
+        }
+    }
+}
+fn rev_input(d,x,inputs) {
+    if kind(x)!="list" || !x { return false; }
+    let k=x[0];let i=0;
+    if kind(k)=="str" {
+        if k=="l" { return has(inputs,x[1]); }
+        if rev_db(k) || has(["c","ctx","text"],k) { return false; }
+        if k=="callfn" && get(get(d["bodies"],x[1],{}),"reads",false) { return false; }
+        i=1;
+    }
+    while i<size(x) { if rev_input(d,x[i],inputs) { return true; }i=i+1; }
+    return false;
+}
+fn rev_join(a,b) {
+    if a==null { return b; }
+    if b==null { return a; }
+    return {"input":unique(a["input"]+b["input"]),"permission":intersection(a["permission"],b["permission"]),
+        "split":a["split"] || b["split"],"gates":intersection(a["gates"],b["gates"]),
+        "owed":unique(a["owed"]+b["owed"])};
+}
+fn rev_flow_issue(d,at,site) {
+    rev_hit(d,"F38",at);
+    if !has(d["lift"],site) { rev_hit(d,"N07",at); }
+}
+fn rev_finish(d,rec,st) {
+    let b=get(d["branches"],rec["step"]["branch"],null);
+    if b==null || b["by"]!="ok" { return; }
+    let at=rec["at"];
+    push(d["status"],b["status"]);
+    push(d["success"],{"where":at,"checks":st["permission"],"split":st["split"]});
+    for g in d["c"]["gates"] {
+        if has(["panel","role","admin_tier","lv"],g["kind"]) && !has(st["gates"],g["key"]) { rev_hit(d,"N06b",at); }
+    }
+    if st["owed"] { rev_hit(d,"N05",at); }
+}
+// As in the former F35 pass, implicit failure handlers contribute possible
+// inputs, not new mandatory obligations if an explicit continuation exists.
+fn rev_soft_join(hard,soft) {
+    if hard==null { return soft; }
+    if soft==null { return hard; }
+    let st=merge({},hard);put(st,"input",unique(hard["input"]+soft["input"]));return st;
+}
+fn rev_catch(d,b,s,at,st,controlled,raised,caught) {
+    let pending=[];
+    let hard=rev_path(d,b,s["do"],at+".do",st,controlled,pending,caught);
+    if hard!=null { hard=rev_path(d,b,s["else"],at+".else",hard,controlled,raised,caught); }
+    let implicit=rev_soft_join(st,hard);
+    for event1 in pending { implicit=rev_soft_join(implicit,event1[1]); }
+    let hi=0;let soft=null;
+    for h in s["catch"] {
+        let keep=[];let mine=[];let start=null;
+        for event1 in pending {
+            if has(h["types"],"any") || has(h["types"],event1[0]) {
+                push(mine,event1[0]);start=rev_join(start,event1[1]);
+            } else { push(keep,event1); }
+        }
+        pending=keep;
+        let path=at+".catch["+text(hi)+"]";
+        let result=rev_path(d,b,h["do"],path,rev_soft_join(start,implicit),controlled,raised,unique(mine));
+        if mine { hard=rev_join(hard,result); }
+        else {
+            if result!=null { push(d["implicit"],path); }
+            soft=rev_join(soft,result);
+        }
+        hi=hi+1;
+    }
+    for event1 in pending { push(raised,event1); }
+    return rev_soft_join(hard,soft);
+}
+fn rev_path(d,b,seq,path,start,controlled,raised,caught) {
+    let st=start;let i=0;
+    for s in seq {
+        let at=path+"["+text(i)+"]";let k=s["op"];i=i+1;
+        if st==null {
+            rev_hit(d,"N10a",at);
+            break;
+        }
+        let rec=b["index"][at];st=merge({},st);
+        if k=="in" || k=="body" { put(st,"input",unique(st["input"]+[s["to"]])); }
+        if k=="set" && kind(s["to"])=="str" {
+            let src=except_keys(st["input"],[s["to"]]);
+            if rev_input(d,s["v"],st["input"]) { push(src,s["to"]); }
+            put(st,"input",src);
+        }
+        if k=="gate" { put(st,"gates",st["gates"]+[s["gate"]]); }
+        for item in rec["entries"] {
+            let x=item["x"];
+            if rev_db(x[0]) && has(d["ex"],x[1]) {
+                let ex=d["ex"][x[1]];
+                put(st,"owed",except_keys(unique(st["owed"]+ex["audit_need"]),ex["audit_emit"]));
+            }
+        }
+        if k=="if" {
+            let external=rev_input(d,s["cond"],st["input"]);let yes=s["then"];let no=s["else"];
+            if external && !rev_terminal(yes,true) && !rev_terminal(no,true) { put(st,"split",true); }
+            let val=s["cond"];let tstate=null;let fstate=null;
+            if val!=["c",false] { tstate=rev_path(d,b,yes,at+".then",st,controlled || external,raised,caught); }
+            if val!=["c",true] { fstate=rev_path(d,b,no,at+".else",st,controlled || external,raised,caught); }
+            if yes && rev_permission(d,yes[-1]) && fstate!=null {
+                put(fstate,"permission",fstate["permission"]+[at+".then["+text(size(yes)-1)+"]"]);
+            }
+            if no && rev_permission(d,no[-1]) && tstate!=null {
+                put(tstate,"permission",tstate["permission"]+[at+".else["+text(size(no)-1)+"]"]);
+            }
+            st=rev_join(tstate,fstate);
+        } else if k=="while" || k=="for" {
+            st=rev_join(st,rev_path(d,b,s["do"],at+".do",st,controlled,raised,caught));
+        } else if k=="try" {
+            st=rev_catch(d,b,s,at,st,controlled,raised,caught);
+        } else if has(["end","return","continue","break","fail","raise","reraise","todo"],k) {
+            if k=="todo" { return null; }
+            if k=="reraise" {
+                if !rec["caught"] { rev_hit(d,"F47",at); }
+                for type1 in caught { push(raised,[type1,st]); }
+            }
+            if k=="fail" { push(raised,["app",st]); }
+            if k=="raise" { push(raised,[s["type"],st]); }
+            if rev_permission(d,s) {
+                put(d["sites"],at,true);
+                if controlled { rev_flow_issue(d,at,at); }
+            }
+            if k=="end" { rev_finish(d,rec,st); }
+            st=null;
+        }
+    }
+    return st;
+}
+fn rev_walk(d) {
+    rev_dependencies(d);
+    for name in keys(d["bodies"]) {
+        let b=d["bodies"][name];
+        for rec in b["list"] { rev_inspect(d,b,rec); }
+        rev_nullable(d,b["steps"],b["path"],[],[]);
+    }
+    for name in keys(d["bodies"]) {
+        if !has(d["used"],name) { continue; }
+        let b=d["bodies"][name];
+        let st={"input":[],"permission":[],"split":false,"gates":[],"owed":[]};
+        rev_path(d,b,b["steps"],b["path"],st,false,[],[]);
+    }
+    let visited={};
+    for result in d["success"] { for key in result["checks"] { put(visited,key,true); } }
+    for result in d["success"] {
+        if !result["split"] { continue; }
+        for site in sorted(keys(d["sites"])) {
+            if !has(result["checks"],site) && has(visited,site) { rev_flow_issue(d,result["where"],site); }
+        }
+    }
+    if size(unique(d["status"]))>1 { rev_hit(d,"F48","/branches"); }
+}

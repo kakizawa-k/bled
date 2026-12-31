@@ -1,0 +1,115 @@
+// Local checks only. Unknown data never becomes a command line or a tool image.
+// This query handles missing optional resources with attempt. Keep it in
+// the full compiler, outside the small first-stage input set.
+fn resource_current() {
+    // Query the running compiler, not a path supplied by the user.
+    let item=attempt packaged_text("adapter_entry");
+    if item["ok"] { return false; }
+    require(front(item["error"],"C/C++ output requires the adapter-enabled compiler"),
+        "doctor: unrecognized resource profile");
+    return true;
+}
+fn dn_text(actual,expected,file1) {
+    require(replace(utf8(actual),"\r\n","\n")==expected,"distribution text mismatch "+file1);
+}
+fn dn_image(actual,expected) {
+    require(actual==expected,"distribution compiler image differs from the sources");
+}
+fn doctor_command(args) {
+    let opts=cli_options(slice(args,1,size(args)),{"--lang":"maybe","--json":"flag","--root":"maybe","--native":"maybe"});
+    let lang=cli_language(opts);let check=health_check();
+    let forms=json(asset("observations"),"observations");
+    let grammars=gr_compile(asset("fragments")+"\n"+asset("surface"));
+    for k in keys(forms) { require(has(grammars,k),"missing grammar for "+k); }
+    let config=json(asset("targets"),"targets");let targets=config["targets"];
+    let patterns=json(asset("patterns"),"patterns");let count=0;
+    require(sorted(config["collections"])==sorted(col_kinds()),"collection kinds differ");
+    for k in keys(targets) {
+        require((has(grammars,k) || has(["ladder","xslt","python"],k)) && size(targets[k])==4,"invalid target "+k);
+    }
+    for lang1 in keys(patterns) {
+        require(has(targets,lang1),"missing target "+lang1);
+        for form in patterns[lang1] {
+            require(has(["arm","riscv","enum","identifier","currency","mask","choice","ten","uint"],form["token"]) &&
+                kind(form["args"])=="map" && !has(form["args"],form["field"]) &&
+                kind(form["before"])=="str" && kind(form["after"])=="str","invalid pattern "+lang1);
+            count=count+1;
+        }
+    }
+    let rules=json(asset("rules"),"rules");
+    for key in keys(rules) {
+        for language in ["ja","en"] {
+            let pair=rules[key][language];
+            require(size(pair)==2 && size(pair[0])>0 && size(pair[1])>0,"incomplete rule "+key);
+        }
+    }
+    for k in ["common","contract","flow","whole"] { require(kind(json(asset(k),k))=="map","invalid schema "+k); }
+    let tools=null;let map1=resource_paths();
+    let native_check=null;
+    if has(opts,"--native") {
+        native_check=dn_native(get(opts,"--root","."),opts["--native"]);tools=native_check["source_count"];
+    } else if has(opts,"--root") {
+        let root=opts["--root"];
+        for k in keys(map1) {
+            let file1=map1[k];
+            dn_text(read(root+"/"+file1),asset(k),file1);
+        }
+        let paths=tool_files(root+"/src");
+        let expected=bto_program(tool_program(paths));
+        dn_image(read(root+"/bin/bledc.bto"),bytes(expected));
+        tools=size(paths);
+    }
+    let report={"status":"ok","runtime":"BLEX 3","python_required":false,"http":check["http"],
+        "procedures":check["library"]["procedures"],"profiles":size(grammars)+3,"rules":size(rules),"targets":size(targets),"patterns":count,
+        "embedded":resource_count(resource_current()),"distribution_sources":tools,"approved":false,"mock":true};
+    if native_check!=null { put(report,"native",native_check); }
+    if has(opts,"--json") { print(dump(report));return 0; }
+    print(cli_say(lang,"Bled doctor   OK","Bled  動作確認  OK"));
+    print(cli_say(lang,"Compiler and local runtime   ","コンパイラと模擬実行　")+"BLEX 3   HTTP "+text(report["http"]));
+    print(cli_say(lang,"Shared procedures   ","共有手続き　")+text(report["procedures"]));
+    print(cli_say(lang,"Source profiles   ","入力形式　")+text(report["profiles"]));
+    print(cli_say(lang,"Alternate forms / output profiles   ","追加の入力形式 / 出力先　")+text(count)+" / "+text(size(targets)));
+    print(cli_say(lang,"Diagnostic entries   ","規則と直し方　")+text(report["rules"]));
+    if native_check!=null {
+        print(cli_say(lang,"Native compiler bytes match   ","再生成した実行ファイルに一致　")+
+            native_check["program"]+"   "+text(native_check["bytes"])+cli_say(lang," bytes","バイト"));
+    }
+    if tools!=null { print(cli_say(lang,"Reproduced compiler from source files   ","コンパイラ像の再生成に一致したソース数　")+text(tools)); }
+    print(cli_say(lang,"Offline. Runs without Python. No live DB, listener or signing.","Python 不要。実 DB、ポート、署名は使用しません。"));
+    return 0;
+}
+// Compare a copy with one changed byte against the public reference.
+// A matching digest alone says nothing about provenance or approval.
+fn demo_corruption(sample) {
+    let p=sample["project"];let bundle=merge({},p["bundle"]);let raw=bundle["binary"];
+    put(bundle,"binary",dk_mutate(raw,size(raw)-1));let changed=merge({},p);put(changed,"bundle",bundle);
+    let expected=sample["ref"]["artifacts"];let result=attempt sample_match_binaries(changed,expected,manifest(changed));
+    require(p["bundle"]["binary"]==raw && changed["bundle"]["binary"]!=raw,"demo: changed the original bundle");
+    sample_match_binaries(p,expected,manifest(p));
+    return !result["ok"] && split(result["error"],"\n")[0]=="reference library or bundle mismatch";
+}
+fn demo_status(report,rejected) {
+    if !report["matched"] || !rejected { return 1; }
+    put(report,"tampered_bundle_refused",true);put(report,"differing",0);return 0;
+}
+fn demo_command(args) {
+    let opts=cli_options(slice(args,1,size(args)),{"--lang":"maybe","--json":"flag","--root":"maybe","--example":"maybe","--no-db":"flag",
+        "--work":"maybe","--clean":"flag","--compare":"maybe"});
+    let root=get(opts,"--root",".");let name=get(opts,"--example","notes");let lang=cli_language(opts);
+    require(has(["notes","tickets"],name),"demo --no-db [--example notes|tickets] [--root DIR]");
+    let mode=dm_mode(opts);let sample=sample_open(root,name);let report=sample["report"];
+    if demo_status(report,demo_corruption(sample))!=0 {
+        print(cli_say(lang,"Demo failed to detect the changed bundle.","変更した束を検出できませんでした。"));return 1;
+    }
+    if mode[0]!="none" { let result=dm_record(sample,mode);put(report,"work",result); }
+    if has(opts,"--json") { print(dump(report));return 0; }
+    if mode[0]!="none" { print(cli_say(lang,"Offline work: ","模擬実行の記録　")+mode[0]); }
+    print("Bled   "+name+cli_say(lang,"   offline demo","   模擬実行"));
+    print(cli_say(lang,"Operations   ","操作　")+text(report["operations"])+cli_say(lang,"   paths   ","　経路　")+text(report["paths"]));
+    print(cli_say(lang,"Requests   ","要求　")+text(report["cases"])+cli_say(lang,"   mock calls   ","　模擬呼出し　")+text(report["calls"]));
+    print(cli_say(lang,"Operation, library, bundle and trace digests match the supplied examples.","操作、ライブラリ、束、模擬実行の結果が配布見本の記録と一致しました。"));
+    print(cli_say(lang,"tampered bundle refused: yes","変更した束の拒否　成功"));
+    print(cli_say(lang,"differing: 0","相違　0"));
+    print(cli_say(lang,"Unsigned research output. No service or database started.","未署名の研究版です。サーバーと DB は起動していません。"));
+    return 0;
+}

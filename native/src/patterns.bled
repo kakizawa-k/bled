@@ -1,0 +1,76 @@
+// Bounded canonical forms from the Bled ingest readers at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Fixed prefix, suffix and typed hole, or two encoded fields for ARM and RISC-V.
+// A recognized unit is rebuilt from source. No caller-supplied plan is trusted.
+fn ingest_profiles() {
+    return {"grammar":gr_compile(asset("fragments")+"\n"+asset("surface")),
+        "patterns":json(asset("patterns"),"alternate input forms")};
+}
+fn pat_number(s,signed,ten) {
+    let i=0;
+    if signed && front(s,"-") { i=1; }
+    if size(s)<=i || size(s)-i>10 || gr_digits(s,i)!=size(s) { return null; }
+    let value=number(s);
+    if ten {
+        if size(s)!=10 { return null; }
+    } else if text(value)!=s { return null; }
+    return value;
+}
+fn pat_pair(row,s) {
+    let pieces=split(s,row["middle"]);
+    if size(pieces)!=2 { return null; }
+    let first=pat_number(pieces[0],false,false);
+    let second=pat_number(pieces[1],row["token"]=="riscv",false);
+    if first==null || second==null { return null; }
+    if row["token"]=="arm" {
+        if first>65535 || second>32767 { return null; }
+        return (second<<16)+first;
+    }
+    if first>524288 || second< -2048 || second>2047 { return null; }
+    let n=(first<<12)+second;
+    if n<0 || n>=2147483648 || ((n+2048)>>12)!=first { return null; }
+    return n;
+}
+fn pat_value(row,s) {
+    let tag=row["token"];
+    if tag=="arm" || tag=="riscv" { return pat_pair(row,s); }
+    if tag=="enum" { return get(row["allowed"],s,null); }
+    if tag=="currency" { if pat_currency(s) { return s; }return null; }
+    if tag=="identifier" { if size(s)<=32 && gr_good(s) { return s; }return null; }
+    let n=pat_number(s,false,tag=="ten");
+    if n==null { return null; }
+    if tag=="choice" || tag=="mask" {
+        if has(row["allowed"],n) { return n; }return null;
+    }
+    require(tag=="uint" || tag=="ten","unknown pattern token");
+    if n<row["min"] || n>row["max"] { return null; }
+    return n;
+}
+fn pat_unit(table,lang,s) {
+    if !has(table,lang) { return null; }
+    s=replace(s,"\r\n","\n");
+    if back(s,"\n") { s=slice(s,0,size(s)-1); }
+    for row in table[lang] {
+        let left=row["before"];let right=row["after"];
+        let width=size(s)-size(left)-size(right);
+        if width<=0 || width>128 || !front(s,left) || !back(s,right) { continue; }
+        let token=slice(s,size(left),size(s)-size(right));
+        let value=pat_value(row,token);
+        if value==null { continue; }
+        let args=merge({},row["args"]);put(args,row["field"],value);
+        let fields=[];
+        for key in sorted(keys(args)) { push(fields,[kind(args[key]),key,text(args[key])]); }
+        let tree=["template",row["module"],[["operand",row["field"],token],["observation",row["kind"],fields]]];
+        return {"format":"bled.source/1","backend":"bled-pattern","language":lang,"tree":tree};
+    }
+    return null;
+}
+fn pat_plan(tree) {
+    let observation=tree[2][1];let a={};
+    for field in observation[2] {
+        let v=field[2];
+        if field[0]=="int" { v=number(v); }
+        else { require(field[0]=="str","unknown pattern operand type"); }
+        put(a,field[1],v);
+    }
+    return [observation[1],a];
+}

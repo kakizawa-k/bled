@@ -1,0 +1,221 @@
+// Trusted runtime module of the Bled compiler. This is compiled in a
+// separate namespace from user code and from the checked value module.
+// Only an embedded copy can be selected by the native executable writer.
+// The numbers below index the private per-process state page.
+// 0 table, 1 next, 2 capacity, 3 free head, 4 argc, 5 arguments,
+// 6 literal handles, 7 literal count, 8 loaded, 9..15 host, 16..143 values.
+fn os_state(k) { return io_read64(io_state()+k*8); }
+fn os_remember(k,v) { return io_write64(io_state()+k*8,v); }
+fn os_length(s) {
+    let n=0;
+    while n<=33554432 && io_read8(s+n)!=0 { n=n+1; }
+    if n>33554432 { os_end(2); }return n;
+}
+fn os_fault(msg) {
+    os_print(1,"bledc: ",7);os_print(1,msg,os_length(msg));os_print(1,"\n",1);
+    os_end(2);return 0;
+}
+fn os_panic(which) {
+    if which==1 { return os_fault("word division outside range"); }
+    return os_fault("word shift outside range");
+}
+fn os_alloc(n) {
+    if n<1 || n>536870912 { return os_fault("system allocation size"); }
+    let p=os_zero(n);if !p { return os_fault("allocation failed"); }return p;
+}
+fn os_change(p,n) {
+    if !p || n<1 || n>536870912 { return os_fault("system resize"); }
+    let next=os_grow(p,n);if !next { return os_fault("resize failed"); }return next;
+}
+// Each table entry is 32 bytes. The pointer stays private and is used
+// only after the block, bounds, and relevant access mode are checked.
+fn os_block(i) {
+    if i<=0 || i>=io_read64(io_state()+8) { return os_fault("invalid word block"); }
+    let p=io_read64(io_state())+(i<<5);
+    if !io_read64(p) { return os_fault("invalid word block"); }
+    return p;
+}
+fn os_span(i,at,n,write1) {
+    let p=os_block(i);let len=io_read64(p+8);
+    if at<0 || n<0 || at>len || n>len-at || (write1 && io_read64(p+24)) {
+        return os_fault("invalid word memory span");
+    }
+    return io_read64(p)+at;
+}
+fn os_add(p,n,ro) {
+    if !p || n<0 || n>268435456 { return os_fault("word allocation exceeds limit"); }
+    let i=os_state(3);let tab=os_state(0);
+    if i { os_remember(3,io_read64(tab+32*i+16)); }
+    else {
+        i=os_state(1);let count=os_state(2);
+        if i>=count {
+            if count>=16777216 { return os_fault("word handle limit"); }
+            count=count*2;
+            tab=os_change(tab,32*count);os_remember(0,tab);os_remember(2,count);
+        }
+        os_remember(1,i+1);
+    }
+    let item=tab+32*i;
+    io_write64(item,p);io_write64(item+8,n);
+    io_write64(item+16,0);io_write64(item+24,ro);return i;
+}
+fn sys_new(n) {
+    if n<0 || n>268435456 { return os_fault("word allocation exceeds limit"); }
+    return os_add(os_alloc(n+1),n,0);
+}
+fn sys_free(i) {
+    let b=os_block(i);if io_read64(b+24) { return os_fault("immutable word block"); }
+    os_release(io_read64(b));io_write64(b,0);io_write64(b+16,os_state(3));os_remember(3,i);
+    return 0;
+}
+fn sys_resize(i,n) {
+    let b=os_block(i);
+    if n<0 || n>268435456 || io_read64(b+24) { return os_fault("invalid word resize"); }
+    let prev=io_read64(b+8);let p=os_change(io_read64(b),n+1);
+    if n>prev { os_fill(p+prev,n-prev,0); }
+    io_write8(p+n,0);io_write64(b,p);io_write64(b+8,n);return i;
+}
+fn sys_len(i) { return io_read64(os_block(i)+8); }
+fn sys_get(i,k) {
+    let b=os_block(i);
+    if k<0 || k>=(io_read64(b+8)>>3) { return os_fault("invalid word read"); }
+    return io_read64(io_read64(b)+(k<<3));
+}
+fn sys_put(i,k,v) {
+    let b=os_block(i);
+    if k<0 || k>=(io_read64(b+8)>>3) || io_read64(b+24) { return os_fault("invalid word write"); }
+    io_write64(io_read64(b)+(k<<3),v);return 0;
+}
+fn sys_byte(i,k) {
+    let b=os_block(i);
+    if k<0 || k>=io_read64(b+8) { return os_fault("invalid byte read"); }
+    return io_read8(io_read64(b)+k);
+}
+fn sys_store(i,k,v) {
+    let b=os_block(i);
+    if k<0 || k>=io_read64(b+8) || io_read64(b+24) || v<0 || v>255 { return os_fault("invalid byte write"); }
+    io_write8(io_read64(b)+k,v);return 0;
+}
+fn sys_fill(i,k,n,v) {
+    if v<0 || v>255 { return os_fault("word fill overflow"); }
+    os_fill(os_span(i,k,n,1),n,v);return 0;
+}
+fn sys_move(i,k,j,offset,n) {
+    let dest=os_span(i,k,n,1);let src=os_span(j,offset,n,0);
+    os_move(dest,src,n);return 0;
+}
+fn sys_compare(i,k,j,offset,n) {
+    let a=os_span(i,k,n,0);let b=os_span(j,offset,n,0);
+    if a==b { return 0; }
+    while n>=8 && io_read64(a)==io_read64(b) { a=a+8;b=b+8;n=n-8; }
+    while n>0 {
+        let x=io_read8(a);let y=io_read8(b);
+        if x!=y { return if x<y { -1 } else { 1 }; }
+        a=a+1;b=b+1;n=n-1;
+    }
+    return 0;
+}
+fn sys_find(i,k,n,v,reverse) {
+    if v<0 || v>255 { return os_fault("word search overflow"); }
+    let p=os_span(i,k,n,0);
+    if reverse {
+        while n>0 {
+            n=n-1;if io_read8(p+n)==v { return n; }
+        }
+    } else {
+        let t=0;
+        while t<n { if io_read8(p+t)==v { return t; }t=t+1; }
+    }
+    return -1;
+}
+fn sys_state(i) {
+    if i<0 || i>=128 { return os_fault("word state index"); }
+    return io_read64(io_state()+128+8*i);
+}
+fn sys_set(i,v) {
+    if i<0 || i>=128 { return os_fault("word state index"); }
+    io_write64(io_state()+128+8*i,v);return 0;
+}
+fn sys_emit(channel,i,at,n) { return os_print(channel,os_span(i,at,n,0),n); }
+fn sys_die(reason) {
+    if reason { os_print(1,"bledc: ",7);sys_emit(1,reason,0,sys_len(reason));os_print(1,"\n",1); }
+    os_end(2);return 0;
+}
+fn os_finite(bits) {
+    if ((bits>>52)&2047)==2047 { return os_fault("non-finite real"); }
+    return bits;
+}
+fn sys_math(op,a,b) {
+    if op==43 { return os_finite(io_sum(a,b)); }
+    if op==45 { return os_finite(io_difference(a,b)); }
+    if op==42 { return os_finite(io_product(a,b)); }
+    if op==47 && (b<<1)!=0 { return os_finite(io_quotient(a,b)); }
+    if op==60 { return io_less(a,b); }
+    return os_fault("invalid float operation");
+}
+fn sys_cast(mode,x) {
+    if !mode { return io_double(x); }
+    if mode==1 { return (x<<1)!=0; }
+    return os_fault("unknown number conversion");
+}
+
+// Initialize arguments and immutable literals once. Allocate all table
+// entries before exposing the corresponding handle to the value runtime.
+fn os_load(p,n) {
+    if !p || n<4 || n>16777216 || os_state(8) { return os_fault("word literal span"); }
+    let count=io_read32(p);
+    if count>4096 { return os_fault("word literal count"); }
+    let table=os_alloc(8*count+8);let at=4;let i=0;
+    while i<count {
+        if n-at<4 { return os_fault("word literal length"); }
+        let len=io_read32(p+at);at=at+4;
+        if len>3499 || n-at<len { return os_fault("word literal size"); }
+        io_write64(table+8*i,os_add(p+at,len,1));at=at+len;i=i+1;
+    }
+    if at!=n { return os_fault("extra literal bytes"); }
+    os_remember(6,table);os_remember(7,count);os_remember(8,1);return count;
+}
+fn os_literal(i) {
+    if !os_state(8) || i<0 || i>=os_state(7) { return os_fault("word literal index"); }
+    return io_read64(os_state(6)+8*i);
+}
+fn os_args(count) {
+    if count<1 || count>1048577 { return os_fault("invalid arguments"); }
+    let table=os_alloc(count*8);os_remember(4,count-1);os_remember(5,table);return table;
+}
+fn sys_count() { return os_state(4); }
+fn sys_arg(i) {
+    if i<0 || i>=os_state(4) { return os_fault("invalid argument position"); }
+    return io_read64(os_state(5)+8*i);
+}
+fn os_text(p,n) {
+    let x=sys_new(n);os_move(os_span(x,0,n,1),p,n);return x;
+}
+fn os_path_bytes(id,n) {
+    if n<1 || n>33554432 || sys_find(id,32,n,0,0)>=0 { return os_fault("invalid file name"); }
+    return os_span(id,32,n,0);
+}
+fn os_entry(buf,len,p,n,index) {
+    let more=len+n+1;
+    if index>=65536 || n<1 || n>33554432 || more>33554432 { return os_fault("directory too large"); }
+    if more>sys_len(buf) { sys_resize(buf,2*more); }
+    let dst=os_span(buf,len,n+1,1);os_move(dst,p,n);io_write8(dst+n,0);return more;
+}
+fn os_begin(pool,n,count,version) {
+    if os_state(0) || !pool || n<0 || n>33554432 || count<0 || count>1048576 || version!=1 {
+        return os_fault("invalid Bled program or system ABI");
+    }
+    os_remember(0,os_alloc(131072));os_remember(1,1);os_remember(2,4096);
+    return os_add(pool,n,1);
+}
+fn os_close(code) {
+    if !os_state(8) || !os_state(0) { return os_fault("missing Bled program or values"); }
+    let p=os_state(0);let top=os_state(1);let i=1;
+    while i<top {
+        let b=p+32*i;let ptr=io_read64(b);
+        if ptr && !io_read64(b+24) { os_release(ptr); }
+        i=i+1;
+    }
+    os_release(os_state(5));os_release(os_state(6));os_release(p);
+    os_end(code);return code;
+}

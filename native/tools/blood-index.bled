@@ -1,0 +1,239 @@
+// An inventory tool written for Bled, not part of the HTTP compiler.
+// Implements a lexical projection based on compiler/syntax/parse/{lex,string/scan,
+// item}.blood at the revision credited in NOTICE. Never runs Blood input.
+// It reports identifier-shaped declarations, not type-checked API exports.
+fn bi_set(chars1) {
+    let table=buffer(256);let i=0;
+    while i<size(chars1) { put(table,byte(chars1,i),1);i=i+1; }
+    return table;
+}
+fn bi_maps() {
+    let names=bi_set("_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+    let i=128;while i<256 { put(names,i,1);i=i+1; }
+    return {"name":names,"space":bi_set(" \r\n\t"+chr(11)+chr(12)),
+            "break":bi_set("\n\r"),"str":bi_set("\"\\$"),"bytes":bi_set("\"\\"),"char":bi_set("'\\"),
+            "hole":bi_set("{}\"'/r"),"hash":bi_set("#"),
+            "words":positions(words("fn struct enum type trait layer service bundle const impl union")),
+            "mods":positions(words("linear shareable extern opaque unsafe export foreign inline async")),
+            "skip":positions(words("if else for while match return try throw fail fails needs ensure ensures requires let var mut as is in loop break continue where self move test prop import pub priv")),
+            "signals":positions(words("needs fails requires ensures extern derive spawn race parallel unsafe"))};
+}
+fn bi_is(s,i,token) { return i+size(token)<=size(s) && sliceat(s,i,size(token))==token; }
+fn bi_raw_end(a,s,i) {
+    if i>0 && a["name"][byte(s,i-1)]!=0 { return i; }
+    let j=spanbytes(s,i+1,a["hash"],true);
+    if j==size(s) || s[j]!="\"" { return i; }
+    let end="\""+slice(s,i+1,j);
+    let k=find(s,end,j+1);if k<0 { return -1; }
+    return k+size(end);
+}
+fn bi_string_end(a,s,i,depth) {
+    require(depth<64,"nested Blood string limit");
+    let nontext=i>0 && (s[i-1]=="b" || s[i-1]=="c") && (i<2 || !a["name"][byte(s,i-2)]);
+    let triple=!nontext && bi_is(s,i,"\"\"\"");let end=s[i];let mask=a["str"];
+    if nontext { mask=a["bytes"]; }
+    if end=="'" { mask=a["char"]; }
+    if triple { end="\"\"\""; }
+    let k=i+size(end);
+    while k<size(s) {
+        k=spanbytes(s,k,mask,false);
+        if k==size(s) { return -1; }
+        if s[k]=="\\" { k=k+2;continue; }
+        if s[k]=="$" {
+            if bi_is(s,k,"$$") { k=k+2;continue; }
+            if bi_is(s,k,raw_dollar()) {
+                k=bi_hole(a,s,k+2,depth+1);if k<0 { return -1; }
+                continue;
+            }
+        } else if bi_is(s,k,end) { return k+size(end); }
+        k=k+1;
+    }
+    return -1;
+}
+fn raw_dollar() { return "$"+"{"; }
+fn bi_hole(a,s,i,depth) {
+    let level=1;
+    while i<size(s) {
+        i=spanbytes(s,i,a["hole"],false);
+        if i==size(s) { return -1; }
+        let c=s[i];
+        if c=="/" && bi_is(s,i,"//") { i=spanbytes(s,i+2,a["break"],false);continue; }
+        if c=="\"" || c=="'" {
+            i=bi_string_end(a,s,i,depth);
+            if i<0 { return -1; }continue;
+        }
+        if c=="r" {
+            let j=bi_raw_end(a,s,i);if j<0 { return -1; }
+            if j>i { i=j;continue; }
+        }
+        if c=="{" { level=level+1; }
+        if c=="}" { level=level-1;if level==0 { return i+1; } }
+        i=i+1;
+    }
+    return -1;
+}
+// Flag lexical calls, including a bounded generic argument list. Receiver
+// dispatch, type checking and macro expansion are left to the Blood compiler.
+fn bi_call(a,s,i) {
+    let n=size(s);if i>=n { return false; }
+    if byte(s,i)==40 { return true; }
+    if a["space"][byte(s,i)] { i=spanbytes(s,i,a["space"],true); }
+    if i==n { return false; }
+    if byte(s,i)==40 { return true; }
+    if byte(s,i)!=60 || i+1==n || !a["name"][byte(s,i+1)] { return false; }
+    let j=i+1;let depth=1;
+    while j<n && j-i<=192 {
+        let ch=byte(s,j);j=j+1;
+        if ch==60 { depth=depth+1; }
+        else if ch==62 {
+            depth=depth-1;
+            if !depth {
+                if j<n && a["space"][byte(s,j)] { j=spanbytes(s,j,a["space"],true); }
+                return j<n && byte(s,j)==40;
+            }
+        } else if ch==59 || ch==123 || ch==125 || ch==61 || ch==34 { return false; }
+    }
+    return false;
+}
+// Optional inventory of function boundaries and call spellings. Keep this
+// separate from the flat file index. Byte ranges are half open and point to
+// the checked-out source. A declaration without braces retains end=-1.
+fn bi_unit(lo,depth) { return [lo,depth,-1,-1,-1,{}, {},0,0,0]; }
+fn bi_unit_marker(unit,token) { put(unit[5],token,true); }
+fn bi_tally(calls,t,line) {
+    if has(calls,t) { let hit=calls[t];put(hit,1,hit[1]+1); }
+    else { put(calls,t,[line,1]); }
+}
+fn bi_unit_end(unit,depth,at,line) {
+    if depth<unit[1] { return null; }
+    if depth==unit[1] && unit[2]>=0 {
+        put(unit,3,at+1);put(unit,4,line);return null;
+    }
+    return unit;
+}
+fn bi_unit_start(unit,depth,at,prev) {
+    if depth==unit[1] && unit[2]<0 {
+        // In a requires expression, "from" can be an operand
+        // (for example count <= length - from) before the real body.
+        let origin=prev=="from" && !has(unit[5],"requires");
+        if unit[9]==0 && !origin && !has(["needs","fails","ensures","requires"],prev) { put(unit,2,at); }
+    }
+    if unit[2]>=0 && depth-unit[1]+1>unit[7] { put(unit,7,depth-unit[1]+1); }
+}
+fn bi_unit_summary(units) {
+    for u in units { pop(u);put(u,5,sorted(keys(u[5]))); }
+    return units;
+}
+fn bi_entry(a,file,detail) {
+    let fnrows=[];let unit=null;let modes=positions(words("move mut view unsafe needs fails requires ensures extern spawn race parallel async defer comptime"));
+    let paths=positions(words("if loop for while match else try"));
+    let s=read(file);utf8(s);let i=0;let n=size(s);
+    let names=a["name"];let blanks=a["space"];let nl=a["break"];
+    let symbols=[];let tests=0;let ns="";let flags={};let problem=[];
+    let scope=0;let prev="";let vis="local";let kw="";let line=1;let start=0;
+    let calls={};let refs={};let imports=0;let public1=0;let words1=a["words"];let signals=a["signals"];
+    if front(s,chr(65279)) { i=3; }
+    if bi_is(s,i,"#!") { i=spanbytes(s,i+2,nl,false); }
+    while i<n {
+        let c=byte(s,i);
+        if blanks[c] {
+            let j=spanbytes(s,i,blanks,true);
+            line=line+countbyte(s,i,j,10);i=j;continue;
+        }
+        if c==47 && bi_is(s,i,"//") { i=spanbytes(s,i+2,nl,false);continue; }
+        let end=i;
+        if c==114 { end=bi_raw_end(a,s,i); }
+        if c==34 || c==39 { end=bi_string_end(a,s,i,0); }
+        if end!=i {
+            if end<0 { push(problem,"unterminated literal at "+text(line));break; }
+            if prev=="test" || prev=="prop" { tests=tests+1; }
+            if unit!=null && c==34 && countbyte(s,i,end,36)>0 { bi_unit_marker(unit,"dollar-literal"); }
+            line=line+countbyte(s,i,end,10);i=end;prev="";vis="local";kw="";continue;
+        }
+        if !names[c] {
+            if unit!=null && unit[2]<0 {
+                if c==40 { put(unit,9,unit[9]+1); }
+                if c==41 && unit[9]>0 { put(unit,9,unit[9]-1); }
+            }
+            if c==123 {
+                if unit!=null { bi_unit_start(unit,scope,i,prev); }
+                scope=scope+1;
+            }
+            if c==125 {
+                scope=scope-1;
+                if unit!=null { unit=bi_unit_end(unit,scope,i,line); }
+                if scope<0 { push(problem,"closing brace at "+text(line));scope=0; }
+            }
+            if c==64 { prev="@"; }else { prev=""; }
+            kw="";vis="local";i=i+1;continue;
+        }
+        let lo=i;i=spanbytes(s,i+1,names,true);
+        if c==114 && i==lo+1 && i+1<n && byte(s,i)==35 && names[byte(s,i+1)] {
+            i=spanbytes(s,i+1,names,true);
+        }
+        let first=slice(s,lo,i);let t=first;
+        if i+1<n && byte(s,i)==46 && names[byte(s,i+1)] && !digit(c) {
+            let parts=[t];
+            while i+1<n && byte(s,i)==46 && names[byte(s,i+1)] {
+                let j=spanbytes(s,i+1,names,true);
+                if j==i+2 && bi_is(s,i+1,"r#") && j+1<n && names[byte(s,j+1)] { j=spanbytes(s,j+1,names,true); }
+                push(parts,slice(s,i+1,j));i=j;
+            }
+            t=join(parts,".");
+            if size(parts)>=3 && kw=="" {
+                let key=parts[0]+"."+parts[1];
+                put(refs,key,get(refs,key,0)+1);imports=imports+1;
+            }
+        }
+        if has(signals,t) { put(flags,t,true); }
+        if kw!="" {
+            if kw=="namespace" { ns=t;if has(a,"namespaces") { push(a["namespaces"],[lo,t]); } }
+            else {
+                if vis=="pub" { public1=public1+1; }
+                push(symbols,[start,vis,kw,t,scope,lo]);
+                if detail && kw=="fn" {
+                    unit=bi_unit(lo,scope);push(fnrows,unit);
+                } else if unit!=null && unit[2]<0 && scope==unit[1] { unit=null; }
+            }
+            kw="";vis="local";prev="";continue;
+        }
+        // A top-level intrinsic declaration has no body. In a test file
+        // the next opening brace can belong to an unrelated test.
+        if unit!=null && unit[2]<0 && unit[9]==0 && prev=="@" && t=="intrinsic" { unit=null; }
+        if unit!=null {
+            if has(modes,t) { bi_unit_marker(unit,t); }
+            if unit[2]>=0 && lo>0 && byte(s,lo-1)==46 && bi_call(a,s,i) { bi_unit_marker(unit,"suffix-call"); }
+            if unit[2]>=0 && has(paths,t) { put(unit,8,unit[8]+1); }
+        }
+        if t=="pub" || t=="priv" { vis=t;prev=t;continue; }
+        if has(words1,t) || t=="namespace" { kw=t;start=line;prev=t;continue; }
+        if prev!="@" && !digit(c) && size(t)<=192 && (lo==0 || byte(s,lo-1)!=46) && bi_call(a,s,i) && !has(a["skip"],t) {
+            bi_tally(calls,t,line);
+            if unit!=null && unit[2]>=0 { bi_tally(unit[6],t,line); }
+        }
+        if !has(a["mods"],t) { vis="local"; }
+        prev=t;
+    }
+    if scope!=0 { push(problem,"unclosed braces "+text(scope)); }
+    if detail { return {"path":file,"warnings":problem,"units":bi_unit_summary(fnrows)}; }
+    return {"path":file,"lines":line-flag1(n==0 || byte(s,n-1)==10),"bytes":n,"ns":ns,
+            "symbols":symbols,"public":public1,"tests":tests,"refs":refs,"hits":imports,
+            "signals":sorted(keys(flags)),"warnings":problem,"calls":calls};
+}
+fn flag1(x) { if x { return 1; } return 0; }
+fn main(args) {
+    if size(args)>1 && args[1]=="--call-sites" { return dp_main(args); }
+    if size(args)>1 && args[1]=="--receiver-types" { return du_heads(args); }
+    if size(args)>1 && args[1]=="--receivers" { return du_main(args); }
+    if size(args)>1 && args[1]=="--references" { return br_main(args); }
+    if size(args)>1 && args[1]=="--signatures" { return bs_main(args); }
+    let detail=size(args)==4 && args[1]=="--functions";
+    require((size(args)==3 || detail) && args[-2]=="--out","bled-index FILE-LIST.json [--functions] --out NEW.jsonl");
+    let paths=loadjson(args[0]);let out=buffer(0);let maps=bi_maps();
+    require(kind(paths)=="list" && size(paths)<=256,"a batch holds at most 256 modules");
+    for p in paths {
+        require(back(p,".blood"),"expected a .blood file");
+        append(out,dump(bi_entry(maps,p,detail))+"\n");
+    }
+    write(args[-1],out);return 0;
+}

@@ -1,0 +1,121 @@
+// BTO1 is the portable Bled tool image, distinct from the BLEX 3 HTTP ABI.
+// Fixed-width instructions and function-local absolute labels. All fields LE.
+// The VM validates operands and stack heights before entering main.
+fn bt_pool(c,x) {
+    if x==null { return 0; }
+    if x==false { return 1; }
+    if x==true { return 2; }
+    let key=kind(x)+text(x);
+    let index=c["intern"];
+    if has(index,key) { return index[key]; }
+    let n=size(index)+3;
+    require(n<262144,"tool literal limit");
+    put(index,key,n);
+    if kind(x)=="str" { append(c["pool"],"s"+pack(size(x),4)+x); }
+    else { append(c["pool"],"i"+pack(x,8)); }
+    return n;
+}
+fn bt_pc(c) { return size(c["code"])/5; }
+fn bt_op(c,opcode,arg) {
+    let pc=bt_pc(c);
+    require(pc<1048576 && arg>=0 && arg<=4294967295,"tool instruction limit");
+    append(c["code"],pack(opcode,1)+pack(arg,4));
+    return pc;
+}
+fn bt_patch(c,at) {
+    copybytes(c["code"],at*5+1,pack(bt_pc(c),4),0,4);
+}
+fn bt_expr(c,e) {
+    let k=e[0];let a=e[1];
+    if k=="value" { bt_op(c,0,bt_pool(c,a)); }
+    else if k=="var" { bt_op(c,1,a); }
+    else if k=="choice" {
+        bt_expr(c,a);let alt=bt_op(c,13,0);
+        bt_expr(c,e[2]);let after=bt_op(c,12,0);bt_patch(c,alt);
+        bt_expr(c,e[3]);bt_patch(c,after);
+    }
+    else if k=="list" || k=="map" {
+        for x in a { bt_expr(c,x); }
+        if k=="list" { bt_op(c,4,size(a)); }
+        else { bt_op(c,5,size(a)); }
+    } else if k=="at" { bt_expr(c,a);bt_expr(c,e[2]);bt_op(c,6,0); }
+    else if k=="op" {
+        bt_expr(c,e[2]);
+        if a=="&&" || a=="||" {
+            let op=14;if a=="||" { op=15; }
+            let at=bt_op(c,op,0);
+            bt_expr(c,e[3]);bt_op(c,16,0);bt_patch(c,at);
+        } else {
+            bt_expr(c,e[3]);bt_op(c,7,bt_pool(c,a));
+        }
+    } else if k=="unary" { bt_expr(c,e[2]);bt_op(c,8,bt_pool(c,a)); }
+    else {
+        for x in e[2] { bt_expr(c,x); }
+        if k=="call" { bt_op(c,9,c["ids"][a]); }
+        else if k=="attempt" { bt_op(c,19,c["ids"][a]); }
+        else { require(k=="host","unknown expression");bt_op(c,10,bt_pool(c,a)); }
+    }
+}
+fn bt_block(c,stmts,loop,ends) {
+    for st in stmts {
+        let k=st[0];
+        if k=="break" { push(ends,bt_op(c,12,0)); }
+        else if k=="continue" { bt_op(c,12,loop); }
+        else if k=="let" || k=="set" { bt_expr(c,st[2]);bt_op(c,2,st[1]); }
+        else if k=="return" { bt_expr(c,st[1]);bt_op(c,11,0); }
+        else if k=="drop" { bt_expr(c,st[1]);bt_op(c,3,0); }
+        else if k=="if" {
+            bt_expr(c,st[1]);let alt=bt_op(c,13,0);
+            bt_block(c,st[2],loop,ends);
+            if size(st[3])>0 {
+                let after=bt_op(c,12,0);bt_patch(c,alt);
+                bt_block(c,st[3],loop,ends);bt_patch(c,after);
+            } else { bt_patch(c,alt); }
+        } else {
+            require(k=="while" || k=="for","unknown loop");
+            if k=="for" { bt_expr(c,st[1]);bt_op(c,17,st[3]); }
+            let start=bt_pc(c);
+            if k=="for" { bt_op(c,18,st[3]); }
+            else { bt_expr(c,st[1]); }
+            let exits=[bt_op(c,13,0)];
+            bt_block(c,st[2],start,exits);
+            bt_op(c,12,start);
+            for edge in exits { bt_patch(c,edge); }
+        }
+    }
+}
+// A compilation owns its function ids, literal pool and encoded chunks.
+// An extension can only append fresh names. Already encoded functions
+// cannot refer to them because they were resolved before the extension.
+// A snapshot has its own output buffer. No state survives this invocation.
+fn bt_begin() {
+    return {"ids":{},"chunks":buffer(0),"pool":buffer(0),"intern":{},"count":0};
+}
+fn bt_extend(c,program) {
+    let ids=c["ids"];let chunks=c["chunks"];let count=c["count"];
+    let fresh={};let first=size(ids);
+    for f in program {
+        let name=f["name"];
+        require(!has(ids,name) && !has(fresh,name),"BTO1: repeated function "+name);
+        put(fresh,name,first+size(fresh));
+    }
+    for name in keys(fresh) { put(ids,name,fresh[name]); }
+    for f in program {
+        put(c,"code",buffer(0));
+        bt_block(c,f["body"],0,[]);
+        bt_op(c,0,0);bt_op(c,11,0);
+        count=count+bt_pc(c);require(count<=1048576,"image instruction limit");
+        append(chunks,pack(bt_pool(c,f["name"]),4)+pack(f["arity"],2)+pack(f["slots"],2)+pack(bt_pc(c),4));
+        append(chunks,c["code"]);
+    }
+    put(c,"count",count);return null;
+}
+fn bt_snapshot(c) {
+    let ids=c["ids"];let chunks=c["chunks"];
+    let out=buffer(0);
+    append(out,"BTO1"+pack(size(c["intern"])+3,4)+pack(size(ids),4)+pack(ids["main"],4));
+    append(out,c["pool"]);append(out,chunks);return out;
+}
+fn bto_program(program) {
+    let state=bt_begin();bt_extend(state,program);return bt_snapshot(state);
+}

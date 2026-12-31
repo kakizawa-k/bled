@@ -1,0 +1,235 @@
+// Adapted from https://github.com/anomalyco/blood at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Unsigned integers. See docs/units.md for input domains and explicit guards.
+// MIT License
+// 
+// Copyright (c) 2026 Anomaly
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+// 
+library 51001
+export utf16_high 1 1
+export utf16_low 1 1
+export utf16_printable 1 1
+export wide_separator 1 1
+export wide_ascii_letter 1 1
+export wide_matches_upper 2 1
+export byte_equal_fold 2 1
+export drive_pair 2 1
+export json_delimiter 2 1
+export json_leaf_end 2 1
+export utf8_second 2 1
+export utf8_c1_pair 2 1
+export month_days 2 1
+export json_scalar_end 2 1
+export label_byte 2 1
+export receipt_byte 2 1
+export vowel_lower 2 1
+export literal_digit 2 1
+export path_separator 2 1
+export utf8_width_limit 1 1
+export utf8_width 1 1
+export unicode_scalar 1 1
+export unicode_noncharacter 1 1
+export entity_scalar 1 1
+export lower_ascii 1 1
+export xml_character 1 1
+export saturating_sub 2 1
+export power_of_two 1 1
+export divide_255 1 1
+export skin_tone_modifier 1 1
+export terminal_hazard 1 1
+
+// std/utf16/lib.blood#L387 std.utf16.is_high_surrogate -> bool
+fn utf16_high(u) -> 1
+    return u >= 55296 && u <= 56319;
+end
+
+// std/utf16/lib.blood#L391 std.utf16.is_low_surrogate -> bool
+fn utf16_low(u) -> 1
+    return u >= 56320 && u <= 57343;
+end
+
+// pkg/terminal/win_console.blood#L260 win_is_printable_utf16 -> bool
+fn utf16_printable(ch) -> 1
+    return ch <= 65535 && ch >= 32 && ch != 127 && (ch < 128 || ch >= 160);
+end
+
+// std/sys/pal/win/fs/paths.blood#L5 win_u16_is_sep -> bool
+fn wide_separator(u) -> 1
+    return u == 47 || u == 92;
+end
+
+// std/sys/pal/win/fs/paths.blood#L7 win_u16_is_ascii_alpha -> bool
+fn wide_ascii_letter(u) -> 1
+    return (u >= 65 && u <= 90) || (u >= 97 && u <= 122);
+end
+
+// std/sys/pal/win/fs/paths.blood#L11 win_u16_eq_ascii_upper -> bool
+fn wide_matches_upper(u, upper) -> 1
+    return upper >= 65 && upper <= 90 && (u == upper || u == upper + 32);
+end
+
+// pkg/walk/walk/paths.blood#L20 eq_ascii_ci_byte -> bool
+fn byte_equal_fold(a, b) -> 1
+    return a <= 255 && b <= 255 && lower_ascii(a) == lower_ascii(b);
+end
+
+// std/url/whatwg.blood#L124 is_win_drive_2 -> bool
+fn drive_pair(a, b) -> 1
+    return wide_ascii_letter(a) && (b == 58 || b == 124);
+end
+
+// std/json/doc.blood#L273 doc_is_delim -> bool
+fn json_delimiter(c, close) -> 1
+    return c <= 255 && close <= 255 && (c == 44 || c == close || (c <= 32 && json_space(c)));
+end
+
+// std/json/dom.blood#L218 is_leaf_delim -> bool
+fn json_leaf_end(c, close) -> 1
+    return c <= 255 && close <= 255 && (c == 44 || c == close || json_space(c));
+end
+
+// pkg/terminal/input.blood#L613 ti_utf8_first_cont -> bool
+fn utf8_second(first, second) -> 1
+    vars lo hi
+    if first < 194 || first > 244 { return 0; }
+    lo = if first == 224 { 160 } else { if first == 240 { 144 } else { 128 } };
+    hi = if first == 237 { 159 } else { if first == 244 { 143 } else { 191 } };
+    return second >= lo && second <= hi;
+end
+
+// apps/bdu/fmt.blood#L79 is_c1_pair -> bool
+fn utf8_c1_pair(a, b) -> 1
+    return a == 194 && b >= 128 && b <= 159;
+end
+
+// pkg/schedule/cron/search.blood#L15 month_dim -> u8
+fn month_days(m, leap) -> 1
+    if m < 1 || m > 12 || leap > 1 { return 0; }
+    if m == 2 { return 28 + leap; }
+    return 30 | (m ^ (m >> 3));
+end
+
+// std/json/framer.blood#L285 framer_is_scalar_delim -> bool
+fn json_scalar_end(c, top) -> 1
+    if c > 255 || top > 1 { return 0; }
+    if top { return json_space(c) || c == 123 || c == 91 || c == 34; }
+    return json_space(c) || c == 44 || c == 93 || c == 125;
+end
+
+// compiler/bir/symbol_id.blood#L133 is_label_byte -> bool
+fn label_byte(b, dot) -> 1
+    return dot <= 1 && (wide_ascii_letter(b) || (b >= 48 && b <= 57) || b == 95 || (dot == 1 && b == 46));
+end
+
+// apps/bdev/release/receipt.blood#L144 rc_name_byte -> bool
+fn receipt_byte(b, upper) -> 1
+    return upper <= 1 && ((b >= 97 && b <= 122) || (b >= 48 && b <= 57) || (upper == 1 && b >= 65 && b <= 90) || b == 46 || b == 95 || b == 45);
+end
+
+// pkg/bsqlite/fts5/porter.blood#L109 fts_porter_is_vowel -> bool
+fn vowel_lower(c, allow_y) -> 1
+    return allow_y <= 1 && (c == 97 || c == 101 || c == 105 || c == 111 || c == 117 || (allow_y == 1 && c == 121));
+end
+
+// pkg/bsqlite/sql/lexer.blood#L91 literal_digit -> bool
+fn literal_digit(c, is_hex) -> 1
+    return is_hex <= 1 && ((c >= 48 && c <= 57) || (is_hex == 1 && lower_ascii(c) >= 97 && lower_ascii(c) <= 102));
+end
+
+// apps/bdu/scan.blood#L100 is_win_sep_mode -> bool
+fn path_separator(verbatim, b) -> 1
+    return verbatim <= 1 && (b == 92 || (verbatim == 0 && b == 47));
+end
+
+// pkg/grammar/dfa/regex_parse.blood#L184 utf8_range_max_for_len -> u32
+fn utf8_width_limit(n) -> 1
+    if n == 1 { return 127; }
+    if n == 2 { return 2047; }
+    if n == 3 { return 65535; }
+    if n == 4 { return 1114111; }
+    return 0;
+end
+
+// pkg/grammar/dfa/regex_parse.blood#L191 utf8_scalar_len -> u8
+fn utf8_width(cp) -> 1
+    if !unicode_scalar(cp) { return 0; }
+    if cp < 128 { return 1; }
+    if cp < 2048 { return 2; }
+    if cp < 65536 { return 3; }
+    return 4;
+end
+
+// pkg/math/tex/metrics.blood#L373 is_unicode_scalar -> bool
+fn unicode_scalar(cp) -> 1
+    return cp <= 1114111 && (cp < 55296 || cp > 57343);
+end
+
+// pkg/html/attr.blood#L442 is_noncharacter -> bool
+fn unicode_noncharacter(cp) -> 1
+    return cp <= 1114111 && ((cp >= 64976 && cp <= 65007) || (cp & 65534) == 65534);
+end
+
+// pkg/mermaid/entity.blood#L643 ent_is_valid_scalar -> bool
+fn entity_scalar(cp) -> 1
+    return cp != 0 && unicode_scalar(cp);
+end
+
+// pkg/tui/engine/metrics.blood#L329 lower_ascii -> u32
+fn lower_ascii(c) -> 1
+    return if c >= 65 && c <= 90 { c + 32 } else { c };
+end
+
+// pkg/xml/types.blood#L183 is_xml_char -> bool
+fn xml_character(cp) -> 1
+    return cp == 9 || cp == 10 || cp == 13 || (cp >= 32 && cp <= 55295) || (cp >= 57344 && cp <= 65533) || (cp >= 65536 && cp <= 1114111);
+end
+
+// std/num.blood#L935 std.u32.saturating_sub -> u32
+fn saturating_sub(a, b) -> 1
+    return if a > b { a - b } else { 0 };
+end
+
+// compiler/llvm/simd/lane_arith.blood#L5 lane_is_pow2 -> bool
+fn power_of_two(n) -> 1
+    return n > 0 && (n & (n - 1)) == 0;
+end
+
+// pkg/svg/color.blood#L20 div255 -> u32
+fn divide_255(x) -> 1
+    vars t
+    if x > 65025 { return 0; }
+    t = x + 128;
+    return (t + (t >> 8)) >> 8;
+end
+
+// pkg/ui/tokens/text.blood#L46 is_fitzpatrick -> bool
+fn skin_tone_modifier(cp) -> 1
+    return cp >= 127995 && cp <= 127999;
+end
+
+// std/text/utf8.blood#L354 std.text.is_term_hazard -> bool
+fn terminal_hazard(cp) -> 1
+    return cp < 32 || (cp >= 127 && cp <= 159) || cp == 1564 || (cp >= 8206 && cp <= 8207) || (cp >= 8232 && cp <= 8238) || (cp >= 8294 && cp <= 8297);
+end
+
+// std/json/parse.blood#L10 std.json.is_ws -> bool
+fn json_space(c) -> 1
+    return c == 32 || c == 9 || c == 10 || c == 13;
+end

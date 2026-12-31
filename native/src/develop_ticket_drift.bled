@@ -1,0 +1,73 @@
+// Offline form of examples/tickets/run_guard.py. Project only the fixed public
+// sample. No SQL execution, credentials, database changes or host connection.
+fn tgd_product(root,name) {
+    let input=rpr_fixture(root);let items=[];
+    for row in input["rows"] {
+        if row[0]==name {
+            let c=json(row[2],"contract");
+            require(c["id"]==row[1],"drift: contract id");
+            push(items,{"id":row[1],"contract":c,"numbers":json(row[4],"numbers")});
+        }
+    }
+    require((name=="tickets" && size(items)==14) || (name=="notes" && size(items)==6),"drift: project size");
+    return {"entries":items};
+}
+fn tgd_change(project,op) {
+    let product=clone(project);
+    let c=index_by(product["entries"],"id")["op_0000000"+op]["contract"];let es=index_by(c["exprs"],"key");
+    if op=="c0c" { put(es["authz_facts"],"sql",["select bled.has_role(array['requester'])::text as g2"]); }
+    else if op=="c08" { put(index_by(c["gates"],"key")["g2"],"roles",["agent","admin"]); }
+    else if op=="c0b" { put(es["delete_ticket"],"after",[]); }
+    else if op=="c06" { put(c,"idempotency",{"mode":"none"}); }
+    else if op=="c05" { put(es["set_assignee"],"enforces",[]); }
+    else if op=="c03" { put(es["audit_ticket_create"],"audit_emit",[]); }
+    else { fail("drift: unknown ticket operation"); }
+    return product;
+}
+fn tgd_fault(project,catalog,case1) {
+    let op=case1[0];let altered=tgd_change(project,op);
+    let trial=attempt gd_project(altered);
+    if case1[1]=="refusal" {
+        require(!trial["ok"] && trial["error"]==case1[2],"drift: wrong refusal "+op);
+        return {"op":op,"refused":true,"reason":case1[2]};
+    }
+    require(trial["ok"],"drift: expected a projection "+op);
+    let delta=gd_drift(trial["value"],catalog);let found=false;
+    for entry in delta["examples"] {
+        if entry["table"]==case1[1] && entry["field"]==case1[2] { found=true; }
+    }
+    require(found && !delta["matches"] && delta["differences"]>0,"drift: missing difference "+op);
+    return {"op":op,"refused":false,"differences":delta["differences"],"fields":delta["examples"]};
+}
+fn tgd_baseline(project) {
+    let original=gd_project(project);let digest=fingerprint(gd_render(original));
+    require(digest=="dfb9b466230cc3e774db19e0599923cb91ecfbc449dccac61e2a9b408e4802de","drift: changed ticket baseline");
+    return original;
+}
+fn tgd_suite(root,source) {
+    let project=tgd_product(root,"tickets");let original=tgd_baseline(project);
+    let catalog=if source==null { gd_catalog(original) } else { source };
+    let first=gd_drift(original,catalog);
+    require(first["matches"] && first["differences"]==0,"drift: catalog differs before test");
+    let records=[];let refused=0;
+    for case1 in [["c0c","expressions","sql"],["c08","gates","body"],["c0b","rows","req"],["c06","rows","idem"],
+        ["c05","refusal","guard gate is not declared by the expression"],["c03","refusal","guard requires one audit kind"]] {
+        let result=tgd_fault(project,catalog,case1);
+        if result["refused"] { refused=refused+1; }
+        push(records,result);
+    }
+    require(size(records)==6 && refused==2 && gd_drift(tgd_baseline(project),catalog)["matches"],
+        "drift: incomplete test or modified original");
+    return {"product":"tickets","operations":size(project["entries"]),"baseline_differences":first["differences"],
+        "detected":size(records),"refused":refused,"cases":records,"catalog_supplied":source!=null};
+}
+fn tgd_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe","--catalog":"maybe","--notes":"flag"});
+    let root=scan_local(get(opts,"--root","."));
+    let catalog=if has(opts,"--catalog") { sv_json(opts["--catalog"],8388608) } else { null };
+    require(!has(opts,"--catalog") || kind(catalog)=="map","drift: expected catalog object");
+    let report=if has(opts,"--notes") { ngd_suite(root,catalog) } else { tgd_suite(root,catalog) };
+    merge(report,{"format":"bled.development-drift/1","passed":true,"applied":false,"database_checked":false,
+        "approved":false,"independently_verified":false,"python_required":false});
+    stable_report(report,opts);return 0;
+}

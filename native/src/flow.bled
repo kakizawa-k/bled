@@ -1,0 +1,223 @@
+// Abstract state: must is ordered, called is the union of possible calls, and
+// owed survives a join until every path has discharged the audit obligation.
+fn flow_start() {
+    return {"locals":{},"must":["c.ctx"],"called":{"c.ctx":true},"count":{},"owed":[],"gates":[],
+            "facts":[],"pending":[],"loop":0};
+}
+fn flow_join(states) {
+    let out=null;
+    for st in states {
+        if st==null { continue; }
+        if out==null { out=clone(st);continue; }
+        let same=intersection(out["must"],st["must"]);
+        require(same==intersection(st["must"],out["must"]),"F34 incompatible call order across paths");
+        put(out,"must",same);
+        put(out,"gates",intersection(out["gates"],st["gates"]));
+        put(out,"facts",intersection(out["facts"],st["facts"]));
+        put(out,"pending",unique(out["pending"]+st["pending"]));
+        put(out,"owed",unique(out["owed"]+st["owed"]));
+        merge(out["called"],st["called"]);
+        for k in keys(st["count"]) { put(out["count"],k,big(get(out["count"],k,0),st["count"][k])); }
+        for k in keys(out["locals"]) {
+            if !has(st["locals"],k) { del(out["locals"],k); }
+            else if st["locals"][k]!=out["locals"][k] { put(out["locals"],k,unknown_value()); }
+        }
+    }
+    return out;
+}
+fn flow_output(ctx,b,v) {
+    let name=get(b,"out",null);
+    require(name!=null && has(ctx["c"]["outputs"],name),"F51 no declared response "+b["key"]);
+    let out=ctx["c"]["outputs"][name];
+    if out["media"]=="empty" { require(v["label"]=="null","F51 empty response");return; }
+    let got=get(v,"shape",null);
+    if v["label"]=="write" { got={"rowcount":"int"}; }
+    require(got!=null,"F51 expected object response "+b["key"]);
+    let fields=index_by(out["fields"],"name");
+    require(subset(keys(fields),got) && (out["open"] || subset(keys(got),fields)),"F51 output fields "+b["key"]);
+    for k in keys(fields) {
+        let t=got[k];let field=fields[k];let want=field["type"];
+        if want=="any" || has(["unknown","arg","column"],t) { continue; }
+        if t=="rows" { t="list"; }
+        if t=="write" || t=="dict" { t="object"; }
+        require(t==want || (t=="null" && field["nullable"]) || (t=="int" && want=="float"),"F51 output type "+k);
+    }
+}
+fn flow_terminal(ctx,st,op1,key,value) {
+    require(has(ctx["branches"],key),"F30 unknown branch "+key);
+    let b=ctx["branches"][key];let by=b["by"];let tag=ctx["c"]["id"]+"/"+key;
+    let allowed={"end":["ok"],"fail":["input","state"],"check":["input"],"gate":["gate"]};
+    require(b["built"] && has(allowed[op1],by),"F30 wrong branch kind "+tag);
+    let extra=[];
+    if op1=="gate" { extra=["c.audit_perm"]; }
+    let must=st["must"]+extra;let called=keys(st["called"])+extra;
+    require(subset(b["must"],must) && subset(called,b["must"]+b["may"]),"F34 missing or unexpected call "+tag);
+    require(intersection(must,b["must"])==b["must"],"F34 wrong call order "+tag);
+    if op1=="end" {
+        require(size(st["owed"])==0,"F35 unpaid audit "+tag);
+        require(subset(ctx["authz"],st["gates"]),"F33 missing gate "+tag);
+        require(!st["pending"],"F41 input check missing "+tag);
+        flow_output(ctx,b,value);
+    }
+    put(ctx["seen"],key,true);
+}
+fn flow_gate(ctx,st,s) {
+    let k=s["gate"];
+    require(has(ctx["authz"],k) && has(st["facts"],k) && !has(st["gates"],k),"F45 gate facts or order "+k);
+    require(size(intersection(keys(s),["via","col","deny","would","deny_audit","would_audit"]))==0,"F45 role gate shape "+k);
+    flow_terminal(ctx,st,"gate",ctx["gate_branches"][k]["key"],null);
+    push(st["gates"],k);
+}
+fn flow_input(ctx,st,s) {
+    if s["op"]=="in" {
+        let ref=s["field"];
+        require(has(ctx["fields"],ref),"F41 unknown input "+ref);
+        let f=ctx["fields"][ref];require(has(["path","query","header"],f["in"]),"F41 invalid input "+ref);
+        require(!has(f,"pattern"),"N04p unsupported pattern "+ref);
+        put(st["locals"],s["to"],fv(f["type"],{"input":ref}));
+        push(st["pending"],f["in"]);
+    } else if s["op"]=="body" {
+        require(ctx["c"]["input"]["body"]["media"]=="json","F41 body media");
+        if s["fields"]!=null {
+            for k in s["fields"] { require(has(ctx["fields"],"body."+k),"F41 undeclared body field "+k); }
+            for k in keys(ctx["fields"]) {
+                let f=ctx["fields"][k];
+                if f["in"]=="body" && !has(f["name"],".") && !has(f["name"],"[") {
+                    require(has(s["fields"],f["name"]),"F41 missing body field "+k);
+                }
+            }
+        }
+        put(st["locals"],s["to"],fv("body",{"mouth":true}));
+        push(st["pending"],"body");
+    } else {
+        let covered=[];
+        for branch in s["branches"] {
+            flow_terminal(ctx,st,"check",branch,null);
+            covered=covered+ctx["branches"][branch]["in"];
+        }
+        require(subset(st["pending"],covered),"F41 missing input branch");
+        put(st,"pending",[]);
+    }
+}
+fn flow_error(ctx,st,s) {
+    require(has(s,"branch") && !has(s,"status") && !has(s,"code"),"F30 unsupported inline error");
+    let key=s["branch"];require(has(ctx["branches"],key),"F30 invalid error branch");
+    let b=ctx["branches"][key];
+    require(get(b,"status",0)!=403,"N06c move permission checks to gates or SQL");
+    require(get(b,"text",null)!=null && s["msg"]==["text"] && ctx["texts"][b["text"]]["n"]==0,"F40 unsupported message or substitution "+key);
+    flow_v(ctx,st,s["det"]);
+    flow_terminal(ctx,st,"fail",key,null);
+}
+fn flow_proc(ctx,st,key,provs) {
+    require(has(ctx["procs"],key) && !has(ctx["active"],key),"F43 unknown or recursive procedure "+key);
+    let p=ctx["procs"][key];
+    require(size(p["params"])==size(provs) && size(unique(p["params"]))==size(provs),"F43 procedure arity "+key);
+    let local={};let i=0;
+    for name in p["params"] { put(local,name,provs[i]);i=i+1; }
+    let child=clone(st);put(child,"locals",local);
+    let fx={"proc":key,"returns":[],"loops":[]};
+    push(ctx["active"],key);put(ctx["used_procs"],key,true);
+    let tail=flow_block(ctx,child,p["steps"],fx,false);
+    pop(ctx["active"]);
+    if tail!=null { push(fx["returns"],[tail,fv_constant(null)]); }
+    let outs=[];let value=null;
+    for r in fx["returns"] {
+        push(outs,r[0]);
+        if value==null { value=r[1]; }
+        else if value!=r[1] { value=unknown_value(); }
+    }
+    require(size(outs)>0,"F43 procedure has no return path "+key);
+    let locals=st["locals"];merge(st,flow_join(outs));put(st,"locals",locals);
+    return value;
+}
+fn flow_for(ctx,st,s,fx) {
+    flow_v(ctx,st,s["in"]);
+    let one=clone(st);
+    put(one,"loop",st["loop"]+1);
+    let names=s["to"];
+    if kind(names)=="str" { names=[names]; }
+    require(kind(names)=="list" && size(names)>0,"F02 expected at least one loop target");
+    for name in names {
+        require(kind(name)=="str" && size(name)>0,"F02 loop target must be a nonempty local name");
+        put(one["locals"],name,unknown_value());
+    }
+    let exits=[st];
+    push(fx["loops"],exits);
+    let tail=flow_block(ctx,one,s["do"],fx,false);
+    pop(fx["loops"]);
+    if tail!=null { push(exits,tail); }
+    return flow_join(exits);
+}
+fn flow_block(ctx,st,seq,fx,top) {
+    let i=0;
+    for s in seq {
+        require(st!=null,"F10 unreachable statement");
+        put(ctx,"visits",ctx["visits"]+1);require(ctx["visits"]<=100000,"flow analysis budget");
+        let k=s["op"];
+        if has(["in","body","check","authz","gate"],k) { require(top,"F44 top-level statement required "+k); }
+        for id in get(s,"fix",[]) {
+            require(has(ctx["differs"],id),"F50 invalid difference reference "+id);
+            put(ctx["fixes"],id,true);
+        }
+        if k=="authz" {
+            require(i==0 && sorted(s["gates"])==sorted(ctx["authz"]),"F45 authorization must be first");
+            fv_call(ctx,st,"authz",s["expr"],[],[]);
+            require(ctx["ex"][s["expr"]]["cols"]==s["gates"],"F45 authorization columns");
+            put(st,"facts",s["gates"]);
+        } else if k=="gate" { flow_gate(ctx,st,s); }
+        else if has(["in","body","check"],k) { flow_input(ctx,st,s); }
+        else if k=="set" {
+            require(kind(s["to"])=="str","F02 set target");
+            // Evaluating a conditional or short-circuit expression can
+            // replace locals when the two paths join. Assign afterwards.
+            let assigned=flow_v(ctx,st,s["v"]);
+            put(st["locals"],s["to"],assigned);
+        } else if k=="do" { flow_v(ctx,st,s["v"]); }
+        else if k=="setitem" {
+            let dest=flow_v(ctx,st,s["on"]);flow_v(ctx,st,s["key"]);flow_v(ctx,st,s["v"]);
+            fv_invalidate(ctx,st,s["on"],dest);
+        } else if k=="if" {
+            require(size(s["then"])+size(s["else"])>0,"N16 empty conditional");
+            flow_v(ctx,st,s["cond"]);
+            let yes=flow_block(ctx,clone(st),s["then"],fx,false);
+            let no=flow_block(ctx,clone(st),s["else"],fx,false);
+            st=flow_join([yes,no]);
+        } else if k=="for" { st=flow_for(ctx,st,s,fx); }
+        else if k=="break" || k=="continue" {
+            require(size(fx["loops"])>0,"F46 not in loop");
+            push(fx["loops"][-1],st);st=null;
+        } else if k=="return" {
+            require(fx["proc"]!=null,"F44 return outside procedure");
+            let value=flow_v(ctx,st,get(s,"v",["c",null]));
+            push(fx["returns"],[st,value]);st=null;
+        } else if k=="end" {
+            require(fx["proc"]==null && has(s,"v"),"F44 end without a response");
+            let result=flow_v(ctx,st,s["v"]);
+            flow_terminal(ctx,st,k,s["branch"],result);st=null;
+        } else if k=="fail" { flow_error(ctx,st,s);st=null; }
+        else { fail("F02 unsupported step "+k); }
+        i=i+1;
+    }
+    return st;
+}
+fn validate_flow(ctx,f) {
+    let c=ctx["c"];
+    require(c["id"]==f["contract"] && c["rev"]==f["contract_rev"],"F03 operation id or revision mismatch");
+    require(f["frame"]=="http_tx1" && size(f["unknown"])==0,"F03 unsupported or unfinished flow");
+    let gate=ctx["gate_branches"][c["gates"][0]["key"]];
+    require(gate["built"],"F30 login branch must be built "+gate["key"]);
+    require(gate["must"]==["c.ctx"] && gate["may"]==["c.audit_auth"],"F34 login frame");
+    merge(ctx,{"procs":index_by(f["procs"],"name"),"used":{},"used_procs":{},"counts":{},"seen":{},"active":[],
+              "visits":0,"fixes":{},"differs":index_by(f["differs"],"id")});
+    put(ctx["seen"],gate["key"],true);
+    let fx={"proc":null,"loops":[],"returns":[]};
+    let tail=flow_block(ctx,flow_start(),f["main"]["steps"],fx,true);
+    require(tail==null,"F11 flow without end");
+    require(subset(keys(ctx["branches"]),ctx["seen"]),"F31 missing branch "+c["id"]);
+    require(subset(keys(ctx["procs"]),ctx["used_procs"]),"N10b unused procedure");
+    require(subset(column(c["exprs"],"key"),ctx["used"]),"F26 unused expression "+c["id"]);
+    check_inherit(ctx,f);
+    for d in f["differs"] {
+        require(get(d,"removed",false) || get(d,"contract_at",null) || has(ctx["fixes"],d["id"]),"F50 unused difference "+d["id"]);
+    }
+}

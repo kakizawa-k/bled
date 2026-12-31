@@ -1,0 +1,156 @@
+// Match every token under bounded backtracking. Preserve source spelling and
+// named nodes. Extra tokens, unknown classes and cyclic grammars are errors.
+fn gr_leaf(c,term,offset) {
+    let s=c["input"];let k=term[0];let spec=term[1];
+    let i=offset;
+    if k!="class" || !has(["EOL","FREE","RECIPE"],spec) { i=gr_ws(s,i); }
+    let last=-1;let tag="literal";
+    if k=="class" { last=gr_class(spec,s,i);tag=spec; }
+    else if k=="literal" && matchat(s,i,spec) { last=i+size(spec); }
+    else if k=="fold" && i+size(spec)<=size(s) && lower(sliceat(s,i,size(spec)))==lower(spec) { last=i+size(spec); }
+    if last<0 {
+        if i>c["farthest"] { put(c,"farthest",i);put(c,"expected",{}); }
+        if i==c["farthest"] && size(c["expected"])<12 { put(c["expected"],spec,true); }
+        return [];
+    }
+    return [[last,[tag,null,slice(s,i,last)]]];
+}
+fn gr_rule(c,name,offset,depth) {
+    require(depth<=64,"fragment call depth");
+    let id=name+"/"+text(offset);
+    if has(c["memo"],id) { return c["memo"][id]; }
+    let matches=[];let used={};
+    for seq in c["rules"][name] {
+        let states=[[offset,[]]];
+        for term in seq {
+            let next=[];
+            for pair in states {
+                let options=[];
+                if term[0]=="rule" { options=gr_rule(c,term[1],pair[0],depth+1); }
+                else { options=gr_leaf(c,term,pair[0]); }
+                put(c,"budget",c["budget"]-1-size(options));
+                require(c["budget"]>=0 && size(options)+size(next)<=256,"fragment parsing budget");
+                for opt in options {
+                    let children=pair[1]+[opt[1]];
+                    push(next,[opt[0],children]);
+                }
+            }
+            if !next { states=[];break; }
+            states=next;
+        }
+        for match1 in states {
+            let pos=match1[0];let label=text(pos);
+            if has(used,label) { continue; }
+            let value=match1[1];
+            if upper(name)==name {
+                require(size(value)==1 && kind(value[0][2])=="str","token must match one terminal "+name);
+                value=value[0][2];
+            }
+            put(used,label,true);push(matches,[pos,[name,null,value]]);
+        }
+    }
+    put(c["memo"],id,matches);
+    return matches;
+}
+fn gr_message(s,at) {
+    let prefix=slice(s,0,at);let lines=split(prefix,"\n");
+    return text(size(lines))+":"+text(size(lines[-1])+1);
+}
+fn gr_try(rules,s) {
+    let c={"input":s,"rules":rules,"memo":{},"budget":100000,"expected":{},"farthest":0};
+    for match1 in gr_rule(c,"start",0,0) {
+        let end=gr_ws(s,match1[0]);
+        if end==size(s) { return {"ok":true,"tree":match1[1]}; }
+        if end>=c["farthest"] { put(c,"farthest",end);put(c,"expected",{"end of input":true}); }
+    }
+    return {"ok":false,"at":gr_message(s,c["farthest"]),"expected":sorted(keys(c["expected"]))};
+}
+fn gr_parse(rules,s,lang) {
+    let res=gr_try(rules,s);
+    if !res["ok"] { fail(lang+" input at "+res["at"]+" expected "+join(res["expected"]," or ")); }
+    return res["tree"];
+}
+fn fragment_read(rules,lang,src) {
+    if lang=="gcode" {
+        let blocks=[];
+        for line in split(replace(replace(src,"\r\n","\n"),"\r","\n"),"\n") {
+            if gr_ws(line,0)==size(line) { continue; }
+            require(size(blocks)<1024,"G-code block limit");
+            push(blocks,gr_parse(rules,line,lang));
+        }
+        require(size(blocks)>0,"empty G-code");
+        if size(blocks)>1 { return ["program",null,blocks]; }
+        return blocks[0];
+    }
+    return gr_parse(rules,src,lang);
+}
+// Keep the general XML reader independent of the XSLT grammar.
+fn xml_select(tree,rules) {
+    if kind(tree[2])!="list" { return 0; }
+    for child in tree[2] {
+        if tree[0]=="{http://www.w3.org/1999/XSL/Transform}value-of" && child[0]=="attribute" && child[1]=="select" {
+            put(child,0,"xpath");put(child,2,[gr_parse(rules,child[2],"xpath")]);
+        } else { xml_select(child,rules); }
+    }
+    return 0;
+}
+fn xml_read(lang,src,profiles) {
+    let tree=xml_document(src);
+    if lang=="xslt" { xml_select(tree,profiles["xpath"]); }
+    let plc="{http://www.plcopen.org/xml/tc6_0201}";
+    if lang=="ladder" && tree[0]==plc+"project" {
+        let bodies=[tree];
+        for piece in ["types","pous","pou","body"] { bodies=xml_children(bodies,plc+piece); }
+        require(size(bodies)>0,"missing PLC bodies");
+        for body in bodies {
+            let kids=xml_children([body],"");
+            require(size(kids)==1 && kids[0][0]==plc+"LD","expected one Ladder Diagram per body");
+        }
+    } else if lang=="ladder" { require(tree[0]==plc+"LD","invalid Ladder root"); }
+    else { require(tree[0]=="{http://www.w3.org/1999/XSL/Transform}stylesheet","invalid XSLT root"); }
+    return tree;
+}
+fn ingest_unit(context,lang,s) {
+    gr_source(s);
+    let profiles=context["grammar"];let unit=pat_unit(context["patterns"],lang,s);
+    if unit!=null { return unit; }
+    if lang=="python" {
+        return {"format":"bled.source/1","backend":"bled-flow","language":lang,"tree":pv_parse(s,{})};
+    }
+    if has(["ladder","xslt"],lang) {
+        return {"format":"bled.source/1","backend":"xml","language":lang,"tree":xml_read(lang,s,profiles)};
+    }
+    let tree=fragment_read(gr_select(profiles,lang),lang,s);
+    return {"format":"bled.source/1","backend":"bled-fragment","language":lang,"tree":tree};
+}
+fn ingest_command(args) {
+    let profiles=ingest_profiles();
+    let action=get(args,1,"help");
+    if action=="syntax" { return sg_command(args,profiles); }
+    if has(["export","observe","check"],action) { return iu_command(args,profiles); }
+    if action=="list" && size(args)==2 { print(dump(sorted(keys(profiles["grammar"])+["ladder","xslt","python"])));return 0; }
+    if action=="batch" && size(args)==3 {
+        let rows=loadjson(args[2]);let result=[];
+        require(kind(rows)=="list" && size(rows)<=512,"max 512 records");
+        let total=0;
+        for row in rows {
+            let s=row["source"];total=total+size(s);require(total<=1048576,"batch source size limit");
+            let unit=ingest_unit(profiles,row["language"],s);
+            if has(row,"unit") { push(result,iu_equal(row["unit"],unit)); }
+            else { push(result,unit); }
+        }
+        print(dump(result));return 0;
+    }
+    if action=="read" && (size(args)==4 || (size(args)==6 && has(["-o","--out","--output"],args[4]))) {
+        let unit=ingest_unit(profiles,args[2],sv_path(args[3],262144));
+        if size(args)==4 { print(dump(unit)); }
+        else { write(args[5],dump(unit)+"\n"); }
+        return 0;
+    }
+    if action=="verify" && size(args)==5 {
+        let unit=ingest_unit(profiles,args[2],sv_path(args[3],262144));
+        if iu_equal(unit,sv_json(args[4],33554432)) { print("OK");return 0; }
+        print("NG");return 1;
+    }
+    fail("ingest list | read PROFILE SOURCE [--out NEW.json] | verify PROFILE SOURCE UNIT.json | export UNIT.json --to TARGET -o NEW_FILE | observe PROFILE SOURCE INPUT.json | check UNIT.json | batch INPUT.json");
+}

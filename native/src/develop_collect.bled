@@ -1,0 +1,90 @@
+// Local collection of two 'verify' runs. Treat all saved results as data.
+// Rebuild both generations and their ZIPs. Never run code supplied by a log.
+fn dcl_receipt(target) {
+    return {"format":"bled.driver-check/1","target":target,"actions":8,"driver_included":true,
+        "process_tests":true,"workflow_tests":true,"generation_equal":true,"tests_equal":true,
+        "release_equal":true,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn dcl_tests(raw) {
+    let result=json(raw,"dev collect tests");let names=dk_names();let rows=get(result,"results",null);
+    require(kind(rows)=="map" && sorted(keys(rows))==sorted(names),"dev collect: incomplete test suite");
+    for key in names {
+        let row=rows[key];
+        require(kind(row)=="map" && size(row)==2 && get(row,"ok",false)==true && has(row,"value"),
+            "dev collect: failed test "+key);
+    }
+    let expected={"format":"bled.development-tests/1","suites":size(names),"selected":"","results":rows,
+        "failed":[],"passed":true,"python_required":false,"external_tools":false,"independently_verified":false,"approved":false};
+    require(raw==dump(expected)+"\n","dev collect: noncanonical or incomplete tests");
+    return result;
+}
+fn dcl_read(path,target) {
+    require(pathpart(path,"kind")=="directory" && files(path)==["commands","distribution","executables","generation2","tests.json","verified.json"],
+        "dev collect: expected one complete verify directory for "+target);
+    for key in ["commands","distribution","executables","generation2"] {
+        require(pathpart(path+"/"+key,"kind")=="directory","dev collect: missing directory "+key);
+    }
+    let receipt=sv_path(path+"/verified.json",4096);
+    require(json(receipt,"dev collect proof")==dcl_receipt(target),"dev collect: verification record "+target);
+    let names=["Bled-dev-linux-x64.zip","Bled-dev-x64.zip","release.json","tests.json"];let dest=path+"/distribution";
+    require(files(dest)==names,"dev collect: distribution membership");
+    let all={};let budget=100663296;
+    for key in names {
+        let limit=if back(key,".zip") { 33554432 } else { 8388608 };
+        let data=sv_path(dest+"/"+key,small(limit,budget));budget=budget-size(data);
+        put(all,key,data);
+    }
+    require(sv_path(path+"/tests.json",8388608)==all["tests.json"],"dev collect: changed test record");
+    dcl_tests(all["tests.json"]);return [all,receipt];
+}
+fn dcl_pair(windows,linux) {
+    let a=dcl_read(windows,"win64");let b=dcl_read(linux,"linux64");
+    for k in sorted(keys(a[0])) { require(a[0][k]==b[0][k],"dev collect: cross-host difference "+k); }
+    return [a[0],a[1],b[1]];
+}
+fn dcl_expected(input,raw) {
+    let info=cx_shallow(input[1]);put(info,"format","bled.develop/1");put(info,"action","release");
+    put(info,"approved",false);put(info,"python_required",false);put(info,"executed_generated_program",false);
+    put(info,"source_sha256",dk_identity(input[0]));put(info,"tests_sha256",fingerprint(raw));
+    put(info,"suites",size(dk_names()));put(info,"targets",{});return info;
+}
+fn dcl_verify(windows,linux,extended) {
+    let pair=dcl_pair(windows,linux);let data=pair[0];let input=dk_input(".",false);let src=input[0];
+    let info=dcl_expected(input,data["tests.json"]);let declaration=json(data["release.json"],"dev collect release");
+    require(pv_except(declaration,["targets"])==pv_except(info,["targets"]),"dev collect: differing release inputs");
+    let extra={};if extended { extra=dvy_source(src); }
+    let linked=zip_system_link(src);let runs={};
+    for target in ["win64","linux64"] {
+        let sysv=dk_mode(target);let path=if sysv { linux } else { windows };
+        let kit=dk_kit(src,sysv,true,linked);
+        if extended { dvy_start(extra,kit,sysv); }
+        dk_store(kit[0],path+"/generation2",true);
+        let archive=dk_archive_target(kit,sysv,true);
+        let name=if sysv { "Bled-dev-linux-x64.zip" } else { "Bled-dev-x64.zip" };
+        require(archive[0]==data[name],"dev collect: regenerated archive differs "+target);
+        put(info["targets"],target,merge(archive[1],{"archive":name}));
+        let probes=probe_verify(path+"/executables",target,probe_cases(target),probe_inputs());
+        let p=compile_folder("examples/notes.bled");
+        let workflow=workflow_verify(path+"/commands",target,workflow_cases(),p,workflow_inputs(p));
+        require(probes["passed"] && probes["actions"]==36 && workflow["passed"] && workflow["actions"]==53,
+            "dev collect: incomplete command evidence");
+        put(runs,target,{"executables":probes,"commands":workflow});
+    }
+    require(dump(info)+"\n"==data["release.json"],"dev collect: different release metadata");
+    require(dk_input(".",false)[0]==src && dcl_pair(windows,linux)==pair,"dev collect: inputs changed");
+    let checks={"format":"bled.collected/1","targets":runs,"tests_sha256":info["tests_sha256"],
+        "source_sha256":info["source_sha256"],"suites":info["suites"],"release_sha256":fingerprint(data["release.json"]),
+        "rebuilt_archives":2,"rechecked_generations":2,"stored_tests_equal":true,"process_records_checked":true,
+        "python_required":false,"approved":false,"independently_verified":false};
+    put(data,"windows.json",pair[1]);put(data,"linux.json",pair[2]);put(data,"collected.json",dump(checks)+"\n");
+    if extended { for name in keys(extra) { put(data,name,extra[name]); } }
+    return [data,checks];
+}
+fn dcl_command(args) {
+    require(size(args)==6,"dev collect WINDOWS_VERIFY LINUX_VERIFY --out DIR | --compare DIR");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let windows=scan_local(args[2]);let linux=scan_local(args[3]);
+    require(windows!=linux,"dev collect: expected two inputs");
+    let result=dcl_verify(windows,linux,false);
+    dk_store(result[0],dest,has(opts,"--compare"));print(dump(result[1]));return 0;
+}

@@ -1,0 +1,224 @@
+// Replay recorded threshold observations. Inputs are data only. No shader,
+// script, query, device or executable from a capture is ever run.
+fn tpq_sources() {
+    return {"predicate":words("javascript typescript python java csharp php ruby go c cpp rust ada swift kotlin objc dart pascal abap apex vba erlang elixir scala clojure haskell fsharp ocaml fortran r julia matlab wolfram lua gdscript st powershell perl tla prolog lean"),
+        "bounded-predicate":["alloy"]};
+}
+fn tpq_profiles() {
+    return {"sql":"queries","xpath":"queries","awk":"queries","xquery":"xml-rdf","sparql":"xml-rdf",
+        "x86":"machine","arm":"machine","riscv":"machine","bash":"build","cmake":"build",
+        "latex":"build","wgsl":"wgsl","opencl":"opencl","plsql":"database","cypher":"database","plpgsql":"postgres",
+        "verilog":"hdl","systemverilog":"hdl","vhdl":"hdl","glsl":"graphics","hlsl":"graphics","hcl":"hcl",
+        "tsql":"windows","powerquery":"windows","cobol":"cobol","nix":"nix","metal":"metal",
+        "css":"css","alloy":"alloy","cuda":"cuda","dax":"dax"};
+}
+fn tpq_dest(k) {
+    if k=="bounded-predicate" { return ["css"]; }
+    return sorted(keys(tpq_profiles()));
+}
+fn tpq_emit(p,t,f) {
+    if f=="alloy" { return xt_predicate_alloy_emit(p,t); }
+    if f=="build" { return xt_predicate_build_emit(p,t); }
+    if has(["cobol","nix"],f) { return xt_predicate_cobol_nix_emit(p,t); }
+    if f=="css" { return xt_predicate_css_emit(p,t); }
+    if has(["database","postgres"],f) { return xt_predicate_database_emit(p,t); }
+    if f=="dax" { return xt_predicate_dax_emit(p,t); }
+    if has(["wgsl","opencl"],f) { return xt_predicate_gpu_emit(p,t); }
+    if f=="graphics" { return xt_predicate_graphics_emit(p,t); }
+    if f=="hcl" { return xt_predicate_hcl_emit(p,t); }
+    if f=="hdl" { return xt_predicate_hdl_emit(p,t); }
+    if f=="machine" { return xt_predicate_machine_emit(p,t); }
+    if f=="queries" { return xt_predicate_queries_emit(p,t); }
+    if has(["metal","cuda"],f) { return xt_predicate_vendor_gpu_emit(p,t); }
+    if f=="windows" { return xt_predicate_windows_emit(p,t); }
+    if f=="xml-rdf" { return xt_predicate_xml_rdf_emit(p,t); }
+    fail("predicates: unknown writer");
+}
+fn tpq_limit(f) {
+    if f=="hdl" { return 512; }
+    if has(["queries","machine","wgsl","opencl","graphics","metal","cuda"],f) { return 4096; }
+    return 128;
+}
+fn tpq_buffer(t,xs,values) {
+    let vendor=t=="metal" || t=="cuda";let n=size(xs);let groups=1+(n+7)/8;
+    let end=if vendor { -1515870811 } else { 2779096485 };
+    let initial=if vendor { [n,-1537228673] } else { [end] };
+    let result=clone(initial);let i=0;let amounts=[];
+    while i<groups*8 {
+        if vendor { push(initial,if i<n { xs[i] } else { end }); }
+        else { push(initial,end);push(amounts,if i<n { xs[i] } else { 2147483647 }); }
+        push(result,if i<n { flag(values[i]) } else { end });i=i+1;
+    }
+    push(initial,end);push(result,end);
+    let wire={"groups":groups,"lanes":8,"buffer":initial};
+    if !vendor { put(wire,"count",n);put(wire,"amounts",amounts); }
+    return [wire,result];
+}
+fn tpq_lines(t,raw) {
+    let data=[];let label=if t=="cmake" { "-- BLED_BOOLEAN=" } else { "BLED_BOOLEAN=" };
+    for row in vq_lines(raw) {
+        if has(["cmake","latex"],t) {
+            if !front(row,label) { continue; }
+            row=slice(row,size(label),size(row));
+        }
+        let syntax=if t=="plpgsql" { ["boolean|f","boolean|t"] } else {
+            if t=="alloy" { ["MATCH=false","MATCH=true"] } else {
+                if has(["awk","cobol","plsql"],t) { ["0","1"] } else { ["false","true"] }
+            }
+        };
+        require(has(syntax,row),"predicates: invalid result line");
+        push(data,row==syntax[1]);
+    }
+    return data;
+}
+fn tpq_capture(t,raw,xs,expected,buffer) {
+    require(kind(raw)=="str" && size(raw)<=1048576,"predicates: capture length");
+    let n=size(xs);let got=[];
+    if spq_hdl(t) {
+        require(!has(raw,"BLED_SCALAR="),"predicates: foreign marker");
+        got=spq_bits(t,"predicate",replace(raw,"BLED_BOOLEAN=","BLED_SCALAR="),n);
+    } else if spq_machine(t) || t=="sql" {
+        got=spq_registers("bounded-predicate",raw,n);
+    } else if t=="powerquery" {
+        got=spq_capture("bounded-predicate",t,raw,xs);
+    } else if has(["awk","cobol","plsql","plpgsql","alloy","cmake","latex","bash","xquery"],t) {
+        got=tpq_lines(t,raw);
+    } else {
+        let rows=json(raw,"predicate capture");
+        if buffer!=null {
+            require(iu_equal(rows,buffer),"predicates: changed GPU output or guard");return;
+        }
+        require(kind(rows)=="list" && size(rows)==n,"predicates: result count");
+        for row in rows {
+            if t=="css" {
+                require(iu_equal(row,["0","0"]) || iu_equal(row,["1","1"]),"predicates: inconsistent style");
+                push(got,row[0]=="1");
+            } else if t=="glsl" || t=="hlsl" {
+                require(iu_equal(row,[0,0,0,1]) || iu_equal(row,[1,0,0,1]),"predicates: invalid RGBA32UI");
+                push(got,row[0]==1);
+            } else if t=="cypher" {
+                require(kind(row)=="map" && keys(row)==["matched"],"predicates: expected matched column");
+                push(got,row["matched"]);
+            } else if t=="sparql" {
+                require(kind(row)=="map" && sorted(keys(row))==["askAnswer","type"] && row["type"]=="ASK",
+                    "predicates: expected ASK");push(got,row["askAnswer"]);
+            } else { push(got,row); }
+        }
+    }
+    require(iu_equal(got,expected),"predicates: result or type differs");
+}
+fn tpq_request(item) {
+    require(kind(item)=="map" && (sorted(keys(item))==["inputs","kind","settings","target"] ||
+        sorted(keys(item))==["inputs","kind","settings","stream","target"]),"predicates: request shape");
+    let k=item["kind"];let a=item["settings"];let t=item["target"];let xs=item["inputs"];
+    require(spq_bool(k) && has(tpq_dest(k),t) && kind(a)=="map","predicates: unsupported target");
+    let f=tpq_profiles()[t];let p=[k,a];let source=tpq_emit(p,t,f);
+    require(kind(source)=="str" && size(source)>0 && size(source)<=4096,"predicates: unsupported settings");
+    require(kind(xs)=="list" && size(xs)<=tpq_limit(f),"predicates: input count");
+    let out=[];for x in xs { push(out,obs_execute(p,x)); }
+    let wire=dump(xs);let buf=null;
+    if has(["wgsl","opencl","cuda","metal"],t) {
+        let pair=tpq_buffer(t,xs,out);wire=dump(pair[0]);buf=pair[1];
+    }
+    if t=="awk" {
+        let rows=[];for x in xs { push(rows,text(x)+"\n"); }
+        wire=join(rows,"");require(size(wire)<=45056,"predicates: awk input length");
+    }
+    if t=="dax" { require(size(wire)<=2048,"predicates: DAX input length"); }
+    if t=="nix" { require(size(wire)<=4096,"predicates: Nix input length"); }
+    if has(item,"stream") { tpq_capture(t,item["stream"],xs,out,buf); }
+    return {"target":t,"kind":k,"family":"predicate-"+f,"source_sha256":fingerprint(source),
+        "inputs":wire,"values":out,"stream_checked":has(item,"stream")};
+}
+fn tpq_controls() {
+    let checked=0;let refused=0;
+    for k in ["predicate","bounded-predicate"] {
+        let xs=if k=="predicate" { [0,8,9,10,2147483647,9] } else { [-16,8,9,10,15,9] };
+        let hi=if k=="predicate" { 2147483647 } else { 15 };
+        for t in tpq_dest(k) {
+            let item={"kind":k,"target":t,"settings":{"op":">","n":9},"inputs":xs};
+            for op in [">",">="] {
+                let expected=[false,false,op==">=",true,true,op==">="];
+                let r=tpq_request(merge(clone(item),{"settings":{"op":op,"n":9}}));
+                require(iu_equal(r["values"],expected),"predicates: order or edge");checked=checked+1;
+                let alt=merge(clone(item),{"inputs":[hi-1,hi],"settings":{"op":op,"n":hi}});
+                require(iu_equal(tpq_request(alt)["values"],[false,op==">="]),"predicates: upper limit");
+                checked=checked+1;
+            }
+            for patch in [{"settings":{"op":"=","n":9}},{"settings":{"op":">","n":true}},{"inputs":[hi+1]},
+                {"inputs":[false]},{"stream":"[0,0,1,1,1,1]"}] {
+                let bad=attempt tpq_request(merge(clone(item),patch));
+                require(!bad["ok"],"predicates: accepted invalid threshold or capture");refused=refused+1;
+            }
+        }
+    }
+    for t in ["wgsl","opencl","cuda","metal"] {
+        for n in [0,8,9] {
+            let xs=[];let values=[];let j=0;
+            while j<n { push(xs,j);push(values,j>=4);j=j+1; }
+            let pair=tpq_buffer(t,xs,values);let first=if t=="wgsl" || t=="opencl" { 1 } else { 2 };
+            let words1=pair[1];let length=if n==0 { 8 } else { if n==8 { 16 } else { 24 } };
+            require(size(words1)==length+1+first && size(pair[0]["buffer"])==size(words1),
+                "predicates: extra workgroup");checked=checked+1;
+            let unit={"kind":"predicate","target":t,"settings":{"op":">=","n":4},"inputs":xs,"stream":dump(words1)};
+            require(tpq_request(unit)["stream_checked"],"predicates: buffer check");checked=checked+1;
+            for i in [0,first-1,n+first,size(words1)-1,first] {
+                let mutation=clone(words1);put(mutation,i,123);
+                let bad=attempt tpq_request(merge(clone(unit),{"stream":dump(mutation)}));
+                require(!bad["ok"],"predicates: changed result or guard word");refused=refused+1;
+            }
+        }
+    }
+    require(checked==152 && refused==220,"predicates: controls");return {"checked":checked,"refused":refused};
+}
+fn tpq_report(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let info=lv2_inputs(dir1)["layer2-results.json"];let ix=index_by(info["cases"],"id");
+    let pattern=rq_input(dir1,"pattern-evidence")+rq_input(dir1,"workstation-pattern-evidence");let items={};let sources=tpq_sources();
+    for rec in pattern {
+        if has(sources,rec["kind"]) && has(tpq_dest(rec["kind"]),rec["target"]) {
+            let id=rec["kind"]+"/"+rec["target"];require(!has(items,id),"predicates: duplicate case");put(items,id,rec);
+        }
+    }
+    let output=[];let count=0;
+    for k in sorted(keys(sources)) {
+        let form=info["observations"][k];let xs=form["inputs"];let plans=ix[sources[k][0]]["plans"];
+        for name in sources[k] {
+            require(ix[name]["kind"]==k && iu_equal(ix[name]["plans"],plans),"predicates: input plans differ");
+        }
+        for t in tpq_dest(k) {
+            let record=items[k+"/"+t];lc_record(record["runtime"]);
+            require(record["inputs_sha256"]==fingerprint(dump(xs)) && size(record["values"])==2 &&
+                size(record["outputs"])==2,"predicates: historical input");
+            let rows=[];
+            for i in [0,1] {
+                let r=tpq_request({"kind":k,"target":t,"inputs":xs,"settings":plans[i]});
+                require(iu_equal(r["values"],form["expected"][i]) && iu_equal(r["values"],record["values"][i]) &&
+                    r["family"]==record["family"] && r["source_sha256"]==record["outputs"][i],
+                    "predicates: historical comparison differs "+k+"/"+t);
+                push(rows,r["values"]);count=count+1;
+            }
+            require(!iu_equal(rows[0],rows[1]),"predicates: no changed observation");
+            push(output,{"kind":k,"sources":sources[k],"target":t,"observations":rows,"artifacts":record["outputs"],
+                "runtime_record":record["runtime"],"family":record["family"]});
+        }
+    }
+    require(count==64 && size(items)==32 && size(output)==32,"predicates: incomplete comparisons");
+    return {"comparisons":count,"records":output};
+}
+
+fn tpq_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let report={"format":"bled.predicates-comparison/1","python_required":false,"external_executions":0,
+        "approved":false,"independently_verified":false};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"predicates: choose one input");
+        put(report,"result",tpq_request(sv_json(opts["--input"],1048576)));
+    } else {
+        put(report,"controls",tpq_controls());
+        if !has(opts,"--self") { merge(report,tpq_report(scan_local(get(opts,"--root",".")))); }
+        else { require(!has(opts,"--root"),"predicates: self does not use a project"); }
+    }
+    put(report,"passed",true);stable_report(report,opts);return 0;
+}

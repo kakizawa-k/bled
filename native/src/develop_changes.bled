@@ -1,0 +1,87 @@
+// Same named checks as the historical 31-case local comparison. Each
+// trial starts from a fresh input. Every failure must carry its own reason.
+fn qa_patches() {
+    return [
+        ["number mismatch",1,"numbers",["list_notes"],88888,"number"],
+        ["extra field",1,"contract",["injected"],true,"schema"],
+        ["line ending in id",1,"contract",["id"],"op_0000000a01\n","schema"],
+        ["bad route",1,"contract",["trigger","path"],"/notes/{id}-tail","schema"],
+        ["bad precondition",2,"contract",["exprs",1,"after"],[{"expr":"missing","rows":true}],"S06"],
+        ["SQL column mismatch",1,"contract",["exprs",0,"cols"],["id","titlex"],"S38"],
+        ["missing SQL permission",3,"contract",["exprs",1,"enforces"],[],"S32"],
+        ["missing gate audit",3,"contract",["branches",0,"audit"],null,"S39"],
+        ["contract audit missing",2,"contract",["branches",2,"audit"],null,"S20"],
+        ["write role mismatch",3,"contract",["exprs",1,"roles"],["reader"],"S36"],
+        ["unknown step",2,"flow",["main","steps",0,"op"],"unspecified","schema"],
+        ["revision mismatch",2,"flow",["contract_rev"],51,"revision"],
+        ["unknown expression",2,"flow",["main","steps",0,"v"],["incorrect"],"F02"],
+        ["removed audit call",2,"flow",["main","steps"],4,"F34"],
+        ["wrong provenance",2,"flow",["main","steps",3,"v",2,0,2],"user_id","F22"],
+        ["missing result column",1,"flow",["main","steps",-1,"v"],["dict",[]],"F51"],
+        ["read type mismatch",1,"flow",["main","steps",1,"v",3],["int","text"],"F23"]
+    ];
+}
+fn qa_mark(rows,label,reject,reason) {
+    require(!has(rows,label),"dev changes: duplicate check");
+    put(rows,label,{"expected":if reject { "reject" } else { "accept" },"reason":reason,"matched":true});
+}
+fn qa_refused(rows,label,trial,reason) {
+    require(!trial["ok"],"dev changes: accepted "+label);
+    let msg=trial["error"];
+    require(size(msg)>0 && has(lower(msg),lower(reason)),"dev changes: wrong refusal "+label+" ("+msg+")");
+    qa_mark(rows,label,true,reason);
+}
+fn qa_artifact(rows,expected,label,key,value,reason) {
+    let actual=cx_shallow(expected);put(actual,key,value);
+    require(actual!=expected,"dev changes: no artifact change");
+    let trial=attempt candidate_check(expected,"candidate",actual);
+    qa_refused(rows,label,trial,reason);
+}
+fn qa_fixup(source,row) {
+    let id="op_0000000a0"+text(row[1]);let doc=source["units"][id][row[2]];let keys1=row[3];
+    let x=doc;let i=0;
+    while i+1<size(keys1) { x=x[keys1[i]];i=i+1; }
+    let k=keys1[-1];
+    if row[0]=="removed audit call" {
+        let a=x[k];let j=row[4];put(x,k,slice(a,0,j)+slice(a,j+1,size(a)));
+    } else { put(x,k,row[4]); }
+}
+fn qa_changes(root,checked) {
+    let rows={};let path=sample_path(root,"notes")["source"];
+    let p=dk_fixture(checked,path);let lib=p["library"];let original=svc_write(p);
+    let expected=candidate_members(p);let first="op_0000000a01.blex";let id="op_0000000a01";
+    require(size(expected)==10 && size(p["entries"])==6,"dev changes: project shape");
+    qa_mark(rows,"positive",false,"");
+    let clean=svc_read(original,"notes");let compare1=compile_using("",clean,lib);
+    candidate_check(expected,"candidate",candidate_members(compare1));
+    qa_mark(rows,"positive comparison",false,"");
+    let existing=attempt project_command(["compile",path,"--out",path]);
+    qa_refused(rows,"no overwrite",existing,"exists");
+    qa_artifact(rows,expected,"one byte",first,dk_mutate(expected[first],86),"byte mismatch");
+    qa_artifact(rows,expected,"library changed","lib.blex",dk_mutate(expected["lib.blex"],86),"byte mismatch");
+    qa_artifact(rows,expected,"fake approval","candidate.json",replace(expected["candidate.json"],"false","true"),"byte mismatch");
+    let k="op_0000000a02.blex";qa_artifact(rows,expected,"truncated",k,slice(expected[k],0,-1),"byte mismatch");
+    k="op_0000000a03.blex";qa_artifact(rows,expected,"extra bytes",k,expected[k]+"\0","byte mismatch");
+    qa_artifact(rows,expected,"extra file","extra","1","unexpected");
+    let encoded=dump(clean["units"][id]["contract"]);
+    let short1=attempt json(slice(encoded,0,19),"bad JSON");qa_refused(rows,"bad JSON",short1,"bad JSON");
+    let duplicate=attempt json("{\"rev\":1,"+slice(encoded,1,size(encoded)),"contract");
+    qa_refused(rows,"duplicate key",duplicate,"duplicate");
+    let invalid=attempt json(slice(encoded,0,70)+unhex("c0c1")+slice(encoded,70,size(encoded)),"contract");
+    qa_refused(rows,"invalid UTF8",invalid,"UTF");
+    for row in qa_patches() {
+        let source=svc_read(original,"notes");qa_fixup(source,row);
+        require(source!=clean,"dev changes: no source change "+row[0]);
+        let trial=attempt compile_using("",source,lib);qa_refused(rows,row[0],trial,row[5]);
+    }
+    let changed=svc_read(original,"notes");let a=changed["units"][id];
+    let rev=a["contract"]["rev"]+1;put(a["contract"],"rev",rev);put(a["flow"],"contract_rev",rev);
+    let accepted=candidate_members(compile_using("",changed,lib));
+    require(accepted[first]!=expected[first],"dev changes: revised operation did not change");
+    qa_mark(rows,"joint revision change",false,"");
+    let stale=attempt candidate_check(accepted,"candidate",expected);
+    qa_refused(rows,"stale artifact",stale,"byte mismatch");
+    require(size(rows)==31 && svc_read(original,"notes")==clean,"dev changes: count or isolation");
+    return {"checks":rows,"passed":true,"cases":size(rows),"accepted":3,"refused":28,
+        "revised_sha256":fingerprint(accepted[first]),"original_sha256":fingerprint(expected[first])};
+}

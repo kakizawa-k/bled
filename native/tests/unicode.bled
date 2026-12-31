@@ -1,0 +1,23 @@
+// This probe only accepts literal data. It never reads a stylesheet or a DTD.
+fn main(args) {
+    let mode=get(args,0,"selftest");
+    if mode=="selftest" {
+        let root=xml_document("<帳:顧客 xmlns:帳='local' 属性='値'><項目>42</項目></帳:顧客>");
+        require(root[0]=="{local}顧客" && root[2][0]==["attribute","属性","値"],"XML name or namespace");
+        require(root[2][1][0]=="項目","child");
+        require(json("\"\\ud800\\udc00\\udbff\\udfff\"","probe")==chr(65536)+chr(1114111),"surrogate range");
+        print("unicode probe passed");return 0;
+    }
+    require(size(args)==2,"mode and file required");let raw=read(args[1]);
+    if mode=="xml" { print(dump(xml_document(raw)));return 0; }
+    if mode=="json" { print(dump(json(raw,"input")));return 0; }
+    if mode=="names" {
+        let out=[];
+        for cp in json(raw,"codepoints") {
+            require(kind(cp)=="int" && cp>=0 && cp<=1114111,"expected codepoint");
+            push(out,[xml_name_start(cp),xml_name_more(cp)]);
+        }
+        print(dump(out));return 0;
+    }
+    fail("unknown mode");
+}

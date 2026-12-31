@@ -1,0 +1,60 @@
+// Standard SHA-256, FIPS 180-4, for source binding and BLEX compatibility.
+// Words are unsigned with explicit reduction to 32 bits.
+fn u32(x) { return x & 4294967295; }
+fn ror(x,n) { return (x>>n) | ((x<<(32-n)) & 4294967295); }
+fn be32(x) { return pack(x>>24,1)+pack(x>>16,1)+pack(x>>8,1)+pack(x,1); }
+fn sha256(src) {
+    let h=[1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225];
+    let k=[
+        1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,
+        3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,
+        3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,
+        2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,
+        666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,
+        2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,
+        430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,
+        1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298
+    ];
+    let data=src+pack(128,1)+zeros((119-size(src)%64)%64)+zeros(4)+be32(size(src)*8);
+    let off=0;
+    while off<size(data) {
+        let w=[];
+        let j=0;
+        while j<16 {
+            let p=off+j*4;
+            push(w,(byte(data,p)<<24)|(byte(data,p+1)<<16)|(byte(data,p+2)<<8)|byte(data,p+3));
+            j=j+1;
+        }
+        while j<64 {
+            let x=w[j-15];
+            let y=w[j-2];
+            let p=ror(x,7)^ror(x,18)^(x>>3);
+            let q=ror(y,17)^ror(y,19)^(y>>10);
+            push(w,u32(w[j-16]+p+w[j-7]+q));
+            j=j+1;
+        }
+        let a=h[0]; let b=h[1]; let c=h[2]; let d=h[3];
+        let e=h[4]; let f=h[5]; let g=h[6]; let z=h[7];
+        j=0;
+        while j<64 {
+            let s1=ror(e,6)^ror(e,11)^ror(e,25);
+            let ch=(e&f)^((~e)&g);
+            let t1=z+s1+ch+k[j]+w[j];
+            let s0=ror(a,2)^ror(a,13)^ror(a,22);
+            let maj=(a&b)^(a&c)^(b&c);
+            z=g;g=f;f=e;e=u32(d+t1);
+            d=c;c=b;b=a;a=u32(t1+s0+maj);
+            j=j+1;
+        }
+        j=0;
+        for x in [a,b,c,d,e,f,g,z] { put(h,j,u32(h[j]+x));j=j+1; }
+        off=off+64;
+    }
+    let result="";
+    for x in h { result=result+be32(x); }
+    return result;
+}
+fn digest(contract,flow,exprno,names) {
+    return sha256(render([contract,flow,exprno,names],true));
+}
+fn fingerprint(b) { return hex(sha256(b)); }

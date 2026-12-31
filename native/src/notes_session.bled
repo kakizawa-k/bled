@@ -1,0 +1,209 @@
+// In-memory state for the six public Notes operations. No SQL, network
+// connections, signing, external credentials or external processes.
+// Each write is staged on a copy. The transaction is visible only after
+// the guest call arguments and its response have both been checked.
+fn nss_start() {
+    return {"users":{"u1":["t1","admin"],"u2":["t1","member"],
+            "u3":["t2","admin"],"u4":["t2","member"]},
+        "rows":[["1","t1","welcome","u1",false],["2","t1","todo","u2",false],
+            ["3","t2","welcome","u3",false]],"hold":[],"next":4,
+        "events":[],"claims":[],"outbox":[],"jobs":[]};
+}
+fn nss_items(state,tenant) {
+    let items=[];
+    for row in state["rows"] {
+        if row[1]==tenant { push(items,{"id":row[0],"title":row[2]}); }
+    }
+    return items;
+}
+fn nss_plan_call(plan,name,value,fields) {
+    let reply={"status":0,"cols":["",value]};
+    if has(plan["db"],name) { require(plan["db"][name]==reply,"notes session: inconsistent fixture"); }
+    put(plan["db"],name,reply);push(plan["expect"],[name,fields]);return null;
+}
+fn nss_audit(plan,name,verb,target,detail) {
+    nss_plan_call(plan,name,"1",["notes",verb,"success","note",target,detail,"req-00000001","127.0.0.1"]);
+    return null;
+}
+fn nss_plan(state,user,action) {
+    require(has(state["users"],user),"notes session: unknown user");
+    let member=state["users"][user];let tenant=member[0];let role=member[1];let admin=role=="admin";
+    let request={"method":"GET","path":"/notes"};
+    let staged=clone(state);let db={"ctx":{"cols":["",user,tenant,dump([role])]}};
+    let plan={"request":request,"expect":[["ctx",[]]],"db":db,"status":200,"staged":staged,"user":user,
+        "kind":action,"tenant":tenant,"operation":"01"};
+    if has(state["hold"],tenant) {
+        require(action=="list","notes session: only list is used on hold");
+        put(db,"ctx",{"cols":["S"]});put(plan,"status",503);return plan;
+    }
+    if action=="list" {
+        let items=nss_items(state,tenant);put(plan,"items",items);
+        nss_plan_call(plan,"list_notes",dump(items),[tenant]);return plan;
+    }
+    if action=="create" {
+        put(plan,"operation","02");put(request,"method","POST");put(request,"path","/notes?title=unit");
+        nss_plan_call(plan,"insert_note","1",[tenant,"unit",user]);
+        nss_audit(plan,"audit_note_create","create","unit",dump({"rowcount":1}));
+        push(staged["rows"],[text(state["next"]),tenant,"unit",user,false]);
+        put(staged,"next",state["next"]+1);return plan;
+    }
+    if action=="delete" {
+        put(plan,"operation","03");put(request,"method","DELETE");put(request,"path","/notes/1");
+        nss_plan_call(plan,"authz_facts",if admin { "true" } else { "false" },[]);
+        if !admin {
+            push(plan["expect"],["audit_perm",["DELETE","/notes/1","127.0.0.1","E_PERMISSION_DENIED","req-00000001","1"]]);
+            put(plan,"status",403);return plan;
+        }
+        let keep=[];for row in state["rows"] { if row[1]!=tenant || row[0]!="1" { push(keep,row); } }
+        let changed=size(state["rows"])-size(keep);
+        nss_plan_call(plan,"delete_note",text(changed),[tenant,"1"]);
+        if !changed { put(plan,"status",404);return plan; }
+        put(staged,"rows",keep);nss_audit(plan,"audit_note_delete","delete","1",dump({"rowcount":1}));return plan;
+    }
+    require(admin && tenant=="t1","notes session: expected fixture owner");
+    if action=="update" {
+        put(plan,"operation","04");put(request,"method","PATCH");put(request,"path","/notes/1");
+        put(request,"headers",{"idempotency-key":"k-unit"});put(request,"body",{"title":"renamed","pinned":true});
+        let claim=[tenant,"k-unit"];let old=has(state["claims"],claim);
+        nss_plan_call(plan,"claim_key",if old { "0" } else { "1" },claim);
+        if old { put(plan,"status",409);return plan; }
+        push(staged["claims"],claim);let found=0;
+        for row in staged["rows"] {
+            if row[0]=="1" && row[1]==tenant { put(row,2,"renamed");put(row,4,true);found=found+1; }
+        }
+        require(found==1,"notes session: expected one row");
+        nss_plan_call(plan,"update_note","1",[tenant,"1","renamed","true"]);
+        nss_audit(plan,"audit_note_update","update","1",dump({"rowcount":1}));return plan;
+    }
+    if action=="queue" {
+        put(plan,"operation","05");put(request,"method","POST");put(request,"path","/outbox/1");
+        for name in ["queue_mail","enqueue_send"] { nss_plan_call(plan,name,"1",[tenant,"1"]); }
+        push(staged["outbox"],[tenant,"1"]);push(staged["jobs"],[tenant,"1"]);return plan;
+    }
+    require(action=="purge","notes session: expected operation");
+    put(plan,"operation","06");put(request,"method","POST");put(request,"path","/notes/purge");
+    put(request,"body",{"ids":["1","2"]});nss_plan_call(plan,"authz_facts","true",[]);
+    let keep=[];
+    for row in state["rows"] {
+        if row[1]!=tenant || !has(["1","2"],row[0]) { push(keep,row); }
+    }
+    require(size(keep)+2==size(state["rows"]),"notes session: expected two owned rows");
+    for id in ["1","2"] { nss_plan_call(plan,"delete_one","1",[tenant,id]); }
+    nss_audit(plan,"audit_notes_purge","purge",unhex("014e"),dump({"last":1}));
+    put(staged,"rows",keep);return plan;
+}
+fn nss_expect(project,plan) {
+    let entry=index_by(project["entries"],"id")["op_0000000a"+plan["operation"]];
+    let ids=merge({"ctx":10,"audit_perm":12},entry["numbers"]);let calls=[];
+    for step in plan["expect"] {
+        let vals=[];for part in step[1] { push(vals,hex(part)); }
+        push(calls,[ids[step[0]],vals]);
+    }
+    return calls;
+}
+fn nss_commit(project,state,plan,result) {
+    require(result["id"]=="op_0000000a"+plan["operation"] &&
+        result["stop"]==0 && result["status"]==plan["status"],"notes session: guest result");
+    require(result["calls"]==nss_expect(project,plan),"notes session: guest arguments or order");
+    let body=json(result["body"],"notes session body");
+    let status=result["status"];let next=clone(plan["staged"]);
+    if status!=200 {
+        let codes={"403":"E_PERMISSION_DENIED","404":"E_NOT_FOUND","409":"E_CONFLICT","503":"E_TENANT_SUSPENDED"};
+        require(body["error"]["code"]==codes[text(status)] && next==state,"notes session: failed operation changed state");
+        return next;
+    }
+    if plan["kind"]=="list" {
+        require(body["items"]==nss_items(state,plan["tenant"]) && state==next,"notes session: visible rows");
+    } else if plan["kind"]=="queue" {
+        require(body["queued"]==true,"notes session: queue reply");
+    } else {
+        let last=result["calls"][-1][1];
+        if plan["kind"]=="purge" { require(body["purged"]==true,"notes session: purge reply"); }
+        else { require(body["rowcount"]==1,"notes session: affected rows"); }
+        require(size(last)==8 && unhex(last[2])=="success","notes session: missing audit");
+        let current=state["users"][plan["user"]];
+        push(next["events"],[current[0],plan["user"],unhex(last[1]),unhex(last[4])]);
+    }
+    return next;
+}
+fn nss_action(project,state,user,kind1,records) {
+    let before=dump(state);let plan=nss_plan(state,user,kind1);
+    let result=run_case(project,plan["request"],plan["db"],null,30000000,true);
+    let updated=nss_commit(project,state,plan,result);
+    require(before==dump(state),"notes session: input changed");
+    push(records,{"user":user,"operation":plan["operation"],"action":kind1,"status":result["status"],
+        "calls":size(result["calls"]),"rows":size(updated["rows"]),"audits":size(updated["events"]),
+        "trace_sha256":fingerprint(dump(result["calls"]))});
+    return updated;
+}
+fn nss_refusals(project) {
+    let state=nss_start();let before=dump(state);let plan=nss_plan(state,"u2","create");
+    let result=run_case(project,plan["request"],plan["db"],null,30000000,true);
+    let good=nss_commit(project,state,plan,result);let refused=0;
+    for field in ["tenant","author","audit","request","missing","order","status","stopped"] {
+        let bad=clone(result);let list1=bad["calls"];
+        if field=="tenant" { put(list1[1][1],0,hex("t2")); }
+        if field=="author" { put(list1[1][1],2,hex("u1")); }
+        if field=="audit" { put(list1[2][1],4,hex("other")); }
+        if field=="request" { put(list1[2][1],6,hex("req-00000002")); }
+        if field=="missing" { pop(list1); }
+        if field=="order" { put(bad,"calls",[list1[0],list1[2],list1[1]]); }
+        if field=="status" { put(bad,"status",500); }
+        if field=="stopped" { put(bad,"stop",102); }
+        let check=attempt nss_commit(project,state,plan,bad);
+        require(!check["ok"] && has(check["error"],"notes session: guest") && before==dump(state),
+            "notes session: incorrect commit "+field);refused=refused+1;
+    }
+    let clean=nss_commit(project,state,plan,result);require(good==clean && before==dump(state),"notes session: recovery");
+    let view=nss_plan(state,"u2","list");let actual=run_case(project,view["request"],view["db"],null,30000000,true);
+    nss_commit(project,state,view,actual);let wrong=clone(actual);
+    put(wrong,"body",dump({"items":nss_items(state,"t2")}));
+    let res=attempt nss_commit(project,state,view,wrong);
+    require(!res["ok"] && has(res["error"],"visible rows") && before==dump(state),"notes session: wrong list accepted");
+    return refused+1;
+}
+fn nss_tests(root,checked) {
+    let source=sample_path(root,"notes")["source"];let project=dk_fixture(checked,source);
+    let start=nss_start();let records=[];
+    let state=nss_action(project,start,"u2","list",records);
+    require(nss_items(state,"t1")==[{"id":"1","title":"welcome"},{"id":"2","title":"todo"}],
+        "notes session: initial list");
+    state=nss_action(project,state,"u2","create",records);
+    require(state["rows"][-1]==["4","t1","unit","u2",false] && state["events"]==[["t1","u2","create","unit"]],
+        "notes session: author or audit");
+    let created=clone(state);
+    state=nss_action(project,state,"u2","delete",records);
+    state=nss_action(project,state,"u3","delete",records);
+    state=nss_action(project,state,"u4","list",records);
+    require(state==created && nss_items(state,"t2")==[{"id":"3","title":"welcome"}],"notes session: isolation");
+    state=nss_action(project,state,"u1","update",records);
+    require(state["claims"]==[["t1","k-unit"]] && state["rows"][0]==["1","t1","renamed","u1",true] &&
+        state["events"][-1]==["t1","u1","update","1"],"notes session: edit");
+    let once=clone(state);state=nss_action(project,state,"u1","update",records);
+    require(state==once,"notes session: repeated edit");
+    state=nss_action(project,state,"u1","queue",records);
+    require(state["outbox"]==[["t1","1"]] && state["jobs"]==[["t1","1"]],"notes session: queued rows");
+    state=nss_action(project,state,"u1","purge",records);
+    require(state["rows"]==[["3","t2","welcome","u3",false],["4","t1","unit","u2",false]] &&
+        state["events"][-1]==["t1","u1","purge",unhex("014e")],"notes session: purge effects");
+    state=nss_action(project,state,"u2","list",records);
+    let held=clone(state);push(held["hold"],"t2");
+    require(nss_action(project,held,"u4","list",records)==held,"notes session: hold");
+    require(nss_action(project,state,"u4","list",records)==state,"notes session: hold released");
+    let separate=nss_action(project,start,"u1","delete",records);
+    require(size(separate["rows"])==2 && separate["events"]==[["t1","u1","delete","1"]] &&
+        start==nss_start(),"notes session: separate transaction");
+    let statuses=[];let calls=0;
+    for event in records { push(statuses,event["status"]);calls=calls+event["calls"]; }
+    require(statuses==[200,200,403,404,200,200,409,200,200,200,503,200,200],"notes session: expected results");
+    let rejected=nss_refusals(project);require(rejected==9,"notes session: refusal count");
+    return {"format":"bled.notes-session/1","operations":6,"requests":size(records),"calls":calls,"records":records,
+        "controls":rejected,"changes":size(state["events"]),"unchanged_initial":true,"mock":true,
+        "database_connected":false,"sql_executed":false,"external_delivery":false,
+        "python_required":false,"approved":false,"independently_verified":false};
+}
+fn nss_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let result=nss_tests(scan_local(get(opts,"--root",".")),null);
+    stable_report(result,opts);return 0;
+}

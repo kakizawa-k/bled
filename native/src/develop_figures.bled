@@ -1,0 +1,80 @@
+// The complete single-change matrix of test_seal_figures.py at 08be9c29.
+// Measure the independent four-diagram view and the stricter stored world
+// separately. Do not use one result as the expected answer for the other.
+fn fgm_rename(el,suffix) {
+    for key in keys(el["keys"]) {
+        let old=el["keys"][key];if kind(old)=="str" { put(el["keys"],key,old+suffix); }
+    }
+    put(el,"id",element_id(el["type"],el["keys"]));
+}
+fn fgm_plan(figs) {
+    let rows=[];let blocks=[];
+    for e in figs["org"]["elements"] { if e["type"]=="block" { push(blocks,e["id"]); } }
+    for title in ["org","relation","correlation","dependency"] {
+        let items=figs[title]["elements"];let i=0;let first={};
+        for e in items {
+            let typ=e["type"];if !has(first,typ) { put(first,typ,i); }
+            push(rows,[title,i,"remove","",null]);push(rows,[title,i,"rename","",null]);
+            for f in sorted(keys(e["fields"])) {
+                let field=e["fields"][f];if field["src"]=="empty" { continue; }
+                let v=field["v"];
+                if kind(v)=="bool" { push(rows,[title,i,"toggle",f,!v]); }
+                else if kind(v)=="int" {
+                    push(rows,[title,i,"number",f,v-1]);push(rows,[title,i,"number",f,v+1]);
+                } else if kind(v)=="str" && has(["block","owner_block","parent"],f) {
+                    for key in blocks { if key!=v { push(rows,[title,i,"reference",f,key]); } }
+                } else if string_list(v) && size(v)>0 { push(rows,[title,i,"list",f,slice(v,1,size(v))]); }
+            }
+            i=i+1;
+        }
+        for typ in sorted(keys(first)) { push(rows,[title,first[typ],"add","",null]); }
+    }
+    require(size(rows)==79,"figure trials: expected 79 trials, got "+text(size(rows)));
+    return rows;
+}
+fn fgm_edit(figs,row) {
+    let copy=clone(figs);let box=copy[row[0]];let els=box["elements"];let i=row[1];let op=row[2];let el=els[i];
+    if op=="remove" { put(box,"elements",slice(els,0,i)+slice(els,i+1,size(els))); }
+    else if op=="rename" { fgm_rename(el,"_r"); }
+    else if op=="add" {
+        let extra=clone(el);fgm_rename(extra,"_new");
+        if extra["type"]=="block" && extra["fields"]["parent"]["src"]=="empty" {
+            put(extra["fields"],"parent",{"src":"declared","v":el["id"],"rule":"test"});
+        }
+        push(els,extra);
+    } else { put(el["fields"][row[3]],"v",row[4]); }
+    require(copy!=figs,"figure trials: unchanged input");return copy;
+}
+fn fgm_result(trial) {
+    if trial["ok"] { require(trial["value"]==true,"figure trials: unexpected value");return "accepted"; }
+    let code=split(trial["error"]," ")[0];
+    require(size(code)>0,"figure trials: missing reason");return code;
+}
+fn fgm_check(root) {
+    let folder=sample_path(root,"notes")["source"];let p=compile_folder(folder);
+    let cs=column(p["entries"],"contract");let world=p["figures"]["world"];let figs=pv_except(p["figures"],["world"]);
+    let before=fingerprint(dump(figs));
+    require(size(cs)==6 && size(figs)==4 && fg_check(cs,world,figs) && qs_consistent(cs,figs),
+        "figure trials: baseline");
+    let rows=fgm_plan(figs);let results=[];let edits={};let names={};let hashes={};let accepted=[];let kept=[];
+    for row in rows {
+        let g=fgm_edit(figs,row);let digest1=fingerprint(dump(g));
+        require(!has(hashes,digest1),"figure trials: duplicate");put(hashes,digest1,true);
+        let trial=attempt qs_consistent(cs,g);let stored=attempt fg_check(cs,world,g);
+        let a=fgm_result(trial);let b=fgm_result(stored);let name=figs[row[0]]["elements"][row[1]]["id"];
+        push(results,[row,name,a,b,digest1]);cx_count(edits,row[2]);cx_count(names,row[0]);
+        if a=="accepted" { push(accepted,row); }
+        if b=="accepted" { push(kept,row); }
+    }
+    require(before==fingerprint(dump(figs)) && size(hashes)==79,"figure trials: input changed");
+    let ok=size(accepted)<=5 && size(kept)<=5;
+    return {"format":"bled.figure-trials/1","operations":size(cs),"tried":size(results),"distinct":size(hashes),
+        "accepted":size(accepted),"stored_accepted":size(kept),"allowed":5,"passed":ok,"survivors":accepted,
+        "guidance":fgd_test(cs,world,figs),"stored_survivors":kept,"results":results,"edits":edits,"figures":names,"source_sha256":before,
+        "signed":false,"python_required":false,"independently_verified":false,"approved":false};
+}
+fn fgm_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let result=fgm_check(scan_local(get(opts,"--root",".")));
+    stable_report(result,opts);if result["passed"] { return 0; }return 1;
+}

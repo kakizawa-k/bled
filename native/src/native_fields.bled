@@ -1,0 +1,19 @@
+// Three functions adapted from Blood f3debcfb under the MIT license.
+// See NOTICE and licenses/Blood-MIT.txt for attribution and the full terms.
+// compiler/asm/x64.blood:235-241. The fixed operand form has no index.
+fn nv_rex(w,reg,base) {
+    let value=64;
+    if w { value=value|8; }
+    if reg>=8 { value=value|4; }
+    if base>=8 { value=value|1; }
+    return value;
+}
+// compiler/emit/link_proof/inspect.blood:315-317. A known machine id is
+// only a diagnostic hint. The reader admits AMD64 Bled executables only.
+fn nv_coff(m) {
+    return m==34404 || m==43620 || m==42561 || m==42574 || m==332 || m==452;
+}
+// pkg/gpu/layout.blood:14. Use only for unsigned fields in a Bled file.
+fn nv_pow2(n) {
+    return n!=0 && (n&(n-1))==0;
+}

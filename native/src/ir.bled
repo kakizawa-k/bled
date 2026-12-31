@@ -1,0 +1,154 @@
+// Read-only inspection after source checks and exact re-emission. Step and
+// gate shapes follow bled/flow/figcodec.Dec in the public Bled reference.
+fn ir_input(ctx,s) {
+    let field=ctx["fields"][s["field"]];let name=field["name"];
+    let ty=ctx["vocab"]["field"][field["type"]];
+    let en=get(field,"enum",null);
+    if en==[] { en=null; }
+    if field["in"]=="path" { return ["pparam",s["to"],at_index(ctx["params"],name),name,ty,en]; }
+    let opts={};
+    for p in [["min","ge"],["max","le"],["min_len","min_length"],["max_len","max_length"]] {
+        if has(field,p[0]) { put(opts,p[1],field[p[0]]); }
+    }
+    let data=[s["to"],name,ty,field["required"],get(field,"default",null),opts,en];
+    if field["in"]=="header" { return ["hparam"]+data; }
+    return ["qparam"]+data+[false];
+}
+fn ir_body(ctx,s) {
+    let spec=null;
+    if s["fields"]!=null {
+        let fields=[];
+        for name in s["fields"] {
+            let f=ctx["fields"]["body."+name];
+            push(fields,[name,ctx["vocab"]["body"][f["type"]],f["nullable"],f["required"]]);
+        }
+        spec={"fields":fields};
+    }
+    return ["bodymodel",s["to"],spec,ctx["c"]["input"]["body"]["required"]];
+}
+fn ir_step(ctx,s) {
+    let k=s["op"];
+    if k=="authz" {
+        put(ctx,"authorization",s);put(ctx,"gate_index",positions(s["gates"]));return null;
+    }
+    if k=="gate" { return ["gate",ctx["gate_index"][s["gate"]]]; }
+    if k=="in" { return ir_input(ctx,s); }
+    if k=="body" { return ir_body(ctx,s); }
+    if k=="check" { return ["verr"]; }
+    if k=="norm" { return ["bodynorm",s["local"],s["proc"]]; }
+    if k=="set" { return ["set",s["to"],ir_value(ctx,s["v"])]; }
+    if k=="setitem" { return [k,ir_value(ctx,s["on"]),ir_value(ctx,s["key"]),ir_value(ctx,s["v"])]; }
+    if k=="do" { return ["expr",ir_value(ctx,s["v"])]; }
+    if k=="commit" || k=="reraise" { return [k]; }
+    if k=="if" { return [k,ir_value(ctx,s["cond"]),ir_block(ctx,s["then"]),ir_block(ctx,s["else"])]; }
+    if k=="for" { return [k,[ir_target(s["to"])],ir_value(ctx,s["in"]),ir_block(ctx,s["do"])]; }
+    if k=="while" { return [k,ir_value(ctx,s["cond"]),ir_block(ctx,s["do"])]; }
+    if k=="break" { return ["brk"]; }
+    if k=="continue" { return ["cont"]; }
+    if k=="end" && !has(s,"v") { return null; }
+    if k=="return" || k=="end" { return ["ret",ir_value(ctx,get(s,"v",["c",null]))]; }
+    if k=="fail" {
+        let branch=get(s,"branch",null);
+        let b=if branch==null { s } else { ctx["branches"][branch] };
+        return ["apperr",b["status"],b["code"],ir_expr(ctx,s["msg"],branch),ir_value(ctx,s["det"])];
+    }
+    if k=="raise" { return ["raise_type",ctx["vocab"]["exc"][s["type"]]]; }
+    if k=="todo" { return ["unsupp",s["why"],get(s,"note","")]; }
+    if k=="try" {
+        let handlers=[];let body=ir_block(ctx,s["do"]);
+        for h in s["catch"] {
+            let types=[];for t in h["types"] { push(types,ctx["vocab"]["exc"][t]); }
+            push(handlers,[types,h["as"],ir_block(ctx,h["do"])]);
+        }
+        return [k,body,handlers,ir_block(ctx,s["else"])];
+    }
+    fail("unsupported IR step "+k);
+}
+fn ir_block(ctx,steps) {
+    let out=[];
+    for s in steps {
+        for key in step_calls(ctx["c"],s) {
+            let roles=sorted(unique(get(ctx["ex"][key],"roles",[])));
+            if size(roles)==0 { continue; }
+            let dn=ctx["common"]["gate_kinds"]["role"]["deny"][0];
+            let node=[["apperr",dn["status"],dn["code"],["c",deny_text(ctx,roles)],["c",null]]];
+            for role in reverse(roles) { node=[["if",ir_role(role),[],node]]; }
+            push(out,node[0]);
+        }
+        let step=ir_step(ctx,s);
+        if step!=null { push(out,step); }
+    }
+    return out;
+}
+fn ir_operation(e,common,sha) {
+    let c=e["contract"];let f=e["flow"];
+    let ctx=contract_ctx(c,common);
+    put(ctx,"vocab",ir_vocab());put(ctx,"params",parse_route(c["trigger"]["path"])["params"]);
+    put(ctx,"authorization",null);put(ctx,"gate_index",{});
+    let body=ir_block(ctx,f["main"]["steps"]);
+    let procs={};
+    for p in f["procs"] { put(procs,p["name"],[p["params"],ir_block(ctx,p["steps"])]); }
+    let gates=[];let auth=ctx["authorization"];
+    if auth!=null {
+        for key in auth["gates"] {
+            let g=ctx["bykey"][key];
+            require(g["kind"]=="role","unsupported IR gate "+key);
+            push(gates,[["role",sorted(g["roles"])],1]);
+        }
+    }
+    let status=null;
+    for b in c["branches"] {
+        if b["by"]=="ok" && has(b,"status") && (status==null || b["status"]<status) { status=b["status"]; }
+    }
+    if status==200 { status=null; }
+    let source=fingerprint(dump({"contract":c,"flow":f,"numbers":e["numbers"],"common":common}));
+    return {"main":body,"procs":procs,"authz":auth,"gates":gates,"status":status,"source":source,"image":sha};
+}
+fn ir_project(project) {
+    let ops={};let common=json(asset("common"),"common");
+    for e in project["entries"] {
+        let id=e["id"];put(ops,id,ir_operation(e,common,project["index"][id]["sha256"]));
+    }
+    return {"format":"bled.ir/1","operations":ops};
+}
+// Trace a mismatch without printing request values, literals or SQL.
+fn ir_first(a,b,path) {
+    if kind(a)!=kind(b) { return path; }
+    if kind(a)=="map" {
+        for k in sorted(keys(a)) {
+            let sub=path+"/"+k;
+            if !has(b,k) { return sub; }
+            let change=ir_first(a[k],b[k],sub);
+            if change!=null { return change; }
+        }
+        if size(a)!=size(b) { return path+"/<extra>"; }
+        return null;
+    }
+    if kind(a)=="list" {
+        let i=0;
+        while i<small(size(a),size(b)) {
+            let change=ir_first(a[i],b[i],path+"/"+text(i));
+            if change!=null { return change; }i=i+1;
+        }
+        if size(a)!=size(b) { return path+"/"+text(i); }
+        return null;
+    }
+    if a!=b || dump(a)!=dump(b) { return path; }
+    return null;
+}
+fn ir_command(args) {
+    let mode=get(args,1,"");
+    require((mode=="export" && size(args)==5 && args[3]=="--out") ||
+            (has(["show","verify"],mode) && size(args)==4),
+            "ir export PROJECT --out NEW.json | show PROJECT ID | verify PROJECT FILE.json");
+    let ir=ir_project(compile_folder(args[2]));let ops=ir["operations"];
+    if mode=="show" {
+        require(has(ops,args[3]),"unknown IR operation "+args[3]);print(dump(ops[args[3]]));return 0;
+    }
+    if mode=="export" {
+        write(args[4],dump(ir)+"\n");print(dump({"exported":size(ops),"format":ir["format"]}));return 0;
+    }
+    let change=ir_first(ir,loadjson(args[3]),"$");
+    if change!=null { print(dump({"match":false,"first":change}));return 1; }
+    print(dump({"match":true,"operations":size(ops)}));return 0;
+}

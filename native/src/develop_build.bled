@@ -1,0 +1,146 @@
+// Each build captures every declared source, including runtime values and
+// text resources. Never read an existing compiler as an input to emission.
+// Compiler-only ordering for manifests, directory entries, symbols
+// and checked program metadata. The core shared by existing database
+// and service fixtures retains its original stable index sort.
+fn ordered_copy(values) {
+    require(kind(values)=="list","sorted expects a list");
+    let n=size(values);
+    if n<=1 { return slice(values,0,n); }
+    // Mixed integer and floating point comparisons may round an integer.
+    // Preserve the original comparison order unless we can establish a
+    // total order on the entire list, including an already sorted prefix.
+    let type1=kind(values[0]);let uniform=type1=="int" || type1=="str";
+    let pos=1;
+    while uniform && pos<n { uniform=kind(values[pos])==type1;pos=pos+1; }
+    if !uniform {
+        return sorted(values);
+    }
+    // Always return a fresh list. Many catalogs and directory listings
+    // arrive in order and only need an adjacent-pair check.
+    let a=slice(values,0,n);let k=1;
+    while k<n && !(a[k]<a[k-1]) { k=k+1; }
+    if k>=n { return a; }
+    // A short partially ordered run needs only a few shifts. Never
+    // move an item across an equal one.
+    if n<=16 {
+        while k<n {
+            let x=a[k];let i=k;
+            while i>0 && x<a[i-1] { put(a,i,a[i-1]);i=i-1; }
+            if i!=k { put(a,i,x); }
+            k=k+1;
+        }
+        return a;
+    }
+    // Keep the same stable merge order as sort_within, but move the
+    // values directly when the caller does not need a permutation.
+    let b=slice(a,0,n);let width=1;
+    while width<n {
+        let lo=0;
+        while lo<n {
+            let mid=lo+width;if mid>n { mid=n; }
+            let end=mid+width;if end>n { end=n; }
+            let i=lo;let j=mid;k=lo;
+            while i<mid && j<end {
+                if a[j]<a[i] { put(b,k,a[j]);j=j+1; }
+                else { put(b,k,a[i]);i=i+1; }
+                k=k+1;
+            }
+            if j<end { i=j; }
+            while k<end { put(b,k,a[i]);k=k+1;i=i+1; }
+            lo=end;
+        }
+        let old=a;a=b;b=old;width=width*2;
+    }
+    return a;
+}
+fn dk_identity(files1) {
+    let rows=buffer(0);
+    for name in ordered_copy(keys(files1)) {
+        let raw=files1[name];append(rows,name+" "+text(size(raw))+" "+fingerprint(raw)+"\n");
+    }
+    return fingerprint(bytes(rows));
+}
+// Keys are canonical relative names, values are immutable byte strings.
+// Retain the unmodified mapping across profile conversion and emission.
+// The second independent capture must match every byte, including zeros.
+fn dk_same_inputs(first,second) {
+    require(kind(first)=="map" && kind(second)=="map" && size(first)>0 &&
+        size(first)==size(second),"dev: changed source membership");
+    for name in keys(first) {
+        require(has(second,name) && kind(first[name])=="str" && kind(second[name])=="str" &&
+            size(first[name])==size(second[name]) && first[name]==second[name],"dev: changed source "+name);
+    }
+    return true;
+}
+fn dk_build_target(source,sysv,linked) {
+    let items=zip_system_emit(sysv,cx_shallow(source),linked);
+    let binary=items[zip_system_program(sysv)];
+    let meta={"program":zip_system_program(sysv),"files":size(items),"bytes":size(binary),
+        "sha256":fingerprint(binary),"python_required":false,"vm_required":false,"approved":false};
+    return [items,meta];
+}
+fn dk_kit(source,sysv,driver,linked) {
+    let built=dk_build_target(source,sysv,linked);
+    if driver {
+        let tool=kr_build(sysv);let key=zip_driver_name(sysv);let raw=tool[0][tool[1]["program"]];
+        require(!has(built[0],key) && tool[1]["child"]==zip_system_program(sysv),"dev: driver target mismatch");
+        put(built[0],key,raw);put(built[1],"files",size(built[0]));
+        put(built[1],"driver",key);put(built[1],"driver_sha256",fingerprint(raw));
+    }
+    return built;
+}
+fn dk_package(source,sysv,driver,linked) {
+    return dk_archive_target(dk_kit(source,sysv,driver,linked),sysv,driver);
+}
+fn dk_archive_target(generated,sysv,driver) {
+    let folder=if driver { "Bled-dev" } else { "Bled-native" };
+    if sysv { folder=folder+"-linux"; }
+    let raw=zip_build(zip_payloads(folder,generated[0]));let checked=zip_validate(raw);
+    require(checked["profile"]==(if driver { "developer" } else { "native" }) && checked["root"]==folder && checked["files"]==size(generated[0]) &&
+        checked["bytes"]==size(raw),"dev: archive validation");
+    let meta=generated[1];put(meta,"archive_bytes",size(raw));put(meta,"archive_sha256",fingerprint(raw));
+    return [raw,meta];
+}
+fn dk_publish(root,input,info,driver) {
+    let captured=cx_shallow(input);let identity=dk_identity(captured);let program=zip_system_parse(input);
+    let state=ibp_state(program);let initial=bytes(bt_snapshot(state));let linked=sy_link_bytes(program,initial);
+    let checked={"release_program":{"inputs":captured,"program":program,"initial":initial,"state":state}};
+    let tests=dpq_run(root,"",checked);
+    require(tests["passed"],"dev: release blocked by test failure");
+    require(has(checked,"tested_targets") && size(checked["tested_targets"])==2,"release: missing tested modules");
+    put(linked,"tested_targets",checked["tested_targets"]);
+    let outputs={"tests.json":dump(tests)+"\n"};let builds={};
+    for target in ["win64","linux64"] {
+        let sysv=dk_mode(target);let result=dk_package(input,sysv,driver,linked);
+        let name=(if driver { "Bled-dev" } else { "Bled-native" })+(if sysv { "-linux-x64.zip" } else { "-x64.zip" });
+        put(builds,target,merge(result[1],{"archive":name}));put(outputs,name,result[0]);
+    }
+    dk_same_inputs(captured,dk_input(root,false)[0]);
+    put(info,"targets",builds);put(info,"source_sha256",identity);
+    put(info,"tests_sha256",fingerprint(outputs["tests.json"]));put(info,"suites",tests["suites"]);
+    put(outputs,"release.json",dump(info)+"\n");return outputs;
+}
+fn dk_build(args) {
+    let op=args[1];let start=2;let sysv=false;
+    if op=="build" { require(size(args)>2,"dev build win64|linux64");sysv=dk_mode(args[2]);start=3; }
+    let opts=cli_options(slice(args,start,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe","--driver":"flag","--bled-only":"flag"});
+    let driver=has(opts,"--driver");require(!driver || op=="build" || op=="release","dev: --driver requires build or release");
+    let root=scan_local(get(opts,"--root","."));let dest=dk_dest(opts);let check=has(opts,"--compare");
+    let bled=has(opts,"--bled-only");
+    require(!bled || op=="build" || op=="prepare","dev: --bled-only requires prepare or build");
+    let input=dk_input(root,op=="prepare");
+    let original={};
+    if bled { original=cx_shallow(input[0]);dk_only(input); }
+    let outputs=input[0];let info=input[1];
+    put(info,"format","bled.develop/1");put(info,"action",op);put(info,"approved",false);
+    put(info,"python_required",false);put(info,"executed_generated_program",false);
+    if op=="build" {
+        let build=dk_kit(outputs,sysv,driver,zip_system_link(outputs));outputs=build[0];put(info,"target",args[2]);put(info,"build",build[1]);
+    } else if op=="release" { outputs=dk_publish(root,outputs,info,driver); }
+    else { require(op=="prepare","dev: expected prepare, test, build or release"); }
+    if bled { dk_same_inputs(original,dk_input(root,op=="prepare")[0]); }
+    dk_store(outputs,dest,check);
+    put(info,"matched",true);put(info,"compared",check);put(info,"files",size(outputs));
+    print(dump(info));return 0;
+}

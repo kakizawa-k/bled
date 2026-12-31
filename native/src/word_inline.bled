@@ -1,0 +1,46 @@
+// Substitute a single return expression only when all actual arguments
+// are plain local words or immediate integers. Such arguments cannot
+// mutate state, make a call, access memory by handle, or raise an error.
+// Every definition is still emitted and validated. Expand a single level.
+fn wi_score(e) {
+    let tag=e[0];
+    if tag=="value" || tag=="var" { return 1; }
+    if tag=="op" { return 1+wi_score(e[2])+wi_score(e[3]); }
+    if tag=="unary" { return 1+wi_score(e[2]); }
+    if tag=="choice" { return 1+wi_score(e[1])+wi_score(e[2])+wi_score(e[3]); }
+    if tag=="call" || tag=="host" {
+        let n=2;for a in e[2] { n=n+wi_score(a); }return n;
+    }
+    return 64;
+}
+fn wi_collect(s,funcs) {
+    let pool={};
+    for f in funcs {
+        let body=f["body"];
+        if size(body)==1 && body[0][0]=="return" && f["arity"]==f["slots"] {
+            let expr=body[0][1];
+            if wi_score(expr)<=12 { put(pool,f["name"],expr); }
+        }
+    }
+    put(s,"wi_pool",pool);put(s,"wi_active",false);
+}
+fn wi_substitute(e,params) {
+    let tag=e[0];let a=e[1];
+    if tag=="value" { return e; }
+    if tag=="var" {
+        require(a>=0 && a<size(params),"word object: parameter index");return params[a];
+    }
+    if tag=="op" { return [tag,a,wi_substitute(e[2],params),wi_substitute(e[3],params)]; }
+    if tag=="unary" { return [tag,a,wi_substitute(e[2],params)]; }
+    if tag=="choice" { return [tag,wi_substitute(a,params),wi_substitute(e[2],params),wi_substitute(e[3],params)]; }
+    require(tag=="call" || tag=="host","word object: unexpected expression");
+    let args=[];for p in e[2] { push(args,wi_substitute(p,params)); }
+    return [tag,a,args];
+}
+fn wi_apply(s,name,params,k) {
+    if s["wi_active"] || !has(s["wi_pool"],name) { return false; }
+    for p in params { if !wf_simple(p) { return false; } }
+    put(s,"wi_active",true);
+    wx_expr(s,wi_substitute(s["wi_pool"][name],params),k);
+    put(s,"wi_active",false);return true;
+}

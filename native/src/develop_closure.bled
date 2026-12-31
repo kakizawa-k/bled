@@ -1,0 +1,63 @@
+// Pair two observations of one edited public source and its ORIGINAL
+// image. Only isolated checks run here. A path agreement never converts
+// unequal bytes into an admission or changes any production gate.
+fn rcl_check(ctx,item,control) {
+    let source=item[control[0]];let edited=cx_apply(source,control);
+    if edited==null { return ["unchanged",null]; }
+    let c=item["contract"];let f=item["flow"];
+    if control[0]=="contract" { c=edited; } else { f=edited; }
+    let checked=attempt cx_validate(ctx,c,f);
+    if !checked["ok"] { return [ctx["stage"],null]; }
+    let offset=checked["value"];
+    if offset<0 {
+        if cx_note(control) { return ["annotation",null]; }
+        return ["unexplained_match",null];
+    }
+    let path=attempt ws_compare(c,f,item["image"],ctx["lib"],ctx["common"],item["numbers"]);
+    if path["ok"] { return ["byte_only",offset]; }
+    let why=split(path["error"],"\n")[0];
+    if why=="conform route literals or method" || front(why,"conform "+c["id"]+" path ") {
+        return ["path_and_bytes",offset];
+    }
+    if why=="audit receipt missing at return" || front(why,"audit without nonzero row test ") ||
+        front(why,"audit before permission gates ") || front(why,"audit missing required predecessor ") ||
+        front(why,"audit missing after write ") { return ["audit_and_bytes",offset]; }
+    require(front(why,"unmodeled: "),"closure: unexpected path failure "+why);
+    return ["path_limit",offset];
+}
+fn rcl_offset(why) { return has(["byte_only","path_and_bytes","audit_and_bytes","path_limit"],why); }
+fn rcl_summary(summary) {
+    let counts=summary["counts"];let sole=get(counts,"byte_only",0);let both=get(counts,"path_and_bytes",0);
+    let limited=get(counts,"path_limit",0);let audits=get(counts,"audit_and_bytes",0);let paths=sole+both+audits+limited;
+    require(paths<=summary["checked"] && !has(counts,"different_bytes"),"closure: unpaired verdict");
+    if summary["complete_plan"] {
+        require(summary["checked"]==35459 && summary["rewrites"]==35429 && get(counts,"unchanged",0)==30 &&
+            paths==2613 && sole>0 && both>0,"closure: changed public plan or missing control");
+    }
+    put(summary,"paired",paths);put(summary,"path_equal",sole);put(summary,"path_different",both);
+    put(summary,"path_audit_refused",audits);put(summary,"path_unmeasured",limited);put(summary,"all_pairs_measured",limited==0);
+    put(summary,"changed_accepted",0);put(summary,"production_switches",false);
+}
+// Rebuild the index coverage and compare every outcome and byte
+// position with a separately generated source run, across page sizes.
+fn rcl_compare(args) {
+    require(size(args)>=5,"dev repro paired SOURCE_REPORTS CLOSURE_REPORTS [--quick] [--only KEY]");
+    let opts=cli_options(slice(args,5,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe",
+        "--quick":"flag","--only":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let a=scan_local(args[3]);let b=scan_local(args[4]);
+    require(a!=b,"closure: separate inputs required");
+    let x={};let y={};let original=rpr_inspect(root,a,"source",clone(opts),x);
+    let paired=rpr_inspect(root,b,"closure",clone(opts),y);let converted=0;
+    for op1 in keys(y) {
+        for index1 in keys(y[op1]) {
+            let row=y[op1][index1];
+            if rcl_offset(row[1]) { put(row,1,"different_bytes");converted=converted+1; }
+        }
+    }
+    let score=rpr_comparison(x,y);
+    require(converted==paired["paired"] && score["checked"]==paired["checked"] && score["checked"]==original["checked"] &&
+        paired["rewrites"]==original["rewrites"],"closure: missing pairs");
+    put(score,"format","bled.paired-reproduction/1");put(score,"equal",true);put(score,"rerun",false);
+    put(score,"source",original);put(score,"closure",paired);put(score,"approved",false);
+    put(score,"independently_verified",false);put(score,"python_required",false);stable_report(score,opts);return 0;
+}

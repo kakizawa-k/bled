@@ -1,0 +1,113 @@
+// Adapted from Blood pkg/grammar/dfa/regex_parse.blood, lines 13-60,
+// 346-449 and 529-628, at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// Parse a bounded expression for line searches. No host regex library.
+// Input is valid UTF-8. A token denotes a scalar rather than a code unit.
+fn rx_width(b) {
+    if b<128 { return 1; }if b<224 { return 2; }if b<240 { return 3; }return 4;
+}
+fn rx_peek(s) {
+    if s["i"]>=size(s["raw"]) { return ""; }
+    return sliceat(s["raw"],s["i"],rx_width(byte(s["raw"],s["i"])));
+}
+fn rx_next(s) {
+    let ch=rx_peek(s);require(ch!="","pattern: unexpected end");
+    put(s,"i",s["i"]+size(ch));return ch;
+}
+fn rx_is(s,ch) {
+    if rx_peek(s)!=ch { return false; }
+    rx_next(s);return true;
+}
+fn rx_code(s,digits) {
+    let value=0;
+    while digits>0 {
+        let x=hex_value(byte(rx_next(s),0));require(x<16,"pattern: malformed hex escape");
+        value=value*16+x;digits=digits-1;
+    }
+    return chr(value);
+}
+fn rx_escape(s,inside) {
+    let ch=rx_next(s);
+    if size(ch)>1 { return ["lit",ch]; }
+    if has("dDsSwW",ch) { return ["type",ch]; }
+    if !inside && has("AbBZ",ch) {
+        return ["at",{"A":"^","Z":"$","b":"boundary","B":"inside"}[ch]];
+    }
+    if ch=="x" { return ["lit",rx_code(s,2)]; }
+    if ch=="u" { return ["lit",rx_code(s,4)]; }
+    let map1={"b":chr(8),"n":"\n","r":"\r","t":"\t","v":chr(11),"f":chr(12),"a":chr(7)};
+    if has(map1,ch) { return ["lit",map1[ch]]; }
+    require(!gr_ident(byte(ch,0)) || ch=="_","pattern: unsupported escape or backreference");
+    return ["lit",ch];
+}
+fn rx_class_atom(s) {
+    let ch=rx_next(s);
+    if ch=="\\" { return rx_escape(s,true); }
+    return ["lit",ch];
+}
+fn rx_class(s) {
+    let neg=rx_is(s,"^");let items=[];
+    while size(items)==0 || !rx_is(s,"]") {
+        let a=rx_class_atom(s);
+        if rx_peek(s)=="-" && !matchat(s["raw"],s["i"],"-]") {
+            rx_next(s);let b=rx_class_atom(s);
+            require(a[0]=="lit" && b[0]=="lit" && a[1]<=b[1],"pattern: invalid character range");
+            a=["range",a[1],b[1]];
+        }
+        push(items,a);require(size(items)<=96,"pattern: class limit");
+    }
+    return ["class",items,neg];
+}
+fn rx_uint(s) {
+    let start=s["i"];let n=0;
+    while gr_is_digit(s["raw"],s["i"]) {
+        n=n*10+byte(rx_next(s),0)-48;require(n<=128,"pattern: repeat limit");
+    }
+    require(start<s["i"],"pattern: repeat count required");return n;
+}
+fn rx_term(s,depth) {
+    let ch=rx_next(s);let atom=null;
+    if ch=="(" {
+        if rx_is(s,"?") { require(rx_is(s,":"),"pattern: unsupported group"); }
+        atom=rx_alt(s,depth+1);require(rx_is(s,")"),"pattern: unclosed group");
+    } else if ch=="[" { atom=rx_class(s); }
+    else if ch=="." { atom=["dot"]; }
+    else if ch=="^" || ch=="$" { atom=["at",ch]; }
+    else if ch=="\\" { atom=rx_escape(s,false); }
+    else {
+        require(!has(["*","?","+","{","}"],ch),"pattern: misplaced quantifier");
+        atom=["lit",ch];
+    }
+    let lo=0;let hi=-1;
+    if rx_is(s,"?") { hi=1; }
+    else if rx_is(s,"+") { lo=1; }
+    else if rx_is(s,"{") {
+        lo=rx_uint(s);hi=lo;
+        if rx_is(s,",") {
+            hi=if rx_peek(s)=="}" { -1 } else { rx_uint(s) };
+        }
+        require(rx_is(s,"}") && (hi<0 || hi>=lo),"pattern: invalid repetition");
+    } else if !rx_is(s,"*") { return atom; }
+    require(atom[0]!="at","pattern: repeated assertion");
+    rx_is(s,"?");
+    return ["repeat",atom,lo,hi];
+}
+fn rx_seq(s,depth) {
+    let parts=[];
+    while !has(["",")","|"],rx_peek(s)) { push(parts,rx_term(s,depth)); }
+    return ["seq",parts];
+}
+fn rx_alt(s,depth) {
+    require(depth<=20,"pattern: nesting limit");
+    let choices=[rx_seq(s,depth)];
+    while rx_is(s,"|") { push(choices,rx_seq(s,depth)); }
+    return ["alt",choices];
+}
+fn rx_compile(raw) {
+    require(kind(raw)=="str" && size(raw)>0 && size(raw)<=512 && isutf8(raw),"pattern: expected 1..512 UTF-8 bytes");
+    let fold=front(raw,"(?i)");
+    let s={"raw":raw,"i":if fold { 4 } else { 0 }};
+    let tree=rx_alt(s,0);require(s["i"]==size(raw),"pattern: trailing input");
+    let states=[];let f=rn_emit(states,tree);
+    return {"states":states,"start":f[0],"accept":f[1],"fold":fold};
+}

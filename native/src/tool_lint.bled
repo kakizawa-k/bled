@@ -1,0 +1,136 @@
+// The low three bits and the two transfer functions are adapted from
+// anomalyco/blood f3debcfb compiler/lint/rules/test_quality.blood:816-840.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// 1 closes the unchecked path; 2 and 4 track loop or function exits
+// encountered before a direct check. Actual fallthrough is tracked separately.
+fn tl_seq(a,b) {
+    if (a&1)!=0 { return a&7; }
+    return (b&1)|((a|b)&6);
+}
+fn tl_alt(a,b) { return ((a&b)&1)|((a|b)&6); }
+fn tl_issue(t,code,line,name) {
+    let items=t["items"];
+    require(size(items)<16384,"lint: diagnostic count limit");
+    let at=t["current"];
+    push(items,{"code":code,"file":at["file"],"line":line,"function":at["name"],"name":name});
+    let counts=t["counts"];
+    put(counts,code,get(counts,code,0)+1);
+}
+// A true result means the tree contains no call with an unknown effect.
+// Both arms of a conditional expression are potential uses, not assertions.
+fn tl_expr(t,e) {
+    let k=e[0];let pure=true;
+    if k=="var" { put(t["used"],text(e[1]),true);return true; }
+    if k=="value" { return true; }
+    let parts=[];
+    if k=="list" || k=="map" { parts=e[1]; }
+    else if k=="unary" { parts=[e[2]]; }
+    else if k=="at" { parts=[e[1],e[2]]; }
+    else if k=="op" { parts=[e[2],e[3]]; }
+    else if k=="choice" { parts=[e[1],e[2],e[3]]; }
+    else if k=="host" { parts=e[2];pure=has(t["pure"],e[1]); }
+    else {
+        require(k=="call" || k=="attempt","lint: unrecognized expression tree");
+        put(t["edges"],e[1],true);parts=e[2];pure=false;
+    }
+    for part in parts { if !tl_expr(t,part) { pure=false; } }
+    return pure;
+}
+fn tl_stmt(t,s) {
+    let k=s[0];let line=s[-1];
+    if k=="return" { tl_expr(t,s[1]);return [5,true]; }
+    if k=="break" || k=="continue" { return [3,true]; }
+    if k=="let" || k=="set" {
+        if k=="let" { put(t["declared"],text(s[1]),true); }
+        tl_expr(t,s[2]);return [0,false];
+    }
+    if k=="if" {
+        tl_expr(t,s[1]);
+        let yes=tl_body(t,s[2]);let no=tl_body(t,s[3]);
+        return [tl_alt(yes[0],no[0]),yes[1] && no[1]];
+    }
+    if k=="for" || k=="while" {
+        tl_expr(t,s[1]);
+        if k=="for" { put(t["declared"],text(s[3]+2),true); }
+        let loop=tl_body(t,s[2]);
+        // A loop may run zero times. Its break and continue cannot return
+        // from this function; the unchecked return on another path can.
+        return [loop[0]&4,false];
+    }
+    require(k=="drop","lint: unrecognized statement tree");
+    let e=s[1];let pure=tl_expr(t,e);
+    if e[0]=="host" && e[1]=="fail" { return [5,true]; }
+    if e[0]=="host" && e[1]=="require" {
+        let check=e[2][0];
+        if check[0]=="value" && kind(check[1])=="bool" { tl_issue(t,"TL06",line,"require"); }
+        else { return [1,false]; }
+    } else if e[0]=="attempt" { tl_issue(t,"TL04",line,e[1]); }
+    else if pure { tl_issue(t,"TL03",line,e[0]); }
+    return [0,false];
+}
+fn tl_body(t,body) {
+    let flow=0;let stopped=false;
+    for s in body {
+        if stopped { tl_issue(t,"TL01",s[-1],s[0]);break; }
+        let step=tl_stmt(t,s);
+        flow=tl_seq(flow,step[0]);stopped=step[1];
+    }
+    return [flow,stopped];
+}
+fn tl_function(t,f) {
+    let edges={};let used={};let declared={};
+    put(t,"edges",edges);put(t,"used",used);put(t,"declared",declared);put(t,"current",f);
+    let status=tl_body(t,f["body"]);
+    for b in f["bindings"] {
+        let id=text(b[0]);let name=b[1];
+        if (b[0]<f["arity"] || has(declared,id)) && !front(name,"_") && !has(used,id) {
+            tl_issue(t,"TL02",b[2],name);
+        }
+    }
+    if front(f["name"],"test_") {
+        if status[0]!=1 { tl_issue(t,"TL05",f["line"],f["name"]); }
+        put(t,"tests",t["tests"]+1);
+    }
+    return keys(edges);
+}
+fn tl_report(st,paths,extra) {
+    let program=tool_finish(st);
+    let edges={};let reached={"main":true};let work=["main"];
+    let t={"items":[],"counts":{},"tests":0,"pure":{}};
+    for n in ["size","get","has","keys","kind","byte","slice","text","number","bytes","isutf8"] { put(t["pure"],n,true); }
+    for f in program { put(edges,f["name"],tl_function(t,f)); }
+    for name in extra {
+        require(has(edges,name) && !has(reached,name),"lint: --entry requires a distinct defined function");
+        put(reached,name,true);push(work,name);
+    }
+    while size(work)>0 {
+        for to in edges[pop(work)] {
+            if has(edges,to) && !has(reached,to) { put(reached,to,true);push(work,to); }
+        }
+    }
+    for f in program {
+        if !has(reached,f["name"]) {
+            put(t,"current",f);tl_issue(t,"TL07",f["line"],f["name"]);
+        }
+    }
+    return {"format":"bled.tool-lint/1","files":size(paths),"functions":size(program),
+        "reachable":size(reached),"entries":["main"]+extra,"tests":t["tests"],"counts":t["counts"],"findings":t["items"],
+        "clean":size(t["items"])==0,"executed":false,"modified":false,"approved":false};
+}
+fn tl_command(args) {
+    require(get(args,1,"")=="tool","lint tool FILES... | --source-dir DIR [--entry FUNCTION ...] [--strict] [--out FILE | --compare FILE]");
+    let i=2;
+    while i<size(args) && !front(args[i],"--") { i=i+1; }
+    let paths=slice(args,2,i);
+    let opts=cli_options(slice(args,i,size(args)),{"--source-dir":"maybe","--entry":"many","--out":"maybe","--compare":"maybe","--strict":"flag"});
+    if has(opts,"--source-dir") {
+        require(!paths,"lint: choose files or --source-dir");
+        paths=tool_files(opts["--source-dir"]);
+    }
+    require(size(paths)>0 && size(paths)<=4096,"lint: provide at least one tool file and at most 4096");
+    let st=tool_inputs(null);put(st,"lint",true);
+    for file in paths { tool_add(st,file,read(file),null); }
+    let report=tl_report(st,paths,get(opts,"--entry",[]));
+    stable_report(report,opts);
+    return if has(opts,"--strict") && !report["clean"] { 1 } else { 0 };
+}

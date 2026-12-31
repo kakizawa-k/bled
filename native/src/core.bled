@@ -1,0 +1,113 @@
+// Portions adapted from Blood, copyright (c) 2026 Anomaly, MIT.
+// compiler/derive/sort.blood 11-47 and std/enc/hex.blood 59-72,259-270.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef, see licenses/Blood-MIT.txt.
+// This module has no dependencies on other Bled modules.
+fn sort_within(values,indices) {
+    let n=size(indices);let a=slice(indices,0,n);let b=slice(a,0,n);
+    let width=1;
+    while width<n {
+        let lo=0;
+        while lo<n {
+            let middle=lo+width;if middle>n { middle=n; }
+            let end=middle+width;if end>n { end=n; }
+            let i=lo;let j=middle;let k=lo;
+            while k<end {
+                if j<end && (i>=middle || values[a[j]]<values[a[i]]) {
+                    put(b,k,a[j]);j=j+1;
+                } else { put(b,k,a[i]);i=i+1; }
+                k=k+1;
+            }
+            lo=end;
+        }
+        let swap1=a;a=b;b=swap1;width=width*2;
+    }
+    return a;
+}
+fn sort_order(values) {
+    let order=[];let i=0;
+    while i<size(values) { push(order,i);i=i+1; }
+    return sort_within(values,order);
+}
+fn sorted(values) {
+    require(kind(values)=="list","sorted expects a list");
+    let out=[];
+    for i in sort_order(values) { push(out,values[i]); }
+    return out;
+}
+fn reverse(xs) {
+    require(kind(xs)=="list","reverse expects a list");
+    let out=[];let i=size(xs);
+    while i>0 { i=i-1;push(out,xs[i]); }return out;
+}
+fn files(root) { return sorted(directory_entries(root)); }
+fn hex(v) {
+    let digits="0123456789abcdef";
+    let out=buffer(size(v)*2);let i=0;
+    while i<size(v) {
+        let x=byte(v,i);
+        put(out,i*2,byte(digits,x>>4));put(out,i*2+1,byte(digits,x&15));i=i+1;
+    }
+    return bytes(out);
+}
+fn hex_value(c) {
+    if c>=48 && c<=57 { return c-48; }
+    let l=c|32;
+    if l>=97 && l<=102 { return l-87; }
+    return 16;
+}
+fn unhex(s) {
+    require(size(s)%2==0,"odd hexadecimal length");
+    let out=buffer(size(s)/2);let i=0;
+    while i<size(s) {
+        let hi=hex_value(byte(s,i));let lo=hex_value(byte(s,i+1));
+        if (hi|lo)>=16 {
+            if hi<16 { i=i+1; }
+            fail("invalid hexadecimal digit at byte "+text(i));
+        }
+        put(out,i/2,(hi<<4)|lo);i=i+2;
+    }
+    return bytes(out);
+}
+fn ascii_case(s,first,delta) {
+    let out=buffer(size(s));let i=0;
+    while i<size(s) {
+        let b=byte(s,i);
+        if b>=first && b<first+26 { b=b+delta; }
+        put(out,i,b);i=i+1;
+    }
+    return bytes(out);
+}
+fn lower(s) { return ascii_case(s,65,32); }
+fn upper(s) { return ascii_case(s,97,-32); }
+fn words(s) {
+    let result=[];let i=0;
+    while i<size(s) {
+        let start=i;
+        while i<size(s) {
+            let b=byte(s,i);
+            if b==32 || (b>=9 && b<=13) { break; }i=i+1;
+        }
+        if start<i { push(result,slice(s,start,i)); }
+        i=i+1;
+    }
+    return result;
+}
+fn az(b) {
+    return (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95;
+}
+fn digit(b) { return b >= 48 && b <= 57; }
+fn space(b) { return b == 32 || b == 13 || b == 10 || b == 9; }
+fn front(a,prefix) {
+    return size(a) >= size(prefix) && slice(a,0,size(prefix)) == prefix;
+}
+fn back(a,suffix) {
+    return size(a) >= size(suffix) && slice(a,size(a)-size(suffix),size(a)) == suffix;
+}
+fn gr_ident(c) { return az(c) || digit(c); }
+fn gr_source(s) { require(size(s)<=262144,"input exceeds 256 KiB");utf8(s);return s; }
+fn gr_is_digit(s,i) { return i<size(s) && digit(byte(s,i)); }
+fn gr_digits(s,i) {
+    while gr_is_digit(s,i) { i=i+1; }
+    return i;
+}
+fn matchat(s,i,token) { return i>=0 && i+size(token)<=size(s) && sliceat(s,i,size(token))==token; }

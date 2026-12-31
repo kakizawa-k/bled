@@ -1,0 +1,90 @@
+// PE32+ construction adapted from Bled runtime/x64.py (Image.build).
+// A fixed console entry point, a single compiled u32 function, one
+// read-only import table and a zero-initialized non-executable frame.
+fn xp_align(value,m) { return ((value+m-1)/m)*m; }
+fn xp_pad(data,m) { return data+zeros(xp_align(size(data),m)-size(data)); }
+fn xp_section(name,sz,addr,count,offset,flags) {
+    require(size(name)<=8,"program: section name");
+    return name+zeros(8-size(name))+fits(sz,4)+fits(addr,4)+fits(count,4)+fits(offset,4)+zeros(12)+fits(flags,4);
+}
+fn xp_pair(a,b) { return fits(a,4)+fits(b,4); }
+fn xp_imports(addr,pdata_at,end) {
+    let names=["GetCommandLineW","GetStdHandle","WriteFile","ExitProcess"];
+    let refs={};let hints="";let pointers="";
+    for name in names {
+        put(refs,name,addr+80+size(pointers));
+        pointers=pointers+pack(addr+136+size(hints),8);
+        hints=hints+xp_pad(zeros(2)+name+"\0",2);
+    }
+    pointers=pointers+zeros(8);
+    let desc=pack(addr+40,4)+zeros(8)+xp_pair(addr+120,addr+80)+zeros(20);
+    let head=desc+pointers+pointers+"KERNEL32.dll"+zeros(4);
+    require(size(head)==136,"program: import table layout");
+    let blob=xp_pad(head+hints,8);let unwind=addr+size(blob);
+    // One RUNTIME_FUNCTION for the non-leaf entry point. Its four-byte
+    // prologue reserves 56 bytes, encoded as UWOP_ALLOC_SMALL with info 6.
+    let pdata=xp_pair(4096,4096+end)+pack(unwind,4);
+    blob=blob+unhex("0104010004620000");
+    let reloc=addr+size(blob);blob=blob+xp_pair(4096,12)+zeros(4);
+    return {"blob":blob,"refs":refs,"names":names,"unwind":pdata_at,"pdata":pdata,"reloc":reloc};
+}
+fn xp_optional(ncode,nread,ndata,read_at,total,meta) {
+    let main=fits(523,2)+pack(14,2)+xp_pair(ncode,nread)+xp_pair(ndata,4096)+pack(4096,4)+pack(5368709120,8);
+    main=main+xp_pair(4096,512)+xp_pair(6,0)+xp_pair(6,0)+xp_pair(total,512)+pack(0,4)+pack(3,2)+pack(33120,2);
+    let reserve=pack(1048576,8)+pack(4096,8);
+    main=main+reserve+reserve+xp_pair(0,16);
+    let dirs=zeros(8)+xp_pair(read_at,40)+zeros(8)+xp_pair(meta["unwind"],12)+zeros(8)+xp_pair(meta["reloc"],12);
+    dirs=dirs+zeros(48)+xp_pair(read_at+80,40)+zeros(24);
+    require(size(main)==112 && size(dirs)==128,"program: optional header size");return main+dirs;
+}
+fn xp_output(console,slots) {
+    let body=console["text"];let read_at=xp_align(4096+size(body),4096);
+    let pdata_at=read_at+4096;let ro=xp_imports(read_at,pdata_at,console["entry_end"]);let data_at=pdata_at+4096;
+    let pdata=xp_pad(ro["pdata"],512);require(size(ro["blob"])<=4096,"program: import page");
+    let table=ro["refs"];put(table,"frame",data_at);put(table,"output",data_at+slots*4);
+    let space=slots*4+256;let total=xp_align(data_at+space,4096);
+    let code=buffer(size(body));copybytes(code,0,body,0,size(body));
+    for ref in console["outside"] {
+        let at=ref[0];let rva=table[ref[1]];
+        require(at+4<=console["offset"] && rva>=read_at && rva<data_at+space,"program: reference bounds");
+        copybytes(code,at,pack(rva-4096-at-4,4),0,4);
+    }
+    let text_raw=xp_pad(bytes(code),512);let ro_raw=xp_pad(ro["blob"],512);
+    let head="MZ"+zeros(58)+pack(64,4)+"PE\0\0"+fits(34404,2)+pack(4,2)+zeros(12)+pack(240,2)+pack(34,2);
+    head=head+xp_optional(size(text_raw),size(ro_raw)+size(pdata),space,read_at,total,ro);
+    head=head+xp_section(".text",size(body),4096,size(text_raw),512,1610612768);
+    head=head+xp_section(".rdata",size(ro["blob"]),read_at,size(ro_raw),512+size(text_raw),1073741888);
+    head=head+xp_section(".pdata",size(ro["pdata"]),pdata_at,size(pdata),512+size(text_raw)+size(ro_raw),1073741888);
+    head=head+xp_section(".bss",space,data_at,0,0,3221225600);
+    require(size(head)==488,"program: PE header size");
+    let raw=xp_pad(head,512)+text_raw+ro_raw+pdata;
+    return {"image":raw,"imports":ro["names"],"text":size(body),"code_at":512+console["offset"],"memory":total,"scratch":space};
+}
+fn xp_command(args) {
+    if size(args)>=6 && args[1]=="wasm32" { return wb_command(args); }
+    require(size(args)>=6 && has(["win64","linux64"],args[1]),"program win64|linux64|wasm32 FILE.blib FUNCTION [--fuel N] --out NEW_DIR | --compare DIR");
+    let opts=cli_options(slice(args,4,size(args)),{"--fuel":"maybe","--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--out")!=has(opts,"--compare"),"program: choose --out or --compare");
+    let fuel=bl_int(get(opts,"--fuel","1000000"),30000000,"program: ");
+    let mode=has(opts,"--compare");let folder=get(opts,"--compare",get(opts,"--out",""));
+    require(size(folder)>0 && (mode || !exists(folder)),"program: expected a new folder");
+    let source=scan_local(args[2]);require(back(source,".blib") && pathpart(source,"kind")=="file" && pathpart(source,"length")<=1048576,
+        "program: expected .blib source up to 1 MiB");
+    let bundle=xa_project(read(source),bl_ident(args[3],"program: "),args[1]);
+    let info=bundle[0];let products=bundle[1];let elf=args[1]=="linux64";
+    let obj=products[if elf { "module.o" } else { "module.obj" }];
+    let length=if elf { xe_object_check(obj,info["symbol"]) } else { xa_coff_check(obj,info["symbol"]) };
+    let body=sliceat(obj,64,length);
+    let console=if elf { xl_console(body,info,fuel) } else { xc_console(body,info,fuel) };
+    let layout=if elf { xe_program(console,info["words"]) } else { xp_output(console,info["words"]) };
+    let raw=layout["image"];del(layout,"image");
+    require(sliceat(raw,layout["code_at"],size(body))==body,"program: linked arithmetic object changed");
+    put(layout,"sha256",fingerprint(raw));put(layout,"fuel",fuel);put(layout,"bytes",size(raw));
+    put(layout,"format","bled.console/1");put(layout,"function",info["name"]);put(layout,"inputs",info["inputs"]);
+    put(layout,"outputs",info["outputs"]);put(layout,"object_sha256",info["object_sha256"]);put(layout,"approved",false);
+    put(products,if elf { "program" } else { "program.exe" },raw);put(products,"program.json",dump(layout)+"\n");
+    if !mode {
+        mkdir(folder);for name in sorted(keys(products)) { write(folder+"/"+name,products[name]); }
+    }
+    native_compare(products,folder);put(layout,"matched",true);put(layout,"compared",mode);print(dump(layout));return 0;
+}

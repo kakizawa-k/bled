@@ -1,0 +1,121 @@
+// Typed Lua transport. Compare each captured item with a Bled value as we
+// parse it. No Lua evaluation, lossy JSON table conversion or float coercion.
+fn lq_hex(v,short1) {
+    let bits=unpack(floatbytes(v),0,8);let e=(bits>>52)&2047;let mantissa=bits&4503599627370495;
+    require(e!=2047,"frames: nonfinite number");
+    let sign=if bits<0 { "-" } else { "" };
+    let lead=if e==0 { "0x0" } else { "0x1" };
+    let exp=if e==0 { -1022 } else { e-1023 };
+    let ds="0123456789abcdef";let frac="";let i=48;
+    while i>=0 { frac=frac+ds[(mantissa>>i)&15];i=i-4; }
+    if e==0 && mantissa==0 { exp=0;frac="0"; }
+    if short1 { while back(frac,"0") { frac=slice(frac,0,-1); } }
+    if size(frac) { frac="."+frac; }
+    return sign+lead+frac+"p"+(if exp<0 { "" } else { "+" })+text(exp);
+}
+fn lq_write(b,v,depth) {
+    require(depth<=32,"frames: nesting limit");
+    let k=kind(v);
+    if v==null { append(b,"n"); }
+    else if k=="bool" { append(b,if v { "t" } else { "f" }); }
+    else if k=="int" { append(b,"i"+text(v)+":"); }
+    else if k=="float" { append(b,"d"+lq_hex(v,false)+":"); }
+    else if k=="str" { append(b,"s"+text(size(v))+":");append(b,v); }
+    else if k=="list" {
+        append(b,"a"+text(size(v))+":");for x in v { lq_write(b,x,depth+1); }
+    } else {
+        require(k=="map","frames: unknown type");append(b,"o"+text(size(v))+":");
+        for key in keys(v) { lq_write(b,key,depth+1);lq_write(b,v[key],depth+1); }
+    }
+    require(size(b)<=131072,"frames: input length");return 0;
+}
+fn lq_pack(v) { let b=buffer(0);lq_write(b,v,0);return bytes(b); }
+fn lq_tag(st) {
+    let i=st["at"];let raw=st["raw"];require(i<size(raw),"frames: truncated tag");
+    put(st,"at",i+1);return raw[i];
+}
+fn lq_field(st) {
+    let i=st["at"];let raw=st["raw"];let start=i;
+    while i<size(raw) && i-start<=32 && byte(raw,i)!=58 { i=i+1; }
+    require(i>start && i-start<=32 && i<size(raw) && byte(raw,i)==58,"frames: invalid field");
+    put(st,"at",i+1);return slice(raw,start,i);
+}
+fn lq_text(st) {
+    let ds=lq_field(st);let n=0;let i=0;
+    while i<size(ds) {
+        let b=byte(ds,i);require(digit(b) && n<=104857,"frames: invalid length");n=n*10+b-48;i=i+1;
+    }
+    let start=st["at"];let raw=st["raw"];
+    require(text(n)==ds && n<=size(raw)-start,"frames: out of bounds");
+    let value=slice(raw,start,start+n);require(isutf8(value),"frames: broken UTF-8");
+    put(st,"at",start+n);return value;
+}
+fn lq_match(st,v,depth) {
+    require(depth<=32,"frames: nesting limit");
+    let tag=lq_tag(st);let k=kind(v);
+    if v==null { require(tag=="n","frames: null differs"); }
+    else if k=="bool" { require(tag==(if v { "t" } else { "f" }),"frames: boolean differs"); }
+    else if k=="int" { require(tag=="i" && lq_field(st)==text(v),"frames: integer differs"); }
+    else if k=="float" {
+        require(tag=="d","frames: expected a float");let data=lower(lq_field(st));
+        require(data==lq_hex(v,true) || data==lq_hex(v,false),"frames: hexadecimal float differs");
+    } else if k=="str" { require(tag=="s" && lq_text(st)==v,"frames: string differs"); }
+    else if k=="list" {
+        require(tag=="a" && lq_field(st)==text(size(v)),"frames: array length differs");
+        for x in v { lq_match(st,x,depth+1); }
+    } else {
+        require(k=="map" && tag=="o" && lq_field(st)==text(size(v)),"frames: map length differs");
+        let seen={};let i=0;
+        while i<size(v) {
+            require(depth<32 && lq_tag(st)=="s","frames: map key type");let key=lq_text(st);
+            require(has(v,key) && !has(seen,key),"frames: unknown or duplicate key");put(seen,key,true);
+            lq_match(st,v[key],depth+1);i=i+1;
+        }
+    }
+    return true;
+}
+fn lq_check(raw,expected) {
+    require(kind(raw)=="str" && size(raw)<=1048576,"frames: capture size");
+    let st={"raw":raw,"at":0};lq_match(st,expected,0);
+    require(st["at"]==size(raw),"frames: extra bytes");return true;
+}
+fn lq_amount(s) {
+    let neg=front(s,"-");let i=flag(neg || front(s,"+"));let total=0;
+    require(i<size(s),"frames: missing digits");
+    while i<size(s) {
+        let c=byte(s,i);require(digit(c),"frames: invalid digits");
+        if total<=2147483647 { total=small(2147483648,total*10+c-48); }i=i+1;
+    }
+    return if neg { 0-total } else { total };
+}
+fn lq_controls() {
+    let meta={"map":{},"array":[],"null":null,"string":"f:a:\0🏁",
+        "mixed":[decimal("-0.0"),decimal("1.0"),decimal("0.1"),true,null]};
+    let sample=[{"id":"2","amount":9,"metadata":meta},{"id":"10","amount":8},{"id":"absent"},{"id":"null","amount":null}];
+    let xs=[[],sample+[sample[0]]];let expected=[[],[sample[0],sample[1],sample[0]]];
+    let raw=lq_pack(expected);
+    require(has(raw,"d-0x0.0p+0:") && has(raw,"d0x1.999999999999ap-4:") &&
+        has(raw,"d0x1.0000000000000p+0:") && has(raw,"s9:f:a:\0🏁"),"frames: unexpected encoding");
+    let p={"kind":"filter-rows","target":"lua","settings":{"n":7,"op":">="},"inputs":xs,
+        "stream":replace(replace(raw,"d0x1.0000000000000p+0:","d0x1p+0:"),"d-0x0.0p+0:","d-0x0p+0:")};
+    let r=rk_request(p);
+    require(iu_equal(r["values"],expected) && r["stream_checked"] && lq_check(r["inputs"],xs),"frames: round trip");
+    require(lq_check("o2:s1:bi1:s1:at",{"a":true,"b":1}),"frames: map order");
+    let lines=["zero -000","positive +009","big 9999999999999999999999","negative -9999999999999999999999"];
+    let row=rk_request({"kind":"awk","target":"lua","settings":{"op":">=","n":0,"fieldno":2,"printno":1},"inputs":[lines]});
+    require(row["values"]==[["zero","positive","big"]],"frames: signed comparison");
+    let n=0;
+    for pair in [["",null],["N",null],["tt",true],["i1:",true],["f",0],["i01:",1],["d0x1p+0:",1],
+        ["i1:",decimal("1.0")],["d0x0p+0:",decimal("-0.0")],["dinfinity:",decimal("1.0")],
+        ["s1:🏁","🏁"],["s4:ab","ab"],["s-1:",""],["s00:",""],["s9",""],["a1:",[]],["o0:",[]],
+        ["a0:",{}],["o1:i0:f",{"0":false}],["o2:s1:ats1:af",{"a":true,"b":false}],
+        ["o1:s1:at",{"b":true}],["a2:tn",[null,true]],["s99999999999999:",null]] {
+        let trial=attempt lq_check(pair[0],pair[1]);require(!trial["ok"],"frames: malformed capture accepted");n=n+1;
+    }
+    let nesting=null;let i=0;
+    while i<32 { nesting=[nesting];i=i+1; }
+    require(lq_check(lq_pack(nesting),nesting),"frames: depth 32");
+    let too_deep=attempt lq_pack([nesting]);let long1=attempt lq_pack(zeros(131065));
+    require(!too_deep["ok"] && !long1["ok"] && size(lq_pack(zeros(131064)))==131072,"frames: limits");
+    return n+2;
+}

@@ -1,0 +1,44 @@
+// Build the bootstrap translator from Bled declarations. Its call graph
+// starts at the bootstrap's main, not the normal application driver.
+// Every referenced definition must have exactly the declared arity,
+// including calls inside conditional and attempt expressions.
+fn seed_program(root) {
+    let src=scan_local(root+"/src");
+    require(pathpart(src,"kind")=="directory","seed: missing source directory");
+    let paths=tool_files(src);
+    require(size(paths)>0 && size(paths)<=1024,"seed: source count");
+    let files1=[];let ignored=0;
+    for path in paths {
+        if back(path,"/driver.bled") || back(path,"/embedded.bled") { ignored=ignored+1; }
+        else { push(files1,path); }
+    }
+    require(ignored==2,"seed: compiler entry files differ");
+    push(files1,root+"/bootstrap/noassets.bled");
+    push(files1,root+"/bootstrap/single.bled");
+    let input=tool_inputs(null);let bodies={};
+    for p in files1 { tool_add(input,p,sv_path(p,8388608-input["total"]),bodies); }
+    let definitions={};
+    for f in input["program"] { put(definitions,f["name"],f); }
+    let todo=["main"];let chosen={"main":true};
+    while size(todo)>0 {
+        let key=pop(todo);
+        require(has(definitions,key),"seed: definition missing "+key);
+        for call in definitions[key]["calls"] {
+            let name=call[0];
+            require(has(input["names"],name),call[2]+" seed: unknown function "+name);
+            require(input["names"][name]==call[1],call[2]+" seed: wrong arity "+name);
+            if !has(input["host"],name) && !has(chosen,name) {
+                put(chosen,name,true);push(todo,name);
+            }
+        }
+    }
+    let out=buffer(0);
+    for name in sorted(keys(chosen)) {
+        require(has(bodies,name),"seed: no function text for "+name);
+        append(out,bodies[name]);append(out,"\n");
+    }
+    let stage=tool_inputs(null);tool_add(stage,"bootstrap.bled",bytes(out),null);
+    let verified=tool_finish(stage);
+    require(size(chosen)==size(verified),"seed: declaration count changed");
+    return verified;
+}

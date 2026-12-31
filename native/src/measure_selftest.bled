@@ -1,0 +1,82 @@
+// Extra measurement self-tests use public data created in memory.
+// No private input or existing partition file is opened.
+fn msl_hashes(files1) {
+    let ids={};
+    for name in keys(files1) { put(ids,name,fingerprint(me_norm(name,files1[name]))); }
+    return ids;
+}
+fn msl_freeze() {
+    let old=msl_hashes({"a.bled":"1\n","b.bled":"1\n"});
+    let equal=msl_hashes({"b.bled":"1\r\n","a.bled":"1\r\n"});
+    let new1=msl_hashes({"a.bled":"2\n","c.bled":"3\n"});
+    let info=me_diff(old,new1);
+    require(me_total(old)==me_total(equal) && me_diff(old,equal)["ok"] &&
+        me_total(old)!=me_total(new1) &&
+        info=={"changed":["a.bled"],"missing":["b.bled"],"added":["c.bled"],"ok":false},
+        "measurement checks: change detection");
+    require(me_norm("bundle.bin","1\r\n")=="1\r\n","measurement checks: binary text normalization");
+    return info;
+}
+fn msl_once(sample) {
+    require(sample["sealed_used"]==null,"measurement checks: repeated synthetic read");
+    put(sample,"sealed_used","selftest");
+    return clone(sample["groups"]["sealed"]);
+}
+fn msl_split() {
+    let items=[];let reverse1=[];let n=0;
+    while n<100 {
+        let id="case"+slice(text(1000+n),1,4);push(items,id);reverse1=[id]+reverse1;n=n+1;
+    }
+    let a=ms_assign({"items":items},20261201);let b=ms_assign({"items":reverse1},20261201);
+    let c=ms_assign({"items":items},7);let g=a["groups"];let all=g["seen"]+g["blind"]+g["sealed"];
+    require(a==b && g!=c["groups"] && sorted(all)==items && size(unique(all))==100 &&
+        a["n"]=={"seen":60,"blind":20,"sealed":20},"measurement checks: deterministic split");
+    let before=fingerprint(dump(g));let once=msl_once(a);let twice=attempt msl_once(a);
+    require(once==b["groups"]["sealed"] && !twice["ok"] && has(twice["error"],"repeated synthetic read"),
+        "measurement checks: duplicate synthetic read");
+    put(once,0,"edited");
+    require(fingerprint(dump(a["groups"]))==before,"measurement checks: shared sample");
+    return {"counts":a["n"],"sha256":before,"duplicate_refused":true,"in_memory_only":true,"private_input":false};
+}
+fn msl_lines() {
+    let opts=[{"name":"X1","place":"example","check":"sort","slow":true},
+        {"name":"X2","place":"example","check":"pending"}];
+    let quick=me_run(opts,{},5,true,[]);
+    let needs=[{"name":"X0","place":"example","check":"pending","require":true},
+        {"name":"X3","place":"example","check":"sort"}];
+    let stopped=me_run(needs,{},5,false,[]);
+    let a=me_index(quick);let b=me_index(stopped);
+    require(a["levels"]=={"X1":"INFO","X2":"FAIL"} && a["partial"] && quick["skipped"]==1 &&
+        quick["counts"]["PASS"]==0 && quick["counts"]["FAIL"]==1 &&
+        b["levels"]=={"X0":"FAIL","X3":"FAIL"} && stopped["records"][2]["msg"]=="precondition failed" &&
+        stopped["counts"]["PASS"]==0 && stopped["counts"]["FAIL"]==2,
+        "measurement checks: skipped or blocked line passed");
+    return {"skipped":1,"not_implemented":1,"blocked":1,"false_passes":0};
+}
+fn msl_report(seed,subject) {
+    let groups=mst_cases(ms_random(seed));let report=me_result(seed,false,[]);let n=0;
+    for g in groups {
+        n=n+1;let ok=mst_one(g,n,subject,0);
+        me_push(report,if ok { "PASS" } else { "FAIL" },"S"+text(n),"sort","public");
+    }
+    // This comparison uses S1..S5. Exclude S6 explicitly so the report
+    // cannot be mistaken for a complete large-input comparison.
+    me_push(report,"INFO","S6","skipped","public");put(report,"skipped",1);put(report,"partial",true);
+    return report;
+}
+fn msl_compare() {
+    let first=msl_report(5,0);let changed=msl_report(6,4);let copy=msl_report(5,0);
+    let delta=me_compare(first,changed);let same=me_compare(first,copy);
+    require(delta["differences"]==[{"name":"S3","declared":"PASS","other":"FAIL"}] &&
+        !delta["same_seed"] && !delta["comparable_match"] && same["same_seed"] && same["differences"]==[] &&
+        same["partial"] && !same["comparable_match"] && first==copy,"measurement checks: comparison");
+    let bad=clone(first);put(bad["counts"],"PASS",6);
+    let error=attempt me_compare(first,bad);
+    require(!error["ok"] && has(error["error"],"inconsistent counts"),"measurement checks: false totals");
+    return {"changed":"S3","same_seed":true,"false_total_refused":true,"partial":true};
+}
+fn msl_run() {
+    return {"format":"bled.measure-checks/1","files":msl_freeze(),"partition":msl_split(),
+        "verdicts":msl_lines(),"comparison":msl_compare(),"processes":0,"approved":false,
+        "python_required":false,"independently_verified":false};
+}

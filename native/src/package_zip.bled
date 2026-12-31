@@ -1,0 +1,85 @@
+// Stored-entry layout and two-pass sizing adapted from Blood pkg/zip/zip.blood
+// lines 517-638, write_local_buf, write_central_buf and Archive.to_bytes.
+// Copyright (c) 2026 Anomaly, MIT, see licenses/Blood-MIT.txt.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Bled emits a small closed subset with fixed dates, no extra fields,
+// exact file permissions and a canonical order. No extraction or execution.
+fn zip_name(name) {
+    require(size(name)>0 && size(name)<=224,"package: file name length");
+    let parts=[];let i=0;
+    while i<size(name) {
+        let end=find(name,"/",i);if end<0 { end=size(name); }
+        require(end>i && end-i<=96 && (name[i]!="." || name=="Bled-source/native/single/.gitattributes") && name[end-1]!=".","package: invalid path element");
+        let component=slice(name,i,end);let j=0;
+        while j<size(component) {
+            let c=byte(component,j);
+            require(gr_ident(c) || c==45 || c==46,"package: invalid file name");
+            j=j+1;
+        }
+        let dot=find(component,".",0);if dot<0 { dot=size(component); }
+        let base=upper(slice(component,0,dot));
+        require(!has(["CON","PRN","AUX","NUL"],base),"package: reserved file name");
+        if size(base)==4 && digit(byte(base,3)) {
+            require(!has(["COM","LPT"],slice(base,0,3)),"package: device file name");
+        }
+        push(parts,component);i=end+1;
+    }
+    require(!back(name,"/") && size(parts)>=2 && size(parts)<=8,"package: path depth");
+    return parts;
+}
+fn zip_unique(state,name) {
+    let parts=zip_name(name);let names=state["names"];let dirs=state["dirs"];
+    let path="";
+    for part in parts {
+        if path!="" { path=path+"/"; }
+        path=path+part;
+        let lower1=lower(path);
+        require(!has(names,lower1),"package: duplicate file or file prefix");
+        if path==name {
+            require(!has(dirs,lower1),"package: file overlaps directory");
+            put(names,lower1,name);
+        } else {
+            require(get(dirs,lower1,path)==path,"package: directory case differs");
+            put(dirs,lower1,path);
+        }
+    }
+    return parts[0];
+}
+fn zip_mode(name) {
+    if has(["Bled-start/bin/bledc.exe","Bled-start-linux/bin/bledc","Bled-start/bin/bled-dev.exe","Bled-start-linux/bin/bled-dev"],name) { return 33261; }
+    if has(["Bled-dev/bin/bledc.exe","Bled-dev-linux/bin/bledc","Bled-dev/bin/bled-dev.exe","Bled-dev-linux/bin/bled-dev"],name) { return 33261; }
+    if has(["Bled-native/bin/bledc.exe","Bled-native-linux/bin/bledc","Bled-executable/bled-app.exe","Bled-executable-linux/bled-app"],name) { return 33261; }
+    if has(["Bled-core/bin/bledc-core.exe","Bled-core-linux/bin/bledc-core","Bled-program/bled-app.exe","Bled-program-linux/bled-app"],name) { return 33261; }
+    if name=="Bled-words-linux/bin/bledc-words" || name=="Bled-words/bin/bledc-words.exe" { return 33261; }
+    return 33188;
+}
+fn zip_sizes(entries) {
+    require(size(entries)>=1 && size(entries)<=2048,"package: entry count");
+    let state={"names":{},"dirs":{}};let local=0;let central=0;let prefix="";
+    for name in ordered_copy(keys(entries)) {
+        let root=zip_unique(state,name);
+        if prefix=="" { prefix=root; }
+        require(root==prefix,"package: multiple roots");
+        let data=entries[name];require(kind(data)=="str" && size(data)<=16777216,"package: member limit");
+        local=local+30+size(name)+size(data);central=central+46+size(name);
+        require(local+central+22<=33554432,"package: archive size limit");
+    }
+    return [local,central,prefix];
+}
+fn zip_build(entries) {
+    let limits=zip_sizes(entries);let rows=ordered_copy(keys(entries));
+    let table=zip_crc_tables();let out=buffer(0);let directory=buffer(0);
+    for name in rows {
+        let payload=entries[name];let n=size(payload);let offset=size(out);
+        let crc=zip_crc(payload,table);
+        // Version 2.0, UTF-8 names, stored, 1980-01-01 at 00:00:00.
+        let fields=pack(20,2)+pack(2048,2)+zeros(4)+pack(33,2)+pack(crc,4)+pack(n,4)+pack(n,4)+pack(size(name),2)+zeros(2);
+        append(out,pack(67324752,4)+fields+name);append(out,payload);
+        append(directory,pack(33639248,4)+pack(788,2)+fields+zeros(6)+pack(zip_mode(name)<<16,4)+pack(offset,4)+name);
+    }
+    require(size(out)==limits[0] && size(directory)==limits[1],"package: internal directory size");
+    append(out,bytes(directory));let count=pack(size(rows),2);
+    append(out,pack(101010256,4)+zeros(4)+count+count+pack(limits[1],4)+pack(limits[0],4)+zeros(2));
+    require(size(out)==limits[0]+limits[1]+22,"package: invalid total length");
+    return bytes(out);
+}

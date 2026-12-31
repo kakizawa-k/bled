@@ -1,0 +1,91 @@
+// Export a canonical offline request from a public Bled case, then feed the
+// wire image through the same incremental path used by the standalone tool.
+fn hw_encode(req) {
+    require(kind(req)=="map" && subset(keys(req),["method","path","body","ticket","headers"]),"http: unexpected request field");
+    let env=request_env(req);
+    require(nonempty_set(env["4"],"ABCDEFGHIJKLMNOPQRSTUVWXYZ") && size(env["4"])<=15,"http: method");
+    hw_target(env["0"]);
+    let known={};
+    for name in keys(get(req,"headers",{})) {
+        let k=lower(name);
+        require(has(["x-bled-idem","idempotency-key","x-forwarded-for","content-type"],k),"http: unsupported fixture header");
+        if k=="idempotency-key" { k="x-bled-idem"; }
+        require(!has(known,k),"http: duplicate fixture header");put(known,k,true);
+    }
+    let head=env["4"]+" "+env["0"]+" HTTP/1.1\r\nHost: bled.test\r\nConnection: close\r\n";
+    for p in [["1","X-Bled-Ticket"],["3","X-Bled-Idem"],["5","Content-Type"],["6","X-Forwarded-For"]] {
+        if has(env,p[0]) {
+            let value=env[p[0]];require(hw_field(value) && hw_trim(value)==value,"http: malformed fixture header");
+            head=head+p[1]+": "+value+"\r\n";
+        }
+    }
+    let body=get(env,"2","");if has(env,"2") { head=head+"Content-Length: "+text(size(body))+"\r\n"; }
+    require(size(body)<=262144 && size(head)<=8190,"http: request size limit");
+    let raw=head+"\r\n"+body;let parsed=hw_single(raw);
+    require(parsed["status"]==0 && request_env(parsed["request"])==env,"http: input does not round trip");
+    return raw;
+}
+fn hw_replay(project,cases,chunk,fuel) {
+    require(kind(cases)=="list" && size(cases)>0 && size(cases)<=4096,"http: expected 1..4096 public cases");
+    require(kind(chunk)=="int" && chunk>=1 && chunk<=270336,"http: chunk size");
+    let count=0;let calls=0;let steps=0;let received=0;let sent=0;let results={};
+    for item in cases {
+        require(kind(item)=="map" && has(item,"request"),"http: missing request");
+        let raw=hw_encode(item["request"]);let buf=hw_fresh();let f=null;let off=0;
+        received=received+size(raw);
+        require(received<=8388608 && count+(size(raw)+chunk-1)/chunk<=131072,"http: wire replay limit");
+        while off<size(raw) {
+            let next=small(size(raw),off+chunk);
+            require(f==null,"http: parser accepted a partial request");
+            f=hw_feed(buf,slice(raw,off,next));count=count+1;off=next;
+        }
+        require(f!=null && f["bytes"]==size(raw) && f["status"]==0,"http: incomplete fixture");
+        let db=get(item,"db",{});let out=hw_apply(project,f,db,fuel,true);
+        let expected=run_case(project,item["request"],db,get(item,"id",null),fuel,true);
+        verify_case(project,item,expected);
+        require(out[2]==expected,"http: selected operation or result differs from the JSON case");
+        require(out[0]["stop"]==0 && expected["status"]==out[0]["status"],"http: mock failed or invalid status");
+        let key=text(out[0]["status"]);put(results,key,get(results,key,0)+1);
+        calls=calls+out[0]["db_calls"];steps=steps+out[0]["fuel_used"];sent=sent+size(out[1]);
+    }
+    return {"cases":size(cases),"parts":count,"calls":calls,"instructions":steps,"received":received,
+        "sent":sent,"statuses":results,"matched":true,"mock":true,"network":false,"approved":false};
+}
+fn hw_save(meta,data,opts) {
+    let mode=has(opts,"--compare");
+    require(has(opts,"--out")!=mode,"http: choose --out or --compare");
+    let target=scan_local(get(opts,"--out",get(opts,"--compare","")));
+    if mode {
+        require(pathpart(target,"kind")=="file","http: regular file required");compare_blob(target,data);
+    } else {
+        require(!exists(target),"http: new output required");write(target,data);
+    }
+    put(meta,"compared",mode);put(meta,"bytes",size(data));put(meta,"matched",true);
+    print(dump(meta));return 0;
+}
+fn hw_command(args) {
+    if size(args)>=3 && args[1]=="rate" { return rb_command(args[2],slice(args,3,size(args))); }
+    require(size(args)>=5,"http rate PLAN.json | encode REQUEST.json | run PROJECT --request FILE.http | replay PROJECT --cases FILE.json | events PROJECT --events FILE.json");
+    let params=slice(args,3,size(args));let mode=args[1];
+    if mode=="encode" {
+        let opts=cli_options(params,{"--out":"maybe","--compare":"maybe"});
+        let raw=hw_encode(loadjson(args[2]));
+        return hw_save({"mock":true,"network":false,"approved":false},raw,opts);
+    }
+    if mode=="replay" {
+        let opts=cli_options(params,{"--cases":"one","--chunk":"maybe","--fuel":"maybe"});
+        let fuel=number(get(opts,"--fuel","30000000"));let chunk=number(get(opts,"--chunk","16384"));
+        print(dump(hw_replay(compile_folder(args[2]),loadjson(opts["--cases"]),chunk,fuel)));return 0;
+    }
+    if mode=="events" { return he_command(args[2],params); }
+    require(mode=="run","http: expected encode, run, replay, rate or events");
+    let opts=cli_options(params,{"--request":"one","--db":"maybe","--fuel":"maybe","--out":"maybe","--compare":"maybe"});
+    let db={};if has(opts,"--db") { db=loadjson(opts["--db"]); }
+    let fuel=number(get(opts,"--fuel","30000000"));let path=scan_local(opts["--request"]);
+    require(fuel>=0 && fuel<=30000000 && pathpart(path,"kind")=="file" && pathpart(path,"length")<=1048576,
+        "http: expected a regular input up to 1 MiB and 0..30000000 fuel");
+    let project=compile_folder(args[2]);let out=hw_execute(project,hw_single(read(path)),db,fuel);
+    if has(opts,"--out") || has(opts,"--compare") { hw_save(out[0],out[1],opts); }
+    else { print(dump(hw_visible(out))); }
+    if !out[0]["request_ok"] || out[0]["stop"]!=0 { return 3; }return 0;
+}

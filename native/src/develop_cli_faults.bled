@@ -1,0 +1,91 @@
+// Real compiler invocations for the old public command tests.
+// Only the fixed plan supplies argument vectors, files and destinations.
+fn acp_plan() {
+    let src="@/inputs/good";let emitted="@/emitted";let figs="@/inputs/figures";let lib="@/inputs/lib.blex";
+    let build=["chain","build",src,"--emitted",emitted];
+    let complete=build+["--figures",figs,"--lib",lib];
+    let demo=["demo","--no-db","--example","notes"];
+    return [
+        ["compiler",["emit","--all",src,"--out",emitted],0,"emit",{"operations":6,"files":13,"verified":true,"created":true,"approved":false}],
+        ["compiler",["emit","--all",src,"--compare",emitted],0,"emit_compare",{"operations":6,"verified":true,"created":false}],
+        ["compiler",["emit","--all","@/inputs/missing","--out","@/no_flow"],2,"no_flow","no op_x.flow.json next to the contract"],
+        ["compiler",build+["--lib",lib,"--out","@/no_figures"],1,"no_figures","whole figures absent:"],
+        ["compiler",build+["--lib","@/inputs/bad.blex","--figures",figs,"--out","@/bad_lib"],1,"bad_lib","differs from the one built from this package's source"],
+        ["compiler",["chain","build","@/inputs/duplicate","--figures",figs,"--lib",lib,"--out","@/duplicate"],1,"duplicate","not one-to-one"],
+        ["compiler",complete+["--out","@/candidate"],0,"candidate",{"operations":6,"created":true,"signed":false,"approved":false,"external_lib_compared":true}],
+        ["compiler",complete+["--compare","@/candidate"],0,"candidate_again",{"operations":6,"created":false,"signed":false,"approved":false}],
+        ["compiler",["emit","--all",src,"--out","@/empty","--legacy-output"],0,"compat",["emitted 6 mouth(s)"]],
+        ["compiler",["emit","--all",src,"--out","@/empty","--legacy-output"],2,"filled","empty output directory required"],
+        ["compiler",["emit","--all","@/inputs/missing","--out","@/no_compat","--legacy-output"],2,"no_compat","no op_x.flow.json next to it"],
+        ["compiler",["emit","--all",src,"--compare","@/empty"],0,"compat_compare",{"operations":6,"verified":true,"created":false}],
+        ["compiler",demo+["--lang","en"],0,"demo",["tampered bundle refused: yes","differing: 0"]],
+        ["compiler",demo+["--root","@/inputs/wrong","--json"],2,"wrong","reference library or bundle mismatch"],
+        ["compiler",demo+["--json"],0,"demo_again",{"operations":6,"cases":18,"calls":40,"tampered_bundle_refused":true,"differing":0,"matched":true,"approved":false}],
+        ["compiler",["demo","--no-db","--example","tickets","--json"],0,"tickets",{"operations":14,"cases":56,"tampered_bundle_refused":true,"differing":0,"matched":true,"approved":false}],
+        ["compiler",["chain","build",src,"--bad-flag"],2,"bad_option","unknown option"]
+    ];
+}
+fn acp_inputs(root,p) {
+    let paths=sample_path(root,"notes");let spec=sv_json(paths["reference"],33554432);
+    let ref=spec["notes"]["artifacts"];let digest=ref["bundle.bin"];
+    require(fingerprint(p["bundle"]["binary"])==digest,"CLI faults: invalid sample");
+    put(ref,"bundle.bin",(if front(digest,"0") { "1" } else { "0" })+slice(digest,1,size(digest)));
+    let inputs={"wrong/tests/reference.json":dump(spec),"wrong/tests/notes.cases.json":sv_path(paths["cases"],33554432),
+        "wrong/examples/notes.bled":svc_write(p),"lib.blex":p["library"]["binary"],
+        "bad.blex":"BLIB-not-the-library","missing/op_x.contract.json":dump(p["entries"][0]["contract"])};
+    let emitted=op_files(p["entries"],p["library"]);let first=p["entries"][0]["id"];
+    for op in p["entries"] {
+        for key in ["contract","flow"] {
+            let file=op["id"]+"."+key+".json";let raw=dump(op[key]);
+            put(inputs,"good/"+file,raw);put(inputs,"duplicate/"+file,raw);
+        }
+    }
+    for key in keys(emitted) { put(inputs,"duplicate/"+key,emitted[key]); }
+    for ext in [".contract.json",".flow.json",".exprno.json",".mouth.blex"] {
+        put(inputs,"duplicate/zz_copy"+ext,inputs["duplicate/"+first+ext]);
+    }
+    for key in keys(p["figures"]) { put(inputs,"figures/"+key+".json",dump(p["figures"][key])+"\n"); }
+    return inputs;
+}
+fn acp_once(out,err,reason) {
+    require(size(out)==0 && size(split(err,reason))==2,"CLI faults: expected one rejection "+reason);
+}
+fn acp_verify(path,plan,p,inputs) {
+    probe_preflight(path,plan);dk_store(inputs,path+"/inputs",true);
+    require(files(path)==["candidate","emitted","empty","inputs","logs"],"CLI faults: unexpected output directory");
+    let checks=[];let success=0;let refused=0;let i=0;
+    for row in plan {
+        let stem=path+"/logs/"+text(i);let out=sv_path(stem+".out",1048576);let err=sv_path(stem+".err",1048576);
+        if row[2]==0 {
+            require(err=="","CLI faults: unexpected error "+row[3]);workflow_assert(out,row[4],text(i),p);success=success+1;
+        } else {
+            acp_once(out,err,row[4]);refused=refused+1;
+            require(!exists(path+"/"+row[3]),"CLI faults: output on refusal "+row[3]);
+        }
+        push(checks,[row[3],row[2],fingerprint(out),fingerprint(err)]);i=i+1;
+    }
+    require(i==17 && success==9 && refused==8,"CLI faults: plan changed");
+    let expected=op_files(p["entries"],p["library"]);
+    op_validate_files(path+"/emitted",expected,true);op_validate_files(path+"/empty",expected,true);
+    put(p,"world_bytes",inputs["figures/world.json"]);let data=st_generate("memory",p,false);
+    st_check(path+"/candidate",data,true);
+    let bad=attempt acp_once("","missing missing","missing");let none=attempt acp_once("","","missing");
+    let trap={"matched":true};let trap2={"matched":false};
+    require(!bad["ok"] && !none["ok"] && demo_status(trap,false)==1 && demo_status(trap2,true)==1 &&
+        !has(trap,"tampered_bundle_refused") && !has(trap2,"differing"),"CLI faults: negative controls");
+    return {"format":"bled.cli-faults/1","actions":i,"positive":success,"refused":refused,
+        "checks":checks,"negative_controls":4,"passed":true,"python_required":false,"signed":false,
+        "approved":false,"external_db":false,"independently_verified":false};
+}
+fn acp_command(args) {
+    require((size(args)==5 || (size(args)==7 && args[5]=="--root")) && has(["--out","--verify"],args[3]),
+        "dev cli-faults TARGET --out NEW_DIR | --verify DIR");
+    dk_mode(args[2]);let path=scan_local(args[4]);let root=scan_local(get(args,6,"."));let plan=acp_plan();
+    let p=compile_folder(sample_path(root,"notes")["source"]);let data=acp_inputs(root,p);
+    if args[3]=="--out" {
+        require(!exists(path),"CLI faults: use a new directory");mkdir(path);
+        dk_store(data,path+"/inputs",false);mkdir(path+"/logs");mkdir(path+"/empty");
+        print(dump({"prepared":true,"executed":false,"actions":size(plan)}));return 0;
+    }
+    print(dump(acp_verify(path,plan,p,data)));return 0;
+}

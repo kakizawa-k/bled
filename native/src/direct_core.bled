@@ -1,0 +1,105 @@
+// Bind an application to the Bled value implementation in the same
+// image. Only the fixed system surface crosses the dynamic ABI.
+fn du_names() {
+    let out=["open","close","load","literal","fault"];
+    for h in keys(wv_imports()) { push(out,h); }
+    require(size(out)==32,"direct core: system ABI");return out;
+}
+fn du_host(sysv) {
+    if sysv { return "libbledplatform1.so"; }
+    return "BledPlatform-1.dll";
+}
+fn du_unit(path,sysv) {
+    let input=wx_stage(path);let u=wx_generate(input[0],sysv);
+    put(u,"source_files",input[1]);return u;
+}
+fn du_ro(pool,u,sysv) {
+    if u==null { return pool; }
+    let all=xp_pad(pool,8)+u["ro"];
+    if !sysv { all=xp_pad(all,4)+u["unwind"]; }
+    return all;
+}
+fn du_unwind(u,word,table) {
+    let input=u["pdata"];let result=buffer(0);let i=0;let last=0;
+    require(size(input)==12*(u["functions"]+1),"direct core: word records");
+    while i<size(input) {
+        let begin=unpack(input,i,4);let end=unpack(input,i+4,4);let addr=unpack(input,i+8,4);
+        require(begin>=last && end>begin && end<=size(u["text"]) &&
+            addr%4==0 && addr+8<=size(u["unwind"]),"direct core: unwind range");
+        append(result,xp_pair(begin+word,end+word)+fits(table+addr,4));last=end;i=i+12;
+    }
+    return bytes(result);
+}
+fn du_section(im,ro,code_at,len,u,sysv) {
+    if u==null { return dx_emit(im,ro,code_at,len); }
+    let imports=ro["iat"];let links={};
+    let name_count=size(u["imports"]);
+    // One jump at process entry, followed by import stubs with no stack
+    // frame, then the compiled word module, then the application.
+    let entry=xp_align(5+name_count*6,16);
+    let word=code_at+entry;let base=ro["pool"]+xp_align(len,8);
+    let start=xp_align(word+size(u["text"]),16);
+    let pre=unhex("e9")+fits(start-code_at-5,4);
+    for key in u["imports"] {
+        require(front(key,"BledWord_") && !has(links,key),"direct core: unexpected system symbol");
+        let k=slice(key,9,size(key));let offset=code_at+size(pre);
+        put(links,key,offset);
+        pre=pre+unhex("ff25")+pack(imports[k]-offset-6,4);
+    }
+    require(size(pre)==5+6*name_count,"direct core: stub table");
+    put(links,".rodata",base);
+    let code=buffer(0);append(code,u["text"]);
+    for item in u["refs"] {
+        require(item[2]==0 && has(links,item[1]),"direct core: unresolved reference");
+        dx_fix(code,item[0],links[item[1]]-word);
+    }
+    pre=xp_pad(pre,16)+xp_pad(bytes(code),16);
+    require(code_at+size(pre)==start,"direct core: section layout");
+    let public={};
+    if sysv { put(public,"startup",imports["startup"]); }
+    for sym in u["exports"] {
+        require(sym[1]>=0 && sym[2]>0 && sym[1]+sym[2]<=size(code),"direct core: invalid word export");
+        let key=sym[0];
+        if key=="BledWordInit" { put(public,"init",word+sym[1]); }
+        else {
+            require(front(key,"w_fn_api_"),"direct core: unknown word export");
+            let name=slice(key,9,size(key));
+            require(!has(public,name) && has(dx_abi(),name),"direct core: duplicate or unknown value operation");
+            put(public,name,word+sym[1]);
+        }
+    }
+    require(has(public,"init"),"direct core: missing initializer");
+    for op in dx_abi() { require(has(public,op),"direct core: missing word function"); }
+    let conf={"iat":public,"pool":ro["pool"],"unwind":ro["unwind"],"core":imports,"sysv":sysv};
+    let tool=dx_emit(im,conf,start,len);
+    put(tool,"code",pre+tool["code"]);
+    if !sysv {
+        let pdata=du_unwind(u,word,xp_align(base+size(u["ro"]),4));
+        put(tool,"pdata",pdata+tool["pdata"]);
+    }
+    return tool;
+}
+fn du_system(d,name) {
+    let code=d["code"];let end=d["start"]+size(code)+6;
+    let op=if get(d["core"],"builtin",false) { unhex("90e8") } else { unhex("ff15") };
+    append(code,op+pack(d["core"][name]-end,4));
+}
+fn du_start(d,count) {
+    if !has(d,"core") { dx_import(d,"Begin");return null; }
+    // Store the table handle in the caller's stack slot while the
+    // generated value module initializes its own read-only literals.
+    let code=d["code"];let sysv=d["sysv"];
+    du_system(d,"open");
+    append(code,if sysv { unhex("48890424") } else { unhex("4889442420") });
+    dx_import(d,"init");
+    append(code,if sysv { unhex("488b3c24") } else { unhex("488b4c2420") });
+    append(code,d["arg2"]+fits(count,4)+d["arg3"]+fits(1,4));
+    dx_import(d,"Begin");
+}
+fn du_stop(d) {
+    dx_import(d,"End");
+    if has(d,"core") {
+        append(d["code"],if d["sysv"] { unhex("4889c7") } else { unhex("4889c1") });
+        du_system(d,"close");
+    }
+}

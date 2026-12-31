@@ -1,0 +1,161 @@
+// End-to-end tests of the developer commands in an installed kit. Cases
+// are compiled into the separate driver. File inputs cannot select a child.
+fn wf(rows,args,want) {
+    push(rows,["compiler",args,0,"check",want]);
+}
+fn wf_reject(rows,args,why) {
+    push(rows,["compiler",args,2,"reject",why]);
+}
+fn workflow_cases() {
+    let rows=[];let notes="examples/notes.bled";let tickets="examples/tickets.bled";
+    let src="@/notes";let out="@/emitted";let store1="@/store";let target="@/candidate";
+    let id="op_0000000a01";let c=src+"/"+id+".contract.json";let f=src+"/"+id+".flow.json";
+    wf(rows,[],["bledc demo","bledc new","bledc doctor"]);
+    wf(rows,["--version"],["bledc ","BLEX 3"]);
+    wf(rows,["doctor","--json"],{"status":"ok","runtime":"BLEX 3","rules":132,"python_required":false,"approved":false});
+    wf(rows,["doctor","--lang","ja"],["Python","DB"]);
+    wf(rows,["help","--json"],"catalog-en");
+    wf(rows,["help","--lang","ja","--json"],"catalog-ja");
+    wf(rows,["help","build"],["Usage","Example","Exit codes"]);
+    wf(rows,["build","--help"],["Usage","Example","Exit codes"]);
+    wf(rows,["help","build","--lang","ja"],["使い方","実行例","終了コード"]);
+    wf_reject(rows,["cmpile"],"did you mean");
+    wf_reject(rows,["scan","@/absent"],"scan: missing");
+    wf_reject(rows,["doctor","--lang","--root"],"missing value");
+    wf(rows,["demo","--no-db","--work","@/demo","--json"],{"example":"notes","operations":6,"cases":18,"mock":true,"matched":true,"approved":false});
+    wf(rows,["demo","--no-db","--example","tickets","--clean","--work","@/temporary","--json"],{"example":"tickets","operations":14,"cases":56,"matched":true,"approved":false});
+    wf_reject(rows,["demo","--no-db","--clean","--work","@/empty"],"expected a fresh work directory");
+    wf_reject(rows,["demo","--no-db","--clean","--work","@/inputs"],"expected a fresh work directory");
+    wf_reject(rows,["demo","--pg-bin","@/inputs"],"unknown option");
+    wf_reject(rows,["demo","--no-db","--example","absent"],"demo --no-db");
+    let folder="@/shop 日本語";
+    wf(rows,["new",folder,"--run"],"starter");
+    wf(rows,["run",folder],"starter");
+    wf_reject(rows,["new",folder,"--run"],"expected new path");
+    wf(rows,["run",folder,"--input","{\"method\":\"GET\",\"path\":\"/absent\"}"],{"status":404,"mock":true});
+    wf(rows,["run",folder,"--input","{\"method\":\"POST\",\"path\":\"/items\"}"],{"status":405,"mock":true});
+    wf_reject(rows,["run",folder,"--request","@/inputs/bad.json"],"duplicate");
+    wf(rows,["source","import",notes,"--out",src],{"operations":6,"approved":false});
+    wf_reject(rows,["source","import",tickets,"--out",src],"output exists");
+    wf(rows,["source","export",src,"--out","@/notes.bled"],{"operations":6,"mock_data":false});
+    wf(rows,["contract","check",c],{"id":id,"kind":"contract","valid":true,"approved":false});
+    wf(rows,["flow","check",c,f],{"id":id,"kind":"flow","valid":true,"approved":false});
+    wf_reject(rows,["flow","check",c,src+"/op_0000000a02.flow.json"],"F03 operation id");
+    wf(rows,["emit",c,f,"--out","@/one"],{"operations":1,"files":3,"created":true,"verified":true,"approved":false});
+    wf(rows,["emit",c,f,"--compare","@/one"],{"operations":1,"files":3,"created":false,"verified":true});
+    wf(rows,["emit","--all",src,"--out",out],{"operations":6,"files":13,"created":true,"verified":true,"approved":false});
+    wf(rows,["emit","--all",notes,"--compare",out],{"operations":6,"files":13,"created":false,"verified":true});
+    wf_reject(rows,["emit","--all",src,"--out",out],"emit: output exists");
+    wf_reject(rows,["emit","--all","@/inputs/missing","--out","@/refused"],"no op_x.flow.json");
+    let aux=["--names",out+"/lib.names.json","--exprno",out+"/"+id+".exprno.json"];
+    wf(rows,["conform",c,f,out+"/"+id+".mouth.blex"]+aux+["--verbose"],{"id":id,"re_emitted":true,"approved":false});
+    wf_reject(rows,["conform",c,f,out+"/op_0000000a02.mouth.blex"]+aux,"conform route literals");
+    wf(rows,["lib","--out","@/shared.blex"],"library");
+    wf(rows,["chain","build",src,"--emitted",out,"--lib","@/shared.blex","--out",store1],
+        {"created":true,"operations":6,"compared_emitted":13,"approved":false,"signed":false,"external_lib_compared":true});
+    wf(rows,["build",src,"--compare",store1],{"created":false,"operation_count":6,"signed":false,"approved":false});
+    wf(rows,["chain","build",src,"--emitted",out,"--compare",store1],{"created":false,"operations":6,"signed":false,"approved":false});
+    wf_reject(rows,["chain","build",src,"--emitted","@/inputs/changed","--out","@/refused"],"byte mismatch");
+    wf_reject(rows,["emit","--all",src,"--compare","@/inputs/changed"],"byte mismatch");
+    wf(rows,["compile",notes,"--out",target],["unsigned candidate","6 operations"]);
+    wf(rows,["compare","@/notes.bled",target],["re-emission identical","6 operations","unsigned"]);
+    wf_reject(rows,["compile",notes,"--out",target],"output exists");
+    wf_reject(rows,["compare",tickets,target],"op_0000000c01.blex");
+    let post=["run",out+"/op_0000000a02.mouth.blex","--project",src,"--db","@/inputs/db.json","--calls","--input"];
+    wf(rows,post+["@/inputs/post.json"],"write");
+    wf(rows,post+["@/inputs/empty.json"],"deny");
+    wf_reject(rows,["run","@/inputs/changed/"+id+".mouth.blex","--project",src],"differs from checked re-emission");
+    wf_reject(rows,["run",notes,"--calls","--trace"],"choose --calls or --trace");
+    wf_reject(rows,["run",notes,"--input","@/inputs/empty.json","--request","@/inputs/post.json"],"choose --request or --input");
+    return rows;
+}
+fn workflow_inputs(p) {
+    let data={"keep.txt":"keep\n","bad.json":"{\"method\":\"GET\",\"path\":\"/items\",\"path\":\"/x\"}"};
+    put(data,"db.json",dump({"insert_note":{"status":0,"cols":["","1"]},"audit_note_create":{"status":0,"cols":["","1"]}}));
+    put(data,"post.json",dump({"method":"POST","path":"/notes?title=hello"}));
+    put(data,"empty.json",dump({"method":"POST","path":"/notes"}));
+    put(data,"missing/op_x.contract.json",dump(p["entries"][0]["contract"]));
+    let files1=op_files(p["entries"],p["library"]);let changed="op_0000000a01.mouth.blex";
+    put(files1,changed,dk_mutate(files1[changed],0));
+    for k in keys(files1) { put(data,"changed/"+k,files1[k]); }
+    return data;
+}
+fn workflow_assert(raw,want,step,p) {
+    let reason="workflow: different output at "+step;
+    if kind(want)=="list" {
+        let start=0;
+        for token in want {
+            let pos=find(raw,token,start);require(pos>=start,reason+" expected "+token);start=pos+size(token);
+        }
+        return 0;
+    }
+    let doc=json(raw,"workflow "+step);
+    if kind(want)=="map" {
+        for name in keys(want) { require(has(doc,name) && doc[name]==want[name],reason+" field "+name); }
+    } else if want=="starter" {
+        require(doc["mock"] && doc["status"]==200 && json(doc["body"],"starter")["items"][1]["title"]=="second",reason);
+    } else if want=="write" || want=="deny" {
+        let found=false;
+        for row in doc["call_summary"] { if row["number"]==10001 { found=true; } }
+        require(!has(doc,"calls") && doc["mock"] && found==(want=="write") &&
+            doc["status"]==(if found { 200 } else { 422 }),reason+" audited write");
+    } else if want=="library" { require(doc==summary(p["library"]["parsed"]),reason); }
+    else {
+        require(want=="catalog-en" || want=="catalog-ja",reason);
+        let lang=if want=="catalog-en" { "en" } else { "ja" };
+        let lines=if lang=="en" { usage() } else { cli_help_ja() };
+        require(doc==hc_catalogue(lang) && size(doc["topics"])==62,reason);
+        for name in keys(doc["topics"]) {
+            let entry=hc_single(name,doc,lines);
+            require(size(entry["usage"])>0 && size(entry["description"])>0 && front(entry["example"],"bledc "+name) &&
+                has(entry["exit_codes"],"0") && has(entry["exit_codes"],"2"),reason+" "+name);
+        }
+    }
+    return 0;
+}
+fn workflow_verify(path,target,plan,p,inputs) {
+    probe_preflight(path,plan);dk_store(inputs,path+"/inputs",true);
+    require(files(path+"/empty")==[],"workflow: previously empty directory changed");
+    let sample=sample_open(".","notes");
+    require(demo_status(sample["report"],demo_corruption(sample))==0,"workflow: sample changed");
+    dk_store(dm_snapshot(sample),path+"/demo",true);
+    require(!exists(path+"/temporary"),"workflow: --clean left output");
+    let names=["inputs","logs","empty","demo","shop 日本語","notes","notes.bled","one","emitted","shared.blex","shared.blex.names.json","store","candidate"];
+    require(files(path)==sorted(names),"workflow: unexpected output directory");
+    let i=0;let failed=0;let accepted=0;let evidence=[];
+    for row in plan {
+        let base=text(i);let stem=path+"/logs/"+base;
+        let out=read(stem+".out");let err=read(stem+".err");
+        require(size(out)<=1048576 && size(err)<=1048576,"workflow: stream limit");
+        if row[2]==0 {
+            require(size(err)==0,"workflow: unexpected diagnostic at "+base);
+            workflow_assert(out,row[4],base,p);accepted=accepted+1;
+        } else {
+            require(size(out)==0 && has(err,row[4]),"workflow: expected diagnostic at "+base);
+            failed=failed+1;
+        }
+        push(evidence,[i,row[2],fingerprint(out),fingerprint(err)]);i=i+1;
+    }
+    require(i==53 && failed==21 && accepted==32,"workflow: incomplete test count");
+    let restored=compile_folder(path+"/notes");let other=compile_folder(path+"/notes.bled");
+    require(manifest(p)==manifest(restored) && manifest(other)==manifest(p),"workflow: re-import differs");
+    require_folder(p,path+"/candidate");
+    op_validate_files(path+"/emitted",op_files(p["entries"],p["library"]),true);
+    compare_blob(path+"/shared.blex",p["library"]["binary"]);
+    compare_blob(path+"/shared.blex.names.json",dump(p["library"]["names"])+"\n");
+    st_check(path+"/store",st_generate(path+"/notes",restored,false),true);
+    return {"format":"bled.workflow/1","actions":i,"accepted":accepted,"rejected":failed,"target":target,
+        "help_topics":62,"languages":2,"passed":true,"approved":false,"signed":false,"python_required":false,
+        "log_sha256":fingerprint(dump(evidence)),"independently_verified":false};
+}
+fn workflow_command(args) {
+    require(size(args)==5 && has(["--out","--verify"],args[3]),"dev workflow TARGET --out NEW | --verify DIR");
+    let target=args[2];dk_mode(target);let path=scan_local(args[4]);let plan=workflow_cases();
+    let p=compile_folder("examples/notes.bled");let data=workflow_inputs(p);
+    if args[3]=="--out" {
+        require(!exists(path),"workflow: expected fresh directory");
+        mkdir(path);dk_store(data,path+"/inputs",false);mkdir(path+"/logs");mkdir(path+"/empty");
+        print(dump({"target":target,"prepared":true,"executed":false,"actions":size(plan)}));return 0;
+    }
+    print(dump(workflow_verify(path,target,plan,p,data)));return 0;
+}

@@ -1,0 +1,8 @@
+// Adapted from Blood pkg/blas/ref.blood:51-55, f3debcfb (MIT).
+// Knuth's TwoSum. Both arguments must be finite binary64 values. The
+// result and every intermediate must be finite. Do not reassociate.
+fn nf_two_sum(a,b) {
+    let s=a+b;
+    let bb=s-a;
+    return [s,(a-(s-bb))+(b-bb)];
+}

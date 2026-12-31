@@ -1,0 +1,102 @@
+// Synthetic public examples for test_layer3_net_runtime and publication.
+// No receipt or projected document leaves this process.
+fn ns_eight(ref) {
+    let ids=words("sas rpg pli plsql sql c apex ruby");let cells={};
+    for a in ids {
+        let row={};for b in ids { put(row,b,"–"); }put(cells,a,row);
+    }
+    for pair in [["sas","rpg","B"],["rpg","sas","B"],["rpg","pli","B"],["sql","sas","T"],
+        ["sas","sql","S"],["c","sas","T"],["sas","apex","S"],["ruby","sas","✓"]] {
+        put(cells[pair[0]],pair[1],pair[2]);
+    }
+    let additional=[{"language":"sql","kind":"subtract","unmeasured_targets":["sas","rpg"]},
+        {"language":"ruby","kind":"subtract","unmeasured_targets":["sas"]},
+        {"language":"c","kind":"counter","unmeasured_targets":["sas"]}];
+    let pending=[];
+    for name in ["sas","rpg","pli"] {
+        push(pending,{"language":name,"kind":"subtract","source_sha256":ref[name]["source"],
+            "inputs_sha256":ref[name]["inputs_sha256"],"observed_targets":["sql"],"unmeasured_targets":["rpg","pli","sas"]});
+    }
+    let counts={};for a in ids { for b in ids { sv_count(counts,cells[a][b]); } }
+    return {"cells":cells,"ids":ids,"counts":counts,"directions":64,"cells_sha256":fingerprint(dump(cells)),
+        "primary_reimports":[["plsql","sas","T"],["plsql","rpg","T"]],"additional":additional,"pending":pending};
+}
+fn ns_compact(ref) {
+    let base=ns_eight(ref);let before=dump(base);let first=ns_fake(ref,"sas");let next=ns_fake(ref,"pli");
+    let empty=ns_apply(base,ref,ns_validate(ref,[]));
+    require(empty["if_accepted"]["cells"]==base["cells"] && empty["paired"]==[] && empty["changed"]==0,
+        "receipts: empty supplement");
+    let single=ns_apply(base,ref,ns_validate(ref,[first]));let one=single["if_accepted"]["cells"];
+    let expected=words("plsql/sas sql/sas ruby/sas sas/sql sas/sas");
+    require(single["paired"]==sorted(expected),"receipts: one dialect pairs");
+    for item in expected {
+        let group=split(item,"/");require(one[group[0]][group[1]]=="✓","receipts: one dialect");
+    }
+    require(one["sas"]["rpg"]=="T" && one["rpg"]["sas"]=="S" && one["rpg"]["pli"]=="B" &&
+        one["c"]["sas"]=="T" && one["sas"]["apex"]=="S","receipts: unrelated evidence");
+    let two=ns_apply(base,ref,ns_validate(ref,[first,next]));let both=two["if_accepted"]["cells"];
+    for item in words("pli/sas sas/pli pli/pli sas/sas") {
+        let group=split(item,"/");
+        require(has(two["paired"],item) && both[group[0]][group[1]]=="✓","receipts: cross dialects");
+    }
+    require(!has(two["paired"],"rpg/pli") && both["rpg"]["pli"]=="S" && dump(base)==before,
+        "receipts: two dialects scope");
+    let copy=clone(base);put(copy["pending"][0],"source_sha256",reverse(copy["pending"][0]["source_sha256"]));
+    let unbound=attempt ns_apply(copy,ref,["sas"]);let duplicate=attempt ns_validate(ref,[first,first]);
+    require(!unbound["ok"] && has(unbound["error"],"no matching assessed source") && !duplicate["ok"] &&
+        has(duplicate["error"],"duplicate"),"receipts: binding faults");
+    return {"directions":64,"single_pairs":size(expected),"double_pairs":two["paired_count"],
+        "unchanged":true,"empty_pairs":empty["paired_count"],"refusals":2,"synthetic":true};
+}
+fn ns_documents(tests,base,marks,ref) {
+    let before=dump(base);let saved=dump(marks);let results=[];let checks=0;
+    for supplement in [false,true] {
+        let rows=if supplement { [ns_fake(ref,"sas")] } else { [] };
+        let s=tb_projection(tests,base,clone(marks),supplement,rows);
+        let cells=s["cells"];let observed=[];let count=0;
+        for name in s["ids"] { if cells[name][name]=="✓" { push(observed,name); } }
+        for a in observed { for b in observed { if cells[a][b]=="✓" { count=count+1; } } }
+        require(size(s["ids"])==82 && size(observed)==(if supplement { 78 } else { 77 }) &&
+            s["within"]==count && s["conditional"]==supplement && s["receipts"]==(if supplement { 1 } else { 0 }),
+            "receipts: table coverage");
+        let ratio=tb_count(count)+"/"+tb_count(size(observed)*size(observed));
+        if supplement {
+            let changes=[];
+            for a in s["ids"] {
+                for b in s["ids"] {
+                    let old=base["cells"][a][b];let value=cells[a][b];
+                    if old!=value { push(changes,{"from":a,"to":b,"before":old,"if_accepted":value}); }
+                }
+            }
+            ns_sas({"if_accepted":{"cells":cells},"changes":changes});
+            require(size(changes)==68 && get(s["by_mark"],"✓⁶",0)==64,"receipts: supplemental marks");
+        } else { require(s["sha256"]==base["cells_sha256"],"receipts: original publication"); }
+        for jp in [false,true] {
+            let doc=tb_render(s,jp);
+            require(tb_read(s,jp,doc)==6724 && has(doc,text(size(observed))+"/82") && has(doc,ratio),
+                "receipts: bilingual summary");
+            let header=tb_key(jp);let at=find(doc,header,0);require(at>0,"receipts: document heading");
+            let bad=attempt tb_read(s,jp,dk_mutate(doc,at));
+            require(!bad["ok"] && has(bad["error"],"table:"),"receipts: damaged table");
+            push(results,{"conditional":supplement,"japanese":jp,"diagonal":size(observed),"within":count,
+                "directions":6724,"ratio":ratio,"sha256":fingerprint(doc)});
+            checks=checks+1;
+        }
+    }
+    require(dump(base)==before && dump(marks)==saved,"receipts: publication changed inputs");
+    return {"documents":results,"refusals":checks,"published":false,"executed":false};
+}
+
+// Keep the original receipt cases and the four full documents under
+// separate instruction budgets. Neither invocation relaxes the VM ceiling.
+fn ns_table_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"receipt-tables: choose one output");
+    let root=scan_local(get(opts,"--root","."));
+    let tests=if exists(root+"/tests/reproduction.json") { root+"/tests" } else { root+"/native/tests" };
+    let marks={};let base=lc_report_trace(tests,true,marks);
+    let report={"format":"bled.test-receipt-tables/1","approved":false,"synthetic":true,
+        "external_runtimes":false,"published_receipts":0,"independently_verified":false,
+        "publication":ns_documents(tests,base,marks,ns_reference())};
+    stable_report(report,opts);return 0;
+}

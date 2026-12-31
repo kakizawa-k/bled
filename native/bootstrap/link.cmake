@@ -1,0 +1,20 @@
+# Generate an ordinary relocatable program for the platform linker.
+# Each invocation gets its own output directory. Verify every generated
+# file before copying the object to the configured build tree.
+cmake_minimum_required(VERSION 3.20)
+function(checked)
+  execute_process(COMMAND ${ARGN} RESULT_VARIABLE status TIMEOUT 145 ENCODING UTF-8)
+  if(NOT "${status}" STREQUAL "0")
+    message(FATAL_ERROR "Bled object generation failed (${status}) for ${ARGN}")
+  endif()
+endfunction()
+string(RANDOM LENGTH 14 nonce)
+get_filename_component(dir "${OUTPUT}" DIRECTORY)
+file(MAKE_DIRECTORY "${dir}")
+set(temp "${dir}/object-${nonce}")
+set(args direct obj "${ABI}" tool --source-dir "${SOURCE}")
+checked("${COMPILER}" ${args} --out "${temp}")
+checked("${COMPILER}" ${args} --compare "${temp}")
+get_filename_component(object "${OUTPUT}" NAME)
+checked("${CMAKE_COMMAND}" -E copy "${temp}/${object}" "${OUTPUT}")
+message(STATUS "Bled ${ABI} compiler object and accompanying notices compared")

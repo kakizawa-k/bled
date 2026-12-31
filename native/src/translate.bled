@@ -1,0 +1,100 @@
+// Translate a complete bounded observation, never raw user-provided operands.
+// Adapted from Bled bled/ingest/export.py at 08be9c297ddbb8506c470a961e3717ee51219378.
+// A null result means the target cannot express the chosen profile.
+fn xt_fallback(table,language,plan,target) {
+    let actual=plan[0];let native=table[target][0];let profile=target;
+    if native!=actual {
+        profile=get({"counter":"latex","predicate":"c","graph-nodes":"cypher","nodes":"xpath",
+            "cell":"html","rung":"ladder","subtract":"plsql","move":"gcode","margin":"css",
+            "current":"verilogams","bounded-predicate":"alloy","quantum":"openqasm"},actual,language);
+    }
+    let definition=table[profile];let operand=definition[1];let fixed=definition[2];let syntax=definition[3];
+    let a=merge({},plan[1]);
+    if !has(a,operand) { return null; }
+    let value=a[operand];del(a,operand);
+    if has(a,"op") {
+        let op=a["op"];del(a,"op");
+        if !has([">",">="],op) { return null; }
+        syntax=replace(syntax,"{OP}",op);
+        syntax=replace(syntax,"{XML_OP}","&gt;"+slice(op,1,size(op)));
+        syntax=replace(syntax,"{SHELL_OP}",if op==">=" { "-ge" } else { "-gt" });
+    }
+    if a!=fixed { return null; }
+    let names={"wire":["d","alt"],"contact":["Start","Enable"],"prerequisite":["input","source"]};
+    if has(names,operand) {
+        if !has(names[operand],value) { return null; }
+    } else {
+        let expected=if operand=="real" { "float" } else { "int" };
+        if kind(value)!=expected || value<1 || value>9 { return null; }
+    }
+    if native==actual { return replace(syntax,"{VALUE}",text(value)); }
+    return xt_domain_export_emit_observation(plan,target);
+}
+fn xt_target(cfg,lang,plan,target) {
+    let table=cfg["targets"];let what=plan[0];let a=plan[1];
+    if what=="subtract" && (target=="sas" || has(cfg["vendor"],target)) {
+        return xt_fee(cfg,a,target);
+    }
+    if has(cfg["collections"],what) { return xt_collection_profiles_emit(what,a,target); }
+    if has(["tsql","powerquery"],target) && what!=table[target][0] {
+        let windows=xt_scalar_windows_emit(plan,target);
+        if windows!=null { return windows; }
+    }
+    let result=xt_special(plan,target);
+    if result!=null { return result; }
+    return xt_fallback(table,lang,plan,target);
+}
+fn xt_request(cfg,profiles,forms,req) {
+    require(kind(req)=="map","translation request must be a map");
+    let saved=has(req,"unit");let fields=if saved { ["unit","targets"] } else { ["language","source","targets"] };
+    for k in keys(req) { require(has(fields,k),"unknown translation field "+k); }
+    let table=cfg["targets"];let unit=null;
+    if saved { unit=iu_restore(profiles,req["unit"]); }
+    else {
+        require(kind(req["language"])=="str" && has(table,req["language"]),"unknown source profile");
+        require(kind(req["source"])=="str","expected source text");
+        unit=ingest_unit(profiles,req["language"],req["source"]);
+    }
+    let lang=unit["language"];require(has(table,lang),"unknown source profile");let plan=obs_plan(unit,forms);
+    let targets=get(req,"targets",sorted(keys(table)));
+    require(kind(targets)=="list" && size(targets)>0 && size(targets)<=size(table) && size(unique(targets))==size(targets),
+        "expected distinct targets");
+    let outputs={};
+    for target in targets {
+        require(kind(target)=="str" && has(table,target),"unknown translation target");
+        let result=xt_target(cfg,lang,plan,target);
+        if result!=null { put(outputs,target,result); }
+    }
+    return {"language":lang,"kind":plan[0],"args":plan[1],"outputs":outputs};
+}
+fn xt_command(args) {
+    let cfg=json(asset("targets"),"translation table");
+    if size(args)==2 && args[1]=="list" { print(dump(sorted(keys(cfg["targets"]))));return 0; }
+    let profiles=ingest_profiles();
+    let forms=json(asset("observations"),"observation forms");
+    if size(args)==5 && args[1]=="--batch" && args[3]=="--out" {
+        let file=read(args[2]);require(size(file)<=2097152,"translation batch limit");
+        let rows=json(file,args[2]);
+        require(kind(rows)=="list" && size(rows)>0 && size(rows)<=256,"expected 1..256 translation requests");
+        let records=[];let budget=0;
+        for row in rows {
+            let record=dump(xt_request(cfg,profiles,forms,row));
+            budget=budget+size(record)+1;require(budget<=16777216,"translation output limit");
+            push(records,record);
+        }
+        write(args[4],"["+join(records,",")+"]\n");
+        print(dump({"requests":size(rows),"bytes":budget+2}));return 0;
+    }
+    require(size(args)>=4,"translate LANGUAGE SOURCE [--targets | --to TARGET --out NEW_FILE]");
+    let options=cli_options(slice(args,3,size(args)),{"--targets":"flag","--to":"maybe","--out":"maybe"});
+    let listing=has(options,"--targets");
+    require(listing!=has(options,"--to") && listing!=has(options,"--out"),"choose --targets or --to TARGET --out NEW_FILE");
+    let req={"language":args[1],"source":read(args[2])};
+    if !listing { put(req,"targets",[options["--to"]]); }
+    let row=xt_request(cfg,profiles,forms,req);let outputs=row["outputs"];del(row,"outputs");
+    if listing { put(row,"targets",sorted(keys(outputs)));print(dump(row));return 0; }
+    let target=options["--to"];
+    require(has(outputs,target),target+" has no output for this "+row["kind"]+" profile");
+    write(options["--out"],outputs[target]);
+    put(row,"target",target);put(row,"bytes",size(outputs[target]));print(dump(row));return 0;
+}

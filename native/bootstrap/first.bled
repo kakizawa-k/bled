@@ -1,0 +1,4 @@
+// Driver for the first generation. No operation code is built into this stage.
+fn main(args) {
+    return tool(args);
+}

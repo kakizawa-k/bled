@@ -1,0 +1,425 @@
+// Static, translation-only study of a pinned subset of Blood. No subcommands,
+// host imports, dynamic dispatch, implicit wrap, or foreign bytecode execution.
+// Reads only selected .blood file ranges from a trusted local checkout.
+fn bu_grammar() {
+    return {"prec":{"||":1,"&&":2,"==":3,"!=":3,">":4,"<":4,">=":4,"<=":4,
+            "|":5,"^":6,"&":7,"<<":8,">>":8,"+":9,"-":9,"*":10,"/":10,"%":10},
+        "esc":{"n":10,"r":13,"t":9,"0":0,"\\":92,"'":39,"\"":34}};
+}
+fn bu_id(s) {
+    if !size(s) || size(s)>196 || !az(byte(s,0)) { return false; }
+    let i=1;
+    while i<size(s) {
+        if !az(byte(s,i)) && !digit(byte(s,i)) && s[i]!="." { return false; }
+        i=i+1;
+    }
+    return true;
+}
+fn bu_error(s,reason) {
+    if s["problem"]==null { put(s,"problem",reason); }
+    return ["none","invalid"];
+}
+fn bu_tokens(s,t) {
+    let i=0;let a=s["tokens"];let n=size(t);
+    while i<n {
+        let c=byte(t,i);
+        if space(c) { i=i+1;continue; }
+        if size(a)>=512 { return bu_error(s,"token-limit"); }
+        if c==47 && i+1<n && byte(t,i+1)==47 {
+            while i<n && byte(t,i)!=10 && byte(t,i)!=13 { i=i+1; }
+            continue;
+        }
+        if c==39 {
+            i=i+1;if i>=n { return bu_error(s,"byte-literal"); }
+            let v=byte(t,i);i=i+1;
+            if v==92 {
+                if i>=n { return bu_error(s,"byte-escape"); }
+                if t[i]=="x" && i+2<n {
+                    let hi=hex_value(byte(t,i+1));let lo=hex_value(byte(t,i+2));
+                    if hi>=16 || lo>=16 { return bu_error(s,"byte-escape"); }
+                    v=16*hi+lo;i=i+3;
+                } else {
+                    v=get(s["grammar"]["esc"],t[i],-1);i=i+1;
+                    if v<0 { return bu_error(s,"byte-escape"); }
+                }
+            } else if v<32 || v>=127 || v==39 { return bu_error(s,"byte-literal"); }
+            if i>=n || byte(t,i)!=39 { return bu_error(s,"byte-literal"); }
+            push(a,"#"+text(v));i=i+1;continue;
+        }
+        if digit(c) {
+            let radix=10;
+            if c==48 && i+1<n && t[i+1]=="x" { radix=16;i=i+2; }
+            let start=i;let v=0;
+            while i<n {
+                let d=hex_value(byte(t,i));
+                if d<0 || d>=radix { break; }
+                v=v*radix+d;i=i+1;
+                if v>255 { return bu_error(s,"wide-literal"); }
+            }
+            if i==start { return bu_error(s,"number"); }
+            if i+2<=n && sliceat(t,i,2)=="u8" { i=i+2; }
+            push(a,"#"+text(v));continue;
+        }
+        if az(c) {
+            let start=i;i=i+1;
+            while i<n && (az(byte(t,i)) || digit(byte(t,i)) || t[i]==".") { i=i+1; }
+            let name=slice(t,start,i);
+            if !bu_id(name) { return bu_error(s,"identifier"); }
+            push(a,name);continue;
+        }
+        if i+1<n && has(["||","&&","==","!=",">=","<=","<<",">>","=>"],sliceat(t,i,2)) {
+            push(a,sliceat(t,i,2));i=i+2;continue;
+        }
+        if !has("(){}<>!|^&+-*;/%:,=",t[i]) { return bu_error(s,"outside-grammar"); }
+        push(a,t[i]);i=i+1;
+    }
+    return null;
+}
+fn bu_peek(s) { return get(s["tokens"],s["pos"],""); }
+fn bu_pop(s) { let t=bu_peek(s);if t!="" { put(s,"pos",s["pos"]+1); }return t; }
+fn bu_accept(s,t) {
+    if bu_peek(s)!=t { return false; }
+    bu_pop(s);return true;
+}
+fn bu_expect(s,t) {
+    if !bu_accept(s,t) { bu_error(s,"expected-"+t); }
+}
+fn bu_cond(s,depth) {
+    if depth>32 || s["problem"]!=null { return bu_error(s,"depth-limit"); }
+    let test=bu_expr(s,1,depth+1);bu_expect(s,"{");
+    let ret=bu_accept(s,"return");
+    let left=bu_expr(s,1,depth+1);
+    if ret { bu_accept(s,";"); }
+    bu_expect(s,"}");
+    let right=null;
+    if ret && bu_peek(s)!="else" {
+        bu_accept(s,";");bu_accept(s,"return");right=bu_expr(s,1,depth+1);
+    } else {
+        bu_expect(s,"else");
+        if bu_accept(s,"if") { right=bu_cond(s,depth+1); }
+        else {
+            bu_expect(s,"{");let end=bu_accept(s,"return");
+            if end!=ret { return bu_error(s,"mixed-return"); }
+            right=bu_expr(s,1,depth+1);
+            if end { bu_accept(s,";"); }
+            bu_expect(s,"}");
+        }
+    }
+    if test[0]!="bool" || left[0]!=right[0] { return bu_error(s,"condition-type"); }
+    return [left[0],"if",test,left,right];
+}
+fn bu_match(s,depth) {
+    let subject=bu_expr(s,1,depth+1);
+    if !has(["arg","var"],subject[1]) { return bu_error(s,"match-subject"); }
+    bu_expect(s,"{");let arms=[];let seen={};
+    while s["problem"]==null && !bu_accept(s,"_") {
+        if size(arms)>=24 { return bu_error(s,"match-count"); }
+        let group=null;let n=0;
+        while s["problem"]==null {
+            let item=bu_peek(s);
+            if !front(item,"#") && !has(s["rec"]["const"],item) { return bu_error(s,"match-pattern"); }
+            let v=bu_atom(s,depth+1);
+            if v[1]!="lit" || has(seen,text(v[2])) || n>=32 { return bu_error(s,"match-values"); }
+            put(seen,text(v[2]),true);n=n+1;
+            let test=["bool","==",subject,v,false];
+            group=if group==null { test } else { ["bool","||",group,test,false] };
+            if !bu_accept(s,"|") { break; }
+        }
+        bu_expect(s,"=>");let expr=bu_expr(s,1,depth+1);
+        push(arms,[group,expr]);bu_accept(s,",");
+    }
+    bu_expect(s,"=>");let out=bu_expr(s,1,depth+1);bu_accept(s,",");bu_expect(s,"}");
+    if !size(arms) || s["problem"]!=null { return bu_error(s,"match-default"); }
+    while size(arms) {
+        let pair=pop(arms);
+        if pair[1][0]!=out[0] { return bu_error(s,"match-type"); }
+        out=[out[0],"if",pair[0],pair[1],out];
+    }
+    return out;
+}
+fn bu_atom(s,depth) {
+    let t=bu_pop(s);
+    if t=="" { return bu_error(s,"incomplete"); }
+    if t=="(" {
+        let e=bu_expr(s,1,depth+1);bu_expect(s,")");return e;
+    }
+    if t=="!" {
+        let e=bu_expr(s,11,depth+1);
+        if e[0]!="bool" { return bu_error(s,"unary-type"); }
+        return ["bool","!",e];
+    }
+    if t=="if" { return bu_cond(s,depth+1); }
+    if t=="match" { return bu_match(s,depth+1); }
+    if t=="true" || t=="false" { return ["bool","lit",if t=="true" { 1 } else { 0 }]; }
+    if front(t,"#") { return ["u8","lit",number(slice(t,1,size(t)))]; }
+    if t==s["rec"]["param"] { return ["u8","arg"]; }
+    if has(s["rec"]["const"],t) { return ["u8","lit",s["rec"]["const"][t]["value"]]; }
+    if has(s["locals"],t) { return s["locals"][t]; }
+    if bu_accept(s,"(") {
+        let id=text(get(s["rec"]["deps"],t,-1));
+        if !has(s["index"],id) || (s["index"][id]["name"]!=t && s["index"][id]["ns"]+"."+s["index"][id]["name"]!=t) { return bu_error(s,"callee-outside-profile"); }
+        let x=bu_expr(s,1,depth+1);
+        if x[0]!="u8" { return bu_error(s,"argument-type"); }
+        bu_expect(s,")");put(s["deps"],id,true);
+        return [s["index"][id]["result"],"call",id,x];
+    }
+    return bu_error(s,"not-local");
+}
+fn bu_expr(s,min1,depth) {
+    if depth>32 || s["problem"]!=null { return bu_error(s,"depth-limit"); }
+    let x=bu_atom(s,depth);let prec=s["grammar"]["prec"];let chain=0;
+    while s["problem"]==null && get(prec,bu_peek(s),0)>=min1 {
+        let op=bu_pop(s);let y=bu_expr(s,prec[op]+1,depth+1);
+        chain=chain+1;
+        if chain>40 { return bu_error(s,"chain-limit"); }
+        if x[0]!=y[0] { return bu_error(s,"operand-type"); }
+        let ty="u8";
+        if op=="&&" || op=="||" {
+            if x[0]!="bool" { return bu_error(s,"logic-type"); }
+            ty="bool";
+        } else if op=="==" || op=="!=" { ty="bool"; }
+        else {
+            if x[0]!="u8" { return bu_error(s,"integer-type"); }
+            if prec[op]==4 { ty="bool"; }
+        }
+        x=[ty,op,x,y,s["rec"]["wrap"]];
+    }
+    return x;
+}
+fn bu_flag(v) { if v { return 1; }return 0; }
+fn bu_eval(x,b,tables,local) {
+    let k=x[1];
+    if k=="arg" { return b; }
+    if k=="var" { return local[x[2]]; }
+    if k=="lit" { return x[2]; }
+    if k=="call" {
+        let v=bu_eval(x[3],b,tables,local);
+        if v<0 { return -1; }
+        return byte(tables[x[2]],v);
+    }
+    let a=bu_eval(x[2],b,tables,local);
+    if a<0 { return -1; }
+    if k=="!" { return bu_flag(a==0); }
+    if k=="if" {
+        if a!=0 { return bu_eval(x[3],b,tables,local); }
+        return bu_eval(x[4],b,tables,local);
+    }
+    if (k=="&&" && !a) || (k=="||" && a) { return a; }
+    let c=bu_eval(x[3],b,tables,local);
+    if c<0 { return -1; }
+    if k=="&&" || k=="||" { return c; }
+    if k=="==" { return bu_flag(a==c); }
+    if k=="!=" { return bu_flag(a!=c); }
+    if k==">=" { return bu_flag(a>=c); }
+    if k==">" { return bu_flag(a>c); }
+    if k=="<=" { return bu_flag(a<=c); }
+    if k=="<" { return bu_flag(a<c); }
+    if k=="&" { return a&c; }
+    if k=="|" { return a|c; }
+    if k=="^" { return a^c; }
+    if k=="/" || k=="%" {
+        if c==0 { return -1; }
+        if k=="/" { return a/c; }return a%c;
+    }
+    if k=="<<" || k==">>" {
+        if c>=8 && !x[4] { return -1; }
+        if k=="<<" { return (a<<(c&7))&255; }return a>>(c&7);
+    }
+    let v=-1;
+    if k=="+" { v=a+c; }
+    if k=="-" { v=a-c; }
+    if k=="*" { v=a*c; }
+    if x[4] { return v&255; }
+    if v<0 || v>255 { return -1; }return v;
+}
+fn bu_source(x) {
+    let k=x[1];
+    if k=="arg" { return "b"; }
+    if k=="var" { return "t"+text(x[2]); }
+    if k=="lit" { return text(x[2]); }
+    if k=="call" { return "b"+x[2]+"("+bu_source(x[3])+")"; }
+    if k=="!" { return "!("+bu_source(x[2])+")"; }
+    if k=="if" { return "(if "+bu_source(x[2])+" { "+bu_source(x[3])+" } else { "+bu_source(x[4])+" })"; }
+    let right=bu_source(x[3]);
+    if x[4] && (k=="<<" || k==">>") { right="("+right+" & 7)"; }
+    let body="("+bu_source(x[2])+" "+k+" "+right+")";
+    if k=="<<" || (x[4] && has(["+","-","*"],k)) { return "("+body+" & 255)"; }
+    return body;
+}
+fn bu_safe(p) {
+    if !back(p,".blood") || front(p,"/") || has(p,"..") || size(p)>240 { return false; }
+    let i=0;while i<size(p) {
+        if !az(byte(p,i)) && !digit(byte(p,i)) && !has("._-/",p[i]) { return false; }i=i+1;
+    }
+    return true;
+}
+fn bu_const(root,ref,grammar,depth) {
+    let p=ref["path"];require(depth<5 && bu_safe(p) && ref["end"]-ref["start"]<=160,"invalid constant source");
+    let blob=read(root+"/"+p);
+    require(ref["start"]>=0 && ref["end"]<=size(blob) && ref["end"]>ref["start"],"constant outside source");
+    let raw=slice(blob,ref["start"],ref["end"]);
+    require(fingerprint(raw)==ref["sha256"],"constant source digest mismatch");
+    let record=split(join(words(raw),""),"=");
+    require(size(record)==2 && record[0]==ref["name"]+":u8","constant signature mismatch");
+    if has(ref,"link") {
+        let link=ref["link"];
+        require(ref["alias"]==record[1] && back(ref["alias"],"."+link["name"]) && link["value"]==ref["value"],"invalid alias");
+        bu_const(root,link,grammar,depth+1);return;
+    }
+    let s={"tokens":[],"problem":null,"grammar":grammar};
+    bu_tokens(s,record[1]);
+    require(s["problem"]==null && s["tokens"]==["#"+text(ref["value"])],"unexpected byte constant");
+}
+fn bu_locals(s) {
+    let bindings=[];
+    while s["problem"]==null && (bu_peek(s)=="let" || get(s["tokens"],s["pos"]+1,"")=="=") {
+        let fresh=bu_accept(s,"let");let name=bu_pop(s);
+        if !bu_id(name) || has(name,".") || has(["true","false","return","if","else","let","match","_"],name)
+            || name==s["rec"]["param"] || has(s["rec"]["const"],name) || fresh==has(s["locals"],name) || size(bindings)>=8 {
+            bu_error(s,"local-binding");return bindings;
+        }
+        if fresh { bu_expect(s,":");bu_expect(s,"u8"); }
+        bu_expect(s,"=");let expr=bu_expr(s,1,0);bu_accept(s,";");
+        if expr[0]!="u8" { bu_error(s,"local-type");return bindings; }
+        put(s["locals"],name,["u8","var",size(bindings)]);push(bindings,expr);
+    }
+    return bindings;
+}
+fn bu_read(row,blob,index,grammar,root) {
+    let a=row["start"];let b=row["body"];let end=row["end"];
+    require(a>=0 && b>a && end>b+1 && end<=size(blob) && end-a<=4096,"invalid byte source range");
+    require(row["declaration"]>=0 && row["declaration"]<a,"invalid function prefix");
+    let prefix=slice(blob,row["declaration"],a);
+    require(fingerprint(prefix)==row["prefix_digest"] && has(prefix,"@overflow(wrap)")==row["wrap"],"overflow declaration mismatch");
+    for name in keys(row["const"]) {
+        let ref=row["const"][name];require(ref["name"]==name,"constant name mismatch");
+        bu_const(root,ref,grammar,0);
+    }
+    let raw=slice(blob,a,end);
+    require(fingerprint(raw)==row["sha256"],"byte source digest mismatch "+row["path"]+" at "+text(a));
+    let head=join(words(slice(blob,a,b)),"");
+    require(bu_id(row["name"]) && bu_id(row["param"]) && !has(row["param"],".") && !has(["true","false","if","return"],row["param"]),"invalid byte signature");
+    require(head==row["name"]+"("+row["param"]+":u8)->"+row["result"] && has(["bool","u8"],row["result"]),"byte signature changed");
+    require(blob[b]=="{" && blob[end-1]=="}","byte source brace mismatch");
+    let s={"index":index,"rec":row,"tokens":[],"pos":0,"problem":null,"deps":{},"locals":{},"grammar":grammar};
+    bu_tokens(s,slice(blob,b+1,end-1));
+    let bindings=bu_locals(s);
+    let ret=bu_accept(s,"return");let expr=bu_expr(s,1,0);
+    if ret { bu_accept(s,";"); }
+    if bu_peek(s)!="" { bu_error(s,"trailing-syntax"); }
+    if expr[0]!=row["result"] { bu_error(s,"return-type"); }
+    return {"expr":expr,"bindings":bindings,"deps":sorted(keys(s["deps"])),"reason":s["problem"]};
+}
+fn bu_resolve(id,units,tables,depth) {
+    let u=units[id];
+    if u["reason"]!=null { return false; }
+    if has(tables,id) { return true; }
+    if depth>32 || has(u,"pending") { put(u,"reason","cycle-or-depth");return false; }
+    put(u,"pending",true);
+    for d in u["deps"] {
+        if !bu_resolve(d,units,tables,depth+1) { put(u,"reason","excluded-dependency");return false; }
+    }
+    let data=buffer(256);let i=0;
+    while i<256 {
+        let local=[];
+        for expr in u["bindings"] {
+            let temp=bu_eval(expr,i,tables,local);
+            if temp<0 { put(u,"reason","arithmetic-out-of-range");put(u,"input",i);return false; }
+            push(local,temp);
+        }
+        let v=bu_eval(u["expr"],i,tables,local);
+        if v<0 { put(u,"reason","arithmetic-out-of-range");put(u,"input",i);return false; }
+        put(data,i,v);i=i+1;
+    }
+    let prefix="";
+    if size(u["bindings"]) {
+        let names=[];let init=[];
+        for expr in u["bindings"] {
+            let name="t"+text(size(names));push(names,name);
+            push(init,name+" = "+bu_source(expr)+";\n    ");
+        }
+        prefix="vars "+join(names," ")+"\n    "+join(init,"");
+    }
+    put(tables,id,bytes(data));put(u,"render",prefix+"return "+bu_source(u["expr"]));del(u,"pending");return true;
+}
+fn bu_complete(ids,units) {
+    let seen={};let queue=slice(ids,0,size(ids));let i=0;
+    while i<size(queue) {
+        let id=queue[i];i=i+1;
+        if has(seen,id) { continue; }
+        put(seen,id,true);for x in units[id]["deps"] { push(queue,x); }
+    }
+    return sorted(keys(seen));
+}
+fn bu_chunk(index,units,ids,n,lic,aliases) {
+    let pre=["// Adapted from https://github.com/anomalyco/blood at f3debcfbd7e3a89b7097d254384a85dd083634ef.",
+        "// Experimental Bled translation. Inputs are byte values 0..255 only. Boolean results use 0 and 1."];
+    for line in split(replace(lic,"\r\n","\n"),"\n") { push(pre,"// "+line); }
+    push(pre,"library "+text(50000+n));
+    for id in ids { push(pre,"export "+get(aliases,id,"b"+id)+" 1 1"); }
+    for id in ids {
+        if has(aliases,id) { push(pre,"\nfn "+aliases[id]+"(b) -> 1\n    return b"+id+"(b);\nend"); }
+    }
+    let names=bu_complete(ids,units);require(size(names)<=150,"too many byte dependencies");
+    for id in names {
+        let row=index[id];
+        push(pre,"\n// "+row["path"]+"#L"+text(row["line"])+" "+row["name"]+" -> "+row["result"]);
+        push(pre,"fn b"+id+"(b) -> 1\n    "+units[id]["render"]+";\nend");
+    }
+    return join(pre,"\n")+"\n";
+}
+fn bu_library(index,units,lic,select1) {
+    require(kind(select1)=="list" && size(select1)>=1 && size(select1)<=64,"choose 1..64 byte names");
+    let aliases={};let taken={};let ids=[];
+    for r in select1 {
+        let id=text(r["id"]);let name=r["as"];
+        require(kind(r["id"])=="int" && has(index,id) && has(units[id],"render") && index[id]["sha256"]==r["sha256"],"unknown or changed selection");
+        require(kind(name)=="str" && front(name,"byte_") && size(name)>5 && size(name)<=48 && bu_id(name) && !has(name,"."),"use byte_ name");
+        require(!has(taken,name) && !has(aliases,id),"duplicate selection");
+        put(aliases,id,name);put(taken,name,true);push(ids,id);
+    }
+    return bu_chunk(index,units,ids,1000,lic,aliases);
+}
+fn main(args) {
+    require((size(args)==5 || (size(args)==7 && args[5]=="--library")) && args[1]=="--root" && args[3]=="--out","bled-byte MANIFEST.json --root BLOOD --out NEW_DIR [--library NAMES.json]");
+    let manifest=loadjson(args[0]);let root=args[2];let out=args[4];
+    require(!exists(out) && kind(manifest)=="list" && size(manifest)>0 && size(manifest)<=2048,"new directory and bounded byte list required");
+    let lic=read(root+"/LICENSE");
+    require(fingerprint(lic)=="b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021","unexpected Blood license");
+    let index={};let units={};let tables={};let grammar=bu_grammar();
+    for row in manifest {
+        let id=text(row["id"]);
+        require(kind(row["id"])=="int" && row["id"]>=0 && row["id"]<=1000000 && !has(index,id),"duplicate or invalid function id");
+        require(bu_safe(row["path"]) && kind(row["line"])=="int" && row["line"]>=1,"unexpected source name");
+        put(index,id,row);
+    }
+    let last="";let blob="";
+    for row in manifest {
+        if row["path"]!=last { last=row["path"];blob=read(root+"/"+last); }
+        let id=text(row["id"]);put(units,id,bu_read(row,blob,index,grammar,root));
+    }
+    let labels={};let report=[];let batches=[];let group=[];
+    for row in manifest {
+        let id=text(row["id"]);let ok=bu_resolve(id,units,tables,0);
+        let result={"id":row["id"],"name":row["name"],"path":row["path"],"line":row["line"],"source":row["sha256"],
+            "result":row["result"],"test_files":row["tests"],"wrap":row["wrap"],"constants":sorted(keys(row["const"])),"deps":units[id]["deps"],"reason":units[id]["reason"]};
+        if ok {
+            if !size(group) { push(batches,group); }
+            push(group,id);put(result,"file","part-"+text(size(batches))+".blib");
+            put(result,"function","b"+id);put(result,"values",hex(tables[id]));
+            if size(group)==64 { group=[]; }
+        } else {
+            if has(units[id],"input") { put(result,"first_failure",units[id]["input"]); }
+            let key=units[id]["reason"];put(labels,key,get(labels,key,0)+1);
+        }
+        push(report,result);
+    }
+    let summary={"input":size(manifest),"converted":size(tables),"excluded":labels,"parts":size(batches)};
+    let files1={};let n=0;
+    for ids in batches { n=n+1;put(files1,"part-"+text(n)+".blib",bu_chunk(index,units,ids,n,lic,{})); }
+    if size(args)==7 { put(files1,"bytes.blib",bu_library(index,units,lic,loadjson(args[6]))); }
+    mkdir(out);write(out+"/LICENSE",lic);
+    for f in keys(files1) { write(out+"/"+f,files1[f]); }
+    write(out+"/report.json",dump({"summary":summary,"functions":report})+"\n");
+    print(dump(summary));return 0;
+}

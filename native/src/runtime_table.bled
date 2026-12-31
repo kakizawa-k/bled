@@ -1,0 +1,78 @@
+// Build a verified BLEX loop to enumerate a small, finite input domain.
+// Each linked function is restricted to local arithmetic and forward calls.
+// Only this generated wrapper writes to the region containing the output rows.
+fn rt_table_image(lib,id,widths,outputs,lo,hi) {
+    let base=lib["L"];let length=(hi-lo)*4*outputs;
+    require(hi>lo && length+base<=131072,"result table chunk overflow");
+    let ins=[[6,lo],[11,0],[6,base],[11,1]];
+    let loop=size(ins);let shift=0;
+    for w in widths { shift=shift+w; }
+    for w in widths {
+        shift=shift-w;push(ins,[10,0]);
+        if shift { push(ins,[6,shift]);push(ins,[21,0]); }
+        push(ins,[6,(1<<w)-1]);push(ins,[17,0]);
+    }
+    push(ins,[43,id]);let k=outputs;
+    while k>0 { k=k-1;push(ins,[11,2+k]); }
+    while k<outputs {
+        push(ins,[10,1]);push(ins,[10,2+k]);push(ins,[29,k*4]);k=k+1;
+    }
+    for row in [[10,1],[6,outputs*4],[12,0],[11,1],[10,0],[6,1],[12,0],[11,0],
+                [10,0],[6,hi],[24,0],[3,loop],[6,200],[6,base],[6,length],[4,0]] {
+        push(ins,row);
+    }
+    let rows=[[61439,base/4],[61440+id,size(widths)*256+outputs]];
+    return verify_image(image(1,131072,encode(ins,lib["ops"]),"",rows),lib);
+}
+fn rt_table_point(lib,name,widths,outputs,raw,n,fuel) {
+    let args=[];let v=n;
+    for w in reverse(widths) { push(args,v&((1<<w)-1));v=v>>w; }
+    let result=rv_test_one(lib,name,reverse(args),fuel);
+    require(result["stop"]==0 && size(result["values"])==outputs,"single-row execution stopped");
+    let k=0;
+    for x in result["values"] {
+        require(x==unpack(raw,(n*outputs+k)*4,4),"table differs from single-row execution");k=k+1;
+    }
+    return result["fuel_used"];
+}
+fn rt_table_command(args) {
+    require(size(args)>=4,"lib table FILE.blib FUNCTION --bits N[,N] --out NEW.bin [--fuel N]");
+    let opts=cli_options(slice(args,4,size(args)),{"--bits":"one","--out":"one","--fuel":"maybe"});
+    let dest=opts["--out"];require(!exists(dest),"output exists");
+    let fuel=bl_int(get(opts,"--fuel","30000000"),30000000,"fuel ");
+    let name=args[3];let widths=[];let total=0;
+    for s in split(opts["--bits"],",") {
+        let w=bl_int(s,16,"argument width ");
+        require(w>0 && w+total<=16 && size(widths)<8,"expected 1..8 widths with total 1..16");
+        push(widths,w);total=total+w;
+    }
+    require(total>0,"expected input widths");
+    let lib=bl_compile(read(args[2]),[name]);let code=lib["parsed"]["ins"];
+    for row in slice(code,4,size(code)) {
+        let op=row[0];
+        require((op>=1 && op<=3) || (op>=6 && op<=25) || (op>=40 && op<=42),
+                "tables require local arithmetic only");
+    }
+    let id=at_index(lib["plan"]["selected"],name);
+    require(id>=0,"unlinked table procedure");let sig=lib["names"][id];
+    let outputs=sig[2];
+    require(size(widths)==sig[1] && outputs>=1 && outputs<=8,"table arity mismatch");
+    let capacity=(131072-lib["L"])/(4*outputs);
+    let count=1<<total;let out=buffer(0);let i=0;let used=0;let chunks=0;
+    while i<count {
+        let hi=small(count,i+capacity);
+        let p=rt_table_image(lib,id,widths,outputs,i,hi);
+        let r=vm_run(p,lib["parsed"],{},{},fuel-used,false);
+        require(r["stop"]==0 && r["status"]==200,"table execution stopped with "+text(r["stop"]));
+        let body=if has(r,"body") { r["body"] } else { unhex(r["body_hex"]) };
+        require(size(body)==(hi-i)*outputs*4,"table chunk size");
+        append(out,body);used=used+r["fuel_used"];i=hi;chunks=chunks+1;
+    }
+    let raw=bytes(out);
+    for n in unique([0,count/2,count-1,small(count-1,capacity-1),small(count-1,capacity)]) {
+        used=used+rt_table_point(lib,name,widths,outputs,raw,n,fuel-used);
+    }
+    let info={"format":"u32le","function":name,"bits":widths,"rows":count,"outputs":outputs,"bytes":size(raw),
+              "chunks":chunks,"instructions":used,"sha256":fingerprint(raw)};
+    write(dest,raw);print(dump(info));return 0;
+}

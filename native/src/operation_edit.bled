@@ -1,0 +1,201 @@
+// A unit is an editable operation. Validate its contract, flow, numbers,
+// binary and paths, then validate it in its new world before creating output.
+// The recent example adapts examples/add_operation.py in Bled 08be9c29.
+fn oe_validate(c,f,id,nums,lib) {
+    let entry=op_prepare(c,f,id,lib,op_inputs());
+    require(nums==null || iu_equal(nums,entry["numbers"]),"S40 expression number mismatch");
+    return entry;
+}
+fn oe_read(raw,label,lib) {
+    let s=svc_parser(raw,label);svc_expect(s,"unit");svc_expect(s,"1");svc_expect(s,";");
+    svc_expect(s,"operation");let records={};svc_operation(s,records);svc_skip(s);
+    if jch(s)!=-1 { svc_bad(s,"expected exactly one operation"); }
+    let id=keys(records)[0];let u=records[id];
+    return oe_validate(u["contract"],u["flow"],id,u["numbers"],lib);
+}
+fn oe_file(src,lib) {
+    require(back(src,".bled"),"operation: expected unit .bled");
+    return oe_read(sv_path(src,16777216),src,lib);
+}
+fn oe_record(entry) {
+    return {"contract":entry["contract"],"flow":entry["flow"],"numbers":entry["numbers"]};
+}
+// Rebuild maps in a defined order, retaining array order and typed values.
+// The .bled writer keeps source ordering when it can, while the old JSON
+// starter sorts keys. Both must produce the same freshly edited source.
+fn oe_stable(v) {
+    if kind(v)=="map" {
+        let out={};for k in sorted(keys(v)) { put(out,k,oe_stable(v[k])); }return out;
+    }
+    if kind(v)=="list" {
+        let out=[];for x in v { push(out,oe_stable(x)); }return out;
+    }
+    return v;
+}
+fn oe_prefer(data,priority) {
+    let out={};for k in priority { if has(data,k) { put(out,k,data[k]); } }
+    for k in keys(data) { if !has(out,k) { put(out,k,data[k]); } }
+    return out;
+}
+fn oe_stable_record(entry) {
+    let r=oe_stable(oe_record(entry));
+    put(r,"contract",oe_prefer(r["contract"],words("form id rev kind title block expr_base trigger origin input gates texts audits exprs branches outputs egress enqueues idempotency limits parts filled unknown accept")));
+    put(r,"flow",oe_prefer(r["flow"],words("form contract contract_rev frame main procs filled unknown differs")));
+    return r;
+}
+fn oe_write(entry,lib) {
+    let buf=buffer(0);append(buf,"unit 1;\n");let doc=oe_stable_record(entry);put(doc,"id",entry["id"]);
+    svc_emit_operation(buf,doc,svc_step_fields());
+    let data=bytes(buf);let check=oe_read(data,"operation round trip",lib);
+    require(oe_record(entry)==oe_record(check) && check["raw"]==entry["raw"],"operation: different unit after writing");
+    return data;
+}
+fn oe_target(opts) {
+    let fresh=has(opts,"--out");
+    require(fresh!=has(opts,"--compare"),"operation: choose --out NEW or --compare EXISTING");
+    let output=scan_local(get(opts,"--out",get(opts,"--compare","")));
+    if fresh { require(pathpart(output,"kind")=="unknown" && !exists(output),"operation: output exists"); }
+    return {"path":output,"create":fresh,"single":back(output,".bled")};
+}
+fn oe_save_file(target,raw) {
+    require(target["single"] && size(raw)<=16777216,"operation: expected .bled file within 16 MiB");
+    let out=target["path"];
+    if target["create"] { write(out,raw); }
+    require(sv_path(out,16777216)==raw,"operation: file differs");
+}
+fn oe_save_project(target,p,extra) {
+    let out=target["path"];
+    if target["single"] { oe_save_file(target,svc_write(p)); }
+    else {
+        let docs=merge(svc_documents(p),extra);let data={};let n=0;
+        for name in keys(docs) {
+            let raw=svc_literal(docs[name],"")+"\n";n=n+size(raw);
+            require(size(raw)<=16777216 && n<=33554432,"operation: source size limit");
+            put(data,name,raw);
+        }
+        if target["create"] {
+            mkdir(out);mkdir(out+"/figures");
+            for name in sorted(keys(data)) { write(out+"/"+name,data[name]); }
+        }
+        st_check(out,data,true);
+    }
+    // Check both the byte output and the rendered service the compiler reads.
+    let file=st_input(out);let actual=compile_using(file,project_load(file),p["library"]);
+    require(actual["bundle"]["binary"]==p["bundle"]["binary"] && actual["index"]==p["index"] &&
+        actual["figures"]==p["figures"],"operation: service round trip differs");
+}
+fn oe_integrate(base,updated,replace1) {
+    let id=updated["id"];let docs={};let old=index_by(base["entries"],"id");
+    require(has(old,id)==replace1,"operation: add needs a new id and replace needs an existing id");
+    for item in base["entries"] { put(docs,item["id"],oe_stable_record(item)); }
+    put(docs,id,oe_stable_record(updated));require(size(docs)<=4096,"operation limit");
+    let contracts=[];
+    for key in sorted(keys(docs)) { push(contracts,docs[key]["contract"]); }
+    let form=json(asset("whole"),"whole form");let world=base["figures"]["world"];
+    let ctx=world_projection(contracts,world,form);put(ctx,"form",form);
+    let diagrams={"world":world};
+    for key in keys(form["figures"]) {
+        let before=base["figures"][key];let after=render_figure(ctx,key,before);
+        put(diagrams,key,after);
+    }
+    let p=compile_using("operation",{"units":docs,"figures":oe_stable(diagrams)},base["library"]);
+    require(size(p["entries"])==size(docs),"operation: missing entry");
+    for item in p["entries"] {
+        let key=item["id"];
+        let expected=if key==id { updated } else { old[key] };
+        require(oe_record(item)==oe_record(expected) && item["raw"]==expected["raw"],
+            "operation: changed operation "+key);
+    }
+    return p;
+}
+fn oe_recent(base,limit) {
+    let entries=base["entries"];require(size(entries)==1,"operation recent: use an unmodified starter");
+    let a=entries[0];let name=a["contract"]["block"];starter_name(name);
+    let old=starter_contract(name);
+    require(a["contract"]==old && a["flow"]==starter_flow(old) && base["figures"]["world"]==starter_world(name),
+        "operation recent: starter differs");
+    require(limit>0 && limit<=100,"operation recent: choose 1 through 100");
+    let c=starter_contract(name);let key="recent_"+name;let path="/"+name+"/recent";
+    put(c,"id","op_0000000002");put(c,"title","GET "+path);
+    put(c["trigger"],"path",path);put(c["origin"],"ledger_id","op:GET "+path);
+    let query=c["exprs"][0];put(query,"key",key);put(query,"max_rows",limit);
+    put(query,"sql",[query["sql"][0]+" desc limit "+text(limit)]);
+    for branch in c["branches"] {
+        let required=branch["must"];let i=0;
+        while i<size(required) {
+            if required[i]=="list_"+name { put(required,i,key); }i=i+1;
+        }
+    }
+    let f=starter_flow(c);let entry=oe_validate(c,f,c["id"],null,base["library"]);
+    let db={};let req={"method":"GET","path":"/"+name};
+    put(db,"list_"+name,{"status":0,"cols":["","[{\"id\":\"1\",\"title\":\"first\"},{\"id\":\"2\",\"title\":\"second\"}]"]});
+    put(db,key,{"status":0,"cols":["","[{\"id\": \"2\", \"title\": \"second\"}]"]});
+    // Use only the built-in synthetic fixtures. Never copy arbitrary sidecars.
+    let extra={"request.json":req,"recent.request.json":{"method":"GET","path":path},"dev.db.json":db};
+    return {"entry":entry,"extra":extra};
+}
+fn oe_summary(entry,action) {
+    let t=entry["contract"]["trigger"];
+    return {"format":"bled.operation/1","action":action,"id":entry["id"],"route":t["method"]+" "+t["path"],
+        "bytes":size(entry["raw"]),"sha256":fingerprint(entry["raw"]),"approved":false,"created":false};
+}
+fn oe_command(args) {
+    require(size(args)>=3,"operation check|prepare|extract|add|replace|recent|example|inspect|fold");
+    let action=args[1];let src=args[2];
+    if action=="fold" { return nf_command(args); }
+    if action=="inspect" { return rx_inspect_command(args); }
+    if action=="check" {
+        require(size(args)==3,"operation check UNIT.bled");
+        print(dump(oe_summary(oe_file(src,library()),action)));return 0;
+    }
+    let spec={"--out":"maybe","--compare":"maybe"};let offset=4;
+    if action=="prepare" { put(spec,"--exprno","maybe"); }
+    else if action=="recent" { offset=3;put(spec,"--limit","maybe");put(spec,"--run","flag");put(spec,"--draft","flag"); }
+    else { require(has(["extract","add","replace","example"],action),"operation: unknown command"); }
+    require(size(args)>=offset+2,"operation: missing arguments");
+    let options=cli_options(slice(args,offset,size(args)),spec);let target=oe_target(options);
+    let entry=null;let project=null;let extra={};let lib=library();
+    if action=="prepare" {
+        let c=sp_input(src,"contract");let f=sp_input(args[3],"flow");let nums=null;
+        if has(options,"--exprno") {
+            nums=sp_numbers(sp_input(options["--exprno"],"numbers"));
+        }
+        entry=oe_validate(c,f,null,nums,lib);
+    } else {
+        let path=st_input(src);let base=compile_using(path,project_load(path),lib);
+        if action=="example" { entry=rx_example(base,args[3]); }
+        else if action=="extract" {
+            let old=index_by(base["entries"],"id");
+            require(has(old,args[3]),"operation: unknown id");entry=old[args[3]];
+        } else {
+            if action=="recent" {
+                let template=oe_recent(base,bl_int(get(options,"--limit","5"),100,"operation recent: "));
+                if has(options,"--draft") {
+                    require(!target["single"] && !has(options,"--run") && !has(options,"--limit"),
+                        "operation recent: draft expects a directory and no --run or --limit");
+                    return rct_draft(path,base,template,target);
+                }
+                entry=template["entry"];extra=template["extra"];
+            } else { entry=oe_file(args[3],lib); }
+            project=oe_integrate(base,entry,action=="replace");
+        }
+    }
+    let report=oe_summary(entry,action);put(report,"created",target["create"]);
+    if action=="example" {
+        put(report,"example",args[3]);put(report,"inspection",rx_inspection(entry));
+    }
+    if project==null { oe_save_file(target,oe_write(entry,lib)); }
+    else {
+        put(report,"operations",size(project["entries"]));put(report,"figures",4);
+        put(report,"bundle_sha256",fingerprint(project["bundle"]["binary"]));
+        put(report,"sample_files",if target["single"] { 0 } else { size(extra) });
+        if has(options,"--run") {
+            let result=run_case(project,extra["recent.request.json"],extra["dev.db.json"],null,30000000,false);
+            require(result["stop"]==0 && result["status"]==200 && result["id"]==entry["id"],"operation recent: mock request failed");
+            put(result,"db_calls",size(result["calls"]));del(result,"calls");put(result,"mock",true);
+            put(report,"response",result);
+        }
+        oe_save_project(target,project,extra);
+    }
+    print(dump(report));return 0;
+}

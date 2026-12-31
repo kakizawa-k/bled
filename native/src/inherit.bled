@@ -1,0 +1,209 @@
+// Reject unsafe inherited shapes after ordinary flow checking. Only expressions
+// in the supported HTTP dialect reach this pass. No symbolic execution is reused.
+fn inh_children(x) {
+    let k=x[0];
+    if has(["ga","isinst","not","neg","first","col0","str"],k) { return [x[1]]; }
+    if k=="gi" { return [x[1],x[2]]; }
+    if k=="gad" { return [x[1],x[3]]; }
+    if k=="sl" || k=="ife" { return [x[1],x[2],x[3]]; }
+    if k=="bin" || k=="cmp" { return [x[2],x[3]]; }
+    if has(["or","and","list"],k) { return x[1]; }
+    if k=="meth" { return [x[2]]+x[3]; }
+    if has(["builtin","callfn","rows","write","audit","outbox","enqueue"],k) { return x[2]; }
+    let out=[];
+    if k=="dict" {
+        for p in x[1] { push(out,p[0]);push(out,p[1]); }
+    }
+    if k=="fstr" {
+        for p in x[1] { if kind(p)=="list" { push(out,p[1]); } }
+    }
+    return out;
+}
+fn inh_all(expr,out) {
+    push(out,expr);
+    for child in inh_children(expr) { inh_all(child,out); }
+}
+fn inh_values(step) {
+    let xs=[];
+    for k in ["v","cond","in","on","key","msg","det"] {
+        if kind(get(step,k,null))=="list" { push(xs,step[k]); }
+    }
+    return xs;
+}
+fn inh_steps(seq,out) {
+    for s in seq {
+        push(out,s);
+        for k in ["then","else","do"] { if kind(get(s,k,null))=="list" { inh_steps(s[k],out); } }
+    }
+}
+fn inh_ends(seq) {
+    if !seq { return false; }
+    let last=seq[-1];
+    if last["op"]=="if" { return inh_ends(last["then"]) && inh_ends(last["else"]); }
+    return has(["fail","return","end","break","continue"],last["op"]);
+}
+// Names known to be non-null on the specified arm.
+fn inh_guard(cond,truth) {
+    let k=cond[0];let out=[];
+    if (k=="and" && truth) || (k=="or" && !truth) {
+        for t in cond[1] { out=out+inh_guard(t,truth); }
+    } else if k=="cmp" && cond[2][0]=="l" && cond[3]==["c",null] {
+        if (truth && cond[1]=="isnot") || (!truth && cond[1]=="is") { push(out,cond[2][1]); }
+    } else if k=="l" && truth { push(out,cond[1]); }
+    else if k=="not" && !truth && cond[1][0]=="l" { push(out,cond[1][1]); }
+    return out;
+}
+fn inh_deref(x,maybe) {
+    let k=x[0];
+    if (k=="ga" || k=="gi") && x[1][0]=="l" {
+        require(!has(maybe,x[1][1]),"N09b access to a possibly missing row "+x[1][1]);
+    }
+    if k=="or" || k=="and" {
+        for term in x[1] {
+            inh_deref(term,maybe);
+            maybe=except_keys(maybe,inh_guard(term,k=="and"));
+        }
+    } else if k=="ife" {
+        inh_deref(x[1],maybe);
+        inh_deref(x[2],except_keys(maybe,inh_guard(x[1],true)));
+        inh_deref(x[3],except_keys(maybe,inh_guard(x[1],false)));
+    } else { for child in inh_children(x) { inh_deref(child,maybe); } }
+}
+fn inh_nulls(seq,maybe,nullable_procs) {
+    for s in seq {
+        for v in inh_values(s) { inh_deref(v,maybe); }
+        let k=s["op"];
+        if k=="set" {
+            let v=s["v"];
+            maybe=except_keys(maybe,[s["to"]]);
+            if v[0]=="first" || (v[0]=="callfn" && has(nullable_procs,v[1])) || (v[0]=="l" && has(maybe,v[1])) {
+                push(maybe,s["to"]);
+            }
+        } else if k=="if" {
+            let a=inh_nulls(s["then"],except_keys(maybe,inh_guard(s["cond"],true)),nullable_procs);
+            let b=inh_nulls(s["else"],except_keys(maybe,inh_guard(s["cond"],false)),nullable_procs);
+            if inh_ends(s["then"]) { maybe=b; }
+            else if inh_ends(s["else"]) { maybe=a; }
+            else { maybe=unique(a+b); }
+        } else if k=="for" {
+            maybe=unique(maybe+inh_nulls(s["do"],maybe,nullable_procs));
+        }
+    }
+    return maybe;
+}
+fn inh_ranges(ctx,main) {
+    let conditions=[];let later_gate=false;
+    for s in reverse(main) {
+        if s["op"]=="gate" { later_gate=true; }
+        if later_gate {
+            for v in inh_values(s) {
+                let subs=[];inh_all(v,subs);
+                for x in subs { require(x[0]!="audit","N03 audit before authorization"); }
+            }
+        }
+        if s["op"]=="if" { inh_all(s["cond"],conditions); }
+        if s["op"]!="body" || s["fields"]==null { continue; }
+        for n in s["fields"] {
+            let field=ctx["fields"]["body."+n];
+            require(!has(field,"pattern"),"N04p unsupported body pattern "+n);
+            let value=["ga",["l",s["to"]],n];
+            for key in ["min","max","min_len","max_len","enum"] {
+                if !has(field,key) { continue; }
+                let target=value;let right=["c",field[key]];let op1="<";
+                if front(key,"max") { op1=">"; }
+                if back(key,"_len") { target=["builtin","len",[value]]; }
+                if key=="enum" {
+                    let opts=[];for a in field[key] { push(opts,["c",a]); }
+                    right=["list",opts];op1="notin";
+                }
+                require(has(conditions,["cmp",op1,target,right]),"N04 unchecked body constraint "+n+"/"+key);
+            }
+        }
+    }
+}
+fn inh_id_expr(x,name) {
+    return (x[0]=="ga" && x[2]==name) || (x[0]=="l" && x[1]==name);
+}
+fn inh_write_check(x,parent,root,step,checks) {
+    if x[0]=="write" {
+        if parent!=null && parent[0]=="ga" && parent[2]=="rowcount" { return; }
+        if root && step["op"]=="set" && has(checks,step["to"]) { return; }
+        fail("N02 write result is unused "+x[1]);
+    }
+    for child in inh_children(x) { inh_write_check(child,x,false,step,checks); }
+}
+fn inh_function(ctx,steps,nullable_procs,has_audit) {
+    let flat=[];inh_steps(steps,flat);
+    let used={};let checks={};let classified=[];let has_ownership=false;
+    for s in flat {
+        let exprs=[];let calls=false;let method=false;
+        for v in inh_values(s) { inh_all(v,exprs); }
+        for x in exprs {
+            if x[0]=="l" { put(used,x[1],true); }
+            if x[0]=="ga" && x[2]=="rowcount" && x[1][0]=="l" { put(checks,x[1][1],true); }
+            if has(["rows","write","audit","outbox","enqueue","callfn"],x[0]) { calls=true; }
+            if x[0]=="meth" { method=true; }
+            // outbox and enqueue have their own effects and are not explicit writes.
+            if x[0]=="write" && ctx["ex"][x[1]]["writes"] {
+                require(has_audit,"N05 write without audit "+x[1]);
+            }
+            if x[0]=="cmp" && has(["==","!="],x[1]) && x[2]!=x[3] {
+                if inh_id_expr(x[2],"tenant_id") && inh_id_expr(x[3],"tenant_id") { fail("N08 tenant check in handler"); }
+                if inh_id_expr(x[2],"user_id") && inh_id_expr(x[3],"user_id") { has_ownership=true; }
+            }
+        }
+        if s["op"]=="do" { require(calls || method,"N10c no effect"); }
+        if s["op"]=="set" && !calls && !front(s["to"],"__") { push(classified,s["to"]); }
+    }
+    for name in classified { require(has(used,name),"N10c unused local "+name); }
+    if has_audit {
+        for s in flat { for v in inh_values(s) { inh_write_check(v,null,true,s,checks); } }
+    }
+    inh_nulls(steps,[],nullable_procs);
+    return has_ownership;
+}
+fn check_inherit(ctx,f) {
+    let c=ctx["c"];let tables=ctx["common"]["tables"];
+    let ownership=false;let has_audit=false;
+    let maybe={};let bodies=[f["main"]["steps"]];let owned=[];
+    for p in f["procs"] {
+        let flat=[];inh_steps(p["steps"],flat);let empty=false;let row=false;
+        for s in flat {
+            if s["op"]=="return" {
+                let v=get(s,"v",["c",null]);
+                if v==["c",null] { empty=true; }
+                else if !has(["c","dict","list"],v[0]) { row=true; }
+            }
+        }
+        if empty && row { put(maybe,p["name"],true); }
+        push(bodies,p["steps"]);
+    }
+    for e in c["exprs"] {
+        if e["rw"]=="a" { has_audit=true; }
+        if e["rw"]=="r" && has(e["cols"],"user_id") { owned=owned+e["reads"]; }
+        if e["rw"]=="w" || e["rw"]=="a" {
+            for a in e["args"] {
+                require(a["use"]!="key" || !has(a["src"],"mouth"),"N12 untrusted key "+e["key"]+"/"+a["name"]);
+            }
+        }
+    }
+    inh_ranges(ctx,f["main"]["steps"]);
+    for seq in bodies {
+        if inh_function(ctx,seq,maybe,has_audit) { ownership=true; }
+    }
+    for e in c["exprs"] {
+        let sql=sql_tokens(e["sql"])["bare"];
+        let scoped=except_keys(e["reads"]+e["writes"],tables["unaudited"]+[tables["audit"]]);
+        if scoped && e["sql"] { require(has(sql,"bled.tenant()"),"N08a missing tenant check "+e["key"]); }
+        if e["rw"]!="w" { continue; }
+        if has(sql,"bled.actor()") {
+            for k in ctx["authz"] {
+                let roles=[];for r in sorted(ctx["bykey"][k]["roles"]) { push(roles,"'"+r+"'"); }
+                require(has(join(e["sql"]," "),"ARRAY["+join(roles,",")+"]"),"N13 SQL gate "+k);
+            }
+        }
+        if ownership && intersection(e["writes"],owned) {
+            require(has(sql,"bled.ticket_user()"),"N15 row ownership must be checked in SQL "+e["key"]);
+        }
+    }
+}

@@ -1,0 +1,1454 @@
+{
+  "E01": {
+    "en": [
+      "figure is missing, or the form / figure marker is wrong",
+      "give all four files (org, relation, correlation, dependency) with form bled-whole/2 and the right figure name"
+    ],
+    "ja": [
+      "図が無い・form か figure の印が違う",
+      "org、relation、correlation、dependency の4枚の図と form、figure の値を確認します。"
+    ],
+    "source": "figure"
+  },
+  "E02": {
+    "en": [
+      "unknown element type",
+      "use only the element types of the table in reference_figures"
+    ],
+    "ja": [
+      "未知の要素の型",
+      "全体の定義にある要素の種類を使います。"
+    ],
+    "source": "figure"
+  },
+  "E03": {
+    "en": [
+      "element has no id, or its keys fields are wrong",
+      "give an id string and exactly the keys the type needs"
+    ],
+    "ja": [
+      "id が無い・keys の欄が違う",
+      "各要素の id と種類ごとの keys を確認します。"
+    ],
+    "source": "figure"
+  },
+  "E04": {
+    "en": [
+      "duplicate id within one element type",
+      "make ids unique"
+    ],
+    "ja": [
+      "同じ型の中で id が重なっている",
+      "同じ種類の要素に重複しない id を割り当てます。"
+    ],
+    "source": "figure"
+  },
+  "E05": {
+    "en": [
+      "fields object missing or a field is missing",
+      "give every field of the element type"
+    ],
+    "ja": [
+      "fields が無い・欄が欠けている",
+      "fields にその種類の必須欄をすべて記述します。"
+    ],
+    "source": "figure"
+  },
+  "E06": {
+    "en": [
+      "unknown field",
+      "remove the field"
+    ],
+    "ja": [
+      "未知の欄",
+      "定義にない欄の綴りと要素の種類を確認します。"
+    ],
+    "source": "figure"
+  },
+  "E07": {
+    "en": [
+      "a field is not of the form {v, src}",
+      "write every field as {src, v, ...}"
+    ],
+    "ja": [
+      "欄が {v, src} の形でない",
+      "欄を v と src があるオブジェクトにします。"
+    ],
+    "source": "figure"
+  },
+  "E08": {
+    "en": [
+      "src value is not one of the allowed ones",
+      "use a src value from form.src_values"
+    ],
+    "ja": [
+      "出どころ (src) の値が違う",
+      "src に許可された出どころを正しく記録します。"
+    ],
+    "source": "figure"
+  },
+  "E09": {
+    "en": [
+      "rule name missing, or candidate marker wrong",
+      "give rule for declared / inferred; cand true only for inferred"
+    ],
+    "ja": [
+      "規則名が無い・候補の印が違う",
+      "生成規則の名前と候補を示す印を確認します。"
+    ],
+    "source": "figure"
+  },
+  "E10": {
+    "en": [
+      "an empty field has the wrong shape",
+      "write {src: empty, v: null, why: <allowed reason>}"
+    ],
+    "ja": [
+      "空の欄の形が違う",
+      "空欄に指定された値と出どころの組を使います。"
+    ],
+    "source": "figure"
+  },
+  "E11": {
+    "en": [
+      "wrong type of a value",
+      "give the type the field declares"
+    ],
+    "ja": [
+      "値の型が違う",
+      "欄の値をその要素が要求する型に揃えます。"
+    ],
+    "source": "figure"
+  },
+  "E12": {
+    "en": [
+      "reference to an element that does not exist",
+      "point to an existing id"
+    ],
+    "ja": [
+      "参照切れ",
+      "参照先の塊、表、操作、タスクなどの定義と名前を確認します。"
+    ],
+    "source": "figure"
+  },
+  "E13": {
+    "en": [
+      "loop in parent / child blocks",
+      "break the loop in parent"
+    ],
+    "ja": [
+      "親子の輪",
+      "親を順に辿り、同じ塊に戻る参照を直します。"
+    ],
+    "source": "figure"
+  },
+  "E14": {
+    "en": [
+      "the operation is in a block that is not a leaf",
+      "put the op in a leaf block"
+    ],
+    "ja": [
+      "葉でない塊に入っている",
+      "子のない塊に対象を所属させます。"
+    ],
+    "source": "figure"
+  },
+  "E15": {
+    "en": [
+      "element is missing from the figure it must exist in",
+      "add the element to the other figure"
+    ],
+    "ja": [
+      "あるべき図の要素が無い",
+      "対になる図に必要な要素があるか確認し、正本から図を更新します。"
+    ],
+    "source": "figure"
+  },
+  "E16": {
+    "en": [
+      "a key that must not be present",
+      "remove the key"
+    ],
+    "ja": [
+      "持ってはいけない鍵がある",
+      "禁止された鍵を確認し、種類に応じた鍵だけを残します。"
+    ],
+    "source": "figure"
+  },
+  "E17": {
+    "en": [
+      "a set is not well formed (duplicates, order) or too small",
+      "sort the list, remove duplicates, meet the minimum"
+    ],
+    "ja": [
+      "集合が整っていない (重複か順序)・小さい",
+      "集合の重複、順序と必要な要素数を確認します。"
+    ],
+    "source": "figure"
+  },
+  "E18": {
+    "en": [
+      "a singleton element is missing or repeated",
+      "keep exactly one"
+    ],
+    "ja": [
+      "1 個でなければならない要素が 0 個か複数",
+      "単一の要素が必要な種類では、該当する要素を1つだけ置きます。"
+    ],
+    "source": "figure"
+  },
+  "E19": {
+    "en": [
+      "a keys reference points to nothing",
+      "point from / to at existing blocks"
+    ],
+    "ja": [
+      "keys の参照切れ",
+      "keys の参照先の名前と定義を揃えます。"
+    ],
+    "source": "figure"
+  },
+  "E20": {
+    "en": [
+      "the record of who stamped it is missing",
+      "give by for src stamped"
+    ],
+    "ja": [
+      "判を押した人の記録が無い",
+      "承認者の実際の記録を確認します。研究版では承認を行いません。"
+    ],
+    "source": "figure"
+  },
+  "E21": {
+    "en": [
+      "a singleton element has a fixed id and this one has another",
+      "use the id the form fixes for that element"
+    ],
+    "ja": [
+      "1 個だけの要素の id が、決まった id と違う",
+      "単一要素に決まった識別子を指定します。"
+    ],
+    "source": "figure"
+  },
+  "E22": {
+    "en": [
+      "the id of an element is not the one its keys give",
+      "make the id from the keys: the name; `from->to` for a link; `METHOD path` for an operation"
+    ],
+    "ja": [
+      "要素の id が、keys から決まる id と違う",
+      "keys から決まる id に合わせて、該当する参照も更新します。"
+    ],
+    "source": "figure"
+  },
+  "E23": {
+    "en": [
+      "a value in keys is not a non-empty string",
+      "write every key value as a non-empty string"
+    ],
+    "ja": [
+      "keys の値が、空でない文字列でない",
+      "keys の各値には空でない文字列を指定します。"
+    ],
+    "source": "figure"
+  },
+  "E24": {
+    "en": [
+      "the org figure does not have exactly one root (a block without a parent)",
+      "give every block but one a parent"
+    ],
+    "ja": [
+      "組織図の根 (親の無い塊) が、丁度 1 つでない",
+      "親を持たない塊を1つにし、残りは適切な親に結びます。"
+    ],
+    "source": "figure"
+  },
+  "F01": {
+    "en": [
+      "unknown items remain",
+      "settle every item in `unknown` of the flow and empty the list"
+    ],
+    "ja": [
+      "unknown が残っている",
+      "unknown を確認し、未確定の契約や流れを確定します。"
+    ],
+    "source": "bled"
+  },
+  "F02": {
+    "en": [
+      "invalid flow expression or step",
+      "check the operation, arity, operand types and nesting. For an expression-number issue check expr_base"
+    ],
+    "ja": [
+      "流れの式や段の形が合いません",
+      "式やステップの名前、引数の個数と型、演算子、配列の形を調べます。既存版で同じ番号が式番号の範囲を指す場合は expr_base を確認します。"
+    ],
+    "source": "bled"
+  },
+  "F03": {
+    "en": [
+      "flow header or contract state mismatch",
+      "compare id, rev, block, frame and remaining unknowns"
+    ],
+    "ja": [
+      "契約の版、ブロック、枠や確定状態が合いません",
+      "契約の id、rev、block と、流れの contract、contract_rev、frame を照合します。"
+    ],
+    "source": "bled"
+  },
+  "F04": {
+    "en": [
+      "gate merge behaviour is unconfirmed",
+      "confirm how the gates merge and record it in the flow"
+    ],
+    "ja": [
+      "門の合流の振る舞いが未確認",
+      "門の合流時の扱いを確認し、change を確定します。"
+    ],
+    "source": "bled"
+  },
+  "F05": {
+    "en": [
+      "an untranslated branch remains",
+      "translate the remaining branch into flow steps"
+    ],
+    "ja": [
+      "未翻訳の枝が残っている",
+      "未翻訳の枝を実装して built の値を更新します。"
+    ],
+    "source": "bled"
+  },
+  "F10": {
+    "en": [
+      "unreachable step",
+      "remove the unreachable step or make a path reach it"
+    ],
+    "ja": [
+      "届かない段",
+      "end、fail、return などで終了した後の段を確認します。"
+    ],
+    "source": "bled"
+  },
+  "F11": {
+    "en": [
+      "a path ends without end or fail",
+      "end the path with an `end` or `fail` step"
+    ],
+    "ja": [
+      "end か fail で終わらない道がある",
+      "すべての経路を end または fail で閉じます。"
+    ],
+    "source": "bled"
+  },
+  "F12": {
+    "en": [
+      "a value is used before it is defined",
+      "set the value before the step that uses it"
+    ],
+    "ja": [
+      "値を定義の前に使う",
+      "変数を使う前に、そこへ来る全経路で値を代入します。"
+    ],
+    "source": "bled"
+  },
+  "F20": {
+    "en": [
+      "the flow calls an expression that is not in the contract (or with the wrong kind)",
+      "call only expressions listed in the contract, with the right kind"
+    ],
+    "ja": [
+      "流れが、契約に無い式 (か種類違い) を呼ぶ",
+      "流れが呼ぶ式の名前と読み書きの種類、監査の引数を契約に合わせます。"
+    ],
+    "source": "bled"
+  },
+  "F21": {
+    "en": [
+      "wrong number of arguments for an expression",
+      "pass as many arguments as the contract expression declares"
+    ],
+    "ja": [
+      "式の引数の数が違う",
+      "式の args と渡す引数の個数を揃えます。"
+    ],
+    "source": "bled"
+  },
+  "F22": {
+    "en": [
+      "argument source differs between contract and flow",
+      "pass the value the contract names as the argument's source"
+    ],
+    "ja": [
+      "引数の出どころが契約と流れで違う",
+      "引数がどの入力や式の列から来たかを追い、契約の src と揃えます。"
+    ],
+    "source": "bled"
+  },
+  "F23": {
+    "en": [
+      "column type count differs from the expression's columns",
+      "make the column types in the flow match the expression's columns"
+    ],
+    "ja": [
+      "列の型の数が式の列と違う",
+      "rows が受け取る列の型を契約の cols と col_types に合わせます。"
+    ],
+    "source": "bled"
+  },
+  "F24": {
+    "en": [
+      "an expression is called before the one it requires",
+      "call the required expression first"
+    ],
+    "ja": [
+      "式が、先に要る式より前に呼ばれる",
+      "after で要求した式を先に呼び、after_any の候補を少なくとも1つ通ります。"
+    ],
+    "source": "bled"
+  },
+  "F25": {
+    "en": [
+      "expression called more often than max_calls",
+      "call the expression no more often than its `max_calls`"
+    ],
+    "ja": [
+      "式が max_calls より多く呼ばれる",
+      "呼出しの経路を見直し、各式の max_calls を超えないようにします。"
+    ],
+    "source": "bled"
+  },
+  "F26": {
+    "en": [
+      "the flow never calls a contract expression",
+      "call the contract's expression in the flow, or remove it from the contract"
+    ],
+    "ja": [
+      "流れが契約の式を 1 つも呼ばない",
+      "各式を呼ぶ経路を確認します。使用しない宣言を整理します。"
+    ],
+    "source": "bled"
+  },
+  "F30": {
+    "en": [
+      "the flow refers to a gate or branch that is not in the contract",
+      "use a gate or branch that the contract declares, or declare it there"
+    ],
+    "ja": [
+      "流れが、契約に無い門か枝を指す",
+      "参照した門、枝と種類を契約の宣言に合わせます。"
+    ],
+    "source": "bled"
+  },
+  "F31": {
+    "en": [
+      "missing branch in the flow",
+      "match the declared branches to the steps and gates"
+    ],
+    "ja": [
+      "対応する枝が流れにありません",
+      "門と各枝に対応する段が流れにあるか確認します。"
+    ],
+    "source": "bled"
+  },
+  "F32": {
+    "en": [
+      "an expression is called before its gate",
+      "move the gate step before the first expression call"
+    ],
+    "ja": [
+      "式が門より前に呼ばれる",
+      "守られた式の前に認可を完了します。"
+    ],
+    "source": "bled"
+  },
+  "F33": {
+    "en": [
+      "a path succeeds without passing a gate",
+      "make every path that succeeds pass its gate first"
+    ],
+    "ja": [
+      "門を通らずに成功する道がある",
+      "すべての成功経路で必要な門を通ります。"
+    ],
+    "source": "bled"
+  },
+  "F34": {
+    "en": [
+      "branch calls or order differ",
+      "match actual calls to must in order and any optional calls to may, including the login frame"
+    ],
+    "ja": [
+      "枝ごとの呼出しと順序が合いません",
+      "枝ごとに必ず呼ぶ式と順番を must に、条件付きの式を may に揃えます。login と監査の暗黙の呼出しも確認します。"
+    ],
+    "source": "bled"
+  },
+  "F35": {
+    "en": [
+      "a write was called but a success path does not call the audit expression",
+      "call the audit expression on every success path after the write"
+    ],
+    "ja": [
+      "書いたのに、成功の道が監査の式を呼ばない",
+      "更新後に成功する経路すべてで、契約で必要な監査を呼びます。"
+    ],
+    "source": "bled"
+  },
+  "F36": {
+    "en": [
+      "the flow uses a part the contract does not declare",
+      "declare the part in the contract, or stop using it in the flow"
+    ],
+    "ja": [
+      "契約が宣言していない部品を流れが使う",
+      "流れが使う部品の名前を契約の parts と照合します。"
+    ],
+    "source": "bled"
+  },
+  "F37": {
+    "en": [
+      "the flow uses an outbox destination the contract does not declare",
+      "declare the destination or job in the contract, or remove it from the flow"
+    ],
+    "ja": [
+      "契約が宣言していない outbox の宛先を流れが使う",
+      "outbox の宛先や enqueue の対象を契約に宣言します。"
+    ],
+    "source": "bled"
+  },
+  "F38": {
+    "en": [
+      "an authorization step depends on an input value",
+      "authorize from the ticket, not from an input value"
+    ],
+    "ja": [
+      "認可の段が入力の値に左右される",
+      "認可を決める値は信用できる認証情報から取ります。"
+    ],
+    "source": "bled"
+  },
+  "F40": {
+    "en": [
+      "fail message and contract text do not fit",
+      "make the fail message equal the contract's text for that branch"
+    ],
+    "ja": [
+      "fail の文と契約の文言が合わない",
+      "fail のメッセージを契約の文言に揃え、置換する値を確認します。"
+    ],
+    "source": "bled"
+  },
+  "F41": {
+    "en": [
+      "inconsistent input declaration or check",
+      "compare body, other input fields and the steps that validate them"
+    ],
+    "ja": [
+      "入力の宣言と検査が合いません",
+      "入力の名前、取得元、本文の形式と検査対象の欄を契約に合わせます。"
+    ],
+    "source": "bled"
+  },
+  "F43": {
+    "en": [
+      "invalid procedure or call",
+      "review the name, number of arguments, recursion and return paths"
+    ],
+    "ja": [
+      "手続きの呼出しや戻り方が合いません",
+      "手続きの定義、引数、戻り方を確認します。再帰呼出しは未対応です。"
+    ],
+    "source": "bled"
+  },
+  "F44": {
+    "en": [
+      "step is only allowed at the top of main",
+      "move the step to the top of `main`"
+    ],
+    "ja": [
+      "段が main の先頭にしか置けない",
+      "段を置ける場所を確認します。main の終了と手続きの return を区別します。"
+    ],
+    "source": "bled"
+  },
+  "F45": {
+    "en": [
+      "authz / gate step is misplaced or incomplete",
+      "put the complete authz / gate step at the top of `main`"
+    ],
+    "ja": [
+      "authz / gate の段の置き場所か中身が正しくない",
+      "main の先頭で authz と gate の順序、対象の門、列を揃えます。"
+    ],
+    "source": "bled"
+  },
+  "F46": {
+    "en": [
+      "break / continue outside a loop",
+      "move break / continue inside a loop"
+    ],
+    "ja": [
+      "loop の外の break / continue",
+      "break と continue をループの中に置きます。"
+    ],
+    "source": "bled"
+  },
+  "F47": {
+    "en": [
+      "reraise outside a catch",
+      "move reraise inside a catch"
+    ],
+    "ja": [
+      "catch の外の reraise",
+      "reraise の場所を確認します。研究版では例外処理は未対応です。"
+    ],
+    "source": "bled"
+  },
+  "F48": {
+    "en": [
+      "success status must be a single code",
+      "give the success ending one status code"
+    ],
+    "ja": [
+      "成功の状態は 1 つ",
+      "成功の終端で返す状態を1つにします。"
+    ],
+    "source": "bled"
+  },
+  "F50": {
+    "en": [
+      "inconsistent difference references",
+      "give each difference a unique id and account for its use"
+    ],
+    "ja": [
+      "差異の宣言や参照が合いません",
+      "differs の各 id を重複させず、手順からの参照漏れや余分な宣言を解消します。"
+    ],
+    "source": "bled"
+  },
+  "F51": {
+    "en": [
+      "the success end's value differs from the contract's output shape",
+      "return from the success end a dict with constant keys (or the write result) that has exactly the fields of the output (open: true allows more), with the same types"
+    ],
+    "ja": [
+      "成功の end の値が、契約の応答の形と違う",
+      "成功時の辞書の鍵、値の型と契約の outputs を揃えます。"
+    ],
+    "source": "bled"
+  },
+  "F52": {
+    "en": [
+      "a column read from a row is not in that expression's cols",
+      "read only the columns in the expression's cols, or add the column to the select list and to cols"
+    ],
+    "ja": [
+      "行から読む列が、その式の cols に無い",
+      "取得する列を SELECT と cols の両方に記載します。"
+    ],
+    "source": "bled"
+  },
+  "F53": {
+    "en": [
+      "a write result is read by a name other than rowcount",
+      "read rowcount from the result of a write expression"
+    ],
+    "ja": [
+      "書く式の結果を、rowcount 以外の名前で読む",
+      "更新結果の行数は rowcount から取得します。"
+    ],
+    "source": "bled"
+  },
+  "J": {
+    "en": [
+      "document shape mismatch",
+      "check the reported field, type and required keys"
+    ],
+    "ja": [
+      "JSON の形が定義と合いません",
+      "エラーが示す欄の名前、型、必須条件をスキーマと照合します。"
+    ],
+    "source": "bled"
+  },
+  "N01a": {
+    "en": [
+      "an audit failure is swallowed",
+      "do not swallow the audit failure: let it fail the request"
+    ],
+    "ja": [
+      "監査の失敗を握りつぶしている",
+      "監査に失敗した経路を成功扱いせず、要求を失敗として終了します。"
+    ],
+    "source": "bled"
+  },
+  "N01b": {
+    "en": [
+      "a failure is swallowed and the flow goes on",
+      "do not swallow the failure: let the flow end in its failure branch"
+    ],
+    "ja": [
+      "失敗を握りつぶして先へ進む",
+      "失敗を無視して次へ進まず、定義した失敗の枝で処理を終えます。"
+    ],
+    "source": "bled"
+  },
+  "N02": {
+    "en": [
+      "write result is unused",
+      "check each rowcount and carry it to the audit"
+    ],
+    "ja": [
+      "更新結果の行数を使っていません",
+      "各更新の rowcount を取得し、必要な確認と監査へ渡します。"
+    ],
+    "source": "native-family"
+  },
+  "N02a": {
+    "en": [
+      "a row-addressed write result is not checked before a success audit",
+      "check the write's row count before writing the success audit"
+    ],
+    "ja": [
+      "行指しの書きの結果を見ずに成功の監査を書く",
+      "行を指定した更新では成功の監査を記録する前に、更新した行数を確かめます。"
+    ],
+    "source": "bled"
+  },
+  "N02b": {
+    "en": [
+      "write row count is missing from the success audit",
+      "carry the write's row count into the success audit"
+    ],
+    "ja": [
+      "成功の監査に書いた行数が無い",
+      "成功の監査に、それぞれの更新が書いた行数を含めます。"
+    ],
+    "source": "bled"
+  },
+  "N02c": {
+    "en": [
+      "write result is not checked and the not-found ending is unclear",
+      "check the write's result and end with the not-found branch when no row changed"
+    ],
+    "ja": [
+      "書きの結果を見ず、見つからない終わりも不明",
+      "0 行の扱いを決め、対象がなければ該当する枝で終了します。"
+    ],
+    "source": "bled"
+  },
+  "N02x": {
+    "en": [
+      "write row count cannot be carried to the audit",
+      "carry the write's row count into the audit (use a value the flow can pass on)"
+    ],
+    "ja": [
+      "書いた行数を監査に運べない",
+      "更新結果を保持して、各更新の rowcount を監査が読める形で渡します。"
+    ],
+    "source": "bled"
+  },
+  "N03": {
+    "en": [
+      "success audit is written before the gate",
+      "write the success audit after the gate, not before"
+    ],
+    "ja": [
+      "成功の監査を門より前に書く",
+      "認可を終えてから成功の監査を記録します。"
+    ],
+    "source": "bled"
+  },
+  "N04": {
+    "en": [
+      "the flow does not check the input range the contract states",
+      "check the input range that the contract states, in the flow"
+    ],
+    "ja": [
+      "契約の入力の範囲を流れが調べていない",
+      "本文を受け取る段で、契約に宣言した長さや範囲を検査します。"
+    ],
+    "source": "bled"
+  },
+  "N04p": {
+    "en": [
+      "unsupported input pattern",
+      "use a checker that supports this pattern and retain its constraint"
+    ],
+    "ja": [
+      "パターン検査は未対応です",
+      "宣言したパターンを扱える検査が必要です。未対応の制約を省かず、対応する検査系で確認します。"
+    ],
+    "source": "bled"
+  },
+  "N05": {
+    "en": [
+      "a path wrote but succeeds without an audit",
+      "write an audit on every path that wrote"
+    ],
+    "ja": [
+      "書いたのに監査なしで成功する道がある",
+      "更新した全経路で、成功前に必要な監査を行います。"
+    ],
+    "source": "bled"
+  },
+  "N06a": {
+    "en": [
+      "authorization check inside the flow instead of a gate",
+      "move the authorization check into a gate"
+    ],
+    "ja": [
+      "門でなく流れの中で認可を調べている",
+      "権限の確認を契約の門と、それに対応する流れの段に移します。"
+    ],
+    "source": "bled"
+  },
+  "N06b": {
+    "en": [
+      "a gate is declared but never refuses in the flow",
+      "make the flow refuse when the gate says no, or remove the gate"
+    ],
+    "ja": [
+      "門を宣言したのに、流れで断らない",
+      "認可が拒否した場合に、必ず拒否の枝で終わるようにします。"
+    ],
+    "source": "bled"
+  },
+  "N06c": {
+    "en": [
+      "row-dependent authorization check inside the flow",
+      "move the row-dependent authorization into the statement"
+    ],
+    "ja": [
+      "行に依る認可を流れの中で調べている",
+      "行に依存する権限は SQL に、役の確認は認可の門に記述します。"
+    ],
+    "source": "bled"
+  },
+  "N07": {
+    "en": [
+      "an input value changes the target of an authorization check",
+      "take the authorization target from the ticket, not from an input value"
+    ],
+    "ja": [
+      "入力の値が認可の対象を変える",
+      "権限の対象は信頼できる認証情報から取得します。"
+    ],
+    "source": "bled"
+  },
+  "N08": {
+    "en": [
+      "tenant condition in handler",
+      "enforce tenant isolation in the statement and the database"
+    ],
+    "ja": [
+      "処理でテナントを比較しています",
+      "テナント境界を各式の SQL と DB の行単位の制約で確保します。"
+    ],
+    "source": "native-family"
+  },
+  "N08a": {
+    "en": [
+      "tenant boundary is missing from the statement",
+      "add the tenant condition bled.tenant() to the statement"
+    ],
+    "ja": [
+      "文に tenant の境界が無い",
+      "テナントごとの表を扱う式の SQL で bled.tenant() を確認します。"
+    ],
+    "source": "bled"
+  },
+  "N08b": {
+    "en": [
+      "tenant boundary is compared inside the mouth",
+      "remove the tenant comparison from the mouth and rely on the statement"
+    ],
+    "ja": [
+      "tenant の境界を口の中で比べている",
+      "SQL と行単位の制約で分離したうえで、処理側でテナントを比較している箇所を見直します。"
+    ],
+    "source": "bled"
+  },
+  "N08c": {
+    "en": [
+      "tenant boundary is compared inside the mouth (cannot be removed mechanically)",
+      "remove the tenant comparison from the mouth by hand"
+    ],
+    "ja": [
+      "tenant の境界を口の中で比べている (機械では消せない)",
+      "結果を取り出してから比較する手順を見直し、読み書きの時点で分離します。"
+    ],
+    "source": "bled"
+  },
+  "N09a": {
+    "en": [
+      "a step always ends in a 500",
+      "remove the step that always ends in a 500"
+    ],
+    "ja": [
+      "ある段が必ず 500 で終わる",
+      "常に 500 で終わる段の入力条件と失敗時の枝を確認します。"
+    ],
+    "source": "bled"
+  },
+  "N09b": {
+    "en": [
+      "a path reads a null column and ends in a 500",
+      "handle the null column before using it"
+    ],
+    "ja": [
+      "null の列を読んで 500 で終わる道がある",
+      "対象行や列が空の場合の分岐を、値を読む前に置きます。"
+    ],
+    "source": "bled"
+  },
+  "N10a": {
+    "en": [
+      "unreachable step",
+      "remove the unreachable step"
+    ],
+    "ja": [
+      "届かない段 (継承)",
+      "到達しない段を削るか、分岐を見直します。"
+    ],
+    "source": "bled"
+  },
+  "N10b": {
+    "en": [
+      "a procedure is never called",
+      "call the procedure or delete it"
+    ],
+    "ja": [
+      "呼ばれない手続きがある",
+      "呼び出す手続きを確認し、どこからも使わない定義を整理します。"
+    ],
+    "source": "bled"
+  },
+  "N10c": {
+    "en": [
+      "a value is set but never read",
+      "read the value or stop setting it"
+    ],
+    "ja": [
+      "置いたが読まれない値がある",
+      "代入した値の使い道を確認し、結果を使わず副作用もない段を整理します。"
+    ],
+    "source": "bled"
+  },
+  "N10d": {
+    "en": [
+      "a text is not used",
+      "use the text or remove it"
+    ],
+    "ja": [
+      "使われない文言がある",
+      "契約の文言を対応する枝から参照するか、不要な宣言を整理します。"
+    ],
+    "source": "bled"
+  },
+  "N11": {
+    "en": [
+      "a commit marker in the middle of the flow",
+      "remove the commit marker from the middle of the flow"
+    ],
+    "ja": [
+      "流れの途中の commit の印",
+      "処理の途中で確定せず、トランザクション全体の境界で確定します。"
+    ],
+    "source": "bled"
+  },
+  "N12": {
+    "en": [
+      "untrusted row identifier",
+      "identify the row using an input, ticket or declared expression result"
+    ],
+    "ja": [
+      "行の識別子の出どころが不明です",
+      "対象の行を特定できる、出どころが明確な識別子を監査に渡します。"
+    ],
+    "source": "bled"
+  },
+  "N12x": {
+    "en": [
+      "write argument is a value made by the mouth",
+      "pass the write argument from the input or the ticket, not from a value the mouth made"
+    ],
+    "ja": [
+      "書く引数が口の作った値",
+      "行を指定する引数は、入力、認証情報、式の結果など出どころが明確な値を使います。"
+    ],
+    "source": "bled"
+  },
+  "N13": {
+    "en": [
+      "gate and the statement's authorization condition disagree",
+      "make the gate and the statement's authorization condition say the same"
+    ],
+    "ja": [
+      "門と文の認可の条件が食い違う",
+      "契約の門と SQL で同じ役と認可条件を確認します。"
+    ],
+    "source": "bled"
+  },
+  "N15": {
+    "en": [
+      "row owner is checked only in the mouth",
+      "check the row owner in the statement, not only in the mouth"
+    ],
+    "ja": [
+      "行の持ち主を口の中でだけ調べている",
+      "行の所有者を SQL の読み書きの条件に含めます。"
+    ],
+    "source": "bled"
+  },
+  "N15x": {
+    "en": [
+      "row owner is checked only in the mouth (cannot be fixed mechanically)",
+      "check the row owner in the statement by hand"
+    ],
+    "ja": [
+      "行の持ち主を口の中でだけ調べている (機械では直せない)",
+      "所有者の条件が読み書きの時点で働くよう、該当する SQL を確認します。"
+    ],
+    "source": "bled"
+  },
+  "N16": {
+    "en": [
+      "an empty if (a branch may have been dropped in translation)",
+      "fill the empty if with its steps, or remove it"
+    ],
+    "ja": [
+      "空の if (翻訳で枝が落ちたかもしれない)",
+      "if の分岐に実行する段を戻すか、不要な条件を整理します。"
+    ],
+    "source": "bled"
+  },
+  "S01": {
+    "en": [
+      "contract kind and trigger type do not fit",
+      "make the contract's kind and trigger type a pair that exists (an http trigger for read and write, a job trigger for a job)"
+    ],
+    "ja": [
+      "契約の kind と引き金の type が合わない",
+      "HTTP では read または write を指定し、trigger.type を http にします。"
+    ],
+    "source": "bled"
+  },
+  "S02": {
+    "en": [
+      "HTTP input shape or route mismatch",
+      "align route variables, field locations and list item types"
+    ],
+    "ja": [
+      "HTTP の入力欄と経路が合いません",
+      "経路の変数と input.fields の path 欄を揃え、配列にだけ items を指定します。HTTP に job 入力は使えません。"
+    ],
+    "source": "bled"
+  },
+  "S03": {
+    "en": [
+      "duplicate input name or expression slot",
+      "make field names and slot numbers unique"
+    ],
+    "ja": [
+      "入力名か式の位置が重複しています",
+      "input.fields の名前と式の slot をそれぞれ重複しない値にします。"
+    ],
+    "source": "bled"
+  },
+  "S04": {
+    "en": [
+      "there must be exactly one identity gate",
+      "give the operation exactly one gate of the identity kind (login or similar)"
+    ],
+    "ja": [
+      "身元の門がちょうど 1 つでない",
+      "先頭に login の門を1つ置き、追加の役割検査は role の門にします。"
+    ],
+    "source": "bled"
+  },
+  "S05": {
+    "en": [
+      "operator gate scope step is invalid",
+      "fix the scope step of the operator gate so that it names an existing step"
+    ],
+    "ja": [
+      "operator の門の scope の段が正しくない",
+      "operator の範囲を設定する段が存在するか確かめます。"
+    ],
+    "source": "bled"
+  },
+  "S06": {
+    "en": [
+      "missing contract reference",
+      "check the named expression, gate, text, output or audit"
+    ],
+    "ja": [
+      "契約に参照先がありません",
+      "エラーに出た名前を exprs、gates、texts、outputs、audits の宣言と照合します。綴りを直すか、必要な宣言を追加します。"
+    ],
+    "source": "bled"
+  },
+  "S07": {
+    "en": [
+      "argument or column mismatch",
+      "check both the source and the declared names and types"
+    ],
+    "ja": [
+      "参照する引数か列が合いません",
+      "参照先の式で args、cols と col_types の名前、順番、個数を揃えます。"
+    ],
+    "source": "bled"
+  },
+  "S08": {
+    "en": [
+      "argument source expression is not declared in after / after_any",
+      "add the source expression to `after` or `after_any` of this expression"
+    ],
+    "ja": [
+      "引数の出どころの式が、after / after_any に無い",
+      "引数の参照元の式を after または after_any にも記載します。列を読むなら行を返す指定も確認します。"
+    ],
+    "source": "bled"
+  },
+  "S09": {
+    "en": [
+      "an expression lists itself as required before it",
+      "remove the expression's own key from its `after` list"
+    ],
+    "ja": [
+      "式が自分を先に要る式に挙げている",
+      "式の after に自分自身が含まれていたら依存関係を見直します。"
+    ],
+    "source": "bled"
+  },
+  "S10": {
+    "en": [
+      "an argument refers to an input field that does not exist",
+      "name an input field declared in `input.fields` (or the path / query), or declare the field"
+    ],
+    "ja": [
+      "引数が、無い入力の欄を指している",
+      "参照する入力を input.fields に宣言し、入力元と欄名を合わせます。"
+    ],
+    "source": "bled"
+  },
+  "S11": {
+    "en": [
+      "a row-addressing argument of a write or audit expression is left to the mouth",
+      "pass the row id from the input (src input), not a value left to the mouth"
+    ],
+    "ja": [
+      "書く・監査の式の、行を指す引数を、口に任せている",
+      "行を特定する値を入力、認証情報、先行する式の列など追跡できる値から取ります。"
+    ],
+    "source": "bled"
+  },
+  "S12": {
+    "en": [
+      "scope is not allowed for this identity gate",
+      "remove `scope` from the expression, or use an identity gate that allows it"
+    ],
+    "ja": [
+      "この身元の門に scope は許されない",
+      "login で許される範囲と、その範囲内で可能な読み書きを確認します。"
+    ],
+    "source": "bled"
+  },
+  "S13": {
+    "en": [
+      "scope marker is missing from the statement (or the scope is wrong for it)",
+      "put the scope marker into the statement, or correct the declared scope"
+    ],
+    "ja": [
+      "文に範囲の印が無い (または範囲が合わない)",
+      "契約の範囲に対応する条件を SQL 本文に明記します。"
+    ],
+    "source": "bled"
+  },
+  "S14": {
+    "en": [
+      "expression mode conflicts with table use",
+      "check the read, business write and audit table sets"
+    ],
+    "ja": [
+      "式の読み書きと表の用途が合いません",
+      "読み取り専用の式には更新を含めず、業務の更新と監査をそれぞれの式に分けます。"
+    ],
+    "source": "bled"
+  },
+  "S15": {
+    "en": [
+      "statement is empty or has a wrong head",
+      "start the statement with select, insert, update, delete or with, and do not leave it empty"
+    ],
+    "ja": [
+      "文が空か、頭が違う",
+      "対応する SQL の文種を使い、引用符、括弧、コメントの終端を確認します。"
+    ],
+    "source": "bled"
+  },
+  "S16": {
+    "en": [
+      "SQL references differ from declarations",
+      "compare tables and parameter positions with the contract"
+    ],
+    "ja": [
+      "SQL と宣言の表または引数が合いません",
+      "SQL で使う表と reads、writes を照合します。引数番号は宣言した範囲に収めます。"
+    ],
+    "source": "bled"
+  },
+  "S17": {
+    "en": [
+      "declared authorization part is missing from the statement",
+      "add the declared authorization condition to the statement, or remove the declaration"
+    ],
+    "ja": [
+      "宣言した認可の部品が文に無い",
+      "宣言した認可条件が SQL でも必ず働くよう、条件と guards の対応を確認します。"
+    ],
+    "source": "bled"
+  },
+  "S18": {
+    "en": [
+      "audit kind is not fixed in the statement (or a read expression has audit fields)",
+      "write the audit kind into the statement as fixed values, and give audit fields only to audit expressions"
+    ],
+    "ja": [
+      "監査の種類が文に固定されていない (読む式に監査の欄がある)",
+      "監査の種類、列、入力元、audit_need、audit_emit と SQL の固定値を揃えます。"
+    ],
+    "source": "bled"
+  },
+  "S20": {
+    "en": [
+      "inconsistent branch, response, call order or audit",
+      "review the branch fields, must and may ordering, writes and required audits in the same transaction"
+    ],
+    "ja": [
+      "枝の条件、呼出し順、応答または監査が不整合です",
+      "branches の種別、必須欄、must と may の順、更新と監査の組を確認します。どの成功経路でも必要な監査を同じトランザクションに含めます。"
+    ],
+    "source": "bled"
+  },
+  "S21": {
+    "en": [
+      "events must be given exactly for sse outputs",
+      "give `events` for sse outputs and for no other output"
+    ],
+    "ja": [
+      "events は sse の出力にだけ、必ず要る",
+      "events は SSE の出力にだけ指定します。研究版の HTTP 処理ではストリーミングは未対応です。"
+    ],
+    "source": "bled"
+  },
+  "S22": {
+    "en": [
+      "no expression that enqueues to the outbox",
+      "add an expression that enqueues to the outbox, or remove the egress entry"
+    ],
+    "ja": [
+      "outbox に積む式が無い",
+      "egress の宛先と outbox に積む式を同じ処理に対応付けます。"
+    ],
+    "source": "bled"
+  },
+  "S23": {
+    "en": [
+      "no expression that enqueues the job",
+      "add an expression that enqueues the job, or remove the enqueue entry"
+    ],
+    "ja": [
+      "仕事を積む式が無い",
+      "enqueue の宣言とジョブを登録する式を揃え、再帰的な登録を避けます。"
+    ],
+    "source": "bled"
+  },
+  "S24": {
+    "en": [
+      "idempotency mode does not fit the operation kind",
+      "set `idempotency.mode` to `na` for a read and to a real mode for a write"
+    ],
+    "ja": [
+      "冪等の様式が操作の種類に合わない",
+      "読み取りでは na を指定します。書き込みはキーと競合時の枝を含めて冪等性を設計します。"
+    ],
+    "source": "bled"
+  },
+  "S25": {
+    "en": [
+      "body configuration or request budget mismatch",
+      "check body settings, req_bytes and the largest call count of a branch"
+    ],
+    "ja": [
+      "本文か要求の上限に矛盾があります",
+      "本文なしの場合は required を false、max_bytes を 0 にします。要求の上限と各枝の DB 呼出し回数も確かめます。"
+    ],
+    "source": "bled"
+  },
+  "S26": {
+    "en": [
+      "an unknown marker points nowhere",
+      "remove the unknown marker or point it at something that exists"
+    ],
+    "ja": [
+      "unknown の印が、何も指していない",
+      "unknown が実在する欄を指すよう修正します。"
+    ],
+    "source": "bled"
+  },
+  "S27": {
+    "en": [
+      "acceptance revision is newer than the contract revision",
+      "lower the `accept` revisions to the contract's `rev`, or raise the contract's `rev`"
+    ],
+    "ja": [
+      "受け入れの版が契約の版より新しい",
+      "受け入れ記録と契約の版を確認し、将来の版を参照しないよう直します。"
+    ],
+    "source": "bled"
+  },
+  "S29": {
+    "en": [
+      "a text is not used by any branch",
+      "use the text in a branch or remove it from `texts`"
+    ],
+    "ja": [
+      "どの枝も使わない文言がある",
+      "texts と outputs の各項目について、対応する枝があるか確認します。"
+    ],
+    "source": "bled"
+  },
+  "S30": {
+    "en": [
+      "read and write operations are one transaction per request (tx must be 1)",
+      "set `tx` to 1 on every expression"
+    ],
+    "ja": [
+      "読む・書く型は 1 要求 = 1 transaction (tx は 1)",
+      "HTTP の各式に tx を 1 として指定し、別のトランザクションの式に依存しないようにします。"
+    ],
+    "source": "bled"
+  },
+  "S31": {
+    "en": [
+      "success branch status must be a single code",
+      "give the success branch one status code"
+    ],
+    "ja": [
+      "成功の枝の状態は 1 つ",
+      "成功の枝で返す状態コードを1つに揃えます。"
+    ],
+    "source": "bled"
+  },
+  "S32": {
+    "en": [
+      "gate enforcement is inconsistent between the contract and the statement",
+      "make the gate's enforcement the same in the contract and in the statement"
+    ],
+    "ja": [
+      "門の強制が契約と文で食い違う",
+      "契約の門、式の enforces、認可事実への依存、SQL の bled.gate_ok のキーを揃えます。"
+    ],
+    "source": "bled"
+  },
+  "S33": {
+    "en": [
+      "target-tenant expression has no row-addressing argument from the scope input field",
+      "add the row-addressing argument that comes from the scope input field"
+    ],
+    "ja": [
+      "target_tenant の式に、scope の入力の欄から来る行指しの引数が無い",
+      "対象テナントの入力欄から行を特定する引数を渡します。"
+    ],
+    "source": "bled"
+  },
+  "S34": {
+    "en": [
+      "pass null as {\"null\": true}",
+      "write a null argument as {\"null\": true}"
+    ],
+    "ja": [
+      "null は {\"null\": true} と書く",
+      "SQL の null は {\"null\":true} として指定します。未送信の印とは区別します。"
+    ],
+    "source": "bled"
+  },
+  "S35": {
+    "en": [
+      "a write expression does not say which roles may call it",
+      "write in the expression's roles the roles that may call it, taken from the roles of the role gate"
+    ],
+    "ja": [
+      "書く式に、その式を呼んでよい役 (`roles`) が無い",
+      "書く式を呼び出せる役を roles に宣言します。"
+    ],
+    "source": "bled"
+  },
+  "S36": {
+    "en": [
+      "a write expression's roles differ from the roles of the role gates it enforces",
+      "make the expression's roles the roles of the role gates it enforces; to let fewer roles make one write, add a narrower role gate and enforce it"
+    ],
+    "ja": [
+      "書く式の役 (`roles`) が、その式が従う役の門の `roles` と違う",
+      "書く式の roles を、その式を守る role の門の指定と照合します。"
+    ],
+    "source": "bled"
+  },
+  "S37": {
+    "en": [
+      "the roles named in an expression's statement differ from the contract's role gates",
+      "name in bled.has_role(array[...]) exactly the roles of the contract's role gates"
+    ],
+    "ja": [
+      "式の文が名指す役 (`bled.has_role(array[...])`) が、契約の役の門の `roles` と違う",
+      "SQL が確認する役と契約の役を照合し、片方にのみ存在する役を見直します。"
+    ],
+    "source": "bled"
+  },
+  "S38": {
+    "en": [
+      "a read expression's select names differ from its cols",
+      "make the names of the select list (as ...) and cols the same, in the same order; give every computed column a name with as"
+    ],
+    "ja": [
+      "読む式の select の列の名前が、cols と違う",
+      "SELECT の列名と cols の順番を揃えます。計算列には明示的な別名を付けます。"
+    ],
+    "source": "bled"
+  },
+  "S39": {
+    "en": [
+      "a gate branch's audit differs from the audit the frame writes",
+      "write in the gate branch's audit the deny audit of that gate kind in the common table (login: c.unauth, role: c.permission_denied)"
+    ],
+    "ja": [
+      "門の枝の監査が、枠が書く監査と違う",
+      "認証や認可で拒否した時の監査を、門ごとの既定の監査と合わせます。"
+    ],
+    "source": "bled"
+  },
+  "S40": {
+    "en": [
+      "the expression numbers differ from expr_base + slot - 1",
+      "run `bled emit` again so that the expression numbers come from expr_base and slot, and give expr_base an integer"
+    ],
+    "ja": [
+      "式の番号が、expr_base + slot - 1 と違う",
+      "各番号を expr_base + slot - 1 に合わせます。予約番号と重複を避け、関連する番号表を更新します。"
+    ],
+    "source": "bled"
+  },
+  "conform": {
+    "en": [
+      "the binary differs from the contract and flow",
+      "inspect the first difference, compile in a fresh directory, run compare and paths"
+    ],
+    "ja": [
+      "バイナリと契約・流れが一致しません",
+      "契約と流れの差分を確認し、別の新しい出力先へ compile して compare と paths で再照合します。"
+    ],
+    "source": "bled"
+  }
+}

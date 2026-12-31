@@ -1,0 +1,196 @@
+// Header reader for the offline Blood index. It does not compile a module.
+// Grammar references: compiler/syntax/parse/item.blood lines 110-127,
+// 205-274 and signature.blood lines 3-19, 22-75 and 105-148 at the
+// Blood revision in NOTICE. All spans are offsets in the checkout bytes.
+// Never copy the default expressions, string values or complete contracts.
+fn bs_tokens(maps,raw,lo,limit,body) {
+    let a=[];let lines=[];let pos=[];let newline=false;let i=lo;
+    let singles=maps["name"];let space1=maps["space"];let nl=maps["break"];
+    if limit-lo>65536 { limit=lo+65536; }
+    while i<limit {
+        let c=byte(raw,i);let j=i+1;let token="";
+        if space1[c] {
+            j=spanbytes(raw,j,space1,true);
+            if countbyte(raw,i,j,10)>0 { newline=true; }i=j;continue;
+        }
+        if c==47 && matchat(raw,i,"//") { i=spanbytes(raw,j,nl,false);continue; }
+        if c==114 { let end=bi_raw_end(maps,raw,i);if end>i { j=end;token="<literal>"; } }
+        if c==34 || c==39 {
+            j=bi_string_end(maps,raw,i,0);if j<=i { break; }token="<literal>";
+        }
+        if token=="" {
+            if singles[c] {
+                j=spanbytes(raw,j,singles,true);
+                if c==114 && j==i+1 && matchat(raw,j,"#") { j=spanbytes(raw,j+1,singles,true); }
+            } else if matchat(raw,i,"->") || matchat(raw,i,"=>") || matchat(raw,i,"::") { j=i+2; }
+            else if matchat(raw,i,"...") { j=i+3; }
+            token=slice(raw,i,j);
+        }
+        if !body && size(a)>0 {
+            if token=="fn" && newline && get(a,-1,"")!=":" { break; }
+            if token==";" && get(a,-1,"")==")" { break; }
+        }
+        push(a,token);push(pos,i);push(lines,newline);newline=false;i=j;
+        if size(a)>=4096 { break; }
+    }
+    return {"t":a,"nl":lines,"p":pos,"end":i};
+}
+fn bs_is_name(t) {
+    return size(t)>0 && (gr_ident(byte(t,0)) || byte(t,0)>=128);
+}
+fn bs_text(t,lo,hi) {
+    let out=buffer(0);let prev="";let i=lo;
+    while i<hi {
+        let item=t[i];
+        if bs_is_name(item) && bs_is_name(prev) { append(out," "); }
+        append(out,item);prev=item;i=i+1;
+    }
+    return bytes(out);
+}
+fn bs_pair(t,at,open,close) {
+    let depth=0;let i=at;
+    while i<size(t) {
+        if t[i]==open { depth=depth+1; }
+        if t[i]==close { depth=depth-1;if depth==0 { return i; } }
+        i=i+1;
+    }
+    return -1;
+}
+fn bs_starts_param(t,i) {
+    let word=get(t,i,"");
+    if word=="@" || word=="..." { return true; }
+    if word=="mut" || word=="move" { i=i+1; }
+    return get(t,i+1,"")==":";
+}
+fn bs_param(t,lo,hi,bag) {
+    let i=lo;let colon=-1;let assignment=-1;let ownership="view";
+    while i<hi {
+        let w=t[i];
+        if colon<0 {
+            if w=="..." { put(bag,"variadic",true); }
+            if w=="@" { push(bag["attrs"],get(t,i+1,"?")); }
+            if w=="mut" || w=="move" { ownership=w; }
+            if w==":" { colon=i; }
+        } else if w=="=" { assignment=i;break; }
+        i=i+1;
+    }
+    if colon<lo+1 || colon+1>=hi { push(bag["warnings"],"missing-parameter-type");return; }
+    let last=if assignment<0 { hi } else { assignment };
+    let name=t[colon-1];let typed=bs_text(t,colon+1,last);
+    if !bs_is_name(name) || typed=="" { push(bag["warnings"],"parameter-binding"); }
+    push(bag["params"],[name,ownership,typed,assignment>=0]);
+}
+fn bs_params(tokens,lo,hi,bag) {
+    let t=tokens["t"];let i=lo;let start=lo;
+    let depth=0;let generics=0;let value=false;let closure=false;
+    while i<hi {
+        let x=t[i];let boundary=false;
+        if depth==0 && generics==0 && !closure {
+            if x=="," { boundary=true; }
+            if i>start && tokens["nl"][i] && bs_starts_param(t,i) && has(slice(t,start,i),":") { boundary=true; }
+        }
+        if boundary {
+            if start<i { bs_param(t,start,i,bag); }
+            start=i;value=false;
+            if x=="," { start=start+1; }
+        }
+        if x=="[" || x=="(" || x=="{" { depth=depth+1; }
+        if x=="]" || x==")" || x=="}" { depth=depth-1; }
+        if !depth {
+            if x=="|" && !generics && !value { closure=!closure; }
+            if x=="=" { value=true; }
+            if x=="<" && !value { generics=generics+1; }
+            if x==">" && generics>0 { generics=generics-1; }
+        }
+        i=i+1;
+    }
+    if start<i { bs_param(t,start,i,bag); }
+    if depth || generics || closure { push(bag["warnings"],"parameter-depth"); }
+}
+fn bs_effects(tokens,lo,hi) {
+    let out=[];let t=tokens["t"];let i=lo;let start=i;
+    while i<hi {
+        if t[i]=="," || (i>start && tokens["nl"][i] && t[i]!="." && t[i-1]!=".") {
+            if i>start { push(out,bs_text(t,start,i)); }
+            start=i;if t[i]=="," { start=i+1; }
+        }
+        i=i+1;
+    }
+    if start<i { push(out,bs_text(t,start,i)); }
+    return out;
+}
+fn bs_tail(tokens,i,bag,body) {
+    let t=tokens["t"];let n=size(t);let depth=0;
+    if get(t,i,"")=="->" {
+        i=i+1;let lo=i;
+        while i<n {
+            let w=t[i];
+            if depth==0 && (has(["from","needs","fails","requires","ensures","=",";","}","{","fn","pub","priv","@"],w) && i>lo) { break; }
+            if w=="(" || w=="[" || w=="<" { depth=depth+1; }
+            if w==")" || w=="]" || w==">" { depth=depth-1; }
+            i=i+1;
+        }
+        if i==lo || depth { push(bag["warnings"],"result-binding"); }
+        put(bag,"result",bs_text(t,lo,i));
+    }
+    while i<n {
+        let w=t[i];i=i+1;
+        if w=="from" || w=="needs" || w=="fails" {
+            if i>=n { push(bag["warnings"],"missing-effect");break; }
+            if t[i]=="{" {
+                let end=bs_pair(t,i,"{","}");
+                if end<0 { push(bag["warnings"],"effect-depth");break; }
+                put(bag,w,bs_effects(tokens,i+1,end));i=end+1;
+            } else {
+                put(bag,w,[t[i]]);i=i+1;
+            }
+            continue;
+        }
+        if w=="requires" || w=="ensures" {
+            put(bag,w,bag[w]+1);
+            while i<n && t[i]!="requires" && t[i]!="ensures" {
+                if !body && has([";","fn","priv","pub"],t[i]) { break; }
+                i=i+1;
+            }
+            continue;
+        }
+        if !body && has(["=",";","}","fn","pub","priv","@"],w) { break; }
+        push(bag["warnings"],"unparsed-tail");break;
+    }
+}
+fn bs_one(maps,raw,row) {
+    let id=row[0];let start=row[1];let body=row[2];let name=row[3];
+    require(matchat(raw,start,name),"header start does not name the expected function");
+    let lo=start+size(name);let limit=if body>=0 { body } else { small(size(raw),lo+4096) };
+    require(lo<=limit && limit<=size(raw) && (body<0 || matchat(raw,body,"{")),"invalid body position");
+    let tokens=bs_tokens(maps,raw,lo,limit,body>=0);
+    let t=tokens["t"];let i=0;
+    let bag={"id":id,"generics":"","params":[],"attrs":[],"variadic":false,"result":"()","from":null,
+        "needs":null,"fails":null,"requires":0,"ensures":0,"warnings":[]};
+    if body>=0 && tokens["end"]<body { push(bag["warnings"],"header-limit"); }
+    if get(t,0,"")=="<" {
+        let end=bs_pair(t,0,"<",">");
+        if end<0 { push(bag["warnings"],"open-generics");return bag; }
+        put(bag,"generics",bs_text(t,0,end+1));i=end+1;
+    }
+    if get(t,i,"")!="(" { push(bag["warnings"],"missing-open");return bag; }
+    let end=bs_pair(t,i,"(",")");
+    if end<0 { push(bag["warnings"],"missing-close");return bag; }
+    bs_params(tokens,i+1,end,bag);
+    bs_tail(tokens,end+1,bag,body>=0);
+    return bag;
+}
+fn bs_main(args) {
+    require(size(args)==4 && args[1]=="--signatures" && args[2]=="--out","bled-index TABLE.json --signatures --out NEW.jsonl");
+    let inputs=loadjson(args[0]);let maps=bi_maps();let out=buffer(0);let n=0;
+    require(kind(inputs)=="list" && size(inputs)<=256,"header input limit");
+    for item in inputs {
+        let p=item[0];let rows=item[1];require(back(p,".blood"),"expected Blood source");
+        let raw=read(p);utf8(raw);
+        for row in rows {
+            n=n+1;require(n<=16384,"signature count limit");
+            let x=bs_one(maps,raw,row);append(out,dump(x)+"\n");
+        }
+    }
+    write(args[3],out);return 0;
+}

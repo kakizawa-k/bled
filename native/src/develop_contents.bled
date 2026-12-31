@@ -1,0 +1,182 @@
+// Inspect a trusted developer kit in place. Check the trees declared by
+// the kit, leaving unrelated top-level work directories alone. Never run
+// files found during inspection.
+fn cnt_terms() { return words("LICENSE NOTICE licenses/Bled-NOTICE licenses/Blood-MIT.txt licenses/LICENSE licenses/NOTICE"); }
+fn cnt_class(key,sysv) {
+    if key==zip_system_program(sysv) { return "compiler"; }
+    if key==zip_driver_name(sysv) { return "driver"; }
+    let parts=split(key,"/");require(!has(parts,"__pycache__") && !front(key,"bin/"),"contents: unexpected code "+key);
+    if has(cnt_terms(),key) { return "notice"; }
+    if key=="tests/fee.js.txt" || key=="library/browser.html" { return "example_data"; }
+    for ext in ["bled","blib","blg","md","json"] { if back(key,"."+ext) { return ext; } }
+    fail("contents: unsupported member "+key);
+}
+fn cnt_types(names,sysv) {
+    let totals={};let unique1={};
+    for path in names {
+        let key=lower(path);require(!has(unique1,key),"contents: duplicate or case alias "+path);
+        put(unique1,key,true);cx_count(totals,cnt_class(path,sysv));
+    }
+    require(sorted(names)==sorted(zip_system_names("developer",sysv)),"contents: unexpected kit file list");
+    require(get(totals,"compiler",0)==1 && get(totals,"driver",0)==1 && get(totals,"notice",0)==6,
+        "contents: entry points or notices missing");
+    return totals;
+}
+fn cnt_kit_shape(data,root) {
+    let tree=dk_tree(data);
+    for k in sorted(keys(tree)) {
+        if k=="" { continue; }
+        let path=root+"/"+slice(k,0,size(k)-1);
+        require(pathpart(path,"kind")=="directory" && files(path)==sorted(tree[k]),"contents: unexpected directory members "+k);
+    }
+}
+fn cnt_release(path,sysv,input,built) {
+    let target=if sysv { "linux64" } else { "win64" };
+    let name=if sysv { "Bled-dev-linux-x64.zip" } else { "Bled-dev-x64.zip" };
+    let tests=sv_path(path+"/tests.json",8388608);let checked=dcl_tests(tests);
+    let info=dcl_expected(input,tests);let raw=sv_path(path+"/release.json",65536);
+    let release=json(raw,"contents release");let other=release["targets"];
+    require(raw==dump(release)+"\n" && sorted(keys(other))==["linux64","win64"] &&
+        pv_except(info,["targets"])==pv_except(release,["targets"]),"contents: wrong release header");
+    let zip1=sv_path(path+"/"+name,33554432);let got=zip_read_verified(zip1);
+    require(got[0]["profile"]=="developer" && got[0]["root"]==(if sysv { "Bled-dev-linux" } else { "Bled-dev" }) &&
+        got[1]==built[0],"contents: different archive entries");
+    let hash=fingerprint(zip1);let expected=merge(cx_shallow(built[1]),{"archive":name,"archive_bytes":size(zip1),
+        "archive_sha256":hash});
+    require(expected==other[target],"contents: target declaration");
+    require(sv_path(path+"/tests.json",8388608)==tests && sv_path(path+"/release.json",65536)==raw &&
+        sv_path(path+"/"+name,33554432)==zip1,"contents: changed release");
+    return {"archive":name,"sha256":hash,"size":size(zip1),"tests_sha256":fingerprint(tests),
+        "tests":checked["suites"],"release_sha256":fingerprint(raw),"repeated_tests":false};
+}
+fn cnt_examples(root) {
+    let paths=[];
+    for name in ["notes","tickets"] {
+        let found=sample_path(root,name);let src=found["source"];
+        require(exists(found["reference"]) && exists(found["cases"]) &&
+            (back(src,"/"+name+".bled") || back(src,"/"+name)),"contents: wrong sample");
+        push(paths,name);
+    }
+    let bad=attempt sample_path(root,"no-such-sample");require(!bad["ok"],"contents: unknown sample");
+    return paths;
+}
+fn cnt_self(root) {
+    let paths=cnt_examples(root);let negative=0;let result={};
+    for sysv in [false,true] {
+        let names=zip_system_names("developer",sysv);let counts=cnt_types(names,sysv);
+        for key in ["test.py","src/f.pyw","src/cache.PYC","src/__pycache__/x.bled","setup.cmd",
+            "tool.ps1","CMakeLists.txt","test.bto","bin/other","src/missing.bled","notice"] {
+            let bad=attempt cnt_types([key]+names,sysv);require(!bad["ok"],"contents: accepted "+key);negative=negative+1;
+        }
+        for key in [zip_system_program(sysv),zip_driver_name(sysv),"licenses/Blood-MIT.txt","schemas/flow.json",
+            "src/driver.bled","examples/tickets.bled"] {
+            let bad=attempt cnt_types(except_keys(names,[key]),sysv);
+            require(!bad["ok"],"contents: ignored missing "+key);negative=negative+1;
+        }
+        put(result,if sysv { "linux64" } else { "win64" },counts);
+    }
+    require(negative==34 && result["linux64"]==result["win64"],"contents: coverage");
+    return {"format":"bled.contents-controls/1","negative":negative,"samples":paths,"profiles":result,
+        "passed":true,"installed_checked":false,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn cnt_inventory(root,target,release) {
+    let sysv=dk_mode(target);let names=zip_system_names("developer",sysv);let counts=cnt_types(names,sysv);
+    let input=dk_input(root,false);let source=input[0];let info=input[1];
+    let built=dk_kit(source,sysv,true,zip_system_link(source));let data=built[0];let rows=[];
+    require(sorted(keys(data))==sorted(names),"contents: generated kit coverage");
+    cnt_kit_shape(data,root);
+    for key in sorted(names) {
+        let raw=data[key];compare_blob(root+"/"+key,raw);
+        push(rows,[key,cnt_class(key,sysv),size(raw),fingerprint(raw)]);
+    }
+    let checked=null;
+    if release!=null { checked=cnt_release(release,sysv,input,built); }
+    let paths=cnt_examples(root);cnt_kit_shape(data,root);
+    require(dk_input(root,false)[0]==source,"contents: changed source");
+    for key in [zip_driver_name(sysv),zip_system_program(sysv)] { compare_blob(root+"/"+key,data[key]); }
+    return {"format":"bled.contents/1","files":size(rows),"types":counts,"target":target,"samples":paths,
+        "source_sha256":dk_identity(source),"kit_sha256":dk_identity(data),"sources":info,"programs":built[1],
+        "notices":cnt_terms(),"members":rows,"release":checked,"checked_declared_directories":true,
+        "checked_other_work_directories":false,"recompiled":true,"executed_generated_program":false,
+        "passed":true,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn cnt_command(args) {
+    require(size(args)>=3,"dev contents win64|linux64|--self [--root KIT] [--release DIR] [--out FILE | --compare FILE]");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--release":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"contents: choose one output");
+    let root=scan_local(get(opts,"--root","."));let release=null;
+    if has(opts,"--release") { require(args[2]!="--self","contents: no release in self checks");release=scan_local(opts["--release"]); }
+    let report=if args[2]=="--self" { cnt_self(root) } else { cnt_inventory(root,args[2],release) };
+    stable_report(report,opts);return 0;
+}
+
+// Report the location of a public sample. This operation never opens a
+// discovered SQL file or executes any code from a search directory.
+fn eg_setting(raw) {
+    let first=0;let last=size(raw);let ws=[9,10,11,12,13,32];
+    require(last<=4096,"examples: setting too long");
+    while first<last && has(ws,byte(raw,first)) { first=first+1; }
+    while last>first && has(ws,byte(raw,last-1)) { last=last-1; }
+    let path=slice(raw,first,last);
+    for v in [0,10,13] { require(find(path,pack(v,1),0)<0,"examples: invalid setting"); }
+    require(!front(replace(path,"\\","/"),"//") && find(path,":",2)<0,"examples: expected local path");
+    return path;
+}
+fn eg_find(root,setting,name) {
+    let roots=[];let env=eg_setting(setting);
+    let missing="examples: sample unavailable, get the source or set BLED_EXAMPLES to the examples directory";
+    require(has(["notes","tickets"],name),missing);
+    if env!="" { push(roots,["environment",env]); }
+    push(roots,["package",root+"/bled/data/examples"]);
+    push(roots,["source",root+"/examples"]);
+    let tried=0;
+    for step in roots {
+        tried=tried+1;let dir1=step[1];let clean=attempt scan_local(dir1);
+        if !clean["ok"] || pathpart(clean["value"],"kind")!="directory" { continue; }
+        let path=clean["value"]+"/"+name;let k=pathpart(path,"kind");
+        let sql=false;let kind1="directory";let source=step[0];
+        if k=="directory" { sql=pathpart(path+"/world.sql","kind")=="file"; }
+        else if source=="source" && k=="unknown" && pathpart(path+".bled","kind")=="file" {
+            path=path+".bled";source="kit";kind1="service";
+        } else { continue; }
+        return {"format":"bled.example-location/1","sample":name,"source":source,"path":path,"kind":kind1,
+            "world_sql":sql,"tried":tried,"executed":false,"python_required":false,"approved":false};
+    }
+    fail(missing);
+}
+fn eg_self(root) {
+    let checks=0;let samples=[];
+    for name in ["notes","tickets"] {
+        let choice=eg_find(root,"",name);
+        let fallback=eg_find(root,"  "+root+"/tests/missing-examples-root  ",name);
+        require(choice["path"]==fallback["path"] && fallback["tried"]==choice["tried"]+1,"examples: wrong fallback");
+        if choice["source"]=="source" {
+            let forced=eg_find(root,"  "+root+"/examples  ",name);
+            require(forced["source"]=="environment" && forced["tried"]==1 && forced["world_sql"] &&
+                forced["path"]==choice["path"],"examples: wrong preference");
+        } else { require(choice["source"]=="kit" && choice["kind"]=="service" && !choice["world_sql"],"examples: kit"); }
+        push(samples,choice["source"]);checks=checks+1;
+    }
+    for name in ["no-such-sample","../notes","","notes.bled"] {
+        let bad=attempt eg_find(root,"",name);
+        require(!bad["ok"] && has(bad["error"],"BLED_EXAMPLES") && has(bad["error"],"get the source"),
+            "examples: missing recovery advice");checks=checks+1;
+    }
+    for path in ["//other/examples","abc://examples","a\nb"] {
+        let bad=attempt eg_setting(path);
+        require(!bad["ok"],"examples: unsafe setting");checks=checks+1;
+    }
+    return {"passed":true,"checks":checks,"sources":samples,"executed":false,"python_required":false};
+}
+fn eg_command(args) {
+    require(size(args)>=3,"dev examples NAME | --self [--root DIR]");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--setting":"maybe"});
+    let root=scan_local(get(opts,"--root","."));
+    require(pathpart(root,"kind")=="directory","examples: expected root");
+    if args[2]=="--self" {
+        require(!has(opts,"--setting"),"examples: self uses local controls");print(dump(eg_self(root)));return 0;
+    }
+    let setting=get(opts,"--setting","=");
+    require(front(setting,"="),"examples: invalid setting");
+    print(dump(eg_find(root,slice(setting,1,size(setting)),args[2])));return 0;
+}

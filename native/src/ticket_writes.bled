@@ -1,0 +1,88 @@
+// Writes and their audit calls. Keep each affected row count explicit.
+fn tg_modify(key,reads,writes,args,sql,after,opts) {
+    return tg_expr(key,"w",reads,writes,args,["n"],["int"],sql,after,opts);
+}
+fn tg_body() { return {"op":"body","to":"body","fields":["text"]}; }
+fn tg_text() { return ["gi",["l","body"],["c","text"]]; }
+fn tg_uid() { return ["ga",["l","user"],"user_id"]; }
+fn tg_write(name,key,params) { return tg_assign(name,["write",key,params]); }
+fn tg_query(name) { return {"op":"in","field":"query."+name,"to":name}; }
+fn tg_extra(name,local1) { return [[["c",name],["ga",["l",local1],"rowcount"]]]; }
+fn tg_create() {
+    let need={"need":["ticket_created"]};
+    let fields=[tg_field("query","priority","int",{"min":1,"max":3}),
+        tg_field("query","title","str",{"min_len":1,"max_len":100}),tg_field("body","text","str",{})];
+    let e1=tg_modify("insert_ticket",[],["app.tickets"],[tg_tenant(),tg_input("priority","query.priority","value"),
+        tg_input("title","query.title","value"),tg_user()],
+        "insert into app.tickets (tenant_id, requester_id, title, priority, status, updated_at) "+
+        "values (bled.tenant(), bled.ticket_user(), $1->>2, ($1->>1)::int, 'open', now())",tg_after("c.ctx",true),need);
+    let e2=tg_modify("insert_first_message",["app.tickets"],["app.ticket_messages"],
+        [tg_tenant(),tg_input("text","body.text","value")],
+        "insert into app.ticket_messages (tenant_id, ticket_id, author_id, body) "+
+        "select bled.tenant(), max(t.id), bled.ticket_user(), $1->>1 from app.tickets t "+
+        "where t.tenant_id = bled.tenant() and t.requester_id = bled.ticket_user()",tg_after("insert_ticket",false),need);
+    let e3=tg_audit("audit_ticket_create","create","insert_first_message","ticket_created","query.title");
+    let steps=[tg_query("priority"),tg_query("title"),tg_body(),{"op":"check","branches":["input_query","input_body"]},
+        tg_write("r","insert_ticket",[tg_ten(),["l","priority"],["l","title"],tg_uid()]),
+        tg_write("m","insert_first_message",[tg_ten(),tg_text()]),
+        tg_audit_step("audit_ticket_create","title",tg_extra("messages","m")),tg_end("ok",["l","r"])];
+    return {"n":3,"kind":"write","method":"POST","path":"/tickets","fields":fields,
+        "audits":tg_audits("ticket_created","create"),"exprs":[e1,e2,e3],"steps":steps,"out":tg_result(),
+        "branches":{"input_query":tg_input_error("query"),"input_body":tg_input_error("body"),"ok":tg_ok_audit("ticket_created")}};
+}
+fn tg_assign_ticket() {
+    let key="ticket_assigned";let table=["app.tickets"];
+    let e1=tg_modify("set_assignee",table,table,tg_id_args()+[tg_input("assignee","query.assignee","value")],
+        "update app.tickets set assignee_id = $1->>2, updated_at = now() where tenant_id = bled.tenant() "+
+        "and id::text = $1->>1 and bled.gate_ok('g2')",tg_after("authz_facts",true),{"enforces":["g2"],"need":[key]});
+    let e2=tg_audit("audit_ticket_assign","assign","set_assignee",key,"path.id");
+    let steps=[tg_read_id(),tg_query("assignee"),{"op":"check","branches":["input_path","input_query"]},
+        tg_write("r","set_assignee",[tg_ten(),["l","tid"],["l","assignee"]]),
+        tg_if(["cmp","==",["ga",["l","r"],"rowcount"],["c",0]],[tg_fail("not_found")]),
+        tg_audit_step("audit_ticket_assign","tid",[]),tg_end("ok",["l","r"])];
+    return {"n":5,"kind":"write","method":"POST","path":"/tickets/{id}/assign","role":"agent",
+        "fields":[tg_path(),tg_field("query","assignee","str",{"min_len":1,"max_len":40})],"texts":tg_not_found(),
+        "audits":tg_audits(key,"assign"),"exprs":[e1,e2],"steps":steps,"out":tg_result(),
+        "idem":{"mode":"natural","repeat_branch":"ok"},
+        "branches":{"input_path":tg_input_error("path"),"input_query":tg_input_error("query"),
+            "not_found":tg_error(),"ok":tg_ok_audit(key)}};
+}
+fn tg_reply() {
+    let key="ticket_replied";let need={"need":[key]};
+    let e1=tg_modify("insert_reply",["app.tickets"],["app.ticket_messages"],
+        tg_id_args()+[tg_input("text","body.text","value"),tg_user()],
+        "insert into app.ticket_messages (tenant_id, ticket_id, author_id, body) "+
+        "select bled.tenant(), t.id, bled.ticket_user(), $1->>2 from app.tickets t "+
+        "where t.tenant_id = bled.tenant() and t.id::text = $1->>1 and t.requester_id = bled.ticket_user()",
+        tg_after("get_status",true),need);
+    let e2=tg_modify("touch_ticket",[],["app.tickets"],tg_id_args(),
+        "update app.tickets set updated_at = now() where tenant_id = bled.tenant() and id::text = $1->>1 "+
+        "and requester_id = bled.ticket_user()",tg_after("insert_reply",false),need);
+    let e3=tg_audit("audit_ticket_reply","reply","touch_ticket",key,"path.id");
+    let steps=[tg_read_id(),tg_body(),{"op":"check","branches":["input_path","input_body"]}]+tg_status_steps()+
+        [tg_refuse("==","closed"),tg_write("r","insert_reply",[tg_ten(),["l","tid"],tg_text(),tg_uid()]),
+        tg_write("u","touch_ticket",[tg_ten(),["l","tid"]]),tg_audit_step("audit_ticket_reply","tid",tg_extra("touched","u")),
+        tg_end("ok",["l","r"])];
+    return {"n":9,"kind":"write","method":"POST","path":"/tickets/{id}/replies",
+        "fields":[tg_path(),tg_field("body","text","str",{})],"texts":tg_conflict_text("ticket is closed"),
+        "audits":tg_audits(key,"reply"),"exprs":[tg_status(false),e1,e2,e3],"steps":steps,"out":tg_result(),
+        "branches":{"input_path":tg_input_error("path"),"input_body":tg_input_error("body"),"not_found":tg_error(),
+            "conflict":tg_conflict(),"ok":tg_ok_audit(key)}};
+}
+fn tg_delete() {
+    let key="ticket_deleted";let opts={"enforces":["g2"],"need":[key]};
+    let e1=tg_modify("delete_messages",[],["app.ticket_messages"],tg_id_args(),
+        "delete from app.ticket_messages where tenant_id = bled.tenant() and ticket_id::text = $1->>1 and bled.gate_ok('g2')",
+        tg_after("get_status",true),opts);
+    let e2=tg_modify("delete_ticket",[],["app.tickets"],tg_id_args(),
+        "delete from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and status = 'closed' and bled.gate_ok('g2')",
+        tg_after("delete_messages",false),opts);
+    let e3=tg_audit("audit_ticket_delete","delete","delete_ticket",key,"path.id");
+    let steps=[tg_read_id(),tg_check("path")]+tg_status_steps()+[tg_refuse("!=","closed"),
+        tg_write("m","delete_messages",[tg_ten(),["l","tid"]]),tg_write("r","delete_ticket",[tg_ten(),["l","tid"]]),
+        tg_audit_step("audit_ticket_delete","tid",tg_extra("messages","m")),tg_end("ok",["l","r"])];
+    return {"n":11,"kind":"write","method":"DELETE","path":"/tickets/{id}","role":"admin","fields":[tg_path()],
+        "texts":tg_conflict_text("only a closed ticket can be deleted"),"audits":tg_audits(key,"delete"),
+        "exprs":[tg_status(true),e1,e2,e3],"steps":steps,"out":tg_result(),"idem":{"mode":"natural","repeat_branch":"ok"},
+        "branches":{"input_path":tg_input_error("path"),"not_found":tg_error(),"conflict":tg_conflict(),"ok":tg_ok_audit(key)}};
+}

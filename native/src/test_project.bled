@@ -1,0 +1,116 @@
+// Per-operation case accounting adapts examples/tickets/run_ref.py from
+// Bled 08be9c29. Independently dispatch each request before checking the
+// VM response. Case names, request data, call arguments and bodies remain local.
+fn tc_expect(x,idx,rows,ops,names) {
+    require(kind(x)=="map" && subset(keys(x),["request","db","status","name","id","contains","must","never","stop"]),
+        "test: unknown case field at "+text(idx));
+    require(has(x,"status") && kind(x["status"])=="int" && x["status"]>=200 && x["status"]<=599,
+        "test: each case needs an expected status from 200 to 599");
+    require(kind(get(x,"stop",0))=="int" && get(x,"stop",0)==0,"test: VM stop expectations belong in replay");
+    require(kind(get(x,"contains",""))=="str","test: expected a text fragment");
+    if has(x,"name") {
+        let name=x["name"];require(kind(name)=="str" && size(name)>0 && !has(names,name),"test: repeated or empty name");
+        put(names,name,true);
+    }
+    require(has(x,"request") && kind(x["request"])=="map","test: missing request");
+    let req=x["request"];
+    require(subset(keys(req),["method","path","ticket","headers","body"]) && has(req,"method") && has(req,"path"),
+        "test: expected a method, path and known request fields");
+    require(kind(get(req,"headers",{}))=="map","test: headers object expected");
+    let headers={};
+    for k in keys(get(req,"headers",{})) {
+        require(!has(headers,lower(k)),"test: repeated header name");put(headers,lower(k),true);
+    }
+    let env=request_env(req);
+    let id=dispatch(rows,env["4"],env["0"]);require(id==get(x,"id",id),"test: route selects another operation");
+    let nums=ops[id]["numbers"];let both={};
+    for key in ["must","never"] {
+        let conditions=get(x,key,[]);require(string_list(conditions),"test: expected expression names");
+        for name in conditions {
+            require(has(nums,name) && !has(both,name),"test: unknown, repeated or conflicting expression assertion");
+            put(both,name,true);
+        }
+    }
+    return id;
+}
+fn tc_row(item) {
+    let counts={};for k in keys(item["numbers"]) { put(counts,text(item["numbers"][k]),0); }
+    return {"cases":0,"distinct":0,"success":0,"other":0,"client_errors":0,"server_errors":0,
+        "calls":0,"instructions":0,"statuses":{},"expressions":counts,"missing":[]};
+}
+fn tc_count(row,res,first) {
+    let count=size(res["calls"]);let status=res["status"];
+    put(row,"cases",row["cases"]+1);put(row,"calls",row["calls"]+count);
+    put(row,"instructions",row["instructions"]+res["fuel_used"]);
+    let seen=row["statuses"];let code=text(status);put(seen,code,get(seen,code,0)+1);
+    if has(row,"expressions") {
+        let counts=row["expressions"];
+        for call in res["calls"] {
+            let k=text(call[0]);if has(counts,k) { put(counts,k,counts[k]+1); }
+        }
+    }
+    if !first { return; }
+    put(row,"distinct",row["distinct"]+1);
+    let key=if status<300 { "success" } else { "other" };put(row,key,row[key]+1);
+    if status>=400 && status<500 { put(row,"client_errors",row["client_errors"]+1); }
+    if status>=500 { put(row,"server_errors",row["server_errors"]+1); }
+}
+fn tc_report(project,cases,minimum) {
+    require(kind(cases)=="list" && size(cases)>0 && size(cases)<=4096,"test: expected 1 to 4096 cases");
+    let ops=index_by(project["entries"],"id");let stats={};let aggregate=tc_row({"numbers":{}});
+    del(aggregate,"expressions");del(aggregate,"missing");
+    for id in keys(ops) { put(stats,id,tc_row(ops[id])); }
+    let names={};let distinct={};let i=0;let traces=buffer(0);append(traces,"[");
+    for x in cases {
+        let id=tc_expect(x,i+1,project["bundle"]["routes"],ops,names);
+        let left=100000000-aggregate["instructions"];require(left>0,"test: total instruction limit");
+        let db=get(x,"db",{});let result=run_case(project,x["request"],db,id,small(left,30000000),true);
+        verify_case(project,x,result);
+        let raw=dump(result);require(size(traces)+size(raw)+2<=16777216,"test: aggregate trace limit");
+        if i>0 { append(traces,","); }append(traces,raw);i=i+1;
+        let key=fingerprint(dump([id,x["request"],db]));let first=!has(distinct,key);
+        put(distinct,key,true);tc_count(stats[id],result,first);tc_count(aggregate,result,first);
+    }
+    append(traces,"]");let gaps=[];
+    for id in sorted(keys(stats)) {
+        let row=stats[id];
+        for kind1 in sorted(keys(minimum)) {
+            if row[kind1]<minimum[kind1] { push(row["missing"],kind1); }
+        }
+        if size(row["missing"])>0 { push(gaps,id); }
+    }
+    return {"format":"bled.test/1","totals":aggregate,"operations":stats,"shortfalls":gaps,"ok":size(gaps)==0,
+        "minimum":minimum,"trace_sha256":fingerprint(bytes(traces)),"bundle_sha256":fingerprint(project["bundle"]["binary"]),
+        "mock":true,"approved":false,"database":false,"network":false};
+}
+fn tc_command(args) {
+    require(size(args)>=4,"test PROJECT --cases FILE.json");
+    let opts=cli_options(slice(args,2,size(args)),{"--cases":"many","--min-success":"maybe","--min-other":"maybe",
+        "--min-4xx":"maybe","--out":"maybe","--compare":"maybe"});
+    let min1={"success":bl_int(get(opts,"--min-success","1"),4096,"test: "),
+        "other":bl_int(get(opts,"--min-other","0"),4096,"test: "),
+        "client_errors":bl_int(get(opts,"--min-4xx","0"),4096,"test: ")};
+    require(!has(opts,"--out") || !has(opts,"--compare"),"test: choose one output");
+    let paths=get(opts,"--cases",[]);
+    require(size(paths)>0 && size(paths)<=64,"test: expected 1 to 64 case files");
+    let xs=[];let seen={};let amount=0;
+    for path in paths {
+        let file=scan_local(path);require(back(file,".json") && !has(seen,file),"test: duplicate or non-JSON file");
+        put(seen,file,true);
+        let raw=sv_path(file,33554432-amount);amount=amount+size(raw);
+        let part=json(raw,file);
+        require(kind(part)=="list" && size(part)>0 && size(part)+size(xs)<=4096,"test: case list or count");
+        for x in part { push(xs,x); }
+    }
+    let p=compile_folder(st_input(args[1]));
+    let report=tc_report(p,xs,min1);let raw=dump(report)+"\n";
+    require(size(raw)<=8388608,"test: report size limit");
+    if has(opts,"--compare") { require(sv_path(opts["--compare"],8388608)==raw,"test: different report"); }
+    if has(opts,"--out") {
+        let out=scan_local(opts["--out"]);
+        require(back(out,".json") && pathpart(out,"kind")=="unknown" && !exists(out),"test: expected new JSON file");
+        write(out,raw);
+    }
+    print(dump(report));
+    if !report["ok"] { return 1; }return 0;
+}

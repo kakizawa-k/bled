@@ -1,0 +1,87 @@
+// Exercise the ordinary strict build comparator against real local files.
+// Never add a fault switch to it. Keep the faulty copies below a new test root.
+fn stf_trials(expected,quick) {
+    let rows=[];
+    for k in sorted(keys(expected)) {
+        let n=size(expected[k]);require(n>1,"store test: short file");
+        push(rows,["first",k,0]);
+        if !quick {
+            push(rows,["last",k,n-1]);push(rows,["drop",k,-1]);
+            push(rows,["short",k,-1]);push(rows,["long",k,-1]);
+        }
+    }
+    for name in ["added.bin","figures/extra.json","STORE.json","SEAL.bin"] { push(rows,["extra",name,-1]); }
+    for name in ["empty","figures/empty"] { push(rows,["directory",name,-1]); }
+    require(size(rows)==(if quick { 17 } else { 61 }),"store test: incomplete trial list");
+    return rows;
+}
+fn stf_write_trial(folder,base,row) {
+    let data=cx_shallow(base);let op=row[0];let file=row[1];let reason="unexpected files";
+    if op=="extra" { put(data,file,"test"); }
+    else if op!="directory" {
+        let src=data[file];reason="missing, linked or different size "+file;
+        if op=="drop" { del(data,file); }
+        else if op=="short" { put(data,file,slice(src,0,size(src)-1)); }
+        else if op=="long" { put(data,file,src+"X"); }
+        else {
+            require(op=="first" || op=="last","store test: unknown edit");
+            put(data,file,dk_mutate(src,row[2]));reason="offset="+text(row[2])+" expected size=";
+        }
+    }
+    require(data!=base || op=="directory","store test: unchanged fixture");
+    mkdir(folder);mkdir(folder+"/figures");let total=0;
+    for k in sorted(keys(data)) { write(folder+"/"+k,data[k]);total=total+size(data[k]); }
+    if op=="directory" { mkdir(folder+"/"+file); }
+    let result=attempt st_check(folder,base,true);
+    require(!result["ok"] && has(result["error"],reason),"store test: missed or misclassified "+op+" "+file);
+    if op=="first" || op=="last" {
+        require(has(result["error"],"byte mismatch") && has(result["error"],file),"store test: wrong file");
+    }
+    return [total,reason];
+}
+fn stf_prepare(root,name,quick) {
+    let path=st_input(sample_path(root,name)["source"]);let p=compile_folder(path);let data=st_generate(path,p,false);
+    let raw=json(data["candidate.json"],"test candidate");let n=if name=="notes" { 6 } else { 14 };
+    require(!raw["approved"] && !raw["signed"] && !raw["checker_run"] && raw["operations"]==n &&
+        size(data)==11 && size(raw["files"])==10,"store test: wrong candidate");
+    let total=0;for k in keys(data) { total=total+size(data[k]); }
+    let rows=stf_trials(data,quick);
+    return {"data":data,"rows":rows,"limit":(size(rows)+1)*(total+4)};
+}
+fn stf_group(folder,prepared) {
+    let data=prepared["data"];let info=st_describe(data);let total=0;
+    for k in keys(data) { total=total+size(data[k]); }
+    mkdir(folder);st_write(folder+"/original",data);st_check(folder+"/original",data,true);
+    let count=0;let counts={};let trials=[];
+    for row in prepared["rows"] {
+        count=count+1;let trial=stf_write_trial(folder+"/fault-"+text(count),data,row);
+        cx_count(counts,row[0]);push(trials,row+[trial[1]]);total=total+trial[0];
+    }
+    require(info==st_describe(data) && total<=prepared["limit"],"store test: baseline or budget changed");
+    st_check(folder+"/original",data,true);
+    return {"original":info,"trials":trials,"counts":counts,"refused":count,"bytes_written":total};
+}
+fn stf_command(args) {
+    require(size(args)>=4 && !front(args[3],"--"),"dev repro store NEW_DIR [--quick] [--only notes|tickets]");
+    let opts=cli_options(slice(args,4,size(args)),{"--root":"maybe","--only":"maybe","--quick":"flag",
+        "--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"store test: choose one output");
+    let dest=scan_local(args[3]);let root=scan_local(get(opts,"--root","."));let only=get(opts,"--only","");
+    require(!exists(dest) && pathpart(dest,"kind")=="unknown","store test: expected new directory");
+    require(has(["","notes","tickets"],only),"store test: unknown sample");
+    let plans={};let limit=0;let quick=has(opts,"--quick");
+    for name in ["notes","tickets"] {
+        if only!="" && only!=name { continue; }
+        let part=stf_prepare(root,name,quick);limit=limit+part["limit"];put(plans,name,part);
+    }
+    require(limit<=125829120,"store test: output budget");
+    mkdir(dest);let results={};let total=0;let count=0;
+    for name in sorted(keys(plans)) {
+        let group=stf_group(dest+"/"+name,plans[name]);put(results,name,group);
+        total=total+group["bytes_written"];count=count+group["refused"];
+    }
+    let report={"format":"bled.store-trials/1","operations":if only=="" { 20 } else { if only=="notes" { 6 } else { 14 } },
+        "groups":results,"quick":quick,"refused":count,"unexpected":0,"bytes_written":total,"signed":false,
+        "links_tested":false,"python_required":false,"independently_verified":false,"approved":false};
+    stable_report(report,opts);return 0;
+}

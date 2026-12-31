@@ -1,0 +1,203 @@
+// Closed self-test for the exact public Wasm fixture from Bled 08be9c29.
+// It has no imports, start function or external memory. This code is not
+// part of wa_open and never accepts a user-supplied program.
+fn wfx_decode_body(body,params,index) {
+    let decl=wa_byte(body);let count=0;
+    if decl==1 {
+        count=wa_count(body,6);let type=wa_byte(body);
+        require(type==if index==2 { 126 } else { 127 },"fixed Wasm: local type");
+    } else { require(decl==0,"fixed Wasm: locals"); }
+    let ops=[];let open=[];let ended=false;
+    let plain=[15,27,69,71,73,75,80,82,106,108,113,115,118,124,125,126,131,146,148,159,160,162,173,178];
+    while body["p"]<body["n"] {
+        let op=wa_byte(body);let arg=0;let pc=size(ops);
+        require(pc<256 && !ended,"fixed Wasm: body length");
+        if op==2 || op==3 {
+            require(wa_byte(body)==64 && size(open)<8,"fixed Wasm: block type");
+            push(open,[op,pc+1,[]]);
+        } else if op==11 {
+            if size(open)==0 { ended=true; }
+            else {
+                let block=pop(open);
+                for branch in block[2] { put(ops[branch],1,pc+1); }
+            }
+        } else if op==13 {
+            let depth=wa_count(body,7);require(depth<size(open),"fixed Wasm: branch depth");
+            let dest=open[size(open)-1-depth];
+            if dest[0]==3 { arg=dest[1]; } else { push(dest[2],pc); }
+        } else if op>=32 && op<=34 {
+            arg=wa_count(body,params+count-1);
+        } else if op==45 || op==58 {
+            require(wa_byte(body)==0,"fixed Wasm: alignment");arg=wa_count(body,131071);
+        } else if op==65 || op==66 {
+            arg=wa_leb(body,true);if op==66 { arg=wfx_sign(arg); }
+        } else if op==67 { arg=wa_le(body,4); }
+        else { require(has(plain,op),"fixed Wasm: opcode "+text(op)); }
+        push(ops,[op,arg]);
+    }
+    require(ended && size(open)==0,"fixed Wasm: final end");
+    return {"params":params,"locals":count,"ops":ops};
+}
+fn wfx_decode_module(data) {
+    require(size(data)==1085,"fixed Wasm: input size");
+    let r=wa_reader(data);require(wa_take(r,8)==unhex("0061736d01000000"),"fixed Wasm: header");
+    let sections=[[1,"0560027f7f017f60017f017f60017f017e60027c7c017c60027d7f017d"],
+        [3,"06000102030401"],[4,"0170010101"],[5,"010002"],
+        [7,"07066d656d6f727902000361646400000573756d7371000104666163740002036879700003036d697800040466696c6c0005"]];
+    for item in sections {
+        require(wa_byte(r)==item[0] && wa_take(r,wa_count(r,64))==unhex(item[1]),"fixed Wasm: section");
+    }
+    require(wa_byte(r)==10,"fixed Wasm: missing code");
+    let bodies=wa_reader(wa_take(r,wa_count(r,639)));require(wa_byte(bodies)==6,"fixed Wasm: function count");
+    let result={};let i=0;let arities=[2,1,1,2,2,1];
+    for name in ["add","sumsq","fact","hyp","mix","fill"] {
+        let body=wa_reader(wa_take(bodies,wa_count(bodies,256)));
+        put(result,name,wfx_decode_body(body,arities[i],i));i=i+1;
+    }
+    require(bodies["p"]==bodies["n"],"fixed Wasm: excess code");
+    for name in ["name","producers","target_features"] {
+        require(wa_byte(r)==0,"fixed Wasm: custom section");
+        let custom=wa_reader(wa_take(r,wa_count(r,160)));
+        require(wa_take(custom,wa_count(custom,16))==name,"fixed Wasm: section name");
+    }
+    require(r["p"]==r["n"],"fixed Wasm: trailing data");
+    require(fingerprint(data)=="d16ecc990c234fbfb3723d8345c8cf460ef70bb35493a480767f6bb1bb8afb46","fixed Wasm: input differs");
+    return result;
+}
+fn wfx_binary(op,a,b) {
+    if op==106 { return u32(a+b); }
+    if op==108 { return u32(wfx_sign(a)*wfx_sign(b)); }
+    if op==113 || op==131 { return a&b; }
+    if op==115 { return a^b; }
+    if op==118 { return a>>(b&31); }
+    if op==71 || op==82 { return if a!=b { 1 } else { 0 }; }
+    if op==73 { return if a<b { 1 } else { 0 }; }
+    if op==75 { return if a>b { 1 } else { 0 }; }
+    if op==124 { return wfx_i64add(a,b); }
+    if op==125 { return wfx_i64add(a,wfx_i64add(~b,1)); }
+    if op==126 { return wfx_i64mul(a,b); }
+    if op==146 { return wfx_sum(a,b,23,127); }
+    if op==148 { return wfx_mul32(a,b); }
+    if op==160 { return wfx_sum(a,b,52,1023); }
+    require(op==162 && a==b,"fixed Wasm: expected square");
+    return wfx_square(a);
+}
+fn wfx_run(f,args,limit) {
+    require(size(args)==f["params"],"fixed Wasm: arity");
+    let locals=slice(args,0,size(args));let steps=f["ops"];let pc=0;let used=0;
+    while size(locals)<size(args)+f["locals"] { push(locals,0); }
+    let stack=[];let mem=buffer(64);let initialized=buffer(64);
+    let writes=0;let reads=0;let peak=0;
+    while pc<size(steps) {
+        let inst=steps[pc];let op=inst[0];let arg=inst[1];pc=pc+1;
+        require(used<limit,"fixed Wasm: fuel");used=used+1;
+        if op==2 || op==3 || op==11 { continue; }
+        if op==15 { break; }
+        if op==13 { if pop(stack) { pc=arg; }continue; }
+        if op==32 { push(stack,locals[arg]); }
+        else if op==33 { put(locals,arg,pop(stack)); }
+        else if op==34 { put(locals,arg,stack[-1]); }
+        else if op==65 || op==66 || op==67 { push(stack,arg); }
+        else if op==27 {
+            let test=pop(stack);let no=pop(stack);let yes=pop(stack);push(stack,if test { yes } else { no });
+        } else if op==45 || op==58 {
+            let val=0;if op==58 { val=pop(stack); }
+            let offset=pop(stack)+arg-65536;
+            require(offset>=0 && offset<64,"fixed Wasm: memory range");
+            if op==58 {
+                put(mem,offset,val&255);put(initialized,offset,1);writes=writes+1;
+            } else {
+                require(byte(bytes(initialized),offset)==1,"fixed Wasm: missing write");
+                push(stack,byte(bytes(mem),offset));reads=reads+1;
+            }
+        } else if op==69 || op==80 { push(stack,if pop(stack)==0 { 1 } else { 0 }); }
+        else if op==173 { push(stack,u32(pop(stack))); }
+        else if op==178 { push(stack,wfx_encode(wfx_sign(pop(stack)),0,23,127)); }
+        else if op==159 { push(stack,wfx_sqrt64(pop(stack))); }
+        else { let b=pop(stack);let a=pop(stack);push(stack,wfx_binary(op,a,b)); }
+        if size(stack)>peak { peak=size(stack);require(peak<=32,"fixed Wasm: stack depth"); }
+    }
+    require(size(stack)==1,"fixed Wasm: final stack");
+    return [stack[0],used,writes,reads,peak];
+}
+// Independent definitions of the six calculations. These do not share
+// instruction decoding, branch targets or memory with wfx_run.
+fn wfx_model(name,a) {
+    if name=="add" { return u32(a[0]+a[1]); }
+    if name=="sumsq" {
+        let i=1;let result=0;
+        while i<=a[0] { result=u32(result+((i*i)^(result>>3)));i=i+1; }
+        return result;
+    }
+    if name=="fact" {
+        let v=1;let i=2;
+        while i<=a[0] { v=wfx_i64mul(v,i);i=i+1; }
+        return v;
+    }
+    if name=="hyp" { return wfx_sqrt64(wfx_sum(wfx_square(a[0]),wfx_square(a[1]),52,1023)); }
+    if name=="mix" { return wfx_sum(wfx_mul32(a[0],1069547520),wfx_encode(wfx_sign(a[1]),0,23,127),23,127); }
+    require(name=="fill","fixed Wasm: name");
+    let hash=0;let index=0;
+    while index<64 { hash=u32(hash*131+((a[0]*31+7*index)&255));index=index+1; }
+    return hash;
+}
+fn wfx_bad(res,message) {
+    require(!res["ok"] && has(res["error"],message),"fixed Wasm: accepted change "+message);
+    return 1;
+}
+fn wfx_change(raw,index,value) {
+    require(byte(raw,index)!=value,"fixed Wasm: same byte");
+    return slice(raw,0,index)+pack(value,1)+slice(raw,index+1,size(raw));
+}
+fn wfx_guarded(func,args,expected) {
+    let result=wfx_run(func,args,100000);
+    require(result[0]==expected,"fixed Wasm: wrong answer");
+    return result;
+}
+fn wfx_controls(data,unit) {
+    let n=0;
+    for row in [[0,1,"header"],[41,5,"section"],[115,5,"function count"],[122,255,"opcode"],
+        [1084,0,"input differs"]] {
+        let probe=attempt wfx_decode_module(wfx_change(data,row[0],row[1]));n=n+wfx_bad(probe,row[2]);
+    }
+    let short1=attempt wfx_decode_module(slice(data,0,size(data)-1));n=n+wfx_bad(short1,"input size");
+    let changed=unit["add"];let ops=slice(changed["ops"],0,4);
+    put(ops,2,[115,0]);let altered={"ops":ops,"params":2,"locals":0};
+    let answer=attempt wfx_guarded(altered,[2,3],5);n=n+wfx_bad(answer,"wrong answer");
+    let arity=attempt wfx_run(changed,[2],10);n=n+wfx_bad(arity,"arity");
+    let fuel=attempt wfx_run(unit["sumsq"],[10],2);n=n+wfx_bad(fuel,"fuel");
+    for item in [[65535,"memory range"],[65600,"memory range"],[65536,"missing write"]] {
+        let code=[[65,item[0]],[45,0],[11,0]];
+        let memory=attempt wfx_run({"ops":code,"locals":0,"params":0},[],5);n=n+wfx_bad(memory,item[1]);
+    }
+    let normal=attempt wfx_decode(1,52,1023);n=n+wfx_bad(normal,"finite normal");
+    let neg=attempt wfx_sqrt64((1<<63)|4607182418800017408);n=n+wfx_bad(neg,"negative root");
+    require(wfx_guarded(changed,[2,3],5)[0]==5 && wfx_i64add(-1,1)==0 && wfx_i64mul(-1,-1)==1,
+        "fixed Wasm: control changed original");
+    return n;
+}
+fn wfx_suite() {
+    let data=wfx_module();let unit=wfx_decode_module(data);let tests=wfx_cases();let n=0;
+    let counts={};let writes=0;let reads=0;let instructions=0;let peak=0;let rows=[];
+    for v in tests {
+        let name=v[0];let args=v[1];let expected=v[2];
+        let result=wfx_guarded(unit[name],args,expected);
+        require(wfx_model(name,args)==expected,"fixed Wasm: model differs "+name+" "+text(n));
+        put(counts,name,get(counts,name,0)+1);n=n+1;
+        writes=writes+result[2];reads=reads+result[3];instructions=instructions+result[1];
+        if peak<result[4] { peak=result[4]; }
+        push(rows,[name,args,result[0],result[1]]);
+    }
+    let refused=wfx_controls(data,unit);
+    require(n==26 && size(unit)==6 && counts=={"add":4,"sumsq":4,"fact":5,"hyp":5,"mix":4,"fill":4} &&
+        writes==256 && reads==256 && instructions==19598 && peak==6 && refused==14,"fixed Wasm: self-test inventory");
+    return {"format":"bled.wasm-fixture/1","functions":size(unit),"cases":n,"counts":counts,"refused":refused,
+        "instructions":instructions,"reads":reads,"writes":writes,"stack_peak":peak,
+        "fixture_bytes":size(data),"fixture_sha256":fingerprint(data),"results_sha256":fingerprint(dump(rows)),
+        "external_runs":0,"native_wasm_executed":false,"fixed_input":true,"approved":false,
+        "independently_verified":false,"python_required":false};
+}
+fn wfx_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    stable_report(wfx_suite(),opts);return 0;
+}

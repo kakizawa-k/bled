@@ -1,0 +1,94 @@
+// Console programs import from the kernel and optionally the shell. The development
+// driver and the isolated database test each get one private DLL. The
+// import tables, unwind data and literals are read-only after loading.
+// One non-executable writable page holds the private runtime state.
+fn sy_pe_readonly(blob,imports) {
+    require(imports==sy_os_table(false),"compile: Windows interface");
+    return sy_pe_layout(blob,imports);
+}
+fn sy_pe_layout(blob,imports) {
+    let image=4096;let desc="";let count=size(imports);
+    let compact=imports==oa_imports();
+    let reserve= !compact && imports[-1][1]!="CommandLineToArgvW";
+    let libs=["KERNEL32.dll","SHELL32.dll"];let shell=count-1;
+    if reserve {
+        if imports==gdb_imports(false) {
+            shell=size(sy_os_table(false))-1;push(libs,"winsqlite3.dll");
+        } else {
+            require(imports==kr_imports(false),"compile: expected private driver imports");
+            shell=shell-size(lpk_imports(false));push(libs,"WS2_32.dll");
+        }
+    }
+    if compact { libs=["KERNEL32.dll"];shell=count; }
+    else { require(imports[shell][1]=="CommandLineToArgvW","compile: Windows shell import"); }
+    let size1=8*(count+size(libs));let desc_bytes=(size(libs)+1)*20;
+    let start=xp_align(desc_bytes,8);let lut=image+start;let iat=lut+size1;let dll=iat+size1;
+    let names="";let libraries=[];
+    for name in libs { push(libraries,dll+size(names));names=names+name+"\0"; }
+    names=xp_pad(names,2);let offsets={};let table="";let i=0;let index=0;
+    for spec in imports {
+        let id=spec[1];
+        if i==0 || i==shell || i==shell+1 {
+            desc=desc+fits(lut+size(table),4)+zeros(8)+xp_pair(libraries[index],iat+size(table));
+            index=index+1;
+        }
+        put(offsets,id,iat+size(table));table=table+fits(dll+size(names),4)+zeros(4);
+        names=names+xp_pad(zeros(2)+id+"\0",2);
+        i=i+1;if i==shell || i==shell+1 || i==count { table=table+zeros(8); }
+    }
+    require(index==size(libs) && size(desc)==20*index && size(table)==size1,"compile: Windows import table");
+    let head=xp_pad(desc+zeros(start-size(desc))+table+table+names,8);
+    let info=image+size(head);let uw=unhex("0104010004420000");
+    let before=head+uw+xp_pair(image,12)+zeros(4);
+    return {"bytes":before+blob,"pool":image+size(before),"iat":offsets,"iat_at":iat,
+        "iat_n":size1,"import_bytes":desc_bytes,"unwind":info,"reloc":info+size(uw)};
+}
+fn sy_pe(im,pool,unit,system1) {
+    let consts=sy_constants(pool,unit,system1,false);
+    let ro=null;
+    if get(system1,"kernel_only",false) {
+        require(!system1["driver"] && !system1["dbtest"] && system1["imports"]==oa_imports(),"compile: Windows tool imports");
+        ro=sy_pe_layout(consts["bytes"],system1["imports"]);
+    } else if get(system1,"dbtest",false) {
+        require(!system1["driver"] && system1["imports"]==gdb_imports(false),"dev: expected database test imports");
+        ro=sy_pe_layout(consts["bytes"],system1["imports"]);
+    } else if get(system1,"driver",false) {
+        require(system1["imports"]==kr_imports(false),"dev: unexpected driver imports");
+        ro=sy_pe_layout(consts["bytes"],system1["imports"]);
+    } else { ro=sy_pe_readonly(consts["bytes"],system1["imports"]); }
+    let rsize=size(ro["bytes"]);let state=xp_align(4096+rsize,4096);let start=state+4096;
+    put(ro,"state",state);put(ro,"text",start);
+    put(ro,"probe_unwind",4096+rsize);
+    let built=sy_link(im,ro,size(pool),unit,system1,false,consts);
+    let extra=if built["loop_shared"]>0 { 3 } else { 0 };
+    if has(built["reductions"],"list_rank") || has(built["reductions"],"column_rank") { extra=extra+1; }
+    // Separate entries for the list and packed-column leaf routines.
+    if has(built["reductions"],"net_ranges") { extra=extra+2; }
+    if sc_use_vector(built) {
+        // UWOP_PUSH_NONVOL RBX. Only vector-enabled applications
+        // have the two additional procedure records. Keep the probe
+        // descriptor in read-only memory, separate from code.
+        require(rsize%4==0 && rsize+8<=9437184,"compile: probe unwind");
+        put(ro,"bytes",ro["bytes"]+unhex("0101010001300000"));rsize=rsize+8;extra=extra+2;
+        if 4096+rsize>state {
+            state=state+4096;start=state+4096;
+            put(ro,"state",state);put(ro,"text",start);
+            built=sy_link(im,ro,size(pool),unit,system1,false,consts);
+            require(sc_use_vector(built),"compile: probe changed on relocation");
+        }
+    }
+    let code=size(built["code"]);let pdata=xp_align(start+code,4096);let n=size(built["pdata"]);
+    let read1=xp_pad(ro["bytes"],512);let text1=xp_pad(built["code"],512);let frames=xp_pad(built["pdata"],512);
+    let data=512+size(read1);let first=data+4096;let last=first+size(text1);
+    require(n==(size(im["functions"])+unit["functions"]+system1["functions"]+2+extra)*12 &&
+        last+size(frames)<=33554432,"compile: PE size or procedure data");
+    let head="MZ"+zeros(58)+pack(64,4)+"PE\0\0"+fits(34404,2)+pack(4,2)+zeros(12)+pack(240,2)+pack(34,2);
+    head=head+dx_optional(start,size(text1),ro,pdata,n,size(read1)+size(frames)+4096);
+    head=head+xp_section(".rdata",rsize,4096,size(read1),512,1073741888);
+    head=head+xp_section(".data",4096,state,4096,data,3221225536);
+    head=head+xp_section(".text",code,start,size(text1),first,1610612768);
+    head=head+xp_section(".pdata",n,pdata,size(frames),last,1073741888);
+    require(size(head)==488,"compile: PE header size");
+    let raw=xp_pad(head,512)+read1+zeros(4096)+text1+frames;
+    return [raw,sy_metadata(im,unit,system1,false,raw,built)];
+}

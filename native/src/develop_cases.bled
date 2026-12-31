@@ -1,0 +1,242 @@
+// Read public cases as bounded evidence. Only the fixed driver launches
+// the compiler. Neither a stored observation nor a path in a row runs code.
+fn acs_names() { return words("boundary duplicates gates initialized mutants pairs prefixes roles"); }
+fn acs_digest(s) { return kind(s)=="str" && size(s)==64 && nonempty_set(s,"0123456789abcdef"); }
+fn acs_route(r,prefix) {
+    let ids=rpr_keys();let groups=if prefix { 20 } else { 23 };
+    let stages={};let kinds={};let first=0;let lower=0;let i=0;let statuses={};
+    require(r["seed"]==1 && !r["quick"] && r["operations"]==groups && size(r["details"])==groups &&
+        !r["signed"] && !r["signing_attempted"],"cases: routing sample");
+    for group in r["details"] {
+        require(size(group)==3 && group[0]+"/"+group[1]==ids[i],"cases: route identity");
+        let rows=group[2];let used={};let limit=if prefix { 5 } else { 3 };
+        for t in rows {
+            let mode=t[0];let n=t[1];let key=mode+"/"+text(n);
+            require(size(t)==8 && n>=0 && n<limit && !has(used,key) && front(t[3],"op_"),"cases: repeated variant");
+            put(used,key,true);cx_count(kinds,mode);cx_count(stages,t[6]);
+            if t[6]=="emit" {
+                require(t[5]==null && t[7]==(if prefix { "unknown input field path.id" } else { null }),
+                    "cases: incorrect emission verdict");continue;
+            }
+            require(kind(t[5])=="bool","cases: input order");if t[5] { first=first+1; }
+            if prefix {
+                let below=unpack(sha256(t[3]),0,4)<unpack(sha256(group[1]),0,4);
+                require(below==(n%2==0),"cases: wrong operation order");
+                if below { lower=lower+1; }
+                if t[6]=="both" {
+                    let x=t[7];
+                    require(x["original"]==group[1] && x["added"]==t[3] && acs_digest(x["bundle"]) &&
+                        x["stop"]==0,"cases: wrong dispatch");cx_count(statuses,text(x["status"]));
+                } else {
+                    require(t[6]=="refused" && (front(t[7],"overlapping route ") || front(t[7],"unreachable route ")),
+                        "cases: missing route conflict");
+                }
+            } else { require(acs_digest(t[7]),"cases: duplicate digest"); }
+        }
+        if !prefix { require(size(used)==15,"cases: duplicate coverage"); }
+        i=i+1;
+    }
+    require(r["kinds"]==kinds && r["first"]==first,"cases: changed route counts");
+    if prefix {
+        require(r["complete"] && r["only"]=="" && r["tested"]==255 && r["stolen"]==0 && r["wrong_404"]==0 &&
+            stages=={"both":160,"refused":95,"emit":65} && r["counts"]==stages &&
+            kinds=={"l":65,"p":100,"v":55,"w":100} && first==131 && r["last"]==124 &&
+            lower==153 && r["lower"]==153 && r["higher"]==102 &&
+            statuses=={"200":30,"422":35,"403":90,"404":5},"cases: prefix totals");return 320;
+    }
+    require(r["positive"]==23 && r["admitted"]==0 && r["tested"]==345 && r["emitted"]==300 && first==134 &&
+        r["last"]==166 && r["ordinary"]==300 && r["body_range"]==45 && r["stages"]==stages &&
+        stages=={"emit":45,"figures":69,"id":138,"route":93} && kinds=={"a":69,"b":69,"c":69,"d":69,"e":69} &&
+        column(r["hand"],4)==["id","id","route"],"cases: duplicate totals");return 348;
+}
+fn acs_mutants(r) {
+    let counts={};let seen={};let total=0;
+    for row in r["details"] {
+        require(!has(seen,row["case"]) && acs_digest(row["edit_sha256"]) &&
+            mt_pass(row["expected"],row["diagnostics"]),"cases: mutation verdict");
+        put(seen,row["case"],true);
+        for d in row["diagnostics"] {
+            require(size(d["reason"])>0 && size(d["ja"])>0 && size(d["en"])>0 && mt_latin(d["en"]),
+                "cases: diagnostic text");cx_count(counts,d["stage"]);total=total+1;
+        }
+    }
+    require(size(seen)==87 && r["cases"]==87 && r["operations"]==6 && r["positive"]==6 && r["missed"]==0 &&
+        r["by_operation"]==[8,14,15,19,12,19] && total==127 && total==r["messages"] && r["negative_controls"]==5 &&
+        counts=={"conform":80,"contract":16,"flow":31} && r["stages"]==counts,"cases: mutation totals");return total;
+}
+fn acs_gate(r) {
+    let spec=gko_list();
+    require(size(spec)==14 && r["positive"]==14 && r["changed"]==14 && r["rejected"]==14 && r["verdict_controls"]==42 &&
+        r["stages"]==column(spec,0) && !r["production_switches"] && !r["tested_original_knockout"] && !r["complete"] &&
+        !r["signed"] && !r["signing_attempted"] &&
+        r["pending"]==words("seal_lib seal_recheck seal_onemap shared readback store_odd seal_snapshot") &&
+        gko_missing(spec,r["reasons"])==[],"cases: gate scope");return 14;
+}
+fn acs_run(nums,run,roles) {
+    require(size(run)==4 && has(run[2],10) && !rle_wrong(nums,run[2],roles) && run[3]>0 && run[3]<=30000000 &&
+        ((run[0]==0 && run[1]==102) || (has([200,403,500],run[0]) && run[1]==0)),"cases: role verdict");
+}
+fn acs_controls(r,nums) {
+    let c=r["controls"];let lists=0;let malformed=0;
+    require(c["standard"]==24 && c["malformed"]==15 && c["positive_flows"]==2 && c["stale_refused"] &&
+        c["negative_controls"]==2,"cases: controls");
+    for trial in c["requests"] {
+        acs_run(nums,trial[2],trial[1]);
+        if kind(trial[1])=="list" { lists=lists+1; }
+        else { require(trial[2][0]==403,"cases: malformed role not refused");malformed=malformed+1; }
+    }
+    require(lists==24 && malformed==15,"cases: missing controls");
+}
+fn acs_roles(r,alt,nums) {
+    let n=0;let status={};let total=0;let ok1=0;
+    let tickets=[["agent"],["admin"],["agent","admin"],[]];acs_controls(r,nums);
+    for row in r["details"] {
+        require(size(row)==5 && row[0]==n && acs_digest(row[1]) && kind(row[3])=="bool","cases: role row");
+        if n==20 {
+            require(row[2]=="reserved" && !row[3] && row[4]==[],"cases: reserved name");n=n+1;continue;
+        }
+        require(acs_digest(row[2]) && size(row[4])==4,"cases: role image");
+        let j=0;if row[3] { ok1=ok1+1; }
+        for run in row[4] {
+            acs_run(nums,run,tickets[j]);cx_count(status,text(run[0]));j=j+1;total=total+1;
+        }
+        n=n+1;
+    }
+    let expected=if alt { {"200":263,"403":368,"500":313} } else { {"0":89,"200":199,"403":368,"500":288} };
+    require(status==expected && r["statuses"]==status && total==944 && r["runs"]==total && n==237 && r["flows"]==237 &&
+        r["emitted"]==236 && r["admitted"]==ok1 && ok1==73 && r["declined"]==163 && !r["external_db"] &&
+        r["crossed"]==0 && r["seed"]==1 && r["mock"] && r["complete"]==(!alt) &&
+        r["part"]==(if alt { "initialized" } else { "all" }),"cases: role totals");
+    if !alt { prv_compare(r["details"],false); }
+    return total;
+}
+fn acs_transition(a,b) {
+    let same=0;let now={};let i=0;
+    require(size(a)==237 && size(b)==237,"cases: missing observations");
+    while i<237 {
+        let x=a[i];let y=b[i];let j=0;
+        require(slice(x,0,4)==slice(y,0,4) && size(x[4])==size(y[4]),"cases: different input or image");
+        for before in x[4] {
+            let after=y[4][j];require(after[1]==0,"cases: initialized stop");
+            if before[1]==102 { cx_count(now,text(after[0])); }
+            else {
+                require(slice(before,0,3)==slice(after,0,3),"cases: changed earlier response or call");
+                same=same+1;
+            }
+            j=j+1;
+        }
+        i=i+1;
+    }
+    require(same==855 && now=={"200":64,"500":25},"cases: transitions");
+    return {"unchanged":same,"stopped_before":89,"stopped_after":0,"recovered":now};
+}
+fn acs_boundary(r) {
+    let sites=[];
+    for x in r["stops"] {
+        require(x["status"]==0 && x["stop"]==102 && x["shared"] && x["calls"]==[10,10000],
+            "cases: changed comparison stop");
+        push(sites,[x["case"],x["name"],x["offset"],x["opcode"]]);
+    }
+    require(sites==[[50,"rt_dkey",9,27],[64,"v_push",30,34]],"cases: wrong stop site");return 2;
+}
+fn acs_pairs(r,nums) {
+    let images={};let same=[];let i=0;
+    require(r["operations_unchanged"] && !r["official_library_changed"] &&
+        column(r["results"],"mode")==words("base list dict both"),"cases: constructor scope");
+    let states=[[0,0],[0,200],[500,0],[500,200]];
+    for row in r["results"] {
+        let items=row["requests"];let fp=row["library_sha256"];let digests=column(items,1);
+        require(acs_digest(fp) && !has(images,fp) && column(items,0)==[50,64] &&
+            acs_digest(digests[0]) && acs_digest(digests[1]) && (i==0 || same==digests),"cases: constructor input");
+        same=digests;put(images,fp,true);
+        acs_run(nums,items[0][2],["agent"]);acs_run(nums,items[1][2],["admin"]);
+        require([items[0][2][0],items[1][2][0]]==states[i],"cases: constructors");i=i+1;
+    }
+    return 8;
+}
+fn acs_item(key,r,nums,source) {
+    let types={"mutants":"mutants","roles":"role-cases","initialized":"role-cases","duplicates":"duplicate-operations",
+        "prefixes":"route-prefixes","gates":"gate-controls","boundary":"role-boundary","pairs":"role-length"};
+    require(r["format"]=="bled."+types[key]+"/1" && r["passed"]==true && r["approved"]==false &&
+        r["python_required"]==false && r["independently_verified"]==false,"cases: report header "+key);
+    if has(["mutants","duplicates","prefixes"],key) { require(r["source_sha256"]==source,"cases: source differs"); }
+    if key=="mutants" { return acs_mutants(r); }
+    if key=="gates" { return acs_gate(r); }
+    if key=="prefixes" || key=="duplicates" { return acs_route(r,key=="prefixes"); }
+    if key=="boundary" { return acs_boundary(r); }
+    if key=="pairs" { return acs_pairs(r,nums); }
+    return acs_roles(r,key=="initialized",nums);
+}
+fn acs_read(root,path) {
+    let list1=files(path);
+    require(list1==["commands","inputs","reports"] || list1==["commands","inputs","reports","summary.json"],
+        "cases: unexpected files");
+    let dir1=path+"/reports";let names=[];let records={};let budget=8388608;let inputs={};
+    let src=rpr_fixture(root);let nums=rle_setup(root)["numbers"];
+    for key in acs_names() { push(names,key+".json"); }
+    require(files(dir1)==names,"cases: exactly eight reports required");
+    for key in acs_names() {
+        let raw=sv_path(dir1+"/"+key+".json",small(1048576,budget));budget=budget-size(raw);
+        let r=json(raw,"cases "+key);require(raw==dump(r)+"\n","cases: noncanonical report "+key);
+        let count=acs_item(key,r,nums,src["sha256"]);
+        if key=="roles" || key=="initialized" { put(inputs,key,r["details"]); }
+        put(records,key,{"format":r["format"],"count":count,"bytes":size(raw),"sha256":fingerprint(raw)});
+    }
+    let transitions=acs_transition(inputs["roles"],inputs["initialized"]);
+    let p=compile_folder(sample_path(root,"notes")["source"]);
+    let cli=acp_verify(path+"/commands",acp_plan(),p,acp_inputs(root,p));
+    let view=dce_verify(path+"/inputs",dce_plan(),dce_inputs(root));
+    // The six JSON syntax diagnostics include a working directory.
+    // Their raw messages were checked above. Keep the filename and byte
+    // position, so runs under different new directory names compare.
+    let normalized=0;
+    for row in view["checks"] {
+        if row[1]=="empty" || row[1]=="notjson" {
+            let s=if row[1]=="empty" { "empty.json at byte 0 expected JSON value" }
+                else { "notjson.json at byte 1 expected string" };
+            put(row,4,fingerprint(s));normalized=normalized+1;
+        }
+    }
+    require(normalized==6 && cli["actions"]==17 && view["actions"]==21,"cases: probe inventory");
+    return {"format":"bled.cases/1","reports":size(records),"records":records,"transitions":transitions,
+        "commands":cli,"views":view,"normalized_paths":normalized,"passed":true,"legacy_all_equivalent":false,
+        "database":false,"signed":false,"python_required":false,"independently_verified":false,"approved":false};
+}
+fn acs_self(root) {
+    let r=gko_report(root);require(acs_gate(r)==14,"cases: gate baseline");
+    let count=0;
+    for key in ["positive","rejected","changed","verdict_controls","complete","production_switches","signed","pending","reasons"] {
+        let copy1=clone(r);let old=copy1[key];
+        if kind(old)=="int" { put(copy1,key,old-1); }
+        else if kind(old)=="bool" { put(copy1,key,!old); }
+        else if kind(old)=="list" { pop(old); } else { del(old,"contract"); }
+        let result=attempt acs_gate(copy1);require(!result["ok"],"cases: invalid gate result "+key);count=count+1;
+    }
+    let nums=rle_setup(root)["numbers"];
+    for bad in [[0,0,[10],1],[200,102,[10],1],[200,0,[10,nums["list_all_admin"]],1],
+        [200,0,[10],30000001],[403,0,[],1]] {
+        let result=attempt acs_run(nums,bad,["agent"]);require(!result["ok"],"cases: invalid role result");count=count+1;
+    }
+    return {"format":"bled.case-controls/1","negative":count,"passed":true,"python_required":false,
+        "approved":false,"independently_verified":false};
+}
+fn acs_command(args) {
+    require(size(args)>=3,"dev cases DIR | --self [--root KIT] [--against PRIOR] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--against":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"cases: choose one output");
+    let root=scan_local(get(opts,"--root","."));
+    if args[2]=="--self" {
+        require(!has(opts,"--against"),"cases: self controls take no prior data");stable_report(acs_self(root),opts);return 0;
+    }
+    let path=scan_local(args[2]);let result=acs_read(root,path);
+    if exists(path+"/summary.json") {
+        require(sv_path(path+"/summary.json",65536)==dump(result)+"\n","cases: summary differs");
+    }
+    if has(opts,"--against") {
+        let ref=scan_local(opts["--against"]);require(path!=ref,"cases: need separate prior directory");
+        let prior=acs_read(root,ref);
+        require(sv_path(ref+"/summary.json",65536)==dump(prior)+"\n","cases: prior summary differs");
+        require(result==prior,"cases: different results");
+    }
+    stable_report(result,opts);return 0;
+}

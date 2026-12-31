@@ -1,0 +1,40 @@
+// Report function shapes and calls only. Never print literal values.
+fn ti_description(f) {
+    let out={};
+    for k in ["name","index","argc","locals","size","offset","stack","live","calls","uses"] { put(out,k,f[k]); }
+    return out;
+}
+fn ti_closure(im,start) {
+    let work=[start];let seen={};let prim={};
+    put(seen,start,true);
+    while size(work)>0 {
+        let name=pop(work);let f=im["functions"][im["names"][name]];
+        for op in f["uses"] { put(prim,op,true); }
+        for to in f["calls"] { if !has(seen,to) { put(seen,to,true);push(work,to); } }
+    }
+    return {"seen":seen,"primitives":ordered_copy(keys(prim))};
+}
+fn ti_reach(im,start) {
+    let scope=ti_closure(im,start);
+    return {"call_graph":size(scope["seen"]),"primitives":scope["primitives"]};
+}
+fn ti_report(im,detail) {
+    let live=0;let peak=0;let hist={};let i=0;let shapes=[];
+    for name in ti_op_names() { put(hist,name,im["hist"][i]);i=i+1; }
+    for f in im["functions"] {
+        live=live+f["live"];peak=big(peak,f["stack"]);
+        if detail { push(shapes,ti_description(f)); }
+    }
+    let out={"format":"BTO1","valid":true,"ran":false,"bytes":im["size"],"functions":size(im["functions"]),
+        "constants":size(im["pool"]),"main":im["entry"],"instructions":im["instructions"],"reachable_in_functions":live,
+        "peak_stack":peak,"reencoded":true,"opcodes":hist,"from_main":ti_reach(im,"main")};
+    if detail { put(out,"definitions",shapes); }
+    return out;
+}
+fn ti_details(im,name) {
+    require(has(im["names"],name),"unknown BTO1 function");
+    let f=im["functions"][im["names"][name]];let report=ti_description(f);
+    let users=[];
+    for user in im["functions"] { if has(user["calls"],name) { push(users,user["name"]); } }
+    put(report,"callers",users);put(report,"from_function",ti_reach(im,name));return report;
+}

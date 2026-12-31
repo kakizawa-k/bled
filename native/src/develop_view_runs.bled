@@ -1,0 +1,386 @@
+// Compare two independent BLEX builds, one starting at the original
+// flow and one produced from its editable text. No Python or live DB.
+fn vrn_visit(x,s) {
+    if kind(x)=="list" {
+        if size(x)==4 && x[0]=="cmp" {
+            for y in [x[2],x[3]] {
+                if kind(y)=="list" && size(y)==2 && y[0]=="c" && kind(y[1])=="str" { put(s["pool"],y[1],true); }
+            }
+        }
+        for y in x { vrn_visit(y,s); }
+    } else if kind(x)=="map" {
+        if get(x,"op","")=="authz" { put(s["authz"],x["expr"],size(get(x,"gates",[]))); }
+        for k in keys(x) { vrn_visit(x[k],s); }
+    }
+}
+fn vrn_text(n) {
+    require(n>=0 && n<=4096,"view runs: field size");let s="";
+    while size(s)<n { s=s+"a"; }return s;
+}
+fn vrn_good(field) {
+    let ty=field["type"];
+    if ty=="int" { return get(field,"min",5); }
+    if ty=="bool" { return true; }
+    if ty=="list" { return ["1","2"]; }
+    require(ty=="str","view runs: unknown field type");
+    let n=get(field,"min_len",1);return vrn_text(if n>0 { n } else { 1 });
+}
+fn vrn_request(c,drop,over) {
+    let t=c["trigger"];let path=t["path"];let query=[];let heads={};let body={};
+    let has_body=get(c["input"]["body"],"required",false);
+    for fd in c["input"]["fields"] {
+        let way=fd["in"];let name=fd["name"];let key=way+"."+name;let v=get(over,key,vrn_good(fd));
+        if way=="path" { path=replace(path,"{"+name+"}",text(v));continue; }
+        if way=="body" { has_body=true; }
+        if key==drop { continue; }
+        if way=="query" { push(query,name+"="+text(v)); }
+        else if way=="header" { put(heads,name,text(v)); }
+        else if way=="body" { put(body,name,v); }
+        else { fail("view runs: unsupported field"); }
+    }
+    if query { path=path+"?"+join(query,"&"); }
+    let r={"method":t["method"],"path":path};
+    if heads { put(r,"headers",heads); }
+    if has_body { put(r,"body",body); }
+    return r;
+}
+fn vrn_data(value) { return {"status":0,"cols":["",value]}; }
+fn vrn_db(c,s,val,n,yes) {
+    let db={};
+    for e in c["exprs"] {
+        let k=e["key"];
+        if has(s["authz"],k) {
+            let cols=[""];let len=s["authz"][k];
+            while size(cols)<2 || size(cols)<=len { push(cols,if yes { "true" } else { "false" }); }
+            put(db,k,{"status":0,"cols":cols});
+        } else if e["rw"]=="r" {
+            let row={};for col in e["cols"] { put(row,col,val); }
+            let batch=[];while size(batch)<n { push(batch,row); }
+            put(db,k,vrn_data(st_json(batch)));
+        } else { put(db,k,vrn_data("1")); }
+    }
+    return db;
+}
+fn vrn_change(base1,k,v) {
+    let copy1=clone(base1);put(copy1,k,v);return copy1;
+}
+fn vrn_pair(ctx,c,f,expected) {
+    let original=op_prepare(c,f,c["id"],ctx["lib"],ctx);let doc=pv_write(f);
+    let parsed=pv_for_run(doc["source"],doc["meta"]);require(iu_equal(parsed,f),"view runs: flow differs");
+    let fresh=op_prepare(c,parsed,c["id"],ctx["lib"],ctx);
+    require(iu_equal(original["numbers"],fresh["numbers"]) && original["raw"]==fresh["raw"],
+        "view runs: re-emission differs");
+    let sha=fingerprint(original["raw"]);
+    if expected!=null { require(sha==expected,"view runs: reference image differs "+c["id"]); }
+    let s={"pool":{},"authz":{}};vrn_visit(f,s);
+    return {"key":c["id"],"c":c,"s":s,"image":sha,"text":fingerprint(doc["source"]),
+        "direct":{"entries":[original],"library":ctx["lib"]},"view":{"entries":[fresh],"library":ctx["lib"]}};
+}
+fn vrn_run(pair,request,db) {
+    let id=pair["key"];let a=run_case(pair["direct"],request,db,id,30000000,true);
+    let b=run_case(pair["view"],request,db,id,30000000,true);
+    require(iu_equal(a,b),"view runs: responses, stop or traces differ "+id);
+    return a;
+}
+fn vrn_inputs(pair) {
+    let c=pair["c"];let s=pair["s"];let pool=sorted(keys(s["pool"]))+["zz"];
+    let r=vrn_request(c,"",{});let db=vrn_db(c,s,pool[0],1,true);let out=[];
+    for v in pool { push(out,[r,vrn_db(c,s,v,1,true)]); }
+    let down={"status":1,"cols":[]};
+    push(out,[r,vrn_db(c,s,pool[0],1,false)]);push(out,[r,vrn_change(db,"ctx",down)]);
+    for e in c["exprs"] {
+        push(out,[r,vrn_change(db,e["key"],down)]);
+        push(out,[r,vrn_change(db,e["key"],vrn_data(if e["rw"]=="r" { "[]" } else { "0" }))]);
+    }
+    for fd in c["input"]["fields"] {
+        let k=fd["in"]+"."+fd["name"];let bad=[];
+        if fd["in"]!="path" { push(out,[vrn_request(c,k,{}),db]); }
+        if fd["type"]=="str" {
+            if has(fd,"max_len") { push(bad,vrn_text(fd["max_len"]+1)); }
+            if get(fd,"min_len",0)>0 && fd["in"]!="path" { push(bad,""); }
+        }
+        if fd["type"]=="int" {
+            if has(fd,"min") { push(bad,fd["min"]-1); }
+            if has(fd,"max") { push(bad,fd["max"]+1); }
+            push(bad,"abc");
+        }
+        if fd["in"]=="body" { push(bad,null);push(bad,if fd["type"]=="int" { "x" } else { 7 }); }
+        for v in bad { push(out,[vrn_request(c,"",vrn_change({},k,v)),db]); }
+    }
+    push(out,[vrn_change(r,"method",if r["method"]=="PUT" { "GET" } else { "PUT" }),db]);
+    if has(r,"body") {
+        push(out,[vrn_change(r,"body","[1]"),db]);push(out,[vrn_change(r,"body","{not json"),db]);
+    }
+    push(out,[vrn_change(r,"path","/no-such-place"),db]);
+    let i=1;
+    while i<=12 {
+        let more=vrn_db(c,s,"w"+text(i),1+(i%4),i%3!=0);
+        push(out,[vrn_change(r,"ticket","sample"+text(i)),more]);i=i+1;
+    }
+    let rows=[];let seen={};
+    for x in out {
+        let id=dump(x);if has(seen,id) { continue; }put(seen,id,true);push(rows,x);
+        if size(rows)==12 { break; }
+    }
+    require(size(rows)==12,"view runs: incomplete distinct inputs");return rows;
+}
+fn vrn_columns(pair) {
+    let c=pair["c"];let req=vrn_request(c,"",{});let e=c["exprs"][0];
+    require(e["rw"]=="r" && size(e["cols"])>0,"view runs: column fixture");
+    let expected={};for k in e["cols"] { put(expected,k,"5"); }
+    let tests=[];
+    for name in ["ok","extra","missing"] {
+        let row=clone(expected);
+        if name=="extra" { put(row,"zz_extra","x"); }
+        if name=="missing" { del(row,e["cols"][-1]); }
+        let db=vrn_db(c,pair["s"],"5",1,true);put(db,e["key"],vrn_data(st_json([row])));
+        let r=vrn_run(pair,req,db);let wanted=if name=="ok" { 200 } else { 500 };
+        require(r["stop"]==0 && r["status"]==wanted,"view runs: "+name+" columns yielded "+text(r["status"]));
+        push(tests,[name,wanted,fingerprint(dump(r))]);
+    }
+    return tests;
+}
+fn vrn_shapes(ctx,row) {
+    let c=json(row[2],"body contract");let f=json(row[3],"body flow");let steps1=f["main"]["steps"];
+    let fd=null;let branch=null;let body=null;let pos=0;let at=-1;
+    for field in c["input"]["fields"] { if field["in"]=="body" { fd=field;break; } }
+    for b in c["branches"] { if b["by"]=="input" && has(get(b,"in",[]),"body") { branch=b["key"];break; } }
+    for step in steps1 {
+        pos=pos+1;
+        if step["op"]=="body" { body=step; }
+        if body!=null && step["op"]=="check" { at=pos;break; }
+    }
+    require(fd!=null && body!=null && branch!=null && at>=0,"view runs: missing body check");
+    let rank=clone(fd);merge(rank,{"name":"rank","type":"int","min":1,"max":5});
+    let mode=clone(fd);merge(mode,{"name":"mode","type":"str","enum":["a","b"]});
+    push(c["input"]["fields"],rank);push(c["input"]["fields"],mode);
+    push(body["fields"],"rank");push(body["fields"],"mode");
+    let failure=[{"op":"fail","branch":branch,"msg":["text"],"det":["c",null]}];let guards=[];
+    for item in [["rank","<",["c",1]],["rank",">",["c",5]],["mode","notin",["list",[["c","a"],["c","b"]]]]] {
+        let arg=["ga",["l",body["to"]],item[0]];
+        push(guards,{"op":"if","cond":["cmp",item[1],arg,item[2]],"then":clone(failure),"else":[]});
+    }
+    put(f["main"],"steps",slice(steps1,0,at)+guards+slice(steps1,at,size(steps1)));
+    let pair=vrn_pair(ctx,c,f,null);let rows=vrn_inputs(pair);let tested=[];let refusals=0;
+    for input in [[1,"a"],[5,"b"],[0,"a"],[6,"a"],[-1,"a"],[3,"c"],[3,""],[3,"a"]] {
+        for i in [0,1] {
+            let req=clone(rows[i][0]);put(req["body"],"rank",input[0]);put(req["body"],"mode",input[1]);
+            let result=vrn_run(pair,req,rows[i][1]);let status=result["status"];
+            require(result["stop"]==0,"view runs: shape stopped");
+            if status>=400 { refusals=refusals+1; }
+            push(tested,[input,i,status,fingerprint(dump(result))]);
+        }
+    }
+    require(size(tested)==16 && refusals>0,"view runs: no shape refusals");
+    return {"cases":tested,"refusals":refusals,"image":pair["image"]};
+}
+// The old growth test invokes the emitter without first validating
+// the response shape. Keep the corresponding negative validation control.
+// Only the fixed public example reaches this isolated image-level test.
+// Neither image can leave the test process or enter a service or store.
+fn vrn_shared(ctx,c,f) {
+    let doc=pv_write(f);let parsed=pv_for_run(doc["source"],doc["meta"]);
+    require(iu_equal(parsed,f),"view runs: shared value changed");
+    let projects=[];let original=null;
+    for input in [f,parsed] {
+        let rejected=attempt op_prepare(c,input,c["id"],ctx["lib"],ctx);
+        require(!rejected["ok"] && has(rejected["error"],"F51 expected object response"),"view runs: F51 gate");
+        let raw=emit_operation(c,input,default_numbers(c),ctx["lib"],ctx["common"]);
+        let image=verify_image(raw,ctx["lib"]);
+        walk_compare(c,input,image,ctx["lib"],ctx["common"],default_numbers(c));
+        if original==null { original=raw; }else { require(original==raw,"view runs: shared image changed"); }
+        let entry={"id":c["id"],"image":image,"raw":raw,"numbers":default_numbers(c),"contract":c};
+        let single={"entries":[entry],"library":ctx["lib"]};
+        push(projects,single);
+    }
+    return {"key":c["id"],"image":fingerprint(original),"direct":projects[0],"view":projects[1]};
+}
+fn vrn_large(ctx,row,mode) {
+    let c=json(row[2],"growth contract");let f=json(row[3],"growth flow");let seq=f["main"]["steps"];
+    let at=size(seq)-1;while at>0 && seq[at]["op"]!="end" { at=at-1; }
+    require(seq[at]["op"]=="end","view runs: expected final step");
+    let items=[];while size(items)<60 { push(items,["c",size(items)]); }
+    let assign={"op":"set","to":"s","v":["list",[["c",1]]]};
+    let grow={"op":"set","to":"s","v":["list",[["l","s"],["l","s"]]]};
+    let loop={"op":"for","to":"x","in":["list",items],"do":[grow]};
+    put(seq[at],"v",["l","s"]);put(f["main"],"steps",slice(seq,0,at)+[assign,loop]+slice(seq,at,size(seq)));
+    if mode=="raw" { return vrn_shared(ctx,c,f); }
+    require(mode=="typed","view runs: invalid growth mode");
+    put(c["outputs"]["ok"]["fields"][0],"name","values");put(c["outputs"]["ok"]["fields"][0],"type","list");
+    put(f["main"]["steps"][at+2],"v",["dict",[[["c","values"],["l","s"]]]]);
+    return vrn_pair(ctx,c,f,null);
+}
+fn vrn_levels(ctx,row) {
+    let c=json(row[2],"growth contract");let req=vrn_request(c,"",{});
+    let results=[];let seen={};
+    for n in [3,60,200,500] {
+        let f=json(row[3],"growth flow");let seq=f["main"]["steps"];
+        let items=[];while size(items)<n { push(items,["c",size(items)]); }
+        let assign={"op":"set","to":"s","v":["c","a"]};let nested=["list",[["l","s"],["c",1]]];
+        let grow={"op":"set","to":"s","v":["dict",[[["c","k"],nested]]]};
+        let loop={"op":"for","to":"x","in":["list",items],"do":[grow]};
+        put(f["main"],"steps",[assign,loop]+seq);
+        let pair=vrn_pair(ctx,c,f,null);let result=vrn_run(pair,req,vrn_db(c,pair["s"],"zz",1,true));
+        put(seen,text(result["stop"]==0),true);
+        push(results,[n,result["stop"],result["status"],result["fuel_used"],fingerprint(dump(result))]);
+    }
+    require(size(seen)==2,"view runs: expected both stopped and responding cases");
+    return results;
+}
+// Only the pinned public test may resume. No instructions or native
+// addresses are read from the page. Rebuild and verify both images.
+fn vcp_words(xs,limit) {
+    require(kind(xs)=="list" && size(xs)<=limit,"view pages: operand count");
+    for n in xs { require(lks_uint(n,0,4294967295),"view pages: operand type"); }
+}
+fn vcp_frame(shared,ip,locals1,stack,count,p,lib) {
+    require(kind(shared)=="bool","view pages: code selection");
+    let ins=if shared { lib["ins"] } else { p["ins"] };
+    require(lks_uint(ip,0,size(ins)-1) && lks_uint(count,0,255),"view pages: instruction position");
+    vcp_words(locals1,32);require(size(locals1)==32,"view pages: local count");vcp_words(stack,65536);
+}
+fn vcp_state(z,p,lib) {
+    require(kind(z)=="map" && size(z)==10 && kind(z["frames"])=="list" && size(z["frames"])<=64 &&
+        kind(z["memory"])=="str" && size(z["memory"])==2*p["region"],"view pages: memory or frames");
+    vcp_frame(z["shared"],z["ip"],z["locals"],z["stack"],z["outputs"],p,lib);
+    for frame in z["frames"] {
+        require(kind(frame)=="list" && size(frame)==5,"view pages: frame layout");
+        vcp_frame(frame[0],frame[1],frame[2],frame[3],frame[4],p,lib);
+    }
+    require(z["cols"]==null || z["cols"]==["","1"] || z["cols"]==["","u1","t1","[\"admin\"]"],"view pages: columns");
+    require(kind(z["calls"])=="list" && size(z["calls"])<=3,"view pages: calls");
+    let n=0;
+    for call in z["calls"] {
+        require(kind(call)=="list" && size(call)==2 && has(p["stmts"],text(call[0])) &&
+            kind(call[1])=="list" && size(call[1])==p["stmts"][text(call[0])],"view pages: call");
+        for a in call[1] { require(kind(a)=="str" && size(a)<8192 && hex(unhex(a))==a,"view pages: argument");n=n+size(a)/2; }
+    }
+    require(lks_uint(z["trace_size"],0,8192) && z["trace_size"]==n,"view pages: trace");
+    let memory=unhex(z["memory"]);require(sliceat(memory,0,p["L"])==sliceat(lib["data"],0,p["L"]),"view pages: read-only bytes");
+    put(z,"memory",memory);return z;
+}
+fn vcp_step(project,prior,budget) {
+    let entry=project["entries"][0];let c=entry["contract"];let p=entry["image"];let lib=project["library"]["parsed"];
+    let req=request_env(vrn_request(c,"",{}));let db=mock_env(project,entry,vrn_db(c,{"authz":{}},"zz",1,true));
+    let cursor={};
+    if prior!=null { put(cursor,"state",vcp_state(clone(prior),p,lib)); }
+    let r=vm_advance(p,lib,req,db,budget,true,cursor);let z=get(cursor,"state",null);
+    if z!=null { put(z,"memory",hex(z["memory"])); }
+    put(r,"id",entry["id"]);return [r,z];
+}
+fn vcp_check(pair) {
+    let a=vcp_step(pair["direct"],null,37);require(a[1]!=null,"view pages: stopped early");
+    let b=vcp_step(pair["view"],a[1],1563);let c=vcp_step(pair["direct"],null,1600);
+    require(b[0]["fuel_used"]==1563 && c[0]["fuel_used"]==1600 && b[1]!=null &&
+        iu_equal(b[1],c[1]),"view pages: split execution differs");
+    let bad=clone(a[1]);put(bad,"ip",4294967295);
+    let rejected=attempt vcp_step(pair["direct"],bad,1);
+    require(!rejected["ok"] && has(rejected["error"],"instruction position"),"view pages: position control");
+    return fingerprint(dump(c));
+}
+fn vcp_row(root) {
+    let fixture=rpr_fixture(root);
+    require(fixture["sha256"]=="5747c5f6057c410515a674f255ca0d119c4d466c9b70222c5683e17103096971","view pages: fixture");
+    return fixture["rows"][1];
+}
+fn vcp_file(dir1,mode,n) { return dir1+"/"+mode+"-"+text(n)+".json"; }
+fn vcp_read(dir1,mode,image,n,prior) {
+    let raw=sv_path(vcp_file(dir1,mode,n),1048576);let file=json(raw,"view page");
+    let data=file["slice"];let digest=fingerprint(dump(data));
+    require(raw==dump(file)+"\n" && size(file)==2 && file["sha256"]==digest,"view pages: digest");
+    require(kind(data)=="map" && size(data)==10 && data["format"]=="bled.view-page/1" &&
+        data["mode"]==mode && data["image"]==image && data["page"]==n && data["prior"]==prior &&
+        data["approved"]==false && data["fuel_before"]==(n-1)*3000000,"view pages: identity");
+    let r=data["result"];
+    require(r["id"]=="op_0000000a02" && r["status"]==0 && r["body"]=="" && r["stop"]!=0 &&
+        lks_uint(r["fuel_used"],1,3000000) && data["fuel_after"]==data["fuel_before"]+r["fuel_used"],
+        "view pages: fuel or stop");
+    if r["stop"]==101 {
+        require(r["fuel_used"]==3000000 && data["state"]!=null,"view pages: incomplete slice");
+    } else { require(data["state"]==null,"view pages: unexpected continuation"); }
+    return file;
+}
+fn vcp_chain(dir1,mode,image,n) {
+    let prev="";let out=null;let i=1;
+    while i<=n {
+        let file=vcp_read(dir1,mode,image,i,prev);prev=file["sha256"];out=file["slice"];
+        require(i==n || out["state"]!=null,"view pages: extra slice");i=i+1;
+    }
+    return [prev,out];
+}
+fn vcp_command(args) {
+    require(size(args)>=6,"dev repro view-page raw|typed PAGE DIR [--root ROOT]");
+    let mode=args[3];let page=number(args[4]);let dir1=scan_local(args[5]);
+    require(has(["raw","typed"],mode) && page>=1 && page<=10 && pathpart(dir1,"kind")=="directory","view pages: inputs");
+    let opts=cli_options(slice(args,6,size(args)),{"--root":"maybe"});let root=scan_local(get(opts,"--root","."));
+    let dest=vcp_file(dir1,mode,page);require(!exists(dest) && pathpart(dest,"kind")=="unknown","view pages: file exists");
+    let pair=vrn_large(rpr_context(),vcp_row(root),mode);let prior=null;
+    let check=vcp_chain(dir1,mode,pair["image"],page-1);
+    if page>1 { prior=check[1]["state"];require(prior!=null,"view pages: already stopped"); }
+    let a=vcp_step(pair["direct"],prior,3000000);let b=vcp_step(pair["view"],prior,3000000);
+    require(iu_equal(a,b) && a[0]["status"]==0 && a[0]["stop"]!=0,"view pages: responses or states differ");
+    let used=(page-1)*3000000;
+    let data={"format":"bled.view-page/1","page":page,"mode":mode,"image":pair["image"],"prior":check[0],
+        "approved":false,"fuel_before":used,"fuel_after":used+a[0]["fuel_used"],"result":a[0],"state":a[1]};
+    let raw=dump({"slice":data,"sha256":fingerprint(dump(data))})+"\n";require(size(raw)<=1048576,"view pages: output budget");
+    write(dest,raw);compare_blob(dest,raw);
+    print(if a[1]!=null && page<10 { text(page+1) } else { "0" });return 0;
+}
+fn vcp_terminal(dir1,mode,pair,names) {
+    let n=0;
+    while n<10 && exists(vcp_file(dir1,mode,n+1)) { n=n+1;push(names,mode+"-"+text(n)+".json"); }
+    require(n>0,"view pages: missing slices");
+    let check=vcp_chain(dir1,mode,pair["image"],n);let last=check[1];let res=last["result"];
+    require(last["state"]==null || (n==10 && last["fuel_after"]==30000000 && res["stop"]==101),"view pages: incomplete");
+    require(res["stop"]!=0 && res["status"]==0,"view pages: shared value returned");
+    return [res["stop"],last["fuel_after"],check[0]];
+}
+fn vrn_grow(ctx,row,path) {
+    let dir1=scan_local(path);let names=[];
+    let raw=vcp_terminal(dir1,"raw",vrn_large(ctx,row,"raw"),names);
+    let typed=vcp_terminal(dir1,"typed",vrn_large(ctx,row,"typed"),names);
+    require(files(dir1)==sorted(names),"view pages: extra pages");
+    let results=vrn_levels(ctx,row);push(results,[-60,typed[0],0,typed[1],typed[2]]);
+    return {"cases":results,"shared":{"service_refusal":"F51","stopped":true,"stop":raw[0],"fuel":raw[1],"trace":raw[2]}};
+}
+fn vrn_fixture(ctx,row,refs) {
+    let c=json(row[2],row[1]);let f=json(row[3],row[1]);
+    let pair=vrn_pair(ctx,c,f,refs[row[0]]["artifacts"][row[1]+".blex"]);
+    require(iu_equal(pair["direct"]["entries"][0]["numbers"],json(row[4],"numbers")),"view runs: numbers");
+    return pair;
+}
+fn vrn_report(root,only,pages) {
+    let fixture=rpr_fixture(root);let rows=fixture["rows"];let ctx=rpr_context();
+    require(fixture["sha256"]=="5747c5f6057c410515a674f255ca0d119c4d466c9b70222c5683e17103096971","view runs: need unchanged public samples");
+    let refs=loadjson(sample_path(root,"notes")["reference"]);
+    let out={"format":"bled.view-runs/1","python_required":false,"python_executed":false,"approved":false,
+        "independently_verified":false,"mock":true,"only":only,"passed":true};
+    if only=="columns" { put(out,"columns",vrn_columns(vrn_fixture(ctx,rows[0],refs)));return out; }
+    if only=="shapes" { put(out,"shapes",vrn_shapes(ctx,rows[3]));return out; }
+    if only=="levels" {
+        put(out,"levels",vrn_levels(ctx,rows[1]));
+        put(out,"split",vcp_check(vrn_large(ctx,rows[1],"raw")));return out;
+    }
+    if only=="growth" { put(out,"growth",vrn_grow(ctx,rows[1],pages));return out; }
+    let records={};let cases=0;let calls=0;let instructions=0;
+    for row in rows {
+        if row[0]=="range" || (only!="" && only!=row[1]) { continue; }
+        let pair=vrn_fixture(ctx,row,refs);let checks=[];let inputs=vrn_inputs(pair);
+        for item in inputs {
+            let result=vrn_run(pair,item[0],item[1]);
+            require(result["stop"]==0,"view runs: unexpected stop "+row[1]);
+            calls=calls+size(result["calls"]);instructions=instructions+result["fuel_used"];cases=cases+1;
+            push(checks,[result["status"],fingerprint(dump(result))]);
+        }
+        put(records,row[1],{"image":pair["image"],"text":pair["text"],"input":fingerprint(dump(inputs)),"checks":checks});
+    }
+    require(size(records)==(if only=="" { 20 } else { 1 }) && cases==12*size(records),"view runs: incomplete selection");
+    put(out,"cases",cases);put(out,"calls",calls);put(out,"instructions",instructions);put(out,"operations",size(records));
+    put(out,"records",records);return out;
+}
+fn vrn_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--pages":"maybe","--only":"maybe","--out":"maybe","--compare":"maybe"});
+    let only=get(opts,"--only","");
+    require(has(opts,"--pages")== (only=="growth"),"view runs: growth requires --pages with a complete run");
+    stable_report(vrn_report(scan_local(get(opts,"--root",".")),only,get(opts,"--pages","")),opts);return 0;
+}

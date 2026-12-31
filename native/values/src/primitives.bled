@@ -1,0 +1,247 @@
+// Stable order used by the compiler, the tool VM and published images.
+// The code for a host name is attached once to its literal, never to a
+// mutable value. Arity is checked before dispatch.
+fn vh_primitives() {
+    let result=v_map();
+    vm_field(result,"kind",v_int(1));
+    vm_field(result,"size",v_int(1));
+    vm_field(result,"text",v_int(1));
+    vm_field(result,"number",v_int(1));
+    vm_field(result,"decimal",v_int(1));
+    vm_field(result,"base",v_int(2));
+    vm_field(result,"has",v_int(2));
+    vm_field(result,"get",v_int(3));
+    vm_field(result,"put",v_int(3));
+    vm_field(result,"keys",v_int(1));
+    vm_field(result,"push",v_int(2));
+    vm_field(result,"pop",v_int(1));
+    vm_field(result,"slice",v_int(3));
+    vm_field(result,"find",v_int(3));
+    vm_field(result,"split",v_int(2));
+    vm_field(result,"replace",v_int(3));
+    vm_field(result,"join",v_int(2));
+    vm_field(result,"byte",v_int(2));
+    vm_field(result,"chr",v_int(1));
+    vm_field(result,"utf8",v_int(1));
+    vm_field(result,"isutf8",v_int(1));
+    vm_field(result,"zeros",v_int(1));
+    vm_field(result,"pack",v_int(2));
+    vm_field(result,"unpack",v_int(3));
+    vm_field(result,"buffer",v_int(1));
+    vm_field(result,"bytes",v_int(1));
+    vm_field(result,"copybytes",v_int(5));
+    vm_field(result,"fill",v_int(3));
+    vm_field(result,"chars",v_int(1));
+    vm_field(result,"fail",v_int(1));
+    vm_field(result,"require",v_int(2));
+    vm_field(result,"print",v_int(1));
+    vm_field(result,"warn",v_int(1));
+    vm_field(result,"read",v_int(1));
+    vm_field(result,"write",v_int(2));
+    vm_field(result,"exists",v_int(1));
+    vm_field(result,"dir",v_int(1));
+    vm_field(result,"mkdir",v_int(1));
+    vm_field(result,"directory_entries",v_int(1));
+    vm_field(result,"primitives",v_int(0));
+    vm_field(result,"memory_info",v_int(0));
+    vm_field(result,"del",v_int(2));
+    vm_field(result,"floatbytes",v_int(1));
+    vm_field(result,"spanbytes",v_int(4));
+    vm_field(result,"countbyte",v_int(4));
+    vm_field(result,"append",v_int(2));
+    vm_field(result,"sliceat",v_int(3));
+    vm_field(result,"pathpart",v_int(2));
+    return result;
+}
+fn vh_bind(table,s) {
+    let idx=vm_index(table,s);
+    if idx>=0 {
+        let count=v_number(v_item(table,idx*2+1));
+        v_must(idx<8191 && count>=0 && count<=5,"invalid primitive index or arity");
+        let h=s>>2;let info=sys_get(h,3);
+        sys_put(h,3,(info&(-65536))|((idx+1)<<3)|count);
+    }
+    return 0;
+}
+fn vh_call(op,a,b,c,d,e) {
+    if op==1 { return vn_kind(a); } // kind
+    if op==2 { return v_int(v_size(a)); } // size
+    if op==3 { return vn_scalar(a); } // text
+    if op==4 { return v_int(vn_parse(a,10)); } // number
+    if op==5 { return vn_decimal(a); } // decimal
+    if op==6 { return v_int(vn_parse(a,v_number(b))); } // base
+    if op==7 { return v_bool(vs_has(a,b)); } // has
+    if op==8 { return v_at(a,b,1,c); } // get
+    if op==9 { return v_set(a,b,c); } // put
+    if op==10 { return vm_keys(a); } // keys
+    if op==11 { return v_add(a,b); } // push
+    if op==12 { return v_pop(a); } // pop
+    if op==13 { return vs_slice(a,v_number(b),v_number(c),0); } // slice
+    if op==14 { return v_int(vs_find(a,b,v_number(c))); } // find
+    if op==15 { return vs_split(a,b,0,0); } // split
+    if op==16 { return vs_split(a,b,1,c); } // replace
+    if op==17 { return vs_join(a,b); } // join
+    if op==18 { return v_int(sys_byte(v_raw(a),32+v_offset(v_number(b),v_size(a),0))); } // byte
+    if op==19 { return vs_point(v_number(a)); } // chr
+    if op==20 { vs_valid(a);return v_share(a); } // utf8
+    if op==21 { return v_bool(vs_count(a)>=0); } // isutf8
+    if op==22 { return v_block(4,v_number(a)); } // zeros
+    if op==23 { return vs_pack(v_number(a),v_number(b)); } // pack
+    if op==24 { return v_int(vs_unpack(a,v_number(b),v_number(c))); } // unpack
+    if op==25 { return v_block(7,v_number(a)); } // buffer
+    if op==26 { return v_copy(4,v_raw(a),32,v_size(a)); } // bytes
+    if op==27 { return vs_move(a,v_number(b),c,v_number(d),v_number(e)); } // copybytes
+    if op==28 { v_check(a,7);vs_bound(a,v_number(b),v_number(c));return sys_fill(a>>2,32+v_number(b),v_number(c),0); } // fill
+    if op==29 { return v_int(vs_valid(a)); } // chars
+    if op==30 { return vt_reject(a); } // fail
+    if op==31 { if !v_truth(a) { return vt_reject(b); }return 0; } // require
+    if op==32 { return vs_log(a,0); } // print
+    if op==33 { return vs_log(a,1); } // warn
+    if op==34 { return vf_read(a); } // read
+    if op==35 { return sys_create(vf_name(a),v_size(a),v_raw(b),v_size(b)); } // write
+    if op==36 { return v_bool(sys_file(vf_name(a),v_size(a),0)!=0); } // exists
+    if op==37 { return v_bool(sys_file(vf_name(a),v_size(a),0)==2); } // dir
+    if op==38 { return sys_file(vf_name(a),v_size(a),2); } // mkdir
+    if op==39 { return vf_entries(a); } // directory_entries
+    if op==40 { return vh_primitives(); } // primitives
+    if op==41 { return vf_memory(); } // memory_info
+    if op==42 { return v_bool(vm_del(a,b)); } // del
+    if op==43 { return vs_pack(vn_bits(a),8); } // floatbytes
+    if op==44 { return v_int(vs_span(a,v_number(b),c,v_truth(d))); } // spanbytes
+    if op==45 { return v_int(vs_tally(a,v_number(b),v_number(c),v_number(d))); } // countbyte
+    if op==46 { return v_append_bytes(a,v_raw(b),32,v_size(b)); } // append
+    if op==47 { return vs_slice(a,v_number(b),v_number(c),1); } // sliceat
+    if op==48 { return vf_part(a,b); } // pathpart
+    return vd_literal("unknown host primitive");
+}
+
+// Private implementations of the compiler library's byte functions.
+// These are linked only for the checked Bled bodies in byte_intrinsics.bled.
+// No untyped pointer, additional host call or public ABI is exposed.
+fn vb_rotate(x,n) { return (x>>n)|((x<<(32-n))&4294967295); }
+fn vb_be32(id,p,x) {
+    sys_store(id,p,(x>>24)&255);sys_store(id,p+1,(x>>16)&255);
+    sys_store(id,p+2,(x>>8)&255);sys_store(id,p+3,x&255);return 0;
+}
+fn vb_constants(h,k) {
+    sys_put(h,0,1779033703);sys_put(h,1,3144134277);sys_put(h,2,1013904242);
+    sys_put(h,3,2773480762);sys_put(h,4,1359893119);sys_put(h,5,2600822924);
+    sys_put(h,6,528734635);sys_put(h,7,1541459225);
+    sys_put(k,0,1116352408);sys_put(k,1,1899447441);sys_put(k,2,3049323471);
+    sys_put(k,3,3921009573);sys_put(k,4,961987163);sys_put(k,5,1508970993);
+    sys_put(k,6,2453635748);sys_put(k,7,2870763221);sys_put(k,8,3624381080);
+    sys_put(k,9,310598401);sys_put(k,10,607225278);sys_put(k,11,1426881987);
+    sys_put(k,12,1925078388);sys_put(k,13,2162078206);sys_put(k,14,2614888103);
+    sys_put(k,15,3248222580);sys_put(k,16,3835390401);sys_put(k,17,4022224774);
+    sys_put(k,18,264347078);sys_put(k,19,604807628);sys_put(k,20,770255983);
+    sys_put(k,21,1249150122);sys_put(k,22,1555081692);sys_put(k,23,1996064986);
+    sys_put(k,24,2554220882);sys_put(k,25,2821834349);sys_put(k,26,2952996808);
+    sys_put(k,27,3210313671);sys_put(k,28,3336571891);sys_put(k,29,3584528711);
+    sys_put(k,30,113926993);sys_put(k,31,338241895);sys_put(k,32,666307205);
+    sys_put(k,33,773529912);sys_put(k,34,1294757372);sys_put(k,35,1396182291);
+    sys_put(k,36,1695183700);sys_put(k,37,1986661051);sys_put(k,38,2177026350);
+    sys_put(k,39,2456956037);sys_put(k,40,2730485921);sys_put(k,41,2820302411);
+    sys_put(k,42,3259730800);sys_put(k,43,3345764771);sys_put(k,44,3516065817);
+    sys_put(k,45,3600352804);sys_put(k,46,4094571909);sys_put(k,47,275423344);
+    sys_put(k,48,430227734);sys_put(k,49,506948616);sys_put(k,50,659060556);
+    sys_put(k,51,883997877);sys_put(k,52,958139571);sys_put(k,53,1322822218);
+    sys_put(k,54,1537002063);sys_put(k,55,1747873779);sys_put(k,56,1955562222);
+    sys_put(k,57,2024104815);sys_put(k,58,2227730452);sys_put(k,59,2361852424);
+    sys_put(k,60,2428436474);sys_put(k,61,2756734187);sys_put(k,62,3204031479);
+    sys_put(k,63,3329325298);
+    return 0;
+}
+fn vb_sum(h,i,x) { return sys_put(h,i,(sys_get(h,i)+x)&4294967295); }
+// FIPS 180-4, section 6.2, SHA-256 for the same bounded byte strings as
+// src/fingerprint.bled. All additions are reduced explicitly to 32 bits.
+fn vb_block(data,off,h,k,w) {
+    let j=0;
+    while j<16 {
+        let p=off+j*4;
+        sys_put(w,j,(sys_byte(data,p)<<24)|(sys_byte(data,p+1)<<16)|(sys_byte(data,p+2)<<8)|sys_byte(data,p+3));
+        j=j+1;
+    }
+    while j<64 {
+        let x=sys_get(w,j-15);let y=sys_get(w,j-2);
+        let p=vb_rotate(x,7)^vb_rotate(x,18)^(x>>3);
+        let q=vb_rotate(y,17)^vb_rotate(y,19)^(y>>10);
+        sys_put(w,j,(sys_get(w,j-16)+p+sys_get(w,j-7)+q)&4294967295);
+        j=j+1;
+    }
+    let a=sys_get(h,0);let b=sys_get(h,1);let c=sys_get(h,2);let d=sys_get(h,3);
+    let e=sys_get(h,4);let f=sys_get(h,5);let g=sys_get(h,6);let z=sys_get(h,7);
+    j=0;
+    while j<64 {
+        let s1=vb_rotate(e,6)^vb_rotate(e,11)^vb_rotate(e,25);
+        let t1=z+s1+((e&f)^((~e)&g))+sys_get(k,j)+sys_get(w,j);
+        let s0=vb_rotate(a,2)^vb_rotate(a,13)^vb_rotate(a,22);
+        let maj=(a&b)^(a&c)^(b&c);
+        z=g;g=f;f=e;e=(d+t1)&4294967295;
+        d=c;c=b;b=a;a=(t1+s0+maj)&4294967295;
+        j=j+1;
+    }
+    vb_sum(h,0,a);vb_sum(h,1,b);vb_sum(h,2,c);vb_sum(h,3,d);
+    vb_sum(h,4,e);vb_sum(h,5,f);vb_sum(h,6,g);vb_sum(h,7,z);return 0;
+}
+fn vb_sha256() {
+    let src=sys_get(vt_stack(),vt_slot(0));
+    if v_tag(src)!=4 { return 0; }
+    let n=v_size(src);let padded=n+9+(119-n%64)%64;
+    if padded>33554432 { return 0; }
+    let h=sys_new(64);let k=sys_new(512);let w=sys_new(512);
+    vb_constants(h,k);let pos=0;
+    while pos+64<=n { vt_tick();vb_block(src>>2,32+pos,h,k,w);pos=pos+64; }
+    let tail=sys_new(padded-pos);
+    sys_fill(tail,0,padded-pos,0);
+    if n>pos { sys_move(tail,0,src>>2,32+pos,n-pos); }
+    sys_store(tail,n-pos,128);vb_be32(tail,padded-pos-4,n*8);
+    vt_tick();vb_block(tail,0,h,k,w);
+    if padded-pos==128 { vt_tick();vb_block(tail,64,h,k,w); }
+    let result=v_block(4,32);let i=0;
+    while i<8 { vb_be32(result>>2,32+i*4,sys_get(h,i));i=i+1; }
+    sys_free(w);sys_free(h);sys_free(k);sys_free(tail);
+    vt_push(result);return 1;
+}
+// The eight CRC rows are arguments, not constants. Decode them once and
+// fall back to ordinary Bled for all other shapes, types and ranges.
+// Same Blood MIT source as src/package_crc.bled, see licenses/Blood-MIT.txt.
+fn vb_table(t,tab) {
+    if v_tag(t)!=5 || v_size(t)!=8 { return 0; }
+    let j=0;
+    while j<8 {
+        let row=v_item(t,j);
+        if v_tag(row)!=5 || v_size(row)!=256 { return 0; }
+        let i=0;
+        while i<256 {
+            let v=v_item(row,i);
+            if v_tag(v)!=2 { return 0; }
+            let k=v_number(v);if k<0 || k>4294967295 { return 0; }
+            sys_put(tab,256*j+i,k);i=i+1;
+        }
+        j=j+1;
+    }
+    return 1;
+}
+fn vb_zip_crc() {
+    let data=sys_get(vt_stack(),vt_slot(0));
+    if v_tag(data)!=4 || v_size(data)<1024 { return 0; }
+    let tab=sys_new(16384);
+    if !vb_table(sys_get(vt_stack(),vt_slot(1)),tab) { sys_free(tab);return 0; }
+    let n=v_size(data);let i=0;let crc=4294967295;
+    while i+8<=n {
+        vt_tick();let x=sys_get(data>>2,4+(i>>3));
+        let y=x>>32;x=(x&4294967295)^crc;
+        crc=sys_get(tab,1792+(x&255))^sys_get(tab,1536+((x>>8)&255))^
+            sys_get(tab,1280+((x>>16)&255))^sys_get(tab,1024+(x>>24))^
+            sys_get(tab,768+(y&255))^sys_get(tab,512+((y>>8)&255))^
+            sys_get(tab,256+((y>>16)&255))^sys_get(tab,y>>24);
+        i=i+8;
+    }
+    if i+4<=n {
+        let x=vs_unpack(data,i,4)^crc;
+        crc=sys_get(tab,768+(x&255))^sys_get(tab,512+((x>>8)&255))^
+            sys_get(tab,256+((x>>16)&255))^sys_get(tab,x>>24);i=i+4;
+    }
+    while i<n { crc=sys_get(tab,(crc^v_byte(data,i))&255)^(crc>>8);i=i+1; }
+    sys_free(tab);vt_push(v_int(crc^4294967295));return 1;
+}

@@ -1,0 +1,97 @@
+// Bounded bilingual fragments from Bled messages.py (08be9c29).
+// Recognize a complete phrase. Never substitute inside a field or value.
+fn lng_phrases() {
+    return [
+        ["知らない欄 ","","unknown field ",""],
+        ["欄 "," が無い","field "," is missing"],
+        ["値が '","' でない","the value is not '","'"],
+        ["定義に無い命令 ","","undefined instruction ",""],
+        ["式 "," が無い","expression "," does not exist"],
+        ["印が BLEX でない","","the magic bytes are not BLEX (this is not a mouth binary)",""],
+        ["全長が、頭の宣言と合わない","","the total length differs from the length in the header",""],
+        ["operand が、命令の列の外","","operand runs past the end of the instructions",""]
+    ];
+}
+fn lng_convert(s,lang) {
+    require(kind(s)=="str" && size(s)<=4096 && !text_fault(s),"messages: invalid text");
+    let from=if lang=="en" { 0 } else { 2 };let dest=2-from;let i=0;
+    for rule in lng_phrases() {
+        let left=rule[from];let right=rule[from+1];
+        if i>=5 {
+            if s==left { return rule[dest]; }
+        } else if size(s)>=size(left)+size(right) && front(s,left) && (right=="" || back(s,right)) {
+            let arg=slice(s,size(left),size(s)-size(right));
+            if i==2 || (size(arg)>0 && !has(arg," ")) { return rule[dest]+arg+rule[dest+1]; }
+        }
+        i=i+1;
+    }
+    return null;
+}
+fn lng_schema(err,lang) {
+    for tag in [" missing field "," unknown field "] {
+        let at=find(err,tag,0);
+        if at<0 { continue; }
+        let path=slice(err,0,at);let tail=slice(err,at+size(tag),size(err));let field=split(tail," ")[0];
+        if size(field)==0 || size(field)>1024 { break; }
+        let jp=if tag==" missing field " { "欄 "+field+" が無い" } else { "知らない欄 "+field };
+        let en=lng_convert(jp,"en");
+        if en!=null { return path+" "+cli_say(lang,en,jp)+slice(tail,size(field),size(tail)); }
+    }
+    return err;
+}
+// Opt-in schema reporting preserves exit 2 for the plain native command.
+// Reading failures, invalid JSON and semantic errors retain normal handling.
+fn lng_check(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--lang":"one"});let lang=cli_language(opts);
+    let spec=op_inputs();let c=sp_input(args[2],"contract");
+    let issue=schema_issue(c,spec["cs"],spec["cs"],"contract",true);
+    if issue!=null {
+        print(dump({"format":"bled.contract-diagnostic/1","language":lang,"rule":"J",
+            "message":lng_schema(issue,lang),"detail":issue,"valid":false,"approved":false}));return 1;
+    }
+    cr_validate(spec,c);
+    print(dump({"format":"bled.contract-diagnostic/1","language":lang,"id":c["id"],"rev":c["rev"],
+        "expressions":size(c["exprs"]),"valid":true,"approved":false}));return 0;
+}
+fn lng_report() {
+    let pairs=[
+        ["知らない欄 bogus_col","unknown field bogus_col"],
+        ["欄 req_col が無い","field req_col is missing"],
+        ["値が 'abc' でない","the value is not 'abc'"],
+        ["定義に無い命令 FOOBAR","undefined instruction FOOBAR"],
+        ["式 app.list_items が無い","expression app.list_items does not exist"],
+        ["印が BLEX でない","the magic bytes are not BLEX (this is not a mouth binary)"],
+        ["全長が、頭の宣言と合わない","the total length differs from the length in the header"],
+        ["operand が、命令の列の外","operand runs past the end of the instructions"],
+        ["値が 'a b' でない","the value is not 'a b'"],
+        ["欄 新しい欄 が無い","field 新しい欄 is missing"],
+        ["値が '' でない","the value is not ''"]
+    ];
+    for pair in pairs {
+        require(lng_convert(pair[0],"en")==pair[1] && lng_convert(pair[1],"ja")==pair[0],"messages: round trip");
+    }
+    let negatives=["前 知らない欄 x","欄 x y が無い","定義に無い命令 A B","値が 'x' でない後","知らない欄 x y"];
+    for line in negatives { require(lng_convert(line,"en")==null,"messages: partial match"); }
+    let trailing=attempt lng_convert("定義に無い命令 ","en");
+    require(!trailing["ok"] && has(trailing["error"],"messages: invalid text"),"messages: untrimmed text");
+    let spec=op_inputs();let c=starter_contract("items");cr_validate(spec,c);
+    let bad=clone(c);put(bad,"totally_unknown_field",123);let missing=clone(c);del(missing,"id");
+    let unknown=schema_issue(bad,spec["cs"],spec["cs"],"contract",true);
+    let absent=schema_issue(missing,spec["cs"],spec["cs"],"contract",true);
+    require(lng_schema(unknown,"en")=="contract unknown field totally_unknown_field" &&
+        lng_schema(unknown,"ja")=="contract 知らない欄 totally_unknown_field" &&
+        lng_schema(absent,"en")=="contract field id is missing" && lng_schema(absent,"ja")=="contract 欄 id が無い",
+        "messages: schema field");
+    return {"format":"bled.messages/1","pairs":pairs,"translated":size(pairs)*2,"unmatched":size(negatives),
+        "schema":4,"python_required":false,"approved":false};
+}
+fn lng_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--text":"maybe","--lang":"maybe","--out":"maybe","--compare":"maybe"});
+    if has(opts,"--text") {
+        require(!has(opts,"--out") && !has(opts,"--compare"),"messages: choose phrase or report");
+        let value=lng_convert(opts["--text"],cli_language(opts));require(value!=null,"messages: unsupported phrase");
+        print(value);return 0;
+    }
+    require(!has(opts,"--lang"),"messages: --lang needs --text");
+    stable_report(lng_report(),opts);return 0;
+}

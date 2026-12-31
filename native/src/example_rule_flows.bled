@@ -1,0 +1,63 @@
+// Public flow changes. Preserve the ordinary schema, contract and flow order.
+fn ob_flow_key(code) {
+    if has(["F24","F35","F40","F41","F53"],code) { return "0a02"; }
+    if code=="F37" { return "0a05"; }
+    if has(["F32","F33","F45"],code) { return "0c02"; }
+    return "0a01";
+}
+fn ob_flow_fault(c,f,code) {
+    let steps=f["main"]["steps"];let end=steps[-1];
+    let ok=index_by(c["branches"],"key")["ok"];
+    if code=="F01" { push(c["unknown"],"/title"); }
+    else if code=="F02" { put(steps[0],"v",["unsupported"]); }
+    else if code=="F03" { put(f,"contract_rev",c["rev"]+1); }
+    else if code=="F04" { put(c["gates"][0],"change","unknown"); }
+    else if code=="F10" { push(steps,clone(steps[0])); }
+    else if code=="F11" { pop(steps); }
+    else if code=="F12" { put(steps[1]["v"][2],0,["l","absent"]); }
+    else if code=="F20" { put(steps[1]["v"],1,"absent"); }
+    else if code=="F21" { put(steps[1]["v"],2,[]); }
+    else if code=="F22" { put(steps[1]["v"][2],0,["c","wrong"]); }
+    else if code=="F23" { put(steps[1]["v"][3],0,"int"); }
+    else if code=="F24" {
+        put(steps[4]["v"][2],3,["dict",[]]);
+        er_at(f,3,[steps[4],steps[3]],2);
+    } else if code=="F25" { er_at(f,2,[clone(steps[1])],0); }
+    else if code=="F26" || code=="F33" {
+        put(ok,"may",[pop(ok["must"])]);
+        put(steps[-2],"v",["list",[]]);
+        if code=="F33" { er_at(f,1,[],1); }
+    } else if code=="F30" { put(end,"branch","unknown"); }
+    else if code=="F31" {
+        let b=clone(ok);put(b,"key","unhandled");push(c["branches"],b);
+    } else if code=="F32" { er_at(f,1,[],1); }
+    else if code=="F34" { put(c["branches"][0],"may",[]); }
+    else if code=="F35" {
+        put(ok,"may",[pop(ok["must"])]);er_at(f,4,[],1);
+    } else if code=="F36" { er_at(f,1,[{"op":"do","v":["str",["c",1]]}],0); }
+    else if code=="F37" { put(steps[3],"v",["write","queue_mail",steps[3]["v"][2]]); }
+    else if code=="F40" {
+        let err={"op":"fail","branch":"input_query","msg":["c","literal"],"det":["c",null]};
+        er_at(f,0,[err],0);
+    } else if code=="F41" { put(steps[1],"field","query.absent"); }
+    else if code=="F43" { er_at(f,0,[{"op":"do","v":["callfn","absent",[]]}],0); }
+    else if code=="F44" { er_at(f,0,[{"op":"return"}],0); }
+    else if code=="F45" { er_at(f,0,[],1); }
+    else if code=="F46" { er_at(f,0,[{"op":"break"}],0); }
+    else if code=="F50" { put(steps[0],"fix",["d99"]); }
+    else if code=="F51" { put(end,"v",["dict",[]]); }
+    else if code=="F52" { er_at(f,2,[{"op":"do","v":["ga",["first",["l","rows"]],"absent"]}],0); }
+    else if code=="F53" { put(steps[4]["v"][2][3][1][0][1],2,"absent"); }
+    else { fail("rules: missing flow change "+code); }
+}
+fn ob_flows(ctx) {
+    for code in keys(ctx["index"]) {
+        if !front(code,"F") || has(["F05","F38","F47","F48"],code) { continue; }
+        let row=clone(ctx["records"]["op_000000"+ob_flow_key(code)]);
+        ob_flow_fault(row["contract"],row["flow"],code);
+        ob_unit(ctx,code,"flow",row);
+    }
+    let wrong=clone(ctx["records"]["op_0000000a01"]);
+    put(wrong["contract"]["exprs"][0]["args"][0],"src",{"const":chr(1)+"X"});
+    ob_unit(ctx,"J","schema",wrong);
+}

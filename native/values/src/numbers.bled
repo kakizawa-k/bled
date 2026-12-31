@@ -1,0 +1,178 @@
+// Four-digit routines from std/parse.blood and std/text/fmt.blood.
+// See the inline ranges below and licenses/Blood-MIT.txt.
+// Normal tool arithmetic checks signed overflow. The word subset used
+// here wraps addition and multiplication to implement those checks.
+fn vn_min() { return 1<<63; }
+fn vn_max() { return (1<<63)-1; }
+fn vn_overflow() { return vd_literal("integer overflow"); }
+fn vn_checked(x,y,c) {
+    if c==43 {
+        let r=x+y;if ((r^x)&(r^y))<0 { return vn_overflow(); }return r;
+    }
+    if c==45 {
+        let r=x-y;if ((x^y)&(x^r))<0 { return vn_overflow(); }return r;
+    }
+    if c==42 {
+        if !x || !y { return 0; }
+        let z=x*y;
+        if (z==vn_min() && y== -1) || z/y!=x { return vn_overflow(); }
+        return z;
+    }
+    if c==47 || c==37 {
+        if y==0 { return vd_literal("division by zero"); }
+        if x==vn_min() && y== -1 { return vn_overflow(); }
+        if c==47 { return x/y; }return x%y;
+    }
+    if c==38 { return x&y; }if c==124 { return x|y; }if c==94 { return x^y; }
+    if c==60 || c==62 {
+        v_must(y>=0 && y<=63,"shift range");
+        if c==60 { return x<<y; }return x>>y;
+    }
+    return vd_literal("bad integer operator");
+}
+// Four-byte decimal and hexadecimal conversion adapted from Blood
+// std/parse.blood:45-51,64-77, std/text/fmt.blood:33-43.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// Narrowing and extension are explicit. No read crosses a logical end.
+fn vn_read4(x,i,n) {
+    let offset=i&7;
+    if offset<=4 && n-i>=8-offset { return (sys_get(x>>2,4+(i>>3))>>(offset*8))&4294967295; }
+    return v_byte(x,i)|(v_byte(x,i+1)<<8)|(v_byte(x,i+2)<<16)|(v_byte(x,i+3)<<24);
+}
+fn vn_non_dec4(d) { return (d|(d+101058054))&4042322160; }
+fn vn_dec4(w) {
+    let d=w^808464432;if vn_non_dec4(d) { return -1; }
+    let pairs=((d*2561)>>8)&16711935;
+    return ((pairs*6553601)>>16)&65535;
+}
+fn vn_non_hex4(w) {
+    let lane=w&2139062143;let folded=lane|538976288;
+    let digit=(lane+1347440720)&~(lane+1179010630);
+    let letter=(folded+522133279)&~(folded+421075225);
+    return (((digit|letter)&~w)&2155905152)^2155905152;
+}
+fn vn_hex4(w) {
+    if vn_non_hex4(w) { return -1; }
+    let digits=(w&252645135)+((w&1077952576)>>6)*9;
+    let pairs=((digits<<4)+(digits>>8))&16711935;
+    return ((pairs<<8)|(pairs>>16))&65535;
+}
+fn vn_bcd4(v) {
+    let high=(v*5243)>>19;
+    let pairs=(v<<16)-high*6553599;
+    let tens=((pairs*103)>>10)&983055;
+    return ((pairs<<8)-tens*2559)&4294967295;
+}
+fn vn_ascii4(v) { return vn_bcd4(v)+808464432; }
+fn vn_parse(x,radix) {
+    v_must(radix>=2 && radix<=36,"integer base");v_string(x);
+    let n=v_size(x);let negative=n && v_byte(x,0)==45;let i=if negative { 1 } else { 0 };
+    v_must(i<n,"bad integer");
+    let limit=if negative { vn_min() } else { -vn_max() };
+    let result=0;
+    if n-i>=4 && (radix==10 || radix==16) {
+        let scale=if radix==10 { 10000 } else { 65536 };
+        let coarse=limit/scale;let fine= -(limit%scale);
+        while n-i>=4 {
+            let w=vn_read4(x,i,n);let value=if radix==10 { vn_dec4(w) } else { vn_hex4(w) };
+            v_must(value>=0 && result>=coarse && (result!=coarse || value<=fine),"bad integer");
+            result=result*scale-value;i=i+4;
+        }
+    }
+    let cutoff=limit/radix;let last= -(limit%radix);
+    while i<n {
+        let c=v_byte(x,i);let d= -1;
+        if c>=48 && c<=57 { d=c-48; }
+        else if c>=65 && c<=90 { d=c-55; }
+        else if c>=97 && c<=122 { d=c-87; }
+        v_must(d>=0 && d<radix && result>=cutoff && (result!=cutoff || d<=last),"bad integer");
+        result=result*radix-d;i=i+1;
+    }
+    return if negative { result } else { -result };
+}
+fn vn_text(n) {
+    let negative=n<0;let x=if negative { n } else { -n };
+    let count=1;let m=x;
+    while m<= -10000 { m=m/10000;count=count+4; }
+    while m<= -10 { m=m/10;count=count+1; }
+    if negative { count=count+1; }
+    let out=v_block(4,count);
+    let sign=if negative { 1 } else { 0 };
+    while count-sign>=4 {
+        let w=vn_ascii4(-(x%10000));x=x/10000;count=count-4;
+        v_store(out,count,w&255);v_store(out,count+1,(w>>8)&255);
+        v_store(out,count+2,(w>>16)&255);v_store(out,count+3,w>>24);
+    }
+    while count>sign {
+        count=count-1;v_store(out,count,48-x%10);
+        x=x/10;if !x { break; }
+    }
+    if negative { v_store(out,0,45); }
+    return out;
+}
+fn vn_real(n) { return v_new(3,0,n,0); }
+fn vn_bits(x) {
+    if v_tag(x)==3 { return sys_get(x>>2,3); }
+    return sys_cast(0,v_number(x));
+}
+fn vn_decimal(x) {
+    v_string(x);let bits=vfp_read(x>>2,32,v_size(x));
+    v_must(bits!= -1,"invalid decimal");return vn_real(bits);
+}
+fn vn_format(bits) {
+    let raw=vfp_digits(bits);
+    let sign=sys_byte(raw,0)==45;
+    let e=sys_find(raw,0,sys_len(raw),101,0);
+    let digits=e-sign;
+    if digits>1 { digits=digits-1; }
+    v_must(e>0 && e+2<sys_len(raw),"decimal exponent");
+    let scale=0;let k=e+2;
+    while k<sys_len(raw) { scale=scale*10+sys_byte(raw,k)-48;k=k+1; }
+    if sys_byte(raw,e+1)==45 { scale= -scale; }
+    let out=v_block(7,0);
+    if scale< -4 || scale>=16 {
+        v_append_bytes(out,raw,0,e+2);
+        k=e+2;while k+2<sys_len(raw) && sys_byte(raw,k)==48 { k=k+1; }
+        v_append_bytes(out,raw,k,sys_len(raw)-k);
+    } else {
+        if sign { v_append_byte(out,45); }
+        if scale<0 {
+            v_append_byte(out,48);v_append_byte(out,46);
+            k= -1;while k>scale { v_append_byte(out,48);k=k-1; }
+        }
+        let i=0;
+        while i<digits {
+            if i>0 && i==scale+1 { v_append_byte(out,46); }
+            let at=if sign { 1 } else { 0 };
+            if i { at=at+i+1; }
+            v_append_byte(out,sys_byte(raw,at));i=i+1;
+        }
+        if scale+1>=digits {
+            while i<scale+1 { v_append_byte(out,48);i=i+1; }
+            v_append_byte(out,46);v_append_byte(out,48);
+        }
+    }
+    sys_free(raw);sys_put(out>>2,0,4);return out;
+}
+fn vn_kind(x) {
+    let t=v_tag(x);
+    if t==0 { return v_literal("null"); }
+    if t==1 { return v_literal("bool"); }
+    if t==2 { return v_literal("int"); }
+    if t==3 { return v_literal("float"); }
+    if t==4 { return v_literal("str"); }
+    if t==5 { return v_literal("list"); }
+    if t==6 { return v_literal("map"); }
+    return v_literal("buffer");
+}
+fn vn_scalar(x) {
+    let t=v_tag(x);
+    if t==4 { return v_share(x); }
+    if t==2 { return vn_text(v_number(x)); }
+    if t==0 { return v_literal("null"); }
+    if t==3 { return vn_format(vn_bits(x)); }
+    if x==1 { return v_literal("false"); }
+    if x==2 { return v_literal("true"); }
+    return vd_literal("expected scalar");
+}

@@ -1,0 +1,131 @@
+// Adapted from Blood f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly. MIT. See NOTICE and licenses/Blood-MIT.txt.
+// Row decoding follows pkg/csv/grammar.blood in complete-buffer mode.
+// pkg/csv/csv.blood:1150. A leading BOM is metadata only at byte zero.
+fn cv_bom(data) {
+    if size(data)>=3 && byte(data,0)==239 && byte(data,1)==187 && byte(data,2)==191 { return 3; }
+    return 0;
+}
+// pkg/csv/grammar.blood:5-15,60. Count CRLF as a single physical line.
+fn cv_lines(data,start,end) {
+    let n=0;let i=start;
+    while i<end {
+        let c=byte(data,i);
+        if c==10 || (c==13 && (i+1>=end || byte(data,i+1)!=10)) { n=n+1; }
+        i=i+1;
+    }
+    return n;
+}
+fn cv_skip_cr(data,i) {
+    if i+1<size(data) && byte(data,i+1)==10 { return i+2; }
+    return i+1;
+}
+// pkg/csv/csv.blood:872-884, scalar path. Shared by reader and writer.
+fn cv_stop(field,start,delimiter) {
+    let n=size(field);let i=start;
+    while i<n {
+        let c=byte(field,i);
+        if c<=44 && (c==delimiter || c==34 || c==10 || c==13) { break; }
+        i=i+1;
+    }
+    return i;
+}
+fn cv_failure(kind1,line,i) { fail("table: "+kind1+" at line "+text(line)+", byte "+text(i+1)); }
+// Whole-buffer, strict-quote subset of pkg/csv/grammar.blood:221-324.
+// The opening quote has already been consumed. A doubled quote contributes
+// one byte to the decoded value. The field's own line endings are retained.
+fn cv_quoted(data,start,line,delimiter) {
+    let n=size(data);let i=start+1;let escaped=false;
+    while true {
+        let close=find(data,"\"",i);
+        if close<0 { cv_failure("unclosed quote",line,start); }
+        if close-start>2097153 { cv_failure("field exceeds 1 MiB",line,start); }
+        if close+1<n && byte(data,close+1)==34 { escaped=true;i=close+2;continue; }
+        let result=slice(data,start+1,close);
+        let next=close+1;let nextline=line+cv_lines(data,start+1,close);
+        if next<n {
+            let ch=byte(data,next);
+            if ch!=delimiter && ch!=10 && ch!=13 { cv_failure("text after quote",nextline,next); }
+        }
+        if escaped { result=replace(result,"\"\"","\""); }
+        return [result,next,nextline];
+    }
+}
+fn cv_limits(rows,header) {
+    require(kind(rows)=="list" && size(rows)<=65536,"table: expected up to 65536 rows");
+    let total=0;let width=-1;
+    for row in rows {
+        require(kind(row)=="list" && size(row)<=4096,"table: expected up to 4096 fields per row");
+        total=total+size(row);require(total<=524288,"table: field count limit");
+        for cell in row {
+            require(kind(cell)=="str" && size(cell)<=1048576,"table: expected strings of at most 1 MiB");
+        }
+        if header && width<0 {
+            let seen={};width=size(row);require(width>0,"table: empty header");
+            for name in row {
+                require(size(name)>0 && !has(seen,name),"table: blank or repeated header");
+                put(seen,name,true);
+            }
+        }
+        if header { require(width==size(row),"table: row width differs from header"); }
+    }
+    require(!header || width>0,"table: missing header");return total;
+}
+fn cv_read(data,delimiter,header) {
+    require(delimiter==9 || delimiter==44,"table: invalid delimiter");
+    utf8(data);
+    let n=size(data);let i=cv_bom(data);let line=1;let rows=[];let count=0;
+    while i<n {
+        require(size(rows)<65536,"table: row count limit");
+        let row=[];let ch=byte(data,i);
+        if ch!=10 && ch!=13 {
+            while true {
+                if size(row)>=4096 { cv_failure("row exceeds 4096 fields",line,i); }
+                count=count+1;require(count<=524288,"table: field count limit");
+                let start=i;let value="";
+                if i<n && byte(data,i)==34 {
+                    let found=cv_quoted(data,i,line,delimiter);value=found[0];i=found[1];line=found[2];
+                } else {
+                    i=cv_stop(data,i,delimiter);
+                    if i<n && byte(data,i)==34 { cv_failure("bare quote",line,i); }
+                    value=slice(data,start,i);
+                }
+                if size(value)>1048576 { cv_failure("field exceeds 1 MiB",line,start); }
+                push(row,value);
+                if i==n || byte(data,i)!=delimiter { break; }
+                i=i+1;
+            }
+        }
+        push(rows,row);
+        if i<n {
+            if byte(data,i)==13 { i=cv_skip_cr(data,i); }
+            else { require(byte(data,i)==10,"table: invalid record boundary");i=i+1; }
+            line=line+1;
+        }
+    }
+    if header { cv_limits(rows,true); }
+    return rows;
+}
+fn cv_append(out,value) {
+    require(size(value)<=33554432-size(out),"table: output exceeds 32 MiB");
+    append(out,value);
+}
+// pkg/csv/csv.blood:1062-1068. A single empty field differs from a blank row.
+fn cv_encode(rows,delimiter,header) {
+    require(delimiter==9 || delimiter==44,"table: invalid delimiter");
+    cv_limits(rows,header);
+    let out=buffer(0);let separator=pack(delimiter,1);
+    for row in rows {
+        let i=0;
+        for value in row {
+            if i { cv_append(out,separator); }
+            if (size(row)==1 && !size(value)) || (!size(out) && cv_bom(value)>0) ||
+                cv_stop(value,0,delimiter)<size(value) {
+                cv_append(out,"\""+replace(value,"\"","\"\"")+"\"");
+            } else { cv_append(out,value); }
+            i=i+1;
+        }
+        cv_append(out,"\n");
+    }
+    return bytes(out);
+}

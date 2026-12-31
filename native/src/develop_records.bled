@@ -1,0 +1,234 @@
+// Public comparisons from Bled 08be9c29, layer3_contact and layer3_literal_table.
+// Only data is accepted. No compiler for another language and no XSLT
+// runtime is loaded. New calculations and imported results are kept apart.
+fn rq_hashes() {
+    return {
+        "layer3-science-evidence.json":"046ca4c34eebc4f03f47091e1f269201008fb1470fa5e4b1e30391a05a27659a",
+        "layer3-science-examples.json":"193d662368e81add824143814b11306e1fd71a539faf20903bf693a073f11c8a",
+        "layer3-embedded-evidence.json":"8b652a7bdb4e5f765d490622ec91c1c81c6486ad9f086c7e656bbbc139851676",
+        "layer3-embedded-examples.json":"97f0e1a14a2aaa49c7f7fbb993b95397ed1f12a70867135902f056d08082b241",
+        "layer3-workstation-pattern-evidence.json":"2e6a5e198bd18b9c5605c0d5a701284310ec34a0464f6a2fde9ab6c0a0546e6e",
+        "layer3-pattern-evidence.json":"bd16ab5c5d42d04dde0a274f8c4f7441349d5a457caf190b779630b345a1cfe4",
+        "layer3-banking-evidence.json":"a0153ed99fac2bbb305c60be74c9623946175688768d646d8f84aac396891990",
+        "layer3-banking-examples.json":"a6573df4d59d154c1de83f7fc853e70692802e7efbec195b70797f7c23ae68a5",
+        "layer3-document-examples.json": "9355a65d20df538470bf87386915eadf6e5b8b781bba62781062ec1e50312d4d",
+        "layer3-contact-examples.json": "19c09e5bdb1c4f8600b395a2766c9c99499bfeb46c64c12848056f9bc3d64963",
+        "layer3-document-evidence.json": "cc50204f64722a4acb8a28a9c85f0ea53aee199c8a86f1ddc00bdcf58596ea7f",
+        "layer3-contact-evidence.json": "b594c317755a14dea20f7f7f5501d3518da6165375d169e4c95681a15c5ce5b9"
+    };
+}
+fn rq_text(nodes,depth) {
+    require(depth<20,"records: literal nesting");let result="";
+    for child in nodes {
+        if child[0]=="text" { result=result+child[2]; }
+        else {
+            require(has(["b","i","span","em","strong"],child[0]),"records: unsupported literal content");
+            result=result+rq_text(child[2],depth+1);
+        }
+        require(size(result)<=4096,"records: cell length");
+    }
+    return result;
+}
+fn rq_cells(source,xs) {
+    let xsl="{http://www.w3.org/1999/XSL/Transform}";
+    let sheet=xml_document(source);
+    require(sheet[0]==xsl+"stylesheet" && size(sheet[2])==2 && sheet[2][0]==["attribute","version","1.0"],
+        "records: expected XSLT 1.0");
+    let tpl=sheet[2][1];
+    require(tpl[0]==xsl+"template" && size(tpl[2])==2 && tpl[2][0]==["attribute","match","/"],
+        "records: expected one root template");
+    let table=tpl[2][1];let rows=[];
+    require(table[0]=="table" && size(table[2])<=64,"records: expected a literal table");
+    for tr in table[2] {
+        require(tr[0]=="tr" && size(tr[2])<=64,"records: expected literal row");let row=[];
+        for cell in tr[2] {
+            require(cell[0]=="td" && size(cell[2])>=1,"records: expected literal cell");
+            let attr=cell[2][0];
+            require(attr[0]=="attribute" && attr[1]=="colspan","records: missing colspan");
+            let span=bl_int(attr[2],9,"colspan ");require(span>0,"records: invalid colspan");
+            push(row,[span,rq_text(slice(cell[2],1,size(cell[2])),0)]);
+        }
+        push(rows,row);
+    }
+    let values=[];let total=0;
+    for pair in xs {
+        require(kind(pair)=="list" && size(pair)==2,"records: expected coordinate");
+        let y=obs_int(pair[0],0,2147483647);let x=obs_int(pair[1],0,2147483647);
+        let v=if y<size(rows) && x<size(rows[y]) { rows[y][x] } else { null };
+        total=total+size(dump(v));require(total<=1048576,"records: table result size");push(values,v);
+    }
+    return {"values":values,"rows":size(rows)};
+}
+fn rq_contact_rows(scans,raw) {
+    require(kind(raw)=="str" && size(raw)<=8192,"records: contact stream size");
+    let wire=replace(raw,"\r\n","\n");let lines=[];
+    if wire!="" {
+        if back(wire,"\n") { wire=slice(wire,0,-1); }
+        lines=split(wire,"\n");
+    }
+    let offset=0;let results=[];
+    for count in scans {
+        let batch=[];let n=0;
+        while n<count {
+            require(offset<size(lines) && has(["0","1"],lines[offset]),"records: missing or invalid motor result");
+            push(batch,{"Motor":lines[offset]=="1"});offset=offset+1;n=n+1;
+        }
+        push(results,batch);
+    }
+    require(offset==size(lines),"records: extra motor result");return results;
+}
+fn rq_contact(source,xs,raw) {
+    let key="";
+    for name in ["Start","Enable"] {
+        let expected="#include <stdbool.h>\nbool motor(bool Start, bool Enable) { return "+name+"; }";
+        if source==expected { key=name; }
+    }
+    require(key!="","records: unsupported motor source");
+    let scans=[];let inputs=[];let lines=[];
+    for batch in xs {
+        require(kind(batch)=="list" && size(lines)+size(batch)<=2048,"records: contact batch size");
+        push(scans,size(batch));
+        for x in batch {
+            require(kind(x)=="map" && sorted(keys(x))==["Enable","Start"] &&
+                kind(x["Start"])=="bool" && kind(x["Enable"])=="bool","records: expected two contacts");
+            push(inputs,text(flag(x["Start"]))+" "+text(flag(x["Enable"]))+"\n");
+            push(lines,text(flag(x[key]))+"\n");
+        }
+    }
+    let values=rq_contact_rows(scans,join(lines,""));
+    if raw!=null { require(iu_equal(values,rq_contact_rows(scans,raw)),"records: motor observation differs"); }
+    return {"values":values,"scans":size(inputs),"inputs":join(inputs,""),"output":join(lines,""),"stream_checked":raw!=null};
+}
+fn rq_request(item) {
+    let mode=get(item,"kind","");let source=get(item,"source",null);let xs=get(item,"inputs",null);
+    if has(["make-variable","make-predicate","make-fee","make-echo-if"],mode) { return bq_request(item); }
+    if has(vq_modes(),mode) { return vq_request(item); }
+    let fields=["inputs","kind","source"];
+    if has(["rung","posting-round","currency-total"]+ew_modes(),mode) && has(item,"stream") {
+        require(kind(item["stream"])=="str","records: expected a stream");push(fields,"stream");
+    }
+    require(sorted(keys(item))==fields && kind(source)=="str" && size(source)>0 && size(source)<=65536 &&
+        kind(xs)=="list" && size(xs)<=2048,"records: invalid request");
+    if mode=="cell" { return rq_cells(source,xs); }
+    if mode=="rung" { return rq_contact(source,xs,get(item,"stream",null)); }
+    if has(["posting-round","currency-total"],mode) { return led_compare(mode,source,xs,get(item,"stream",null)); }
+    if has(ew_modes(),mode) { return ew_compare(mode,source,xs,get(item,"stream",null)); }
+    fail("records: unknown observation");
+}
+fn rq_input(dir1,key) {
+    let name="layer3-"+key+".json";let raw=replace(sv_path(dir1+"/"+name,1048576),"\r\n","\n");
+    require(fingerprint(raw)==rq_hashes()[name],"records: published input differs "+name);return json(raw,name);
+}
+fn rq_group(dir1,name,profiles,forms) {
+    let inputs=rq_input(dir1,name+"-examples");let evidence=rq_input(dir1,name+"-evidence");
+    require(size(inputs)==size(evidence),"records: source count");let rows=[];let index1=0;
+    for row in inputs {
+        let report=evidence[index1];index1=index1+1;let k=row["kind"];let id=row["language"];
+        let xs=row["inputs"];let operands=row["operands"];
+        lc_record(report["source_runtime"]);
+        require(id==report["language"] && k==report["kind"] && size(operands)==2 &&
+            fingerprint(dump(xs))==report["inputs_sha256"] && sorted(row["targets"])==sorted(keys(report["targets"])),
+            "records: observed inputs differ");
+        let values=[];let wrappers=[];let checked_words=[];
+        for i in [0,1] {
+            let source=replace(row["source"],"~",operands[i]);let req={"kind":k,"inputs":xs,"source":source};
+            let made=rq_request(req);let calculated=obs_request(profiles,forms,id,source,xs);
+            require(fingerprint(source)==report["source_sha256"][i] && calculated["kind"]==k &&
+                iu_equal(calculated["values"],made["values"]) && iu_equal(made["values"],row["expected"][i]) &&
+                iu_equal(made["values"],report["source_values"][i]),"records: different source values "+id);
+            if has(made,"outputs") {
+                for target in ["sql","awk"] {
+                    require(made["outputs"][target]==report["targets"][target]["output"][i],"vectors: different target text");
+                }
+            }
+            if has(made,"wrappers") {
+                let peer=if k=="posting-round" { "abap" } else { "cobol" };
+                let fragment=xt_banking_profiles_emit(k,calculated["args"],peer);
+                require(fingerprint(fragment)==report["targets"][peer]["output"][i],"ledger: different output");
+                push(wrappers,made["wrappers"]);
+            }
+            if has(made,"profiles") {
+                let profiles1=made["profiles"];
+                require(sorted(keys(profiles1))==sorted(row["targets"]),"words: targets");
+                for arch in keys(profiles1) {
+                    require(profiles1[arch]["sha256"]==report["targets"][arch]["output"][i],"words: generated bytes");
+                }
+                push(checked_words,{"profiles":profiles1,"byte_reads":made["byte_reads"]});
+            }
+            if k=="rung" {
+                put(req,"stream",made["output"]);
+                require(rq_request(req)["stream_checked"],"records: contact replay");
+            }
+            for target in row["targets"] {
+                let saved=report["targets"][target];lc_record(saved["runtime"]);
+                require(iu_equal(made["values"],saved["values"][i]),"records: different target values "+id+"/"+target);
+            }
+            push(values,made["values"]);
+        }
+        require(!iu_equal(values[0],values[1]),"records: insensitive control");
+        push(rows,{"kind":k,"source":id,"operands":operands,"values":values,"inputs":size(xs),
+            "words":checked_words,"wrappers":wrappers,"targets":size(row["targets"]),"runtime_record":report["source_runtime"]});
+    }
+    return rows;
+}
+fn rq_controls() {
+    let tpl="<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\">"+
+        "<xsl:template match=\"/\"><table><tr><td colspan=\"2\">a<b>b</b>c</td></tr>"+
+        "<tr><td colspan=\"3\">計</td><td colspan=\"1\">9</td></tr></table></xsl:template></xsl:stylesheet>";
+    let xs=[[1,1],[0,0],[1,0],[0,1],[2,0],[1,1]];
+    let r=rq_request({"kind":"cell","source":tpl,"inputs":xs});
+    require(r["values"]==[[1,"9"],[2,"abc"],[3,"計"],null,null,[1,"9"]],"records: literal coordinates");
+    let src="#include <stdbool.h>\nbool motor(bool Start, bool Enable) { return Start; }";
+    let batch=[[{"Start":true,"Enable":false}],[],[{"Start":false,"Enable":true}]];
+    let good=rq_contact(src,batch,"1\r\n0\r\n");
+    require(good["inputs"]=="1 0\n0 1\n" && good["output"]=="1\n0\n" &&
+        good["values"]==[[{"Motor":true}],[],[{"Motor":false}]],"records: motor wiring");
+    let refused=0;
+    for bad in ["","1","1\n2","1\n0\n0","0\n1","1\n\n0","1 0","1\n0\n\n"] {
+        let res=attempt rq_contact(src,batch,bad);
+        require(!res["ok"] && has(res["error"],"records:"),"records: accepted malformed motor output");refused=refused+1;
+    }
+    for bad in [replace(tpl,"table","other"),replace(tpl,"colspan","count"),replace(tpl,"b>","xsl:copy>"),replace(tpl,"tr>","td>")] {
+        let res=attempt rq_cells(bad,xs);require(!res["ok"],"records: accepted nonliteral table");refused=refused+1;
+    }
+    for pair in [[-1,0],[0,-1],[0,true],[0],[0,1,2]] {
+        let res=attempt rq_cells(tpl,[pair]);require(!res["ok"],"records: accepted invalid coordinate");refused=refused+1;
+    }
+    for bad in [[[{"Enable":true}]],[[{"Start":0,"Enable":true}]],[[{"Start":true,"Enable":true,"Other":false}]]] {
+        let res=attempt rq_contact(src,bad,null);require(!res["ok"],"records: malformed input");refused=refused+1;
+    }
+    require(refused==20,"records: control count");return refused;
+}
+fn rq_negative() { return rq_controls()+led_controls()+bq_controls()+ew_controls()+vq_controls(); }
+fn rq_rows(root) {
+    let paths=sample_path(root,"notes");let dir1=pathpart(paths["reference"],"parent");
+    let profiles=ingest_profiles();let forms=json(asset("observations"),"observations");let rows=[];
+    for name in ["document","contact","banking","embedded","science"] { rows=rows+rq_group(dir1,name,profiles,forms); }
+    rows=rows+bq_report(dir1);
+    require(size(rows)==13,"records: missing groups");return rows;
+}
+fn rq_suite(root) {
+    let count=rq_negative();let rows=rq_rows(root);let kinds=[];let comparisons=0;
+    for row in rows {
+        require(!has(kinds,row["kind"]),"records: duplicate kind");push(kinds,row["kind"]);
+        comparisons=comparisons+size(row["values"])*row["targets"];
+    }
+    return {"records":size(rows),"kinds":kinds,"target_cases":comparisons,"refused":count,
+        "sha256":fingerprint(dump(rows)+"\n"),"external_executions":0};
+}
+fn rq_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let report={"format":"bled.record-comparison/1","python_required":false,"external_executions":0,
+        "approved":false,"independently_verified":false};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"records: choose a single input");
+        put(report,"result",rq_request(sv_json(opts["--input"],1048576)));
+    } else {
+        let refused=rq_negative();put(report,"refused",refused);
+        if !has(opts,"--self") {
+            put(report,"records",rq_rows(scan_local(get(opts,"--root","."))));
+        } else { require(!has(opts,"--root"),"records: self does not read a root"); }
+    }
+    put(report,"passed",true);stable_report(report,opts);return 0;
+}

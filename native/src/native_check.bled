@@ -1,0 +1,67 @@
+// Reader for the output of sy_render only. Never load a file as code.
+// The schema and offsets below are independent of the emitting functions.
+fn nv_at(raw,off,len) {
+    require(off>=0 && len>=0 && off<=size(raw) && len<=size(raw)-off,
+        "inspect native: range outside the emitted file");
+    return slice(raw,off,off+len);
+}
+fn nv_val(raw,off,width) {
+    let n=unpack(raw,off,width);
+    require(n>=0,"inspect native: expected nonnegative field");
+    return n;
+}
+fn nv_u(raw,off) { return nv_val(raw,off,4); }
+fn nv_zero(raw,a,b) {
+    require(a>=0 && b>=a && b<=size(raw) && b-a<=65536 &&
+        slice(raw,a,b)==zeros(b-a),"inspect native: missing or nonzero padding at "+text(a));
+}
+fn nv_align(n,a) {
+    require(n>=0 && n<=33554432 && a<=65536 && nv_pow2(a),"inspect native: invalid alignment");
+    return ((n+a-1)/a)*a;
+}
+fn nv_name(raw,at,end) {
+    let i=at;
+    require(at>=0 && at<end && end<=size(raw),"inspect native: name outside its table");
+    while i<end && i-at<64 && byte(raw,i)!=0 {
+        require(byte(raw,i)>=33 && byte(raw,i)<=126,"inspect native: expected printable ASCII");
+        i=i+1;
+    }
+    require(i>at && i<end && i-at<64 && byte(raw,i)==0,"inspect native: string length or terminator");
+    return slice(raw,at,i);
+}
+fn nv_expect(raw,off,step,expected) {
+    let p=off;
+    for v in expected {
+        require(nv_val(raw,p,step)==v,"inspect native: unexpected field at byte "+text(p));
+        p=p+step;
+    }
+    return p;
+}
+fn nv_report(raw) {
+    require(size(raw)>=16384 && size(raw)<=33554432,"inspect native: expected 16 KiB to 32 MiB");
+    let report=null;
+    if front(raw,"MZ") { report=nv_pe(raw); }
+    else {
+        require(front(raw,unhex("7f454c46")),"inspect native: expected an executable emitted by compile");
+        report=nv_elf(raw);
+    }
+    merge(report,{"format":"bled.native-layout/1","architecture":"x86-64","bytes":size(raw),
+        "sha256":fingerprint(raw),"executed":false,"rebuilt":false,"approved":false,"verified_publisher":false});
+    return report;
+}
+fn nv_command(args) {
+    require(size(args)>=3 && !front(args[2],"--"),"inspect native FILE [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let create=has(opts,"--out");let compare=has(opts,"--compare");
+    require(!create || !compare,"inspect native: choose one output");
+    let dest="";
+    if create || compare {
+        dest=scan_local(if create { opts["--out"] } else { opts["--compare"] });
+        require(size(dest)>0 && (!create || !exists(dest)),"inspect native: expected a new output");
+    }
+    let data=nv_report(sv_path(args[2],33554432));
+    let s=dump(data);
+    if compare { require(sv_path(dest,131072)==s+"\n","inspect native: file or report differs"); }
+    if create { write(dest,s+"\n"); }
+    print(s);return 0;
+}

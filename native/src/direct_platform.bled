@@ -1,0 +1,67 @@
+// Only inspect an explicit trusted Bled platform library as data. Resolve
+// actual named exports rather than accepting a coincidental byte sequence.
+fn du_position(pe,addr,n,required) {
+    require(addr>=0 && n>0,"direct core: PE address");
+    let target=null;
+    for item in pe["ranges"] {
+        if addr>=item[0] && addr-item[0]<=item[1]-n {
+            require(target==null && (item[3]&required)==required,"direct core: PE section permissions or overlap");
+            target=item[2]+addr-item[0];
+        }
+    }
+    require(target!=null,"direct core: PE address outside a section");
+    return target;
+}
+fn du_pe_names(raw,nt,expected) {
+    let total=unpack(raw,nt+6,2);let first=nt+24+unpack(raw,nt+20,2);
+    require(total>=1 && total<=96 && first==nt+264 && first+total*40<=size(raw) &&
+        unpack(raw,nt+132,4)>=1,"direct core: PE section or data table");
+    let ranges=[];let i=0;
+    while i<total {
+        let at=first+40*i;let addr=unpack(raw,at+12,4);let width=unpack(raw,at+16,4);
+        let off=unpack(raw,at+20,4);let attrs=unpack(raw,at+36,4);
+        if width>0 {
+            require(off>=first+total*40 && width<=size(raw)-off && (attrs&2684354560)!=2684354560,
+                "direct core: PE file range or writable code");
+            push(ranges,[addr,small(width,unpack(raw,at+8,4)),off,attrs]);
+        }
+        i=i+1;
+    }
+    let pe={"ranges":ranges};let base=unpack(raw,nt+136,4);let n=unpack(raw,nt+140,4);
+    require(n>=40 && n<=1048576,"direct core: PE exports");
+    let off=du_position(pe,base,n,1073741824);
+    let large=unpack(raw,off+20,4);let size1=unpack(raw,off+24,4);
+    require(size1>=size(expected) && size1<=large && large<=4096,"direct core: PE export count");
+    let table=du_position(pe,unpack(raw,off+28,4),4*large,1073741824);
+    let names=du_position(pe,unpack(raw,off+32,4),4*size1,1073741824);
+    let ord=du_position(pe,unpack(raw,off+36,4),2*size1,1073741824);
+    let public={};let prev="";i=0;
+    while i<size1 {
+        let addr=unpack(raw,names+4*i,4);let idx=unpack(raw,ord+2*i,2);
+        require(idx<large && addr>=base && addr<base+n,"direct core: PE export name or ordinal");
+        let pos=off+addr-base;let end=find(raw,"\0",pos);
+        require(end>pos && end-pos<=128 && end<off+n,"direct core: PE export name length");
+        let name=slice(raw,pos,end);
+        require(prev<name,"direct core: unsorted or duplicate PE export");prev=name;
+        if front(name,"BledWord_") {
+            let code=unpack(raw,table+4*idx,4);
+            require(code<base || code>=base+n,"direct core: forwarded system export");
+            du_position(pe,code,1,536870912);
+            put(public,slice(name,9,size(name)),true);
+        }
+        i=i+1;
+    }
+    for name in expected { require(has(public,name),"direct core: missing BledWord_"+name); }
+}
+fn du_windows(dir1) {
+    let path=scan_local(dir1+"/"+du_host(false));let raw=sv_path(path,4194304);
+    return du_win_exports(raw);
+}
+fn du_win_exports(raw) {
+    require(size(raw)>=1024 && size(raw)<=4194304 && front(raw,"MZ"),"direct core: Windows library");
+    let nt=unpack(raw,60,4);
+    require(nt>=64 && nt+264<=size(raw) && matchat(raw,nt,"PE\0\0") &&
+        unpack(raw,nt+4,2)==34404 && (unpack(raw,nt+22,2)&8194)==8194 &&
+        unpack(raw,nt+24,2)==523,"direct core: expected x64 BledPlatform-1.dll");
+    du_pe_names(raw,nt,du_names());return raw;
+}

@@ -1,0 +1,54 @@
+// Editable examples adapted from tests/test_oss_blockers.py at 08be9c29.
+// Work on copies of the public list operation and re-run the usual checks.
+fn rx_helpers(f) {
+    let test=["and",[["l","flag"],["isinst",["l","b"],"int"]]];
+    let pick=["ife",["cmp",">",["l","b"],["c",0]],["builtin","abs",[["l","b"]]],
+        ["or",[["l","a"],["c","fallback"]]]];
+    let largest=["builtin","max",[["list",[["c",1],["c",7]]]]];
+    let body=[
+        {"op":"set","to":"flag","v":["cmp","isnot",["l","a"],["c",null]]},
+        {"op":"if","cond":test,"then":[{"op":"return","v":pick}],
+            "else":[{"op":"return","v":["builtin","str",[largest]]}]}];
+    put(f,"procs",[{"name":"pick_tag","params":["a","b"],"steps":body}]);
+    let pairs=["list",[["list",[["c","a"],["c",1]]]]];
+    return [
+        {"op":"set","to":"tval","v":["callfn","pick_tag",[["c","ok"],["c",5]]]},
+        {"op":"for","to":["k","v"],"in":pairs,"do":[
+            {"op":"if","cond":["cmp","==",["l","k"],["c","skip"]],"then":[{"op":"continue"}],"else":[]},
+            {"op":"if","cond":["cmp","==",["l","v"],["c",99]],"then":[{"op":"break"}],"else":[]}
+        ]}];
+}
+fn rx_methods(name) {
+    let a=json("1.5","first constant");let b=json("0.5","second constant");
+    let val=["c",json("1.0","result")];
+    if name=="float-add" { val=["bin","+",["c",a],["neg",["c",b]]]; }
+    if name=="integer" { val=["bin","+",["c",2],["neg",["c",1]]]; }
+    return [
+        {"op":"set","to":"s_clean","v":["meth","lower",["meth","strip",["c","  Hello  "],[]],[]]},
+        {"op":"set","to":"s_sub","v":["sl",["l","s_clean"],["c",0],["c",3]]},
+        {"op":"set","to":"f_val","v":val},
+        {"op":"set","to":"msg","v":["fstr",["v=",["fmt",["l","s_sub"],null],":",["fmt",["l","f_val"],null]]]},
+        {"op":"set","to":"d_map","v":["dict",[[["c","a"],["c",10]]]]},
+        {"op":"set","to":"d_hit","v":["meth","get",["l","d_map"],[["c","a"],["c",0]]]},
+        {"op":"set","to":"lst_v","v":["list",[["l","d_hit"]]]},
+        {"op":"do","v":["meth","append",["l","lst_v"],[["l","msg"]]]}];
+}
+fn rx_example(project,name) {
+    require(has(["helpers","methods","integer","float-add"],name),"operation example: expected helpers, methods, integer or float-add");
+    let id="op_0000000a01";let entries=index_by(project["entries"],"id");
+    require(has(entries,id) && fingerprint(entries[id]["raw"])=="6493d712aa91acba89c30bc4a274dd8b40949875166e28985e05d2125bd9c64b",
+        "operation example: expected the unmodified notes list operation");
+    let original=entries[id];let c=clone(original["contract"]);let f=clone(original["flow"]);
+    let parts=if name=="helpers" { ["bi.abs","bi.isinstance","bi.max","bi.str"] }
+        else { ["str.strip","str.lower","dict.get","list.append"] };
+    if !has(c,"parts") { put(c,"parts",[]); }
+    for p in parts { if !has(c["parts"],"lib."+p) { push(c["parts"],"lib."+p); } }
+    let steps=f["main"]["steps"];let end=pop(steps);
+    require(end["op"]=="end" && size(get(f,"procs",[]))==0,"operation example: list shape");
+    let edits=if name=="helpers" { rx_helpers(f) } else { rx_methods(name) };
+    for step in edits { push(steps,step); }
+    push(steps,end);
+    let entry=oe_validate(c,f,id,original["numbers"],project["library"]);
+    require(entry["raw"]!=original["raw"],"operation example: expected a changed program");
+    return entry;
+}

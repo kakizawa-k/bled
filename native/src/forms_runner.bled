@@ -1,0 +1,83 @@
+// Launch the production emit command on a fixed set of reviewed, inert
+// inputs. No filename, argument or expected exit code comes from a log.
+fn fc_plan() {
+    let out=[];let index=0;
+    for row in vf_cases() {
+        let prefix="@/inputs/"+text(index);let dest="@/op"+text(index);
+        let args=["emit",prefix+".contract.json",prefix+".flow.json","--out",dest];
+        push(out,["compiler",args,if row[4] { 0 } else { 2 },row[0]]);index=index+1;
+    }
+    require(size(out)==64,"forms: expected 64 cases");
+    return out;
+}
+fn fc_capture() {
+    let ctx=rpr_context();let first=rpr_fixture(".")["rows"][0];
+    require(first[1]=="op_0000000a01","forms: unexpected source");
+    let base=json(first[2],"Notes contract");let meta=pv_write(json(first[3],"Notes flow"))["meta"];
+    let inputs={};let binaries={};let why={};let names={};let idx=0;let total=0;
+    for row in vf_cases() {
+        let f=vf_read(row,meta);let c=clone(base);let name=text(idx);
+        require(!has(names,row[0]),"forms: duplicate case");put(names,row[0],idx);
+        let outcome=attempt vf_emit(ctx,c,f);let checked=attempt op_prepare(c,f,null,ctx["lib"],ctx);
+        require(outcome["ok"]==row[4] && checked["ok"]==row[4],"forms: different verdict for "+row[0]);
+        let contract1=request_json(c)+"\n";let flow1=request_json(f)+"\n";
+        require(iu_equal(json(contract1,"contract"),c) && iu_equal(json(flow1,"flow"),f),"forms: round trip");
+        put(inputs,name+".contract.json",contract1);put(inputs,name+".flow.json",flow1);
+        total=total+size(contract1)+size(flow1);require(total<=33554432,"forms: total input budget");
+        if row[4] {
+            let entry=checked["value"];
+            require(outcome["value"]["raw"]==entry["raw"] && outcome["value"]["nums"]==entry["numbers"],
+                "forms: prepared image differs");
+            put(binaries,name,op_files([entry],ctx["lib"]));
+        } else {
+            require(size(checked["error"])>0,"forms: missing reason");
+            put(why,name,checked["error"]);
+        }
+        idx=idx+1;
+    }
+    require(idx==64 && size(why)==9 && size(binaries)==55 && size(inputs)==128,"forms: missing cases");
+    return {"inputs":inputs,"binary":binaries,"reason":why};
+}
+fn fc_verify(path,target,plan,data) {
+    require(pathpart(path,"kind")=="directory" && pathpart(path+"/inputs","kind")=="directory" &&
+        pathpart(path+"/logs","kind")=="directory","forms: missing or linked test tree");
+    dk_store(data["inputs"],path+"/inputs",true);
+    let names=["inputs","logs"];let evidence=[];let index=0;let rejected=0;let accepted=0;let bytes1=0;
+    let files1=[];
+    for row in plan {
+        let id=text(index);let stem=path+"/logs/"+id;
+        for ext in [".out",".err",".rc"] { push(files1,id+ext); }
+        let out=sv_path(stem+".out",1048576);let err=sv_path(stem+".err",1048576);
+        let code=sv_path(stem+".rc",8);let key="op"+id;
+        require(code==text(row[2]),"forms: exit mismatch "+id);
+        bytes1=bytes1+size(out)+size(err)+size(code);require(bytes1<=33554432,"forms: logs too large");
+        let hash=null;
+        if row[2]==0 {
+            let bin=data["binary"][id];let result=json(out,row[3]);
+            require(size(err)==0 && result=={"format":"bled.emit/1","operations":1,"files":size(bin),
+                "created":true,"verified":true,"approved":false,"ids":["op_0000000a01"]},"forms: command report "+id);
+            op_validate_files(path+"/"+key,bin,true);hash=dk_identity(bin);
+            push(names,key);accepted=accepted+1;
+        } else {
+            require(size(out)==0 && has(err,data["reason"][id]) && pathpart(path+"/"+key,"kind")=="unknown",
+                "forms: expected refusal with no output "+id);
+            rejected=rejected+1;
+        }
+        push(evidence,[row[3],row[2],fingerprint(out),fingerprint(err),hash]);index=index+1;
+    }
+    require(files(path)==sorted(names) && files(path+"/logs")==sorted(files1),"forms: unexpected record");
+    require(accepted==55 && rejected==9 && index==64,"forms: expected all 64 results");
+    return {"format":"bled.form-processes/1","target":target,"actions":index,"accepted":accepted,
+        "rejected":rejected,"passed":true,"evidence_sha256":fingerprint(dump(evidence)),
+        "independently_verified":false,"approved":false,"python_required":false};
+}
+fn fc_command(args) {
+    require(size(args)==5 && has(["--out","--verify"],args[3]),"dev forms TARGET --out NEW | --verify DIR");
+    let target=args[2];dk_mode(target);let path=scan_local(args[4]);let plan=fc_plan();let data=fc_capture();
+    if args[3]=="--out" {
+        require(!exists(path) && pathpart(path,"kind")=="unknown","forms: expected fresh directory");
+        mkdir(path);dk_store(data["inputs"],path+"/inputs",false);mkdir(path+"/logs");
+        print(dump({"target":target,"prepared":true,"executed":false,"actions":size(plan)}));return 0;
+    }
+    print(dump(fc_verify(path,target,plan,data)));return 0;
+}

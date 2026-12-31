@@ -1,0 +1,61 @@
+// Confirm a compiled BLEX response against the verified BLX4 stack.
+// The two paths share primitive unsigned arithmetic, and use different
+// storage, signed operations, select handling, and instruction sequences.
+fn wa_unary(op1,a) {
+    if op1==25 { return flag(a==0); }
+    let n=0;
+    if op1==53 {
+        while a { n=n+1;a=a&(a-1); }return n;
+    }
+    if a==0 { return 32; }
+    if op1==51 {
+        n=32;while a { n=n-1;a=a>>1; }return n;
+    }
+    while (a&1)==0 { n=n+1;a=a>>1; }return n;
+}
+fn wa_signed(x) { if x<2147483648 { return x; }return x-4294967296; }
+fn wa_binary(k,a,b) {
+    if k<48 { return vm_alu(k,a,b); }
+    if k==48 {
+        let n=b&31;
+        if n==0 || a<2147483648 { return a>>n; }
+        return u32((a>>n)|(4294967295<<(32-n)));
+    }
+    let x=wa_signed(a);let y=wa_signed(b);
+    let ax=if x<0 { -x } else { x };let ay=if y<0 { -y } else { y };
+    let q=ax/ay;
+    if (x<0)!=(y<0) { q=-q; }
+    if k==49 { return u32(q); }
+    return u32(x-y*q);
+}
+fn wa_reference(model,args) {
+    let slots=clone(args);let stack=[];
+    while size(slots)<model["slots"] { push(slots,0); }
+    for row in model["ops"] {
+        let k=row[0];let v=row[1];
+        if k==2 {
+            let test=pop(stack);let no=pop(stack);let yes=pop(stack);push(stack,if test { yes } else { no });
+        } else if k==6 { push(stack,v); }
+        else if k==7 { pop(stack); }
+        else if k==8 { push(stack,stack[-1]); }
+        else if k==9 { let right=pop(stack);let left=pop(stack);push(stack,right);push(stack,left); }
+        else if k==10 { push(stack,slots[v]); }
+        else if k==11 { put(slots,v,pop(stack)); }
+        else if k==25 || k>=51 { let value=pop(stack);push(stack,wa_unary(k,value)); }
+        else {
+            let b=pop(stack);let a=pop(stack);
+            if has([15,16,49,50],k) && b==0 { return [106,[]]; }
+            if k==49 && a==2147483648 && b==4294967295 { return [112,[]]; }
+            push(stack,wa_binary(k,a,b));
+        }
+    }
+    return [0,stack];
+}
+fn wa_checked(model,args,row) {
+    if model==null || row["stop"]==101 { return row; }
+    let ref=wa_reference(model,args);
+    let trap=if ref[0]==112 { 106 } else { ref[0] };
+    require(row["stop"]==trap && row["values"]==ref[1],"BLX4/BLEX result mismatch");
+    if ref[0]==112 { put(row,"blex_stop",106);put(row,"stop",112); }
+    return row;
+}

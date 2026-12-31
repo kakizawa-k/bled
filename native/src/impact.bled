@@ -1,0 +1,77 @@
+// Source-derived change review. This output never authorizes an operation or
+// short-circuits a verifier. Both snapshots are compiled completely.
+fn project_edges(project) {
+    let readers={};let writers={};let deps={};let reasons={};let expressions={};
+    for item in project["entries"] {
+        let id=item["id"];let exprs={};put(deps,id,[]);
+        for e in item["contract"]["exprs"] {
+            put(exprs,e["key"],column(e["after"]+e["after_any"],"expr"));
+            for t in e["reads"] {
+                if !has(readers,t) { put(readers,t,{}); }
+                put(readers[t],id,true);
+            }
+            for t in e["writes"] {
+                if !has(writers,t) { put(writers,t,{}); }
+                put(writers[t],id,true);
+            }
+        }
+        put(expressions,id,graph_order(graph_index(exprs,true)));
+    }
+    let n=0;
+    for table in sorted(keys(readers)) {
+        for consumer in keys(readers[table]) {
+            for producer in keys(get(writers,table,{})) {
+                if consumer==producer { continue; }
+                n=n+1;require(n<=262144,"project dependency size limit");
+                push(deps[consumer],producer);
+                let key=consumer+"/"+producer;
+                if !has(reasons,key) { put(reasons,key,[]); }
+                push(reasons[key],table);
+            }
+        }
+    }
+    return {"requires":deps,"via_tables":reasons,"expression_order":expressions};
+}
+fn project_graph(project) {
+    let edges=project_edges(project);
+    let info=graph_stats(graph_index(edges["requires"],false));
+    put(info,"via_tables",edges["via_tables"]);put(info,"expression_order",edges["expression_order"]);
+    put(info,"approved",false);
+    return info;
+}
+fn impact_compare(left,right) {
+    let old=manifest(left);let fresh=manifest(right);
+    let a=old["operations"];let b=fresh["operations"];
+    let ids=sorted(unique(keys(a)+keys(b)));
+    let before=project_edges(left);let after=project_edges(right);
+    let added=[];let removed=[];let changed=[];let routes=[];let graph={};
+    for id in ids {
+        if !has(a,id) { push(added,id); }
+        else if !has(b,id) { push(removed,id); }
+        else if a[id]["sha256"]!=b[id]["sha256"] { push(changed,id); }
+        if !has(a,id) || !has(b,id) || a[id]["route"]!=b[id]["route"] { push(routes,id); }
+        put(graph,id,get(before["requires"],id,[])+get(after["requires"],id,[]));
+    }
+    let g=graph_index(graph,false);
+    let roots=sorted(added+removed+changed);let reached=graph_reach(g["users"],roots);
+    let downstream=[];let links={};
+    for id in sorted(keys(reached)) {
+        let prev=reached[id];if prev==null { continue; }
+        push(downstream,id);
+        let k=id+"/"+prev;
+        let tables=sorted(unique(get(before["via_tables"],k,[])+get(after["via_tables"],k,[])));
+        put(links,id,{"from":prev,"tables":tables});
+    }
+    return {"format":"bled-impact/1","approved":false,"added":added,"removed":removed,"changed":changed,
+        "downstream":downstream,"causes":links,"routes_changed":routes,"figures_changed":old["figures"]!=fresh["figures"],
+        "bundle_changed":old["bundle"]!=fresh["bundle"],"library_changed":old["library"]!=fresh["library"],
+        "checked_before":size(a),"checked_after":size(b)};
+}
+fn impact_command(args) {
+    require(size(args)>=3,"impact OLD_PROJECT NEW_PROJECT [--contracts] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--contracts":"flag","--out":"maybe","--compare":"maybe"});
+    let left=compile_folder(args[1]);let right=compile_folder(args[2]);
+    let report=impact_compare(left,right);
+    if has(opts,"--contracts") { put(report,"contracts",cr_project(left,right)); }
+    sv_emit(report,opts);return 0;
+}

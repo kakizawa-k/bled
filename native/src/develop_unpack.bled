@@ -1,0 +1,33 @@
+// Import only the exact Bled developer profile. The trusted digest is an
+// input, not a statement about the publisher. Execute no archive member.
+fn dup_source(files1,sysv) {
+    let data={};
+    for path in zip_system_source(sysv) {
+        require(!has(data,path) && has(files1,path) && !front(path,"bin/"),"dev unpack: unexpected input list");
+        put(data,path,files1[path]);
+    }
+    require(size(data)+2==size(files1),"dev unpack: unexpected files");
+    return data;
+}
+fn dup_command(args) {
+    require(size(args)==7,"dev unpack win64|linux64 FILE.zip SHA256 --out NEW_DIR | --compare DIR");
+    let target=args[2];let sysv=dk_mode(target);let file=scan_local(args[3]);let expected=lower(args[4]);
+    require(back(file,".zip") && size(expected)==64 && hex(unhex(expected))==expected,
+        "dev unpack: expected .zip and SHA-256");
+    let opts=cli_options(slice(args,5,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let checking=has(opts,"--compare");
+    let raw=sv_path(file,33554432);require(fingerprint(raw)==expected,"dev unpack: archive hash differs");
+    let loaded=zip_read_verified(raw);let meta=loaded[0];let data=loaded[1];
+    let name=if sysv { "Bled-dev-linux" } else { "Bled-dev" };
+    require(meta["profile"]=="developer" && meta["root"]==name,"dev unpack: expected matching developer kit");
+    let source=dup_source(data,sysv);let lint=dau_lint(source);
+    let generated=dk_kit(source,sysv,true,zip_system_link(source));
+    require(generated[0]==data,"dev unpack: rebuilt kit differs");
+    require(sv_path(file,33554432)==raw,"dev unpack: input changed");
+    dk_store(generated[0],dest,checking);
+    print(dump({"format":"bled.development-unpack/1","target":target,"files":size(data),
+        "archive_sha256":expected,"source_sha256":dk_identity(source),"executable":generated[1],
+        "functions":lint["functions"],"compiled":true,"matched":true,"written":!checking,"compared":checking,
+        "python_required":false,"executed_generated_program":false,"approved":false,"independently_verified":false}));
+    return 0;
+}

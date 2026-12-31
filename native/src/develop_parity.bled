@@ -1,0 +1,64 @@
+// Public compatibility snapshots. The optional reference is supplied by
+// the caller and stays outside the program, source kit and release archive.
+fn qa_file(reference,records,input,filename,data) {
+    require(!has(input,filename),"parity: repeated reference file");
+    if reference!=null {
+        let full=reference+"/"+filename;let actual=sv_path(full,8388608);
+        compare_data(filename,data,actual);
+    }
+    put(input,filename,data);
+    put(records,filename,{"bytes":size(data),"sha256":fingerprint(data)});
+}
+fn qa_compare(root,reference,export1) {
+    let public1={};let index={};let bundles={};let count=0;let n=0;let signatures=null;
+    for name in ["notes","tickets"] {
+        let source=sample_path(root,name)["source"];
+        let first=compile_folder(source);let actual=candidate_members(first);
+        let next=compile_folder(source);candidate_check(candidate_members(next),name,actual);
+        let lib=first["library"];let names=lib["names"];
+        require(size(names)==143 && size(first["entries"])==(if name=="notes" { 6 } else { 14 }),
+            "parity: operation or signature count");
+        if signatures==null {
+            signatures=names;qa_file(reference,index,public1,"lib.blex",lib["binary"]);
+            put(public1,"names.json",dump(names)+"\n");
+        } else {
+            require(names==signatures,"parity: names differ between applications");
+            compare_data("lib.blex",public1["lib.blex"],lib["binary"]);
+            if reference!=null { compare_blob(reference+"/lib.blex",lib["binary"]); }
+        }
+        if reference!=null {
+            let catalog=json(sv_path(reference+"/names.json",1048576),"reference signatures");
+            require(names==catalog,"parity: reference signatures differ");
+        }
+        let items=["bundle.bin"];let prefix=name+"/";
+        qa_file(reference,index,public1,prefix+"bundle.bin",actual["bundle.bin"]);
+        for e in first["entries"] {
+            let key=e["id"]+".blex";push(items,key);
+            qa_file(reference,index,public1,prefix+key,actual[key]);n=n+1;
+        }
+        if reference!=null {
+            require(sorted(items)==files(reference+"/"+name),"parity: unexpected reference files for "+name);
+        }
+        put(bundles,name,size(items)+1);count=count+size(items)+1;
+    }
+    require(n==20 && count==24 && size(public1)==24 && size(index)==23,"parity: incomplete comparison");
+    if export1!=null { dk_store(public1,export1,false); }
+    return {"format":"bled.parity/1","operations":n,"binary_checks":count,"distinct_binaries":size(index),
+        "matched":true,"reference_supplied":reference!=null,"exported":export1!=null,"applications":bundles,
+        "signatures":size(signatures),"artifacts":index,"python_required":false,"approved":false,
+        "independently_verified":false};
+}
+fn qa_parity(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--reference":"maybe","--export":"maybe",
+        "--out":"maybe","--compare":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let ref=null;let dir1=null;
+    require(has(opts,"--reference")!=has(opts,"--export"),"dev parity: choose --reference DIR or --export NEW_DIR");
+    require(!has(opts,"--out") || !has(opts,"--compare"),"dev parity: choose one report mode");
+    if has(opts,"--reference") {
+        ref=scan_local(opts["--reference"]);require(dir(ref),"dev parity: expected reference directory");
+    } else {
+        require(!has(opts,"--out") && !has(opts,"--compare"),"dev parity: export takes no report options");
+        dir1=scan_local(opts["--export"]);require(!exists(dir1),"dev parity: destination exists");
+    }
+    stable_report(qa_compare(root,ref,dir1),opts);return 0;
+}

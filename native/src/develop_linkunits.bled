@@ -1,0 +1,133 @@
+// Inspect separately compiled system and value modules in declaration order,
+// including the unpublished value functions, before reading the call table.
+fn lck_stack(unit,names,start,sysv) {
+    let raw=unit["text"];let at=start;let symbols={};let i=0;let u=unit["unwind"];
+    let rows=unit["pdata"];let pro=unhex("4881ec");
+    for name in names {
+        require(!has(symbols,name) && matchat(raw,at,pro),"link-check: word frame");
+        let span=unpack(raw,at+3,4);
+        require(span>=72 && span<=3592 && span%16==8,"link-check: stack allocation");
+        let end1=find(raw,unhex("4881c4")+pack(span,4)+unhex("c3"),at+7);
+        require(end1>=at+7,"link-check: stack release");end1=end1+8;
+        if !sysv {
+            let pos=i*12;let index=unpack(rows,pos+8,4);
+            let info=if span<=128 { unhex("0107010007")+pack((span/8-1)*16+2,1)+zeros(2) }
+                else { unhex("010702000701")+pack(span/8,2) };
+            require(unpack(rows,pos,4)==at && unpack(rows,pos+4,4)==end1 && index%8==0 && matchat(u,index,info),
+                "link-check: frame metadata");
+        }
+        put(symbols,name,[at,end1-at]);at=end1;i=i+1;
+    }
+    require(at==size(raw) && size(rows)==(if sysv { 0 } else { 12*i }),"link-check: frame extent");
+    return symbols;
+}
+fn lck_locations(sysv,sys,unit,stage) {
+    let imports=sys["imports"];let offset=0;let code=sys["text"];let system_names=[];
+    for item in imports {
+        if item[0]=="posix_open" || item[0]=="posix_prctl" {
+            require(matchat(code,offset,unhex("31c0")),"link-check: variable arguments");offset=offset+2;
+        }
+        require(matchat(code,offset,unhex("ff25")+zeros(4)),"link-check: system stub");
+        offset=offset+6;
+    }
+    let first=nv_align(offset,16);nv_zero(code,offset,first);
+    for f in sy_sources(sysv,imports,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" })) {
+        push(system_names,f["name"]);
+    }
+    let host=lck_stack(sys,system_names,first,sysv);
+    for name in keys(sys["addresses"]) {
+        require(host[name][0]==sys["addresses"][name],"link-check: system entry");
+    }
+    let order=[];for f in stage["program"] { push(order,f["name"]); }push(order,"@init");
+    let values=lck_stack(unit,order,160,sysv);let bindings={};
+    for row in unit["exports"] {
+        let name=row[0];let key=if name=="BledWordInit" { "@init" } else { slice(name,5,size(name)) };
+        require((name=="BledWordInit" || front(name,"w_fn_api_")) && !has(bindings,key) &&
+            values[key]==[row[1],row[2]],"link-check: exported entry");
+        put(bindings,key,true);
+    }
+    require(size(bindings)==24 && has(bindings,"@init"),"link-check: public value count");
+    for name in dx_abi() { require(has(bindings,"api_"+name),"link-check: public ABI"); }
+    for name in keys(unit["byte_words"]) {
+        require(has(["sha256","tv_window","zip_crc"],name) && values["vb_"+name][0]==unit["byte_words"][name],
+            "link-check: private entry");
+    }
+    return [host,values];
+}
+fn lck_sections(raw,native,sysv,pool,sys,unit) {
+    let rows=native["sections"];let base=native["entry"];let ro=rows[0];let state=rows[1]["address"];
+    let rawpool=ro["file_offset"];let addr=ro["address"];let got=0;let imp=native["imports"];
+    if sysv {
+        ro=rows[5];rawpool=ro["file_offset"];addr=ro["address"];got=rows[7]["address"];state=rows[8]["address"];
+    } else {
+        addr=unpack(raw,240,4)+12;rawpool=ro["file_offset"]+addr-ro["address"];got=unpack(raw,296,4);
+    }
+    let words1=nv_align(size(pool),8);let system1=nv_align(words1+size(unit["ro"]),8);
+    let wu=nv_align(system1+size(sys["ro"]),4);let su=wu+size(unit["unwind"]);
+    let data=pool+zeros(words1-size(pool))+unit["ro"]+zeros(system1-words1-size(unit["ro"]))+sys["ro"];
+    data=data+zeros(wu-size(data))+unit["unwind"]+sys["unwind"];
+    require(rawpool+size(data)==ro["file_offset"]+ro["bytes"] && matchat(raw,rawpool,data),"link-check: literal sections");
+    let api={};let k=0;
+    for name in imp {
+        if !sysv && k+1==size(imp) { got=got+8; }
+        put(api,name,got-base);got=got+8;k=k+1;
+    }
+    return {"pool":addr-base,"values":addr+words1-base,"system":addr+system1-base,
+        "value_unwind":addr+wu,"system_unwind":addr+su,"state":state-base,"api":api};
+}
+fn lck_patch(code,off,target) {
+    require(off>=0 && off+4<=size(code) && target-off-4>=-2147483648 && target-off-4<=2147483647 &&
+        unpack(code,off,4)==0,"link-check: relocation site");
+    copybytes(code,off,pack(target-off-4,4),0,4);
+}
+fn lck_modules(code,sections,locations,sys,unit,word,start) {
+    let host=buffer(0);append(host,sys["text"]);let values=buffer(0);append(values,unit["text"]);
+    for ref in sys["refs"] {
+        let addr=0;
+        if ref[1]=="api" { addr=sections["api"][ref[2]]; }
+        else if ref[1]=="data" { addr=sections["state"]; }
+        else {
+            require(ref[1]=="const" && ref[2]>=0 && ref[2]<size(sys["ro"]),"link-check: module constant");
+            addr=sections["system"]+ref[2];
+        }
+        lck_patch(host,ref[0],addr-16);
+    }
+    for ref in unit["refs"] {
+        if ref[1]==".lookup-span" {
+            let at=ref[0];let lookup=locations[1]["vx_lookup"];
+            require(size(ref)==3 && at>lookup[0] && at+4<lookup[0]+lookup[1] && ref[2]==0 &&
+                byte(unit["text"],at-1)==232 && unpack(unit["text"],at,4)==0 &&
+                matchat(unit["text"],at+4,unhex("4989c3")) && locations[0]["os_span"][0]==sys["frame_span"],
+                "link-check: lookup read");
+            lck_patch(values,at,16+locations[0]["os_span"][0]-word);continue;
+        }
+        if ref[1]==".drop-span" {
+            let at=ref[0];let drop=locations[1]["v_drop"];
+            require(size(ref)==4 && size(ref[3])==3 && at>drop[0] && at+4<drop[0]+drop[1] && ref[2]==0 &&
+                byte(unit["text"],at-1)==232 && unpack(unit["text"],at,4)==0 &&
+                matchat(unit["text"],at+4,unhex("488b5424284883e2f831c9")) &&
+                locations[0]["os_span"][0]==sys["frame_span"],"link-check: release read");
+            lck_patch(values,at,16+locations[0]["os_span"][0]-word);continue;
+        }
+        if has([".slot-write",".slot-read"],ref[1]) {
+            let at=ref[0];let store=ref[1]==".slot-write";let src=unit["text"];
+            require(kind(ref[2])=="int" && ref[2]>=0 && ref[2]<=127 && at>=3 && at+4<=size(src) &&
+                byte(src,at-3)==72 && byte(src,at-2)==(if store { 137 } else { 139 }) && byte(src,at-1)==5 &&
+                (!store || (at+6<=size(src) && unpack(src,at+4,2)==49201)),
+                "link-check: private state reference");
+            let direct=sections["state"]+(16+ref[2])*8;
+            lck_patch(values,at,direct-word);continue;
+        }
+        let addr=sections["values"];
+        if ref[1]!=".rodata" {
+            require(front(ref[1],"BledWord_") && byte(unit["text"],ref[0]-1)==233,"link-check: value stub");
+            let key=slice(ref[1],9,size(ref[1]));
+            key=get({"load":"os_load","literal":"os_literal","fault":"os_panic"},key,key);
+            addr=16+locations[0][key][0];
+        }
+        require(ref[2]==0,"link-check: value addend");lck_patch(values,ref[0],addr-word);
+    }
+    require(byte(code,0)==233 && lck_rel(code,0,5)==start && matchat(code,16,bytes(host)) &&
+        matchat(code,word,bytes(values)),"link-check: module relocation");
+    nv_zero(code,5,16);nv_zero(code,16+size(host),word);nv_zero(code,word+size(values),start);
+}

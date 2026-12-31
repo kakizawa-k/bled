@@ -1,0 +1,354 @@
+// Select a loop with a stable, read-only list and local integer updates.
+// It must have one header, an unconditional counter update, statement
+// boundaries for every branch, and no calls, stores to data, or exits.
+// All entry points of the original verified code remain available.
+fn al_operand(p,ref) {
+    if ref[0]==0 {
+        // An expression operand is loaded untagged using a signed
+        // 32-bit immediate. Header bounds have an extra two tag bits.
+        let largest=if has(p,"output") { 2147483647 } else { 536870911 };
+        require(kind(ref[1])=="int" && ref[1]>= -largest && ref[1]<=largest,"array loop: immediate");
+    } else {
+        let i=ref[1];require(ref[0]==1,"array loop: operand");
+        if !has(p["fresh"],text(i)) { put(p["slots"],text(i),i); }
+    }
+    return ref;
+}
+fn al_target(p,slot) {
+    let key=text(slot);let regs=p["regs"];
+    require(slot!=p["index"],"array loop: mutable counter");
+    if !has(regs,key) {
+        require(size(regs)<4,"array loop: registers");
+        if !p["branch"] && !has(p["slots"],key) { put(p["fresh"],key,true); }
+        else { put(p["slots"],key,slot); }
+        put(regs,key,size(regs));push(p["writes"],slot);
+    }
+}
+fn al_statement(p,seq,from,end1) {
+    let i=from;let height=0;let expr=[];let cmp=null;
+    while i<end1 {
+        let ref=seq[i];let op=ref[0];let value=ref[1];i=i+1;
+        if op==2 {
+            require(height==1 && cmp==null,"array loop: store");
+            al_target(p,value);return [i,expr,op,value];
+        }
+        if op==12 || op==13 {
+            require((op==12 && i==from+1) || (op==13 && height==1 && cmp!=null),"array loop: branch");
+            let to=value-p["start"];require(to>=i && to<=end1,"array loop: jump span");
+            put(p,"branch",true);push(p["targets"],to);return [i,expr,op,to,cmp];
+        }
+        require(cmp==null,"array loop: conditional must branch");
+        if op==1 && i+1<end1 && seq[i+1][0]==6 {
+            let sub=al_operand(p,seq[i]);
+            if p["list"]== -1 || p["list"]==value {
+                put(p,"list",value);push(expr,[6,sub]);
+            } else {
+                // A second column is usable only by the exact two-list
+                // comparison below. Nested loops and writers never opt in.
+                require(has(p,"second") && (p["second"]== -1 || p["second"]==value),"array loop: second list");
+                put(p,"second",value);push(expr,[6,sub,value]);
+            }
+            i=i+2;
+            height=height+1;
+        } else if op==7 {
+            require(height>=2,"array loop: operand stack");height=height-1;
+            if !has(["+","-","*","/","%","&","|","^"],value) { cmp=il_compare(ref); }
+            push(expr,ref);
+        } else { push(expr,al_operand(p,ref));height=height+1; }
+        require(height<=4,"array loop: expression too large");
+    }
+    fail("array loop: unterminated statement");
+}
+fn al_plan(im,f,pc,last) {
+    let n=last-pc;let seq=il_read(im,f,pc,last);
+    require(n>=12 && n<=56 && seq[0][0]==1 && seq[2]==[7,"<"] && seq[3]==[13,last+1] &&
+        seq[n-4]==seq[0] && seq[n-3]==[0,1] && seq[n-2]==[7,"+"] &&
+        seq[n-1]==[2,seq[0][1]] && seq[n]==[12,pc],"array loop: header or counter");
+    let p={"start":pc,"end":last,"index":seq[0][1],"slots":{},"sum": -1,"reserve":5,
+        "list": -1,"second": -1,"writes":[],"regs":{},"fresh":{},"branch":false,"targets":[],"body":[]};
+    al_operand(p,seq[0]);put(p,"limit",al_operand(p,seq[1]));
+    let starts={};let i=4;
+    while i<n-4 {
+        put(starts,text(i),true);let row=al_statement(p,seq,i,n-4);
+        push(p["body"],[i]+row);i=row[0];
+    }
+    put(starts,text(n-4),true);
+    for target in p["targets"] { require(has(starts,text(target)),"array loop: branch into expression"); }
+    let lst=text(p["list"]);
+    require(p["list"]>=0 && size(p["regs"])>0 && !has(p["regs"],lst) && !has(p["slots"],lst),
+        "array loop: mutable or missing table");
+    if seq[1][0]==1 {
+        require(seq[0]!=seq[1] && !has(p["regs"],text(seq[1][1])),"array loop: mutable limit");
+    }
+    if p["second"]>=0 {
+        let other=text(p["second"]);
+        require(!has(p["regs"],other) && !has(p["slots"],other),"array loop: mutable column");
+        let dual=dl_plan(p);require(dual!=null,"array loop: unsupported columns");put(p,"dual",dual);
+    }
+    return p;
+}
+// Check the same validator and selector as an integer interval, but
+// keep the indexed reads. The incoming columns may be unrelated and
+// every element in the requested prefix must be examined.
+fn zp_plan(im,f,pc,last) {
+    let n=last-pc;let s=il_read(im,f,pc,last);let index=s[0][1];let sum=s[4][1];
+    require(n>=15 && n<=20 && s[0][0]==1 && s[2]==[7,"<"] && s[3]==[13,last+1] &&
+        s[4][0]==1 && sum!=index && s[5][0]==1 && s[6]==s[0] && s[7]==[6,0] &&
+        (s[n-6]==[7,"+"] || s[n-6]==[7,"-"]) && s[n-5]==[2,sum] &&
+        s[n-4]==s[0] && s[n-3]==[0,1] && s[n-2]==[7,"+"] && s[n-1]==[2,index] &&
+        s[n]==[12,pc],"scan: checked header");
+    let fn1=ic_frame(im,s[n-7]);let pair=fn1["size"]==7;
+    let p={"start":pc,"end":last,"index":index,"slots":{},"sum":sum,
+        "step":1,"test":"<","mod":null,"list":s[5][1],"second": -1,
+        "writes":[sum],"fresh":{},"scan_only":true,"tag_group":true};
+    put(p["slots"],text(index),index);put(p["slots"],text(sum),sum);
+    put(p,"limit",il_operand(p,s[1],false));let args=[null];
+    if pair {
+        require(n==18 && s[8][0]==1 && s[9]==s[0] && s[10]==[6,0],"scan: aligned columns");
+        put(p,"second",s[8][1]);push(args,null);
+    } else {
+        let k=8;while k<n-7 { push(args,il_operand(p,s[k],false));k=k+1; }
+    }
+    require(size(args)==fn1["argc"] && !has(p["slots"],text(p["list"])) &&
+        !has(p["slots"],text(p["second"])),"scan: column alias");
+    ic_result(p,im,fn1,args,s[n-6][1],n-12);
+    require(has(p,"upper") && (p["upper"]&(p["upper"]+1))==0 && has(p,"offset")==pair &&
+        p["arm_jump"]==0 && p["mod"]==null,"scan: domain or variable cost");
+    // For U=2^k-1, the OR of (word XOR 3) has bits only within
+    // 4*U iff all words are immediate integers in the inclusive domain.
+    let q={"sum":sum,"threshold":p["threshold"],"op":p["condition"],"tmp": -1,"combine":"validated",
+        "yes":p["then"],"no":p["else"],"base":p["base"]+4,"charged":true,
+        "mask": -4*p["upper"]-1,"pair":pair};
+    put(p,"checked_scan",q);return p;
+}
+// Read-only, contiguous little-endian u32 columns. Only an explicit
+// unpack(src,i*4,4) proves the domain of every scalar on an exact span.
+// No assumption is made about the origin or mutability of either value.
+fn zq_column(im,s,j) {
+    require(s[j][0]==1 && s[j+1]==s[0] && s[j+2]==[0,4] && kind(s[j+2][1])=="int" &&
+        s[j+3]==[7,"*"] && s[j+4]==[0,4] && kind(s[j+4][1])=="int" &&
+        s[j+5][0]==10 && im["pool"][s[j+5][1]]=="unpack","words: non-contiguous read");
+    return s[j][1];
+}
+fn zq_plan(im,f,pc,last) {
+    let n=last-pc;let s=il_read(im,f,pc,last);let index=s[0][1];let sum=s[4][1];
+    require(n>=18 && n<=24 && s[0][0]==1 && s[2]==[7,"<"] && s[3]==[13,last+1] &&
+        s[4][0]==1 && sum!=index && (s[n-6]==[7,"+"] || s[n-6]==[7,"-"]) &&
+        s[n-5]==[2,sum] && s[n-4]==s[0] && s[n-3]==[0,1] && s[n-2]==[7,"+"] &&
+        s[n-1]==[2,index] && s[n]==[12,pc],"words: header");
+    let fn1=ic_frame(im,s[n-7]);let pair=fn1["size"]==7;
+    let p={"start":pc,"end":last,"index":index,"slots":{},"sum":sum,
+        "step":1,"test":"<","mod":null,"list":zq_column(im,s,5),"second": -1,
+        "writes":[sum],"fresh":{},"scan_only":true,"tag_group":true};
+    put(p["slots"],text(index),index);put(p["slots"],text(sum),sum);
+    put(p,"limit",il_operand(p,s[1],false));let args=[null];
+    if pair {
+        require(n==24,"words: pair length");put(p,"second",zq_column(im,s,11));push(args,null);
+    } else {
+        let k=11;while k<n-7 { push(args,il_operand(p,s[k],false));k=k+1; }
+    }
+    require(size(args)==fn1["argc"] && !has(p["slots"],text(p["list"])) &&
+        !has(p["slots"],text(p["second"])),"words: column alias");
+    ic_result(p,im,fn1,args,s[n-6][1],n-12);
+    require(get(p,"upper",-1)==4294967295 && has(p,"offset")==pair &&
+        p["arm_jump"]==0 && p["mod"]==null,"words: domain or variable cost");
+    let q={"sum":sum,"threshold":p["threshold"],"op":p["condition"],"tmp": -1,"combine":"validated",
+        "yes":p["then"],"no":p["else"],"base":p["base"]+4,"charged":true,"words":true,"pair":pair};
+    put(p,"checked_scan",q);return p;
+}
+// A direct conditional increment has no validating call or clamp.
+// Charge four ticks per hit, or four per row and the extra true-arm
+// jump for a two-arm conditional. A subtraction has a signed result.
+fn zq_branch(im,f,pc,last) {
+    let n=last-pc;let s=il_read(im,f,pc,last);let pair=n>=28;
+    let j=if pair { 17 } else { 10 };let two=n==j+16;
+    let index=s[0][1];let sum=s[j+3][1];
+    require((n==j+11 || two) && s[0][0]==1 && s[2]==[7,"<"] && s[3]==[13,last+1] &&
+        s[j+2]==[13,pc+j+(if two { 8 } else { 7 })] && s[j+3][0]==1 && sum!=index &&
+        s[n-4]==s[0] && s[n-3]==[0,1] && s[n-2]==[7,"+"] && s[n-1]==[2,index] &&
+        s[n]==[12,pc],"words: conditional header");
+    let p={"start":pc,"end":last,"index":index,"slots":{},"sum":sum,
+        "step":1,"test":"<","mod":null,"list":zq_column(im,s,4),"second": -1,"reserve":4,
+        "writes":[sum],"fresh":{},"scan_only":true,"tag_group":true};
+    put(p["slots"],text(index),index);put(p["slots"],text(sum),sum);
+    put(p,"limit",il_operand(p,s[1],false));let threshold=il_operand(p,s[j],false);
+    let cmp=il_compare(s[j+1]);let yes=il_increment(p,s,j+3);let no=null;
+    if pair {
+        require(s[16]==[7,"-"] && (cmp=="<" || cmp==">="),"words: difference test");
+        put(p,"second",zq_column(im,s,10));
+    }
+    if two {
+        require(s[j+7]==[12,pc+n-4],"words: second arm");no=il_increment(p,s,j+8);
+    }
+    require(yes[1]!=s[0] && (no==null || no[1]!=s[0]),"words: variant increment");
+    require(!has(p["slots"],text(p["list"])) && !has(p["slots"],text(p["second"])),
+        "words: source is an integer local");
+    let q={"sum":sum,"threshold":threshold,"op":cmp,"tmp": -1,"combine":"words",
+        "yes":yes,"no":no,"base":j+8,"words":true,"pair":pair};
+    put(p,"checked_scan",q);return p;
+}
+// Unconditional reductions over one or two lists, or little-endian u32 columns.
+// Keep the exact postfix order. In particular, x-(y+s) is not s+x-y.
+fn zz_column(im,s,at,words) {
+    if words { return zq_column(im,s,at); }
+    require(s[at][0]==1 && s[at+1]==s[0] && s[at+2][0]==6,"list sum: non-contiguous read");
+    return s[at][1];
+}
+fn zy_plan(im,f,pc,last) {
+    let n=last-pc;let s=il_read(im,f,pc,last);let i=s[0];
+    let words=n==17 || n==24;let width=if words { 6 } else { 3 };
+    require((words || n==14 || n==18) && i[0]==1 && s[2]==[7,"<"] && s[3]==[13,last+1] &&
+        s[n-4]==i && s[n-3]==[0,1] && kind(s[n-3][1])=="int" && s[n-2]==[7,"+"] &&
+        s[n-1]==[2,i[1]] && s[n]==[12,pc] && s[n-5][0]==2,"word sum: loop");
+    let sum=s[n-5][1];let total=[1,sum];let pair=n==24 || n==18;let first=5;let second= -1;
+    let update=s[n-6];let subtract=update==[7,"-"];let mixed=false;
+    require(sum!=i[1] && (subtract || update==[7,"+"]),"word sum: update");
+    if s[4]!=total {
+        require(!subtract && s[n-7]==total,"word sum: commuted update");first=4;
+    }
+    if pair {
+        let at=first+width;let op=s[at+width];
+        if first==5 && (s[at]==[7,"+"] || s[at]==[7,"-"]) {
+            // (s +/- a) +/- b. Factor the first sign out of both deltas.
+            op=s[at];at=at+1;mixed=op!=update;subtract=op==[7,"-"];
+        } else {
+            require(op==[7,"+"] || op==[7,"-"],"word sum: second operation");mixed=op==[7,"-"];
+        }
+        second=zz_column(im,s,at,words);
+    }
+    let p={"start":pc,"end":last,"index":i[1],"sum":sum,"slots":{},"step":1,"test":"<","mod":null,
+        "list":zz_column(im,s,first,words),"second":second,"writes":[sum],"fresh":{},"scan_only":true,
+        "tag_group":true,"reserve":if pair { 5 } else { 4 }};
+    put(p["slots"],text(i[1]),i[1]);put(p["slots"],text(sum),sum);
+    put(p,"limit",il_operand(p,s[1],false));
+    require(!has(p["slots"],text(p["list"])) && !has(p["slots"],text(second)),"word sum: column alias");
+    let q={"pair":pair,"base":n+1,"total_op":true,
+        "subtract":subtract,"mixed":mixed};
+    if words { put(q,"words",true); } else { put(q,"list_total",true); }
+    put(p,"checked_scan",q);
+    return p;
+}
+// Add or subtract a nonnegative, validated difference. The callee
+// must return exactly max(check(x)-check(y),0) in this operand order.
+fn nsu_plan(im,f,pc,last) {
+    let n=last-pc;let s=il_read(im,f,pc,last);let i=s[0];let words=n==24;
+    require((n==18 || words) && i[0]==1 && s[2]==[7,"<"] && s[3]==[13,last+1] &&
+        s[4][0]==1 && i!=s[4] && s[n-7][0]==9 && (s[n-6]==[7,"+"] || s[n-6]==[7,"-"]) &&
+        s[n-5]==[2,s[4][1]] && s[n-4]==i && s[n-3]==[0,1] && kind(s[n-3][1])=="int" &&
+        s[n-2]==[7,"+"] && s[n-1]==[2,i[1]] && s[n]==[12,pc],"net sum: loop");
+    let cap=nsu_difference(im,s[n-7])[1];
+    require((if words { cap==4294967295 } else { (cap&(cap+1))==0 }),"net sum: domain");
+    let a=zz_column(im,s,5,words);let b=zz_column(im,s,if words { 11 } else { 8 },words);
+    let sum=s[4][1];let p={"start":pc,"end":last,"index":i[1],"sum":sum,"slots":{},
+        "step":1,"test":"<","mod":null,"list":a,"second":b,"writes":[sum],"fresh":{},
+        "scan_only":true,"tag_group":true,"callee":2,"frames":2,"reserve":10};
+    put(p["slots"],text(i[1]),i[1]);put(p["slots"],text(sum),sum);put(p,"limit",il_operand(p,s[1],false));
+    require(!has(p["slots"],text(a)) && !has(p["slots"],text(b)),"net sum: aliased local");
+    // n+1 instructions in the caller, 12 in the clamp and 19 in each
+    // validator. Charge the extra forward jump exactly when x>y.
+    let q={"pair":true,"base":n+51,"net_sum":true,"subtract":s[n-6]==[7,"-"],"mask": -4*cap-1};
+    if words { put(q,"words",true); }
+    put(p,"checked_scan",q);return p;
+}
+fn al_find(im,f,plans) {
+    let code=f["code"];let k=0;let last_read= -1;let last_call= -1;
+    while k<f["size"] {
+        let op=byte(code,k*5);
+        if op==6 { last_read=k; }
+        if op==9 { last_call=k; }
+        if op==12 {
+            let at=unpack(code,k*5+1,4);let n=k-at;
+            if ((n==17 || n==24) && (byte(code,5*(at+9))==10 || byte(code,5*(at+10))==10) ||
+                (n==14 || n==18) && at<last_read && (byte(code,5*(at+6))==6 || byte(code,5*(at+7))==6)) &&
+                byte(code,5*(k-5))==2 && !has(plans,text(at)) {
+                let total=attempt zy_plan(im,f,at,k);
+                if total["ok"] { put(plans,text(at),total["value"]); }
+            }
+            if (n==18 || n==24) && last_call==k-7 && !has(plans,text(at)) && at<last_call {
+                let net=attempt nsu_plan(im,f,at,k);
+                if net["ok"] { put(plans,text(at),net["value"]); }
+            }
+            if (n==21 || n==26 || n==28 || n==33) && byte(code,5*(at+9))==10 && !has(plans,text(at)) {
+                let direct=attempt zq_branch(im,f,at,k);
+                if direct["ok"] { put(plans,text(at),direct["value"]); }
+            }
+            if n>=18 && n<=24 && last_call==k-7 && byte(code,5*(at+10))==10 && !has(plans,text(at)) {
+                let words=attempt zq_plan(im,f,at,k);
+                if words["ok"] { put(plans,text(at),words["value"]); }
+            }
+            if at<last_read && n>=15 && n<=20 && last_call==k-7 && !has(plans,text(at)) {
+                let checked=attempt zp_plan(im,f,at,k);
+                if checked["ok"] { put(plans,text(at),checked["value"]); }
+            }
+            if at<last_call && n>=11 && n<=56 && !has(plans,text(at)) {
+                let nested=attempt nc_plan(im,f,at,k,last_call);
+                if nested["ok"] { put(plans,text(at),nested["value"]); }
+            }
+            if n>=23 && n<=37 && (byte(code,5*(k-6))==10 || byte(code,5*(k-12))==10) && !has(plans,text(at)) {
+                let mc=attempt mc_plan(im,f,at,k);
+                if mc["ok"] { put(plans,text(at),mc["value"]); }
+            }
+            if n>=12 && n<=52 && byte(code,5*(k-5))==3 && byte(code,5*(k-6))==10 && !has(plans,text(at)) {
+                let wr=attempt wr_plan(im,f,at,k);
+                if wr["ok"] { put(plans,text(at),wr["value"]); }
+            }
+            if (n==14 || n==15) && !has(plans,text(at)) {
+                let br=attempt br_plan(im,f,at,k);
+                if br["ok"] { put(plans,text(at),br["value"]); }
+            }
+            if at<last_read && n>=16 && n<=48 && byte(code,5*(k-7))==6 && !has(plans,text(at)) {
+                let match1=attempt mk_plan(im,f,at,k);
+                if match1["ok"] { put(plans,text(at),match1["value"]); }
+            }
+            if at<last_read && n>=12 && n<=56 && !has(plans,text(at)) {
+                let result=attempt al_plan(im,f,at,k);
+                if result["ok"] { put(plans,text(at),result["value"]); }
+            }
+        }
+        k=k+1;
+    }
+    return plans;
+}
+
+// Check planning and both ABI encodings without executing generated
+// bytes inside the compiler. End-to-end runs use the external driver.
+fn al_sample(body) {
+    let src="fn main(args) { let a=[1,2,3];let b=[2];let i=0;let n=3;let s=0;let k=0;"+
+        "while i<n { "+body+" i=i+1; } return s; }";
+    return ti_load(dk_image(src));
+}
+fn al_self() {
+    let count=0;let emitted=0;let refused=0;let omitted=0;
+    for body in ["s=s+a[i];","s=s+a[0];","let x=a[k]; k=(k+x)%3; s=s+x;",
+        "if a[i]<=k { s=s+1; }else { s=s-2; }","let x=a[i];if x!=1 { s=s+x%7; }",
+        "k=(k+1)%4;s=s+(a[i]&7);","s=s+a[i]/(i-k);","s=s+a[i]*a[k];",
+        "let x=a[i];let y=x-2;s=s+(y^3);","if a[i]==1 { s=s+1; } if a[i]>=2 { s=s-1; }"] {
+        let im=al_sample(body);let f=im["functions"][0];let all=al_find(im,f,{});
+        require(size(all)==1,"array loop: missed body "+body);let p=all[keys(all)[0]];
+        for linux in [false,true] {
+            let d={"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            require(al_emit(d,f,p) && d["array_count"]==1 && d["loop_count"]==1 &&
+                d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"array loop: incomplete emitter");
+            emitted=emitted+1;
+        }
+        count=count+1;
+    }
+    for body in ["s=s+1;","print(a[i]);","s=s+size(a);","s=s+a[i];put(a,0,1);",
+        "s=a[i]+b[k];","a=a[i];","i=a[i];","n=a[i];","s=s+a[i+1];",
+        "s=a[i]<<1;","s=a[i]+true;","s=a[i]+536870912;","s=a[i];break;",
+        "s=a[i];continue;","let x=a[i];let y=x;let z=y;let t=z;s=t;"] {
+        let im=al_sample(body);
+        require(size(al_find(im,im["functions"][0],{}))==0,"array loop: unsafe selection "+body);
+        refused=refused+1;
+    }
+    let wide=al_sample("s=s+a[i];s=s+a[i];s=s+a[i];s=s+a[i];s=s+a[i];s=s+a[i];s=s+a[i];");
+    let f=wide["functions"][0];let found=al_find(wide,f,{});require(size(found)==1,"array loop: long plan");
+    for sysv in [false,true] {
+        let d={"sysv":sysv,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+            "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+        require(!al_emit(d,f,found[keys(found)[0]]) && d["loop_count"]==0 && d["loop_bytes"]==0 &&
+            size(d["code"])==0,"array loop: oversized code emitted");omitted=omitted+1;
+    }
+    return {"selected":count,"emitted":emitted,"rejected":refused,"oversized":omitted};
+}

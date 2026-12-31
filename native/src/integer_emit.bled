@@ -1,0 +1,1544 @@
+// The frame is borrowed only between the last checked span call and
+// commit. After the final span check, a rank helper may use only its
+// bounded private storage and registers. No allocation is possible. Only registers
+// volatile in both x86-64 ABIs are used; the unwind frame is unchanged.
+fn il_jump(d,hex1,refs) {
+    let code=d["code"];append(code,unhex(hex1)+zeros(4));push(refs,size(code)-4);
+}
+fn il_patch(d,refs) {
+    let code=d["code"];for pos in refs { dx_fix(code,pos,size(code)); }
+}
+fn il_rel(d,head,target) {
+    let code=d["code"];append(code,unhex(head)+zeros(4));dx_fix(code,size(code)-4,target-d["start"]);
+}
+fn il_state(d,op,slot) {
+    require(has([1,2,3,4,7],slot),"loops: state slot");
+    il_rel(d,op,d["loops"]["state"]+128+8*slot);
+}
+fn il_frame(d,f,plan,slow) {
+    let code=d["code"];let host=d["loops"];let n=f["locals"];let linux=d["sysv"];
+    let a=if linux { "488b3d" } else { "488b0d" };let b=if linux { "488b35" } else { "488b15" };
+    // Confirm an empty operand stack at the exact frame floor. The
+    // unoptimized path handles growth instead of assuming scratch space.
+    if has(plan,"callee") {
+        // A skipped Enter still needs a free frame for a possible call.
+        il_state(d,"488b05",1);append(code,unhex("483d")+pack(385-get(plan,"frames",1),4));il_jump(d,"0f83",slow);
+    }
+    il_state(d,a,4);il_state(d,b,1);
+    let bound=get(plan,"once",-1);let floor=n;
+    if bound>=0 {
+        // A single permitted caller and the leaf itself. The verified
+        // caller local lies strictly below the start of this frame.
+        append(code,unhex(if linux {"83fe02"}else{"83fa02"}));il_jump(d,"0f85",slow);
+        floor=n+bound+1;
+    }
+    append(code,unhex(if linux { "488d7476ff" } else { "488d5452ff" }));
+    il_rel(d,"e8",host["get"]);il_state(d,"483b05",3);il_jump(d,"0f85",slow);
+    append(code,unhex("483d")+pack(floor,4));il_jump(d,"0f82",slow);
+    il_state(d,a,2);il_rel(d,"e8",host["length"]);
+    append(code,unhex("48c1e8034883e8")+pack(get(plan,"reserve",2),1));il_jump(d,"0f82",slow);
+    il_state(d,"483b05",3);il_jump(d,"0f82",slow);
+    if bound>=0 { rnk_single(d,bound); }
+    il_state(d,a,2);il_state(d,b,3);
+    append(code,unhex(if linux { "4881ee" } else { "4881ea" })+pack(n,4)+
+        unhex(if linux { "48c1e603ba" } else { "48c1e20341b8" })+pack(8*(n+get(plan,"scratch",if has(plan,"output") { 1 } else { 0 })),4)+
+        unhex(if linux { "b901000000" } else { "41b901000000" }));
+    il_rel(d,"e8",host["span"]);append(code,unhex("4989c3"));
+    if has(plan,"nested") || has(plan,"tag_group") { nc_tags(d,plan,n,slow); }
+    else {
+        for key in sorted(keys(plan["slots"])) {
+            let slot=plan["slots"][key];require(slot>=0 && slot<n,"loops: local range");
+            append(code,unhex("418b83")+pack(slot*8,4)+unhex("83e00383f803"));il_jump(d,"0f85",slow);
+        }
+    }
+    if has(plan,"scan_only") { return null; }
+    il_state(d,"4c8b15",7);
+    append(code,unhex("498b8b")+pack(8*plan["index"],4));
+    if plan["sum"]>=0 { append(code,unhex("4d8b83")+pack(8*plan["sum"],4)); }
+}
+fn il_write(d,plan) {
+    let code=d["code"];append(code,unhex("49898b")+pack(8*plan["index"],4));
+    if plan["sum"]>=0 { append(code,unhex("4d8983")+pack(8*plan["sum"],4)); }
+    il_state(d,"4c8915",7);
+}
+fn il_op(code,ref,imm,local) {
+    // An immediate signed integer is 4*x+3, preserving signed comparisons.
+    if ref[0]==0 { append(code,unhex(imm)+pack(4*ref[1]+3,4)); }
+    else { append(code,unhex(local)+pack(8*ref[1],4)); }
+}
+fn il_false(cmp) {
+    return {"<":"0f8d","<=":"0f8f",">":"0f8e",">=":"0f8c","==":"0f85","!=":"0f84"}[cmp];
+}
+// The operand stack is private to this expression. MOVQ uses only the
+// low 64 bits. XMM0..5 are volatile on Windows and Linux x86-64.
+fn ix_calculate(d,plan,slow) {
+    let code=d["code"];let height=0;
+    let items=plan["math"];let at=0;
+    while at<size(items) {
+        let ins=items[at];at=at+1;
+        if height>0 && ins[0]==0 && at<size(items) && items[at][0]==7 &&
+            has(["/","%"],items[at][1]) && ins[1]>0 && ins[1]<=2147483647 {
+            height=height-1;
+            append(code,unhex("66480f7e")+pack(192+8*height,1));
+            require(cd_emit(code,items[at][1],ins[1],true),"division: bad divisor");
+            at=at+1;
+        } else if ins[0]!=7 {
+            if ins==[1,plan["index"]] { append(code,unhex("4889c8")); }
+            else { il_op(code,ins,"48c7c0","498b83"); }
+            append(code,unhex("48c1f802"));
+        } else {
+            let op=ins[1];height=height-2;
+            append(code,unhex("66490f7e")+pack(201+8*height,1)+unhex("66480f7e")+pack(192+8*height,1));
+            if op=="/" || op=="%" {
+                // Both values are immediate integers. Even the smallest
+                // possible dividend divided by -1 fits the machine word.
+                append(code,unhex("4d85c9"));il_jump(d,"0f84",slow);
+                append(code,unhex("489949f7f9"));
+                if op=="%" { append(code,unhex("4889d0")); }
+            } else {
+                append(code,unhex({"+":"4c01c8","-":"4c29c8","*":"490fafc1"}[op]));il_jump(d,"0f80",slow);
+            }
+            // Check the immediate range after *each* operation.
+            append(code,unhex("486bd004"));il_jump(d,"0f80",slow);
+        }
+        require(height>=0 && height<6,"loops: expression register");
+        append(code,unhex("66480f6e")+pack(192+8*height,1));height=height+1;
+    }
+    require(height==1,"loops: expression result");
+    append(code,unhex("48c1e002"));
+}
+// Fuse straight-line integer assignments inside otherwise unrecognized
+// loops. Bound both the compile work and the amount of private space.
+// A group ends at a Store. Each accepted expression is balanced on its
+// own, has no externally visible effect, and has no entry from inside.
+fn sx_parse(im,f,points,first,last) {
+    let code=f["code"];let pc=first;let peak=0;let height=0;let groups=[];let expr=[];
+    let end1=first;let math=0;let done=0;
+    while pc<last && pc-first<48 && size(groups)<6 {
+        if pc>first && has(points,text(pc)) { break; }
+        let pos=pc*5;let op=byte(code,pos);let a=unpack(code,pos+1,4);
+        if op==0 || op==1 {
+            if height>=6 { break; }
+            if op==0 {
+                a=im["pool"][a];
+                if kind(a)!="int" || a< -536870911 || a>536870911 { break; }
+            } else if a>=f["locals"] { break; }
+            height=height+1;if height>peak { peak=height; }
+        } else if op==7 {
+            a=im["pool"][a];
+            if height<2 || !has(["+","-","*","/","%"],a) { break; }
+            height=height-1;math=math+1;
+        } else if op==2 {
+            if height!=1 || a>=f["locals"] { break; }
+            height=0;push(groups,[a,expr]);expr=[];pc=pc+1;end1=pc;done=math;
+            continue;
+        } else { break; }
+        push(expr,[op,a]);pc=pc+1;
+    }
+    if done<2 || end1>=f["size"] { return null; }
+    // Earlier assignments are staged above the frame. A later use reads
+    // that staged slot. Only the original values must pass input guards.
+    let slots={};let destinations={};let staged={};let k=0;let n=f["locals"];
+    for item in groups {
+        for ins in item[1] {
+            if ins[0]==1 {
+                let key=text(ins[1]);
+                if has(staged,key) { put(ins,1,staged[key]); }
+                else { put(slots,key,ins[1]); }
+            }
+        }
+        let name=text(item[0]);put(destinations,name,item[0]);put(staged,name,n+k);k=k+1;
+    }
+    if peak<k { peak=k; }
+    return {"slots":slots,"writes":destinations,"latest":staged,"groups":groups,"end":end1,
+        "ticks":end1-first,"tag_group":true,"scan_only":true,"reserve":peak,"scratch":k};
+}
+// A complete group may also cover the whole body and a two-operand
+// test. This is the only case in which the new code contains a back edge.
+// Never move a call, array access, condition, or jump across a Store.
+fn sx_complete(im,f,points,first,last) {
+    if last-first<10 || last-first>52 || last+1>=f["size"] { return null; }
+    let h=il_read(im,f,first,first+3);
+    if h[0][0]!=1 || h[0][1]>=f["locals"] || h[1][0]>1 ||
+        h[2][0]!=7 || !has(["<","<=",">",">=","==","!="],h[2][1]) ||
+        h[3]!=[13,last+1] { return null; }
+    let v=h[1][1];
+    if h[1][0]==0 {
+        if kind(v)!="int" || v< -536870911 || v>536870911 { return null; }
+    } else if v>=f["locals"] { return null; }
+    let k=first+1;
+    while k<=first+4 { if has(points,text(k)) { return null; }k=k+1; }
+    let p=sx_parse(im,f,points,first+4,last);
+    if p==null || p["end"]!=last { return null; }
+    put(p["slots"],text(h[0][1]),h[0][1]);
+    if h[1][0]==1 { put(p["slots"],text(v),v); }
+    put(p,"test",h);put(p,"end",last+1);put(p,"ticks",last+1-first);
+    if p["reserve"]<2 { put(p,"reserve",2); }
+    return p;
+}
+fn sx_find(im,f,points,plans) {
+    let spans={};let body=f["code"];let n=f["size"];let last=8;let scanned=0;
+    if n>1024 || f["locals"]>256 || im["instructions"]>4096 { return spans; }
+    while last<n && scanned<1024 && size(spans)<16 {
+        if byte(body,5*last)==12 {
+            let first=unpack(body,5*last+1,4);
+            if last-first>=8 && last-first<=192 && !has(plans,text(first)) {
+                let whole=sx_complete(im,f,points,first,last);
+                if whole!=null {
+                    put(spans,text(first),whole);scanned=scanned+last-first+1;last=last+1;continue;
+                }
+                let pc=first;
+                while pc+6<=last && scanned<1024 && size(spans)<16 {
+                    let op=byte(body,5*pc);
+                    if op<=1 && !has(spans,text(pc)) && (pc==first || has(points,text(pc)) ||
+                        has([2,3,13],byte(body,5*pc-5))) {
+                        let part=sx_parse(im,f,points,pc,last);scanned=scanned+48;
+                        if part!=null { put(spans,text(pc),part);pc=part["end"];continue; }
+                    }
+                    pc=pc+1;scanned=scanned+1;
+                }
+            }
+        }
+        last=last+1;
+    }
+    return spans;
+}
+// RAX keeps the untagged top. Save only suspended left operands,
+// using R8, RCX and XMM0..2. R9 and RDX are free for signed division.
+// Before each binary operation both inputs lie in [-2^61,2^61).
+// Addition and subtraction therefore fit in signed 64 bits. The
+// fourfold-product check validates the immediate range after each
+// operation. Multiplication also needs its own 64-bit overflow check.
+fn sx_math(d,items,miss) {
+    let code=d["code"];let h=0;let pos=0;
+    let save=["4989c0","4889c1","66480f6ec0","66480f6ec8","66480f6ed0"];
+    let restore=["4c89c0","4889c8","66480f7ec0","66480f7ec8","66480f7ed0"];
+    while pos<size(items) {
+        let item=items[pos];pos=pos+1;let op=item[0];let v=item[1];
+        if op==0 && h>0 && pos<size(items) && items[pos][0]==7 {
+            let action=items[pos][1];
+            if action=="/" || action=="%" {
+                if cd_emit(code,action,v,true) { pos=pos+1;continue; }
+            } else {
+                if action=="*" {
+                    if v>= -128 && v<=127 { append(code,unhex("486bc0")+pack(v&255,1)); }
+                    else { append(code,unhex("4869c0")+pack(v,4)); }
+                    il_jump(d,"0f80",miss);
+                } else {
+                    append(code,unhex(if action=="+" { "4805" }else{ "482d" })+pack(v,4));
+                }
+                append(code,unhex("486bd004"));il_jump(d,"0f80",miss);
+                pos=pos+1;continue;
+            }
+        }
+        if op==0 || op==1 {
+            if h>0 { append(code,unhex(save[h-1])); }
+            if op==0 { append(code,unhex("48c7c0")+pack(v,4)); }
+            else { nc_slot(code,"498b",0,v);append(code,unhex("48c1f802")); }
+            h=h+1;continue;
+        }
+        h=h-1;append(code,unhex("4989c1"+restore[h-1]));
+        if v=="/" || v=="%" {
+            append(code,unhex("4d85c9"));il_jump(d,"0f84",miss);
+            append(code,unhex("489949f7f9"));
+            // The dividend exceeds the native minimum.
+            // A remainder has magnitude no greater than the dividend.
+            if v=="%" { append(code,unhex("4889d0"));continue; }
+        } else {
+            append(code,unhex({"+":"4c01c8","-":"4c29c8","*":"490fafc1"}[v]));
+            if v=="*" { il_jump(d,"0f80",miss); }
+        }
+        append(code,unhex("486bd004"));il_jump(d,"0f80",miss);
+    }
+    require(h==1,"spans: arithmetic depth");append(code,unhex("48c1e002"));
+}
+// Stage tagged results only in a checked, unused part of the operand
+// stack. Until commit the live stack, locals, owners and fuel are
+// unchanged. On any miss, the original code starts at the first load.
+// An internal arithmetic value need not have a tagged representation.
+// Keep it unboxed only along a left-associated chain ending in a
+// variable divisor. No intermediate has an owner or a further use.
+// Every source operation still checks signed 64-bit overflow. The final
+// value must fit an immediate before it can reach a staged slot.
+fn zg_chain(items) {
+    let n=size(items);
+    if n<5 || n%2!=1 || items[n-2][0]!=1 || items[n-1][0]!=7 ||
+        !has(["/","%"],items[n-1][1]) { return false; }
+    let j=1;while j<n-2 {
+        if items[j][0]>1 || items[j+1][0]!=7 || !has(["+","-","*"],items[j+1][1]) { return false; }
+        j=j+2;
+    }
+    return true;
+}
+fn zg_intermediate(d,items,retry) {
+    let code=d["code"];let n=size(items);let pos=1;let none={};
+    zg_read(code,items[0],none);
+    while pos<n-2 {
+        zg_right(code,items[pos+1][1],items[pos],none,-1);
+        il_jump(d,"0f80",retry);pos=pos+2;
+    }
+    nc_slot(code,"4d8b",1,items[n-2][1]);
+    append(code,unhex("49c1f902"));il_jump(d,"0f84",retry);
+    // CMP v,1 sets OF for INT64_MIN alone. The ordinary path handles
+    // this value for both division and remainder, including divisor -1.
+    append(code,unhex("4883f801"));il_jump(d,"0f80",retry);
+    append(code,unhex("489949f7f9"));
+    if items[n-1][1]=="%" { append(code,unhex("4889d0")); }
+    else { append(code,unhex("486bd004"));il_jump(d,"0f80",retry); }
+    append(code,unhex("48c1e002"));
+}
+fn sx_emit(d,f,p,local) {
+    let code=buffer(0);let slow=[];let work={"code":code,"loops":d["loops"],
+        "start":d["start"]+size(d["code"]),"sysv":d["sysv"]};
+    il_frame(work,f,p,slow);
+    let outputs=sorted(keys(p["writes"]));
+    for key in outputs {
+        if !has(p["slots"],key) {
+            // A fresh destination may be null. An existing one must
+            // be an immediate integer. Other owners need ordinary Drop.
+            nc_slot(code,"498b",0,p["writes"][key]);
+            append(code,unhex("4885c0740b83e0033c03"));il_jump(work,"0f85",slow);
+        }
+    }
+    let chains=0;for item in p["groups"] { if zg_chain(item[1]) { chains=chains+1; } }
+    if chains>0 {
+        // Even an ordinary evaluation of an isolated chain needs at most
+        // two live temporary handles. Require that much unused capacity
+        // in the current host table. Do not assume growth or a free list.
+        il_rel(work,"488b05",work["loops"]["state"]+8);
+        append(code,unhex("4883c002"));
+        il_rel(work,"483b05",work["loops"]["state"]+16);il_jump(work,"0f87",slow);
+    }
+    il_state(work,"4c8b15",7);let header=size(code);let retry=[];let exit1=[];
+    let whole=has(p,"test");
+    // The saved balance is the value at the beginning of this iteration.
+    // A short balance or an arithmetic miss must execute the ordinary
+    // header, starting at the last successfully committed iteration.
+    append(code,unhex("4983fa")+pack(p["ticks"],1));il_jump(work,"0f82",retry);
+    if whole {
+        let h=p["test"];nc_slot(code,"498b",0,h[0][1]);
+        il_op(code,h[1],"483d","493b83");il_jump(work,il_false(h[2][1]),exit1);
+    }
+    let slot=f["locals"];
+    for item in p["groups"] {
+        if zg_chain(item[1]) { zg_intermediate(work,item[1],retry); }
+        else { sx_math(work,item[1],retry); }
+        append(code,unhex("4883c803"));nc_slot(code,"4989",0,slot);slot=slot+1;
+    }
+    for key in outputs {
+        nc_slot(code,"498b",0,p["latest"][key]);nc_slot(code,"4989",0,p["writes"][key]);
+    }
+    append(code,unhex("4983ea")+pack(p["ticks"],1));
+    if whole {
+        append(code,unhex("e900000000"));dx_fix(code,size(code)-4,header);
+        il_patch(work,exit1);append(code,unhex("4983ea04"));
+    }
+    il_state(work,"4c8915",7);append(code,unhex("e900000000"));let success=size(code)-4;
+    il_patch(work,retry);
+    if whole { il_state(work,"4c8915",7); }
+    il_patch(work,slow);
+    let len=size(code);
+    if (whole && d["loop_count"]>=512) || len>1024 || d["loop_bytes"]+len>523264 { return false; }
+    append(d["code"],bytes(code));put(d,"loop_bytes",d["loop_bytes"]+len);
+    push(local,[size(d["code"])-len+success,p["end"]]);
+    let stats=get(d,"reductions",{});
+    if chains>0 { put(stats,"unboxed",get(stats,"unboxed",0)+chains); }
+    if has(p,"bounded_retry") {
+        // Two physical back edges, one source loop. Keep the two byte
+        // and loop charges. Report the source assignments only once.
+        put(d,"loop_count",d["loop_count"]+1);
+        put(stats,"bounded_retry",get(stats,"bounded_retry",0)+1);put(d,"reductions",stats);return true;
+    }
+    put(stats,"straight",get(stats,"straight",0)+1);
+    if whole {
+        put(d,"loop_count",d["loop_count"]+1);put(stats,"straight_loops",get(stats,"straight_loops",0)+1);
+    }
+    put(stats,"assignments",get(stats,"assignments",0)+size(p["groups"]));put(d,"reductions",stats);
+    return true;
+}
+// Tests inspect generated bytes and data flow without executing the code.
+// Derive a bounded register loop from a fully covered assignment group.
+// Bounds below are inclusive magnitudes. The final assignment advances
+// the index by one towards a fixed exclusive limit. All other reads see
+// either the previous iteration's slot or a specific preceding result.
+fn zg_additive(group) {
+    let e=group[1];if size(e)<3 || e[0]!=[1,group[0]] { return false; }
+    let height=0;
+    for item in e {
+        if item[0]==7 {
+            height=height-1;if height==1 && !has(["+","-"],item[1]) { return false; }
+        } else { height=height+1; }
+    }
+    return true;
+}
+// Bound an integer reciprocal by the proven maximum dividend. For
+// M=floor(2^s/k)+1 and error=M*k-2^s the guard implies |x|*error<2^s.
+// Thus the approximation changes |x|/k by strictly less than 1/k.
+// Negative exact multiples round down once, then the sign bit corrects
+// them as well as nonmultiples. No wide multiply is needed on this path.
+fn zk_ratio(k,bound) {
+    if k<3 || k>536870911 || (k&(k-1))==0 || bound<0 { return null; }
+    let limit=4294967295;
+    if bound>2147483648 { limit=9223372036854775807/bound; }
+    let shift=32;let q=k;
+    while q>=256 { q=q>>8;shift=shift+8; }
+    while q>=2 { q=q>>1;shift=shift+1; }
+    let scale=1<<shift;let result=null;
+    while scale>1 {
+        let m=scale/k+1;
+        if m<=limit {
+            let error=k-scale%k;
+            if bound>(scale-1)/error { break; }
+            result=[m,shift];
+            if m<=2147483647 { break; }
+        }
+        shift=shift-1;scale=scale>>1;
+    }
+    return result;
+}
+fn zk_emit(code,op,k,pair,lend) {
+    let m=pair[0];
+    if m<=2147483647 { append(code,unhex("4869d0")+pack(m,4)); }
+    else { append(code,unhex("ba")+pack(m,4)+unhex("480fafd0")); }
+    append(code,unhex("4989c149c1e93f48c1fa")+pack(pair[1],1)+unhex("4c01ca"));
+    if op=="/" {
+        if lend { append(code,unhex("4c69ca")+pack(k,4)+unhex("4c29c84989c1")); }
+        append(code,unhex("4889d0"));
+    } else {
+        if lend { append(code,unhex("4989d1")); }
+        append(code,unhex("4869d2")+pack(k,4)+unhex("4829d0"));
+    }
+}
+fn zg_width(expr,limits,divs,fast) {
+    let ix=0;
+    let stack=[];let prev=null;let max1=2305843009213693951;
+    for item in expr {
+        let k=item[1];
+        if item[0]==0 { push(stack,if k<0 { 0-k }else{ k }); }
+        else if item[0]==1 { push(stack,limits[text(k)]); }
+        else {
+            let b=pop(stack);let a=pop(stack);let magnitude=0;
+            if k=="+" || k=="-" { magnitude=a+b; }
+            else if k=="*" {
+                require(b==0 || a<=max1/b,"bounded: product");magnitude=a*b;
+            } else {
+                if prev[0]==0 {
+                    require(prev[1]>0,"bounded: constant divisor");
+                    let ratio=zk_ratio(b,a);
+                    if ratio!=null { put(fast,text(ix),ratio); }
+                    if k=="/" { magnitude=a/b; }else{ magnitude=b-1; }
+                } else {
+                    require(prev[0]==1 && has(divs,text(prev[1])),"bounded: divisor");
+                    if k=="/" { magnitude=a; }else{ magnitude=b-1; }
+                }
+            }
+            require(magnitude<=max1,"bounded: intermediate");push(stack,magnitude);
+        }
+        prev=item;ix=ix+1;
+    }
+    return stack[0];
+}
+// The previous compact division can also supply the other result.
+// A negative length requests that result in R9. A positive length
+// reuses q*k in RDX. Compare operands by staged slot identity, and
+// do not chain uses through an expression which might skip division.
+fn zk_reuse(groups,fast,n,i) {
+    if !i { return 0; }
+    let prev=groups[i-1][1];let next=groups[i][1];let len=size(prev);
+    if len<3 || size(next)<len || !has(fast[i-1],text(len-1)) { return 0; }
+    let amount=0;
+    if prev[len-1]==[7,"%"] && next[len-1]==[7,"-"] && next[len-2]==[1,n+i-1] {
+        amount=len;
+    } else {
+        if prev[len-2]!=next[len-2] || !has(fast[i],text(len-1)) ||
+            prev[len-1]==next[len-1] { return 0; }
+        amount=0-len;
+    }
+    if len==5 && has([[7,"+"],[7,"*"]],prev[2]) && prev[2]==next[2] &&
+        prev[0]==next[1] && prev[1]==next[0] { return amount; }
+    let j=0;
+    while j<len-2 { if next[j]!=prev[j] { return 0; }j=j+1; }
+    return amount;
+}
+// Prefer the remainder in a general-purpose register when it feeds
+// a product in the very next update of the first loop-carried value.
+// The additive accumulator is independent and can live in its place.
+fn zm_assign(saved,groups,sums,reuse,n) {
+    if size(saved)<4 { return false; }
+    let swap=null;
+    for key in keys(sums) {
+        if get(saved,key,-1)==1 { swap=key; }
+    }
+    if swap==null { return false; }
+    let i=1;
+    while i+1<size(reuse) {
+        if reuse[i]<0 && saved[text(groups[i+1][0])]==0 {
+            let r=if groups[i-1][1][0-reuse[i]-1]==[7,"%"] { i-1 }else{ i };
+            let k=text(groups[r][0]);let old=saved[k];let a=groups[i+1][1];
+            if old>=2 {
+                let at=2;
+                while at<size(a) {
+                    if a[at]==[7,"*"] && a[at-1][0]!=7 && a[at-2][0]!=7 &&
+                        (a[at-1]==[1,n+r] || a[at-2]==[1,n+r]) {
+                        put(saved,k,1);put(saved,swap,old);return true;
+                    }
+                    at=at+1;
+                }
+            }
+        }
+        i=i+1;
+    }
+    return false;
+}
+fn zg_plan(f,p) {
+    let h=p["test"];let index=h[0][1];let limit=h[1];let cmp=h[2][1];let forward=cmp=="<";
+    let n=f["locals"];let groups=p["groups"];let last=size(groups)-1;
+    require(last>=1 && (forward || cmp==">") && (limit[0]==0 || !has(p["writes"],text(limit[1]))) &&
+        groups[last]==[index,[[1,index],[0,1],[7,if forward { "+" }else{ "-" }]]],"bounded: counter");
+    let divs={};let tally={};let saved={};let used=false;let peak=0;
+    let i=0;
+    while i<last {
+        let group=groups[i];let name=text(group[0]);let top=0;
+        require(group[0]!=index,"bounded: early counter write");
+        if !has(tally,name) { put(saved,name,size(saved)); }
+        put(tally,name,get(tally,name,0)+1);
+        let prev=null;
+        for ins in group[1] {
+            if ins==[1,index] { used=true; }
+            if ins[0]==7 {
+                if has(["/","%"],ins[1]) && prev[0]==1 {
+                    let slot=prev[1];let key=text(slot);
+                    require(slot<n && !has(p["writes"],key),"bounded: divisor may change");
+                    put(divs,key,slot);
+                }
+                top=top-1;
+            } else { if top>peak { peak=top; }top=top+1; }
+            prev=ins;
+        }
+        i=i+1;
+    }
+    if used { put(saved,text(index),size(saved)); }
+    require(size(saved)+peak<=8,"bounded: volatile registers");
+    let small=2147483647;let wide=1152921504606846976;
+    let limits={};let check={};let sums={};let count=536870911;
+    for key in keys(p["slots"]) {
+        let test=if has(p["writes"],key) || has(divs,key) || limit==[1,p["slots"][key]] { small }else{ 536870911 };
+        put(check,key,test);put(limits,key,test);
+    }
+    i=0;
+    while i<last {
+        let group=groups[i];let key=text(group[0]);
+        if tally[key]==1 && zg_additive(group) {
+            put(sums,key,true);put(limits,key,wide);
+        }
+        i=i+1;
+    }
+    let fast=[];i=0;
+    while i<last {
+        let shortcuts={};push(fast,shortcuts);
+        put(limits,text(n+i),zg_width(groups[i][1],limits,divs,shortcuts));i=i+1;
+    }
+    for key in keys(tally) {
+        if has(check,key) {
+            let end1=limits[text(p["latest"][key])];
+            if has(sums,key) {
+                // The leftmost term is the old value. The sum of all
+                // remaining magnitudes bounds a single increment, even
+                // when another term depends on an earlier assignment.
+                let delta=end1-wide;
+                require(delta>=0,"bounded: additive bound");
+                if delta>0 && count>(wide-small)/delta { count=(wide-small)/delta; }
+            } else { require(end1<=small,"bounded: not inductive"); }
+        }
+    }
+    require(count>0,"bounded: trip count");
+    let reciprocal= -1;
+    if size(divs)==1 && size(saved)+peak<=6 { reciprocal=divs[keys(divs)[0]]; }
+    // In short loops, repeated frame loads of immutable values can be
+    // cheaper than transfers between scalar and vector registers. When
+    // more live values compete, favor those carried across the back edge.
+    if size(saved)>=4 {
+        let ordered={};let free=if reciprocal<0 { 8 }else{ 6 };
+        for live in [true,false] {
+            for group in groups {
+                let key=text(group[0]);
+                if has(saved,key) && !has(ordered,key) && has(p["slots"],key)==live {
+                    put(ordered,key,size(ordered));
+                }
+            }
+        }
+        require(size(ordered)==size(saved),"bounded: register layout");
+        for group in groups {
+            for item in group[1] {
+                if item[0]==1 && item[1]<n && size(ordered)+peak<free {
+                    let key=text(item[1]);
+                    if !has(p["writes"],key) && !has(divs,key) && !has(ordered,key) {
+                        put(ordered,key,size(ordered));
+                    }
+                }
+            }
+        }
+        saved=ordered;
+    }
+    let reuse=[];i=0;
+    while i<last {
+        let cut=if i>0 && reuse[i-1]!=0 { 0 }else{ zk_reuse(groups,fast,n,i) };
+        push(reuse,cut);i=i+1;
+    }
+    let promoted=zm_assign(saved,groups,sums,reuse,n);
+    let reg=cx_shallow(saved);
+    i=0;while i<last { put(reg,text(n+i),saved[text(groups[i][0])]);i=i+1; }
+    return {"residue":promoted,"reuse":reuse,"fast":fast,"check":check,"divs":divs,"reciprocal":reciprocal,"max":count,"reg":reg,"saved":saved,"index":index,
+        "used":used,"limit":limit,"forward":forward,"last":last};
+}
+// R8 and R10 hold the first two live locals. XMM0..5 hold further
+// locals and suspended operands. Only volatile registers are used.
+fn zg_store(code,k) {
+    if k<2 { append(code,unhex(if k==0 { "4989c0" }else{ "4989c2" })); }
+    else { append(code,unhex("66480f6e")+pack(192+8*(k-2),1)); }
+}
+fn zg_load(code,k) {
+    if k<2 { append(code,unhex(if k==0 { "4c89c0" }else{ "4c89d0" })); }
+    else { append(code,unhex("66480f7e")+pack(192+8*(k-2),1)); }
+}
+fn zg_read(code,op,reg) {
+    if op[0]==0 { append(code,unhex("48c7c0")+pack(op[1],4)); }
+    else if has(reg,text(op[1])) { zg_load(code,reg[text(op[1])]); }
+    else { nc_slot(code,"498b",0,op[1]);append(code,unhex("48c1f802")); }
+}
+// For a stable positive divisor d, let b=floor(log2 d). Compute
+// m=floor(2^(62+b)/d)+1 once, deliberately rounding strictly upwards
+// even for powers of two. The unsigned DIV has high half < d, and
+// m<=2^62+1. For each signed value |v|<2^61, |v|*d<2^(62+b).
+// Thus the approximation error is strictly below 1/d. Rounding the
+// product down then adding one for negative v implements truncation
+// towards zero, including exact negative multiples and d=1.
+// Cache m and d in XMM5 and XMM4. Keep b in CL and the iteration
+// count minus one in the high 56 bits. These stay independent.
+fn zg_reciprocal(code,plan) {
+    let k=plan["reciprocal"];
+    if k<0 { return null; }
+    append(code,unhex("4c8d41ff49c1e008"));
+    nc_slot(code,"4d8b",1,k);append(code,unhex("49c1f90266490f6ee1"));
+    append(code,unhex("490fbdc9ba0100000048d3e231c0480facd00248c1ea02"));
+    append(code,unhex("49f7f148ffc066480f6ee84c09c1"));
+}
+fn zg_quotient(code,op) {
+    // Form 4*v in the proven signed range. Taking the high word of
+    // 4*v*m avoids a double-width shift on the dependency path.
+    append(code,unhex("4989c148c1e00266480f7eea48f7ea48d3fa"));
+    append(code,unhex("4c89c848c1e83f4801d0"));
+    if op=="%" {
+        append(code,unhex("66480f7ee2480fafc24929c14c89c8"));
+    }
+}
+fn zg_right(code,op,item,reg,recip) {
+    if item==[1,recip] && (op=="%" || op=="/") { zg_quotient(code,op);return null; }
+    if item[0]==0 {
+        let v=item[1];
+        if op=="/" || op=="%" { require(cd_emit(code,op,v,true),"bounded: fixed divisor"); }
+        else if op=="*" {
+            if v>= -128 && v<=127 { append(code,unhex("486bc0")+pack(v&255,1)); }
+            else { append(code,unhex("4869c0")+pack(v,4)); }
+        } else { append(code,unhex(if op=="+" { "4805" }else{ "482d" })+pack(v,4)); }
+        return null;
+    }
+    let r=1;
+    if item[0]==1 {
+        let k=get(reg,text(item[1]),-1);
+        if k<0 { nc_slot(code,"4d8b",1,item[1]);append(code,unhex("49c1f902")); }
+        else if k==0 { r=0; }
+        else if k==1 { r=2; }
+        else { append(code,unhex("66490f7e")+pack(193+8*(k-2),1)); }
+    }
+    if op=="%" || op=="/" {
+        require(item[0]==1 && r==1,"bounded: stable divisor");
+        append(code,unhex("489949f7f9"));if op=="%" { append(code,unhex("4889d0")); }
+    } else if op=="*" { append(code,unhex("490faf")+pack(192+r,1)); }
+    else { append(code,unhex(if op=="+" { "4c01" }else{ "4c29" })+pack(192+8*r,1)); }
+}
+fn zm_order(expr) {
+    // For a+(b*c), compute b*c first and then add a directly.
+    // The two interior operations and their value bounds do not
+    // change. Operands are immutable staged slots or literals.
+    if size(expr)>=5 && expr[0][0]!=7 && expr[1][0]!=7 && expr[2][0]!=7 &&
+        expr[3][0]==7 && has(["+","-","*"],expr[3][1]) &&
+        has([[7,"+"],[7,"*"]],expr[4]) {
+        return [expr[1],expr[2],expr[3],expr[0]]+slice(expr,4,size(expr));
+    }
+    return expr;
+}
+fn zg_body(code,p,plan) {
+    let reg=plan["reg"];let base=size(plan["saved"]);let i=0;let held= -1;
+    while i<plan["last"] {
+        let group=p["groups"][i];let expr=group[1];let pos=0;let height=0;
+        let cut=plan["reuse"][i];
+        if cut>0 { append(code,unhex("4889d0"));height=1;pos=cut; }
+        if cut<0 { append(code,unhex("4c89c8"));height=1;pos=0-cut; }
+        if !cut { expr=zm_order(expr); }
+        if !cut && base>=4 && held>=0 && size(expr)==3 && expr[1][0]==1 && get(reg,text(expr[1][1]),-1)==held &&
+            has(["+","*"],expr[2][1]) {
+            // No control transfer or conversion is observable in this
+            // proven arithmetic block. The previous value is still in RAX.
+            expr=[expr[1],expr[0],expr[2]];
+        }
+        while pos<size(expr) {
+            let item=expr[pos];pos=pos+1;
+            if item[0]==7 {
+                height=height-1;append(code,unhex("4989c1"));zg_load(code,base+height-1);
+                zg_right(code,item[1],[7,0],reg,plan["reciprocal"]);
+            } else if height>0 && pos<size(expr) && expr[pos][0]==7 {
+                let ratio=get(plan["fast"][i],text(pos),null);
+                if ratio==null { zg_right(code,expr[pos][1],item,reg,plan["reciprocal"]); }
+                else {
+                    require(item[0]==0 && has(["%","/"],expr[pos][1]),"division: selected operand");
+                    let lend=pos+1==size(expr) && i+1<plan["last"] && plan["reuse"][i+1]<0;
+                    zk_emit(code,expr[pos][1],item[1],ratio,lend);
+                }
+                pos=pos+1;
+            } else {
+                if height>0 { zg_store(code,base+height-1); }
+                if pos>1 || item[0]!=1 || held<0 || get(reg,text(item[1]),-1)!=held {
+                    zg_read(code,item,reg);
+                }
+                height=height+1;
+            }
+        }
+        require(height==1,"bounded: expression height");
+        held=reg[text(group[0])];zg_store(code,held);i=i+1;
+    }
+    if plan["used"] {
+        let k=reg[text(plan["index"])];
+        zg_load(code,k);append(code,unhex(if plan["forward"] { "48ffc0" }else{ "48ffc8" }));zg_store(code,k);
+    }
+}
+// Consecutive terms of a bounded affine recurrence. Recognize data
+// dependencies rather than names or particular parameter values.
+// The scalar body stays in place for the tail and every other input.
+fn zj_series(f,p,plan) {
+    if plan["last"]!=2 || size(plan["saved"])!=2 || plan["used"] || plan["reciprocal"]<0 { return null; }
+    let groups=p["groups"];let x=groups[0][0];let s=groups[1][0];
+    let e=groups[0][1];let a=groups[1][1];
+    if x==s || size(e)!=7 || e[0]!=[1,x] || e[2]!=[7,"*"] || e[4]!=[7,"+"] ||
+        e[5]!=[1,plan["reciprocal"]] || e[6]!=[7,"%"] || size(a)!=3 || a[0]!=[1,s] ||
+        a[1]!=[1,f["locals"]] || !has([[7,"+"],[7,"-"]],a[2]) ||
+        plan["saved"][text(x)]!=0 || plan["saved"][text(s)]!=1 { return null; }
+    for arg in [e[1],e[3]] {
+        if arg[0]==0 { if arg[1]<0 { return null; } }
+        else if arg[0]!=1 || arg[1]>=f["locals"] || has(p["writes"],text(arg[1])) { return null; }
+    }
+    return [e[1],e[3],a[2][1]];
+}
+// The ordinary multiplier is m=floor(S/d)+1 for S=2^(62+b).
+// RDX holds S%d immediately after the invariant DIV. Derive the
+// strictly larger approximation to 2*S/d as an unsigned word using
+// 2*m-1 when 2*(S%d)<d and 2*m otherwise. None of x, the coefficients
+// or d exceed 2^31-1. Each x*a+c fits below 2^62 and its double
+// fits below 2^63. Thus u*d<2*S and the high product gives floor(u/d).
+fn zj_prepare(code,n) {
+    append(code,unhex("4801c04801d24c39ca4883d800"));
+    nc_slot(code,"4989",0,n);nc_slot(code,"4d89",1,n+1);
+}
+fn zj_four(d,n,series) {
+    let code=d["code"];let tail=[];
+    // RCX packs (count-1) and the shift. Leave one to four real
+    // iterations to the scalar body, including an exact multiple of 4.
+    append(code,unhex("4881f900100000"));il_jump(d,"0f82",tail);
+    // For x<=0 and c<=0 evaluate the same recurrence with both
+    // magnitudes positive. The signed remainder is odd in its dividend.
+    // The initial sum, all terms and the result stay far from INT64_MIN.
+    append(code,unhex("4c89c248c1fa3f"));
+    let i=0;
+    while i<2 {
+        zg_read(code,series[i],{});
+        if i==1 { append(code,unhex("4831d04829d0")); }
+        if i==1 || series[i][0]==1 { append(code,unhex("4885c0"));il_jump(d,"0f88",tail); }
+        nc_slot(code,"4989",0,n+2+i);i=i+1;
+    }
+    let reflect=unhex("4931d04929d04931d24929d2");
+    append(code,unhex("66480f6eda")+reflect);
+    // Produce the four pairs (a_j,c_j) that map the last term of the
+    // previous group to its j-th successor. All arithmetic is exact.
+    // Fill the next three pairs from their predecessors. The pointer
+    // starts at pair one and stops at the address of pair four. All
+    // paths below restore R11 before the scalar tail uses the locals.
+    let origin=n;
+    if origin>9 { nc_slot(code,"4d8d",3,n);n=0; }
+    nc_slot(code,"4d8b",1,n+1);append(code,unhex("66480f6ed1"));
+    nc_slot(code,"498d",1,n+2);let fill=size(code);
+    append(code,unhex("488b01"));nc_slot(code,"490faf",0,n+2);
+    append(code,unhex("31d249f7f148895110488b4108"));
+    nc_slot(code,"490faf",0,n+2);nc_slot(code,"4903",0,n+3);
+    append(code,unhex("31d249f7f1488951184883c110"));
+    nc_slot(code,"498d",0,n+8);append(code,unhex("4839c172"));
+    let skip=size(code)+1-fill;require(skip>0 && skip<=128,"affine: fill distance");
+    append(code,pack(256-skip,1)+unhex("66480f7ed1"));
+    let head=size(code);i=0;
+    while i<4 {
+        append(code,unhex("4c89c0"));nc_slot(code,"490faf",0,n+2+i*2);nc_slot(code,"4903",0,n+3+i*2);
+        append(code,unhex("4989c14801c0"));nc_slot(code,"49f7",4,n);
+        append(code,unhex("48d3ea"));nc_slot(code,"490faf",2,n+1);
+        append(code,unhex("4929d1"+(if series[2]=="+" { "4d01ca" }else{ "4d29ca" })));i=i+1;
+    }
+    append(code,unhex("4d89c84881e9000400004881f9000400000f8300000000"));
+    dx_fix(code,size(code)-4,head);append(code,unhex("66480f7eda")+reflect);
+    if origin>9 {
+        if origin<16 { append(code,unhex("4983eb")+pack(8*origin,1)); }
+        else { append(code,unhex("4981eb")+pack(8*origin,4)); }
+    }
+    il_patch(d,tail);
+}
+fn zg_emit(d,f,p,local) {
+    return zj_select(d,f,p,local,true);
+}
+fn zj_select(d,f,p,local,enable) {
+    if !has(p,"test") || d["loop_count"]>=511 { return false; }
+    let maybe=attempt zg_plan(f,p);if !maybe["ok"] { return false; }
+    let plan=maybe["value"];let code=buffer(0);let slow=[];
+    let series=if enable && d["loop_count"]<509 { zj_series(f,p,plan) }else{ null };
+    let work={"code":code,"loops":d["loops"],"start":d["start"]+size(d["code"]),"sysv":d["sysv"]};
+    let frame=p;
+    if series!=null {
+        frame=cx_shallow(p);put(frame,"scratch",10);put(frame,"reserve",10);
+    }
+    il_frame(work,f,frame,slow);
+    for key in sorted(keys(p["writes"])) {
+        if !has(p["slots"],key) {
+            nc_slot(code,"498b",0,p["writes"][key]);
+            append(code,unhex("4885c0740b83e0033c03"));il_jump(work,"0f85",slow);
+        }
+    }
+    // Reads and the positive divisor test leave EDX untouched.
+    // Keep the second endpoint until the checked magnitude changes.
+    let marker= -1;
+    for key in sorted(keys(p["slots"])) {
+        let max1=plan["check"][key];zg_read(code,[1,p["slots"][key]],{});
+        if has(plan["divs"],key) {
+            append(code,unhex("48ffc8483d")+pack(max1-1,4));
+        } else {
+            append(code,unhex("4805")+pack(max1,4));
+            if marker!=max1 { append(code,unhex("ba")+pack(2*max1,4));marker=max1; }
+            append(code,unhex("4839d0"));
+        }
+        il_jump(work,"0f87",slow);
+    }
+    // The difference fits in a signed word. The unsigned range test
+    // admits only 1..max iterations. Zero and all misses resume at the
+    // ordinary header with all slots and the tick balance unchanged.
+    zg_read(code,[1,plan["index"]],{});append(code,unhex("4889c1"));
+    zg_read(code,plan["limit"],{});
+    append(code,unhex(if plan["forward"] { "4829c84889c1" }else{ "4829c1" }));
+    append(code,unhex("488d41ff483d")+pack(plan["max"]-1,4));il_jump(work,"0f87",slow);
+    append(code,unhex("486bc1")+pack(p["ticks"],1)+unhex("4883c004"));
+    il_state(work,"488b15",7);append(code,unhex("4829c2"));il_jump(work,"0f82",slow);
+    // From here every intermediate fits, every divisor is positive and
+    // no call, allocation or exit other than the counted edge is possible.
+    il_state(work,"488915",7);
+    zg_reciprocal(code,plan);let saved=plan["saved"];
+    if series!=null { zj_prepare(code,f["locals"]); }
+    for key in sorted(keys(saved)) {
+        if has(p["slots"],key) {
+            zg_read(code,[1,p["slots"][key]],{});zg_store(code,saved[key]);
+        }
+    }
+    if series!=null { zj_four(work,f["locals"],series); }
+    let head=size(code);zg_body(code,p,plan);
+    if plan["reciprocal"]>=0 { append(code,unhex("4881e9000100000f8300000000")); }
+    else { append(code,unhex("48ffc90f8500000000")); }
+    dx_fix(code,size(code)-4,head);
+    for key in sorted(keys(p["writes"])) {
+        if p["writes"][key]==plan["index"] { zg_read(code,plan["limit"],{}); }
+        else { zg_load(code,saved[key]); }
+        append(code,unhex("48c1e0024883c803"));nc_slot(code,"4989",0,p["writes"][key]);
+    }
+    append(code,unhex("e900000000"));il_patch(work,slow);let len=size(code);
+    if len>1024 || d["loop_bytes"]+len>522240 {
+        if series!=null { return zj_select(d,f,p,local,false); }
+        return false;
+    }
+    append(d["code"],bytes(code));put(d,"loop_bytes",d["loop_bytes"]+len);
+    push(local,[size(d["code"])-4,p["end"]]);put(d,"loop_count",d["loop_count"]+1);
+    let stats=get(d,"reductions",{});
+    if series!=null {
+        put(d,"loop_count",d["loop_count"]+2);put(stats,"affine",get(stats,"affine",0)+1);
+    }
+    if plan["residue"] { put(stats,"residue_reg",get(stats,"residue_reg",0)+1); }
+    let skipped=0;let total=0;
+    for cut in plan["reuse"] {
+        if cut>0 { put(stats,"multiple",get(stats,"multiple",0)+1); }
+        if cut<0 { skipped=skipped+1; }
+    }
+    for choices in plan["fast"] { total=total+size(choices); }
+    if skipped { put(stats,"shared_division",get(stats,"shared_division",0)+skipped); }
+    if total>skipped { put(stats,"compact_division",get(stats,"compact_division",0)+total-skipped); }
+    if plan["reciprocal"]>=0 { put(stats,"reciprocal",get(stats,"reciprocal",0)+1); }
+    for key in ["straight","straight_loops","bounded"] { put(stats,key,get(stats,key,0)+1); }
+    put(stats,"assignments",get(stats,"assignments",0)+size(p["groups"]));put(d,"reductions",stats);
+    // A failed entry proof pays no ticks. Preserve the earlier checked
+    // path for wider inputs and tight budgets if that path also fits.
+    let fallback=cx_shallow(p);put(fallback,"bounded_retry",true);
+    sx_emit(d,f,fallback,local);return true;
+}
+
+fn sx_sample(cmp,body) {
+    let src="fn main(args){let a=1;let b=2;let n=5;let i=0;let s=0;while i"+cmp+"n {"+body+"}return s;}";
+    return ti_load(dk_image(src));
+}
+fn sx_target(linux,n,count) {
+    return {"code":buffer(0),"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+        "sysv":linux,"start":65536,"loop_count":count,"loop_bytes":n};
+}
+// Exercise both alternatives and every guard that determines the
+// counted loop. The ordinary checked emitter has its own branch tests.
+fn zg_example(cmp,body) {
+    let im=sx_sample(cmp,body);let f=im["functions"][0];let pc=10;
+    while pc<f["size"] && byte(f["code"],pc*5)!=12 { pc=pc+1; }
+    require(pc<f["size"] && unpack(f["code"],pc*5+1,4)==10,"bounded: test back edge");
+    let p=sx_complete(im,f,vp_targets(f),10,pc);
+    require(p!=null,"bounded: test group");return [f,p];
+}
+// Selection, stack capacity, local branches and the two independent
+// size ceilings must all hold for both supported calling conventions.
+// Check signed rounding on both sides of a multiple and at the
+// actual magnitude bound. The reviewer below uses division, not MUL.
+// Verify that the index refers to a staged result and that the swap
+// changes the physical register only, including subsequent uses.
+fn zm_self() {
+    let promoted=0;let stayed=0;let trials=0;let moves=0;let ignored=0;
+    for row in [
+        ["let r=a%19;let q=a/19;a=(q+r*13)%b;s=s+r+q;",true],
+        ["let q=a/19;let r=a%19;a=(r*13+q)%b;s=s+q+r;",true],
+        ["let r=(a+3)%31;let q=(3+a)/31;a=(q+13*r)%b;s=s+q-r;",true],
+        ["let r=a%19;let q=a/19;a=(q+r)%b;s=s+r+q;",false],
+        ["let r=a%19;let q=a/19;a=(r+q*13)%b;s=s+r+q;",false],
+        ["let r=a%19;let q=(a+1)/19;a=(q+r*13)%b;s=s+r+q;",false],
+        ["let r=a%19;let q=a/19;a=(q+r*13)%b;s=q+r;",false]
+    ] {
+        let ex=zg_example("<",row[0]+"i=i+1;");let f=ex[0];let p=ex[1];
+        let plan=zg_plan(f,p);let saved=plan["saved"];
+        require(plan["residue"]==row[1] && saved["1"]==0,"residue: preference");
+        let occupied={};let i=0;
+        for group in p["groups"] {
+            if i>=plan["last"] { break; }
+            let k=saved[text(group[0])];
+            require(plan["reg"][text(f["locals"]+i)]==k && !has(occupied,text(k)) &&
+                k>=0 && k<6,"residue: aliases");
+            put(occupied,text(k),true);i=i+1;
+        }
+        if row[1] {
+            let j=if p["groups"][0][1][-1]==[7,"%"] {0}else{1};
+            require(saved[text(p["groups"][j][0])]==1 && saved["5"]>=2,"residue: swapped slots");
+            promoted=promoted+1;
+        } else { stayed=stayed+1; }
+        for linux in [true,false] {
+            let d=sx_target(linux,0,0);let links=[];
+            require(zg_emit(d,f,p,links) && size(links)==2 &&
+                get(d["reductions"],"residue_reg",0)==(if row[1] {1}else{0}),"residue: lowering");
+            trials=trials+1;
+        }
+    }
+    for inner in ["+","-","*","/","%"] {
+        for outer in ["+","-","*","/","%"] {
+            let expr=[[1,1],[1,2],[0,7],[7,inner],[7,outer],[0,5],[7,"%"]];
+            let ok=has(["+","-","*"],inner) && has(["+","*"],outer);
+            let result=zm_order(expr);
+            if ok {
+                require(result==[[1,2],[0,7],[7,inner],[1,1],[7,outer],[0,5],[7,"%"]],"order: postfix");
+                moves=moves+1;
+            } else { require(result==expr,"order: preserve");ignored=ignored+1; }
+        }
+    }
+    return {"promoted":promoted,"stayed":stayed,"emitted":trials,"orders":moves,"unchanged":ignored};
+}
+fn zk_self() {
+    let small=0;let large=0;let skipped=0;let values=0;let multiples=0;let pairs=0;let ignored=0;
+    for k in [3,5,7,17,19,31,37,97,137,251,739,1501,10007,65521,65537,99991,1000003,268435455,536870911] {
+        for bound in [0,536870911,2147483647,2147483648,2147485147,4294967294,4294967295,1152921504606846976] {
+            let chosen=zk_ratio(k,bound);
+            if chosen==null { skipped=skipped+1;continue; }
+            let m=chosen[0];let scale=1<<chosen[1];let error=m*k-scale;
+            require(m>0 && m<=4294967295 && error>0 && error<=k &&
+                bound<=9223372036854775807/m && bound<=(scale-1)/error,"quotient: bound");
+            if m<=2147483647 { small=small+1; }else{ large=large+1; }
+            for x in [0-bound,0-k-1,0-k,1-k,-1,0,1,k-1,k,k+1,bound] {
+                if x<0-bound || x>bound { continue; }
+                let prod=x*m;
+                let down=if prod>=0 { prod/scale }else{ -1-((0-prod-1)/scale) };
+                let q=down+(if x<0 { 1 }else{ 0 });
+                require(x/k==q && x%k==x-q*k,"quotient: rounding");values=values+1;
+            }
+        }
+    }
+    for k in [-3,0,1,2,4,16,1024,536870912] {
+        require(zk_ratio(k,100)==null,"quotient: rejected divisor");skipped=skipped+1;
+    }
+    for row in [
+        ["b=a%7;s=a-b;",3],["b=(a+3)%17;s=(3+a-b)%19;",5],
+        ["b=(a*3)%17;s=3*a-b;",5],["b=a/7;s=a%7;",-3],["b=a%97;s=a/97;",-3],
+        ["b=(a+3)/17;s=(3+a)%17;",-5],["b=(a+5)%13;s=(a+5)/13+7;",-5],
+        ["b=a%13;s=a%17;",0],["b=a%13;s=a%13;",0],["b=a/7;s=a-b;",0],
+        ["b=(a-1)%17;s=1-a-b;",0],["b=(a+b)%17;s=a+b-b;",0],
+        ["b=(a+1)%17;s=a+2-b;",0],["b=a%8;s=a/8;",0]
+    ] {
+        let ex=zg_example("<",row[0]+"i=i+1;");let f=ex[0];let p=ex[1];
+        let plan=zg_plan(f,p);
+        require(plan["reuse"]==[0,row[1]],"quotient: staged inputs");
+        for sysv in [false,true] {
+            let d=sx_target(sysv,0,0);let links=[];
+            require(zg_emit(d,f,p,links) && size(links)==2,"quotient: lowering");
+            let stats=d["reductions"];
+            require((get(stats,"multiple",0)==1)==(row[1]>0) &&
+                (get(stats,"shared_division",0)==1)==(row[1]<0),"quotient: selected result");
+            if row[1]>0 { multiples=multiples+1; }
+            else if row[1]<0 { pairs=pairs+1; }else{ ignored=ignored+1; }
+        }
+    }
+    return {"small":small,"large":large,"skipped":skipped,"values":values,
+        "multiples":multiples,"pairs":pairs,"ignored":ignored};
+}
+fn zj_self() {
+    let picked=0;let emitted=0;let edges=0;let limits=0;let ignored=0;let shorter=0;
+    for dir in [["<","i=i+1;"],[">","i=i-1;"]] {
+        for body in ["a=(a*53+1)%b;s=s+a;","a=(a*19+0)%b;s=s-a;"] {
+            let ex=zg_example(dir[0],body+dir[1]);let f=ex[0];let p=ex[1];
+            let plan=zg_plan(f,p);let match1=zj_series(f,p,plan);
+            require(match1!=null && match1[2]==p["groups"][1][1][2][1],"affine: operations");
+            picked=picked+1;
+            for sysv in [false,true] {
+                let d=sx_target(sysv,0,0);let exits=[];
+                require(zg_emit(d,f,p,exits),"affine: select");
+                let stats=d["reductions"];let raw=bytes(d["code"]);let len=size(raw);
+                let end1=exits[0][0]+4;
+                require(size(exits)==2 && end1<=1024 && len-end1<=1024 &&
+                    d["loop_count"]==4 && d["loop_bytes"]==len && stats["affine"]==1 &&
+                    stats["assignments"]==3 && stats["bounded_retry"]==1 && stats["reciprocal"]==1 &&
+                    exits[0][1]==p["end"] && exits[1]==[len-11,p["end"]] &&
+                    find(raw,unhex("48c1e8034883e80a0f82"),0)>0,"affine: capacity and counters");
+                emitted=emitted+1;
+                let guard=find(raw,unhex("4881f9001000000f82"),0)+7;
+                let fill=find(raw,unhex("4839c172"),guard)+3;
+                let block=find(raw,unhex("4881e9000400004881f9000400000f83"),fill)+14;
+                let single=find(raw,unhex("4881e9000100000f83"),block)+7;
+                let target=fill+2+byte(raw,fill+1)-256;let first=lck_rel(raw,block,6);
+                let tail1=lck_rel(raw,guard,6);
+                require(guard>7 && guard<target && target<fill && fill<first && first<block &&
+                    block<tail1 && tail1==lck_rel(raw,single,6) && tail1<single && single<end1 &&
+                    find(raw,unhex("488b01"),target)==target && find(raw,unhex("4c89c0"),first)==first,
+                    "affine: coefficient, group and scalar branches");
+                edges=edges+4;
+                let cap=522240-end1;let exact=sx_target(sysv,cap,508);let both=[];
+                require(zg_emit(exact,f,p,both) && both==exits && bytes(exact["code"])==raw &&
+                    exact["loop_count"]==512 && exact["loop_bytes"]==cap+len,"affine: exact");
+                limits=limits+1;
+                for pair in [[cap+1,508],[cap,509],[cap,510]] {
+                    let alt=sx_target(sysv,pair[0],pair[1]);let links=[];
+                    require(zg_emit(alt,f,p,links) && size(links)==2 &&
+                        !has(alt["reductions"],"affine") && alt["loop_count"]==pair[1]+2 &&
+                        alt["loop_bytes"]==pair[0]+size(alt["code"]) && size(alt["code"])<len,
+                        "affine: scalar fallback");
+                    shorter=shorter+1;
+                }
+                for pair in [[522240,508],[0,511]] {
+                    let alt=sx_target(sysv,pair[0],pair[1]);let links=[];
+                    require(!zg_emit(alt,f,p,links) && !size(links) && !size(alt["code"]) &&
+                        !has(alt,"reductions") && alt["loop_count"]==pair[1] &&
+                        alt["loop_bytes"]==pair[0],"affine: no space");
+                    limits=limits+1;
+                }
+            }
+        }
+        for body in [
+            "a=(a*13+1)%b;s=s+a+i;","a=(a*13+i)%b;s=s+a;","a=(a*13+1)%19;s=s+a;",
+            "a=(a*1+0)/b;s=s+a;","a=(a*13-1)%b;s=s+a;","a=(a*13+1)%b;s=s-a-1;",
+            "a=(a*13+1)%b;s=s+1;","a=(a*13+1)%b;a=a%23;s=s+a;"
+        ] {
+            let ex=zg_example(dir[0],body+dir[1]);
+            let p=ex[1];let f=ex[0];let plan=zg_plan(f,p);
+            require(zj_series(f,p,plan)==null,"affine: guard");ignored=ignored+1;
+        }
+    }
+    return {"picked":picked,"emitted":emitted,"edges":edges,"limits":limits,"fallback":shorter,"ignored":ignored};
+}
+fn zg_self() {
+    let picked=0;let emitted=0;let ends=0;let limits=0;let divisors=0;
+    let chains=0;let skipped=0;let transitions=0;let regcases=0;
+    for dir in [["<","i=i+1;"],[">","i=i-1;"]] {
+        for test1 in [
+            ["a=(a*53+1)%b;s=s+a;",true,true],
+            ["a=(a*53-1)%b;s=s-a;",true,true],
+            ["a=(a*53+1)%4093;s=s+a;",false,false],
+            ["a=(a*17+i)%257;b=(b*19+a)%65521;s=s+a-b;",false,false],
+            ["a=(a+b)/2;s=s+a;",false,false],
+            ["a=(a*17+3)%b;a=a%65521;s=s+a;",true,true],
+            ["a=(a*73+3)%65521;b=(b*3+a)/4;s=s+b;",false,false],
+            ["a=(a*7+3)%4093;s=s+(a/7)*(a/23);",false,false]
+        ] {
+            let example=zg_example(dir[0],test1[0]+dir[1]);let f=example[0];let p=example[1];
+            let g=zg_plan(f,p);
+            require(g["index"]==4 && g["forward"]==(dir[0]=="<") && g["limit"]==[1,3] &&
+                g["max"]>0 && g["max"]<=536870911 && (g["reciprocal"]>=0)==test1[1],
+                "bounded: selected proof");
+            let used={};
+            for key in keys(g["saved"]) {
+                let k=g["saved"][key];
+                require(k>=0 && k<(if test1[1] {6}else{8}) && !has(used,text(k)),"bounded: overlap");
+                put(used,text(k),true);
+            }
+            picked=picked+1;
+            if test1[1] { divisors=divisors+1; }
+            if test1[2] { chains=chains+1; }
+            for sysv in [false,true] {
+                let d=sx_target(sysv,0,0);let exits=[];
+                require(zj_select(d,f,p,exits,false),"bounded: emission");
+                let stats=d["reductions"];let raw=bytes(d["code"]);let len=size(raw);
+                require(d["loop_count"]==2 && d["loop_bytes"]==len && size(exits)==2 &&
+                    stats["straight"]==1 && stats["straight_loops"]==1 && stats["bounded"]==1 &&
+                    stats["bounded_retry"]==1 && stats["assignments"]==size(p["groups"]) &&
+                    (get(stats,"reciprocal",0)==1)==test1[1] && (get(stats,"unboxed",0)==1)==test1[2],
+                    "bounded: two alternatives");
+                let end1=exits[0][0]+4;let cost=find(raw,unhex("486bc1")+pack(p["ticks"],1)+unhex("4883c004"),0);
+                require(cost>0 && end1<=1024 && len-end1<=1024 && exits[0][1]==p["end"] &&
+                    exits[1]==[len-11,p["end"]] && byte(raw,end1-5)==233 &&
+                    lck_rel(raw,cost+8,7)+65536==4280 && lck_rel(raw,cost+18,6)==end1 &&
+                    lck_rel(raw,cost+24,7)+65536==4280,"bounded: guard and balance");
+                let seq=if test1[1] { unhex("4881e9000100000f83") }else{ unhex("48ffc90f85") };
+                let back=find(raw,seq,cost);let target=lck_rel(raw,back+size(seq)-2,6);
+                require(back>cost+31 && back<end1 && target>=cost+31 && target<back,"bounded: back edge");
+                emitted=emitted+1;ends=ends+4;
+                let cap=522240-end1;
+                let exact=sx_target(sysv,cap,510);let both=[];
+                require(zj_select(exact,f,p,both,false) && both==exits && bytes(exact["code"])==raw &&
+                    exact["loop_count"]==512 && exact["loop_bytes"]==cap+len,"bounded: limits");
+                limits=limits+1;
+                for pair in [[cap+1,510],[cap,511]] {
+                    let alt=sx_target(sysv,pair[0],pair[1]);let links=[];
+                    require(!zj_select(alt,f,p,links,false) && size(links)==0 && size(alt["code"])==0 &&
+                        !has(alt,"reductions") && alt["loop_count"]==pair[1] &&
+                        alt["loop_bytes"]==pair[0],"bounded: failed selection");
+                    limits=limits+1;
+                }
+            }
+        }
+    }
+    for test1 in [
+        ["<=","a=a%7;i=i+1;"],[">=","a=a%7;i=i-1;"],["!=","a=a%7;i=i+1;"],
+        ["==","a=a%7;i=i+1;"],["<","a=a%7;i=i+2;"],["<","a=a%7;i=i-1;"],
+        ["<","a=a%7;n=n+1;i=i+1;"],["<","i=i+1;a=a%7;i=i+1;"],
+        ["<","a=(a*5)%b;b=b-1;i=i+1;"],["<","a=(a*5)%(b+1);i=i+1;"],
+        ["<","a=(a*5)%0;i=i+1;"],["<","a=a*2;i=i+1;"],
+        ["<","a=(a*a)%b;i=i+1;"],["<","a=a+b;a=a+b;i=i+1;"]
+    ] {
+        let example=zg_example(test1[0],test1[1]);let d=sx_target(false,0,0);let exits=[];
+        let proof=attempt zg_plan(example[0],example[1]);
+        require(!proof["ok"] && !zg_emit(d,example[0],example[1],exits) &&
+            size(d["code"])==0 && !size(exits) && !has(d,"reductions"),"bounded: incomplete proof");
+        skipped=skipped+1;
+    }
+    let compact=zg_example("<","a=(a+b)%97;s=s+a;i=i+1;");
+    require(!has(zg_plan(compact[0],compact[1])["reg"],"2"),"bounded: short register loop");
+    let plus=zg_example("<","let u=a%7;let v=b%12;a=(a+b)%97;s=s+a;i=i+1;");
+    let reg=zg_plan(plus[0],plus[1]);let map=reg["reg"];
+    require(has(map,"1") && has(map,"2") && has(map,"5") && map["2"]!=map["1"] &&
+        map["1"]==map[text(plus[0]["locals"]+2)] && map["5"]<2,"bounded: invariant operands");
+    regcases=regcases+1;
+    for op in ["+","-","*"] {
+        for suffix in ["%","/"] {
+            let expr=[[1,1],[0,9],[7,op],[1,2],[7,suffix]];
+            require(zg_chain(expr),"bounded: unboxed expression");
+            put(expr,3,[0,7]);require(!zg_chain(expr),"bounded: constant");
+            put(expr,3,[1,2]);put(expr,2,[7,"/"]);require(!zg_chain(expr),"bounded: internal division");
+            transitions=transitions+3;
+        }
+    }
+    return {"picked":picked,"emitted":emitted,"edges":ends,"limits":limits,"divisors":divisors,
+        "chains":chains,"skipped":skipped,"transitions":transitions,"registers":regcases};
+}
+
+fn sx_self() {
+    let selected=0;let emitted=0;let stops=0;let branches=0;let limits=0;
+    let omitted=0;let staged=0;let split=0;
+    for cmp in ["<","<=",">",">=","==","!="] {
+        for op in ["+","-","*","/","%"] {
+            let im=sx_sample(cmp,"a=(a+b)*3%257;b=b"+op+"7;s=s+a-b;i=i+1;");
+            let f=im["functions"][0];let points=vp_targets(f);let plans=al_find(im,f,il_find(im,f));
+            let found=sx_find(im,f,points,plans);
+            require(size(found)==1 && has(found,"10"),"spans: complete selection");
+            let p=found["10"];let groups=p["groups"];
+            require(p["ticks"]==27 && p["end"]==37 && p["test"][2]==[7,cmp] &&
+                p["scratch"]==4 && p["reserve"]==4 && size(groups)==4 && size(p["slots"])==5,
+                "spans: complete layout");
+            let n=f["locals"];
+            require(groups[2][1]==[[1,5],[1,n],[7,"+"],[1,n+1],[7,"-"]] &&
+                p["latest"]=={"1":n,"2":n+1,"5":n+2,"4":n+3},"spans: forwarded locals");
+            selected=selected+1;
+            for linux in [false,true] {
+                let d=sx_target(linux,0,0);let exits=[];
+                require(sx_emit(d,f,p,exits) && d["loop_count"]==1 && d["reductions"]["straight_loops"]==1 &&
+                    d["reductions"]["assignments"]==4,"spans: complete emission");
+                let raw=bytes(d["code"]);let len=size(raw);
+                let start=find(raw,unhex("4983fa1b0f82"),0);let back=find(raw,unhex("4983ea1be9"),0);
+                let leave=find(raw,unhex("4983ea044c8915"),0);
+                require(start>=7 && lck_rel(raw,start-7,7)+65536==4096+184 &&
+                    lck_rel(raw,start+4,6)==len-7 && back>start && lck_rel(raw,back+4,5)==start &&
+                    matchat(raw,start+21,unhex(il_false(cmp))) && lck_rel(raw,start+21,6)==leave &&
+                    leave==back+9 && leave+23==len && lck_rel(raw,leave+4,7)+65536==4096+184 &&
+                    lck_rel(raw,len-7,7)+65536==4096+184 && exits==[[len-11,37]] &&
+                    d["loop_bytes"]==len && len<=1024,"spans: accounting edges");
+                emitted=emitted+1;branches=branches+3;
+                if cmp=="==" {
+                    let cap=523264-len;let exact=sx_target(linux,cap,511);
+                    require(sx_emit(exact,f,p,[]) && exact["loop_bytes"]==523264 &&
+                        exact["loop_count"]==512 && bytes(exact["code"])==raw,"spans: exact limits");
+                    limits=limits+1;
+                    for pair in [[cap+1,511],[cap,512]] {
+                        let d1=sx_target(linux,pair[0],pair[1]);let links=[];
+                        require(!sx_emit(d1,f,p,links) && size(links)==0 && size(d1["code"])==0 &&
+                            !has(d1,"reductions") && d1["loop_count"]==pair[1] &&
+                            d1["loop_bytes"]==pair[0],"spans: partial emission");
+                        limits=limits+1;
+                    }
+                }
+            }
+            if op=="+" {
+                let j=11;
+                while j<36 {
+                    let edges=cx_shallow(points);put(edges,text(j),true);
+                    require(sx_complete(im,f,edges,10,36)==null,"spans: interior edge");
+                    j=j+1;stops=stops+1;
+                }
+                require(size(sx_find(im,f,points,{"10":p}))==0,"spans: overlapping plan");
+                put(im,"instructions",4097);
+                require(size(sx_find(im,f,points,{}))==0,"spans: program limit");omitted=omitted+2;
+            }
+        }
+    }
+    for body in [
+        "a=a+b;i=i+1;print(a);","a=a+b;print(a);i=i+1;",
+        "a=a+size(args);i=i+1;","a=a+args[0];i=i+1;",
+        "a=a+536870912;i=i+1;","a=a+(b+(s+(i+(n+(a+b)))));i=i+1;",
+        "a=a+b;a=a+b;a=a+b;a=a+b;a=a+b;a=a+b;i=i+1;",
+        "a=a&b;i=i+1;","a=b;i=i+1;","a=a-1;return a;",
+        "a=a+1;let z=if b>0 { a }else{ b };i=i+1;",
+        "a=\"one\"+\"two\";i=i+1;"
+    ] {
+        let im=sx_sample("<",body);let f=im["functions"][0];let points=vp_targets(f);
+        let p=sx_complete(im,f,points,10,f["size"]-5);
+        require(p==null,"spans: invalid whole loop "+text(omitted));omitted=omitted+1;
+    }
+    for body in [
+        "let v=a+b;v=v+1;s=v-2;print(s);i=i+1;",
+        "let v=a/b;v=v%3;s=v*5;print(s);i=i+1;",
+        "let v=a+(b+(i+(s+(n+a))));v=v/7;s=v*2;print(s);i=i+1;"
+    ] {
+        let im=sx_sample("<",body);let f=im["functions"][0];let points=vp_targets(f);
+        let plans=sx_find(im,f,points,{});let p=plans["14"];let n=f["locals"];
+        require(!has(p,"test") && size(p["groups"])==3 && p["scratch"]==3 &&
+            p["groups"][1][1][0]==[1,n] && p["groups"][2][1][0]==[1,n+1] &&
+            !has(p["slots"],"6") && p["latest"]["6"]==n+1 && p["latest"]["5"]==n+2 &&
+            byte(f["code"],p["end"]*5)==1 && byte(f["code"],p["end"]*5+5)==10,
+            "spans: staged assignment");
+        staged=staged+1;
+        for linux in [false,true] {
+            let d=sx_target(linux,0,0);let exits=[];
+            require(sx_emit(d,f,p,exits) && d["loop_count"]==0 && d["reductions"]["assignments"]==3 &&
+                !has(d["reductions"],"straight_loops"),"spans: stopped sequence");
+            let code=bytes(d["code"]);let start=find(code,unhex("4983fa")+pack(p["ticks"],1)+unhex("0f82"),0);
+            let guard=find(code,unhex("4885c0740b83e0033c03"),0);
+            require(guard>0 && start>guard && byte(code,guard+10)==15 && byte(code,guard+11)==133 &&
+                lck_rel(code,guard+10,6)==size(code) && lck_rel(code,start+4,6)==size(code) &&
+                exits==[[size(code)-4,p["end"]]],"spans: release or restart");
+            split=split+1;
+        }
+    }
+    return {"selected":selected,"emitted":emitted,"stops":stops,"branches":branches,
+        "limits":limits,"omitted":omitted,"staged":staged,"split":split};
+}
+fn ix_prefix(d,endpoint,retry) {
+    // Four times sum(k % m) for 0 <= k < x. The complete periods
+    // contribute 2*(x-r)*(m-1), and the tail adds 2*r*(r-1).
+    let code=d["code"];il_op(code,endpoint,"48c7c0","498b83");
+    append(code,unhex("48c1f8024889c131d249f7f14829d1498d41ff480fafc1"));il_jump(d,"0f80",retry);
+    append(code,unhex("488d4aff480fafca"));il_jump(d,"0f80",retry);
+    append(code,unhex("4801c8"));il_jump(d,"0f80",retry);
+    append(code,unhex("4801c0"));il_jump(d,"0f80",retry);
+}
+fn ix_residue(d,plan,retry) {
+    let code=d["code"];append(code,unhex("4885c9"));il_jump(d,"0f88",retry);
+    il_op(code,plan["mod"],"49c7c1","4d8b8b");
+    append(code,unhex("49c1f9024d85c9"));il_jump(d,"0f8e",retry);
+    ix_prefix(d,plan["limit"],retry);append(code,unhex("4989c0"));
+    ix_prefix(d,[1,plan["index"]],retry);append(code,unhex("4929c0"));
+    append(code,unhex("498b83")+pack(8*plan["sum"],4));
+    append(code,unhex(if plan["then"][0]=="+" { "4c01c0" } else { "4c29c0" }));il_jump(d,"0f80",retry);
+    append(code,unhex("4989c0"));
+}
+fn il_add(d,plan,term,slow) {
+    let code=d["code"];let v=term[1];let plus=term[0]=="+";
+    if has(plan,"math") {
+        if has(plan,"residue") { append(code,unhex("498d41fd")); }
+        else { ix_calculate(d,plan,slow); }
+        append(code,unhex(if plus { "4901c0" } else { "4929c0" }));
+    } else if v[0]==0 {
+        append(code,unhex(if plus { "4981c0" } else { "4981e8" })+pack(4*v[1],4));
+    } else {
+        if v[1]==plan["index"] { append(code,unhex("488d41fd")); }
+        else { append(code,unhex("498b83")+pack(8*v[1],4)+unhex("4883e0fc")); }
+        append(code,unhex(if plus { "4901c0" } else { "4929c0" }));
+    }
+    // Signed overflow here also covers leaving the immediate range.
+    il_jump(d,"0f80",slow);
+}
+fn il_modulo(code) {
+    // Dividend and divisor are unboxed immediates, so the signed minimum
+    // divided by -1 hardware trap is impossible. Zero was checked at entry.
+    append(code,unhex("4889c848c1f802489949f7f9488d149503000000"));
+}
+fn il_count(d,plan,slow,links) {
+    let code=d["code"];let flush=[];let done=[];let skip=[];let after=[];
+    let test=plan["condition"];let m=plan["mod"];let carry=false;
+    let base=plan["base"];let yes=plan["then"];let no=plan["else"];
+    if m!=null {
+        il_op(code,m,"49c7c1","4d8b8b");append(code,unhex("49c1f902"));
+        il_jump(d,"0f84",slow);
+        carry=plan["step"]==1 && (m[0]==1 || m[1]>0);
+        if carry {
+            append(code,unhex("4d85c9"));il_jump(d,"0f88",slow);
+            append(code,unhex("4885c9"));il_jump(d,"0f88",slow);
+            il_modulo(code);append(code,unhex("4989d1"));
+        }
+    }
+    let cost=base+if yes==null { 0 } else { if no==null { 4 } else { 4+get(plan,"arm_jump",1) } };
+    let head=size(code);
+    // When the remaining budget cannot cover the longest whole iteration,
+    // commit only prior iterations. The original header handles the rest.
+    append(code,unhex("4983fa")+pack(cost,1));il_jump(d,"0f82",flush);
+    il_op(code,plan["limit"],"4881f9","493b8b");il_jump(d,il_false(plan["test"]),done);
+    if test!=null {
+        if m==null { il_op(code,plan["threshold"],"4881f9","493b8b"); }
+        else if carry { il_op(code,plan["threshold"],"4981f9","4d3b8b"); }
+        else { il_modulo(code);il_op(code,plan["threshold"],"4881fa","493b93"); }
+        il_jump(d,il_false(test),skip);
+    }
+    if yes!=null {
+        il_add(d,plan,yes,slow);append(code,unhex("4983ea")+pack(cost-base,1));
+        if no!=null { il_jump(d,"e9",after); }
+    }
+    il_patch(d,skip);
+    if no!=null { il_add(d,plan,no,slow);append(code,unhex("4983ea04")); }
+    il_patch(d,after);
+    append(code,unhex("4881c1")+pack(plan["step"]*4,4));il_jump(d,"0f80",slow);
+    if carry {
+        append(code,unhex("4983c104"));il_op(code,m,"4981f9","4d3b8b");
+        append(code,unhex("7c0641b903000000"));
+    }
+    append(code,unhex("4983ea")+pack(base,1));il_rel(d,"e9",head+d["start"]);
+    il_patch(d,done);append(code,unhex("4983ea04"));il_write(d,plan);
+    append(code,d["jmp"]);push(links,[size(code)-4,plan["end"]+1]);
+    il_patch(d,flush);il_write(d,plan);
+}
+
+// A verified unit-stride interval with no observable effects between
+// iterations. All dynamic operands are re-read from the checked frame.
+// No store takes place until *both* the arithmetic and exact fuel cost
+// have been proved. Failed proofs restart in the scalar register loop.
+fn il_prefix(code,x) {
+    // r9=m>0, rcx=clamp(threshold,0,m), x>=0. The prefix of [0,x)
+    // contains (x/m)*rcx+min(x%m,rcx) matches. Each term and their sum
+    // are <= x, hence they fit in an untagged signed word.
+    il_op(code,x,"48c7c0","498b83");
+    append(code,unhex("48c1f80231d249f7f1480fafc14839ca480f4fd14801d0"));
+}
+fn il_cut(code,bound) {
+    // Smaller of the untagged endpoint and the exclusive threshold.
+    il_op(code,bound,"48c7c0","498b83");
+    append(code,unhex("48c1f8024839c8480f4fc1"));
+}
+// Count equality in the checked half-open interval. Before a nested
+// reduction RAX still holds the full tagged end. Reuse it before loading
+// the first endpoint from the original caller frame or its live local.
+fn il_equal(d,plan,first,bound) {
+    let code=d["code"];let nested=has(d,"caller");
+    if !nested { il_op(code,bound,"48c7c0","498b83"); }
+    if plan["mod"]==null {
+        // Signed comparison of tagged words preserves order and handles
+        // both immediate endpoints without subtracting one from either.
+        if nested { nc_first(code,d["caller"],2); }
+        else { il_op(code,first,"48c7c2","498b93"); }
+        append(code,unhex("4531c04839d1410f9dc04839c10f9cc04120c0"));return;
+    }
+    if get(d,"residue_equal",false) { nc_equal(d);return; }
+    // The existing guards prove first >= 0 and divisor > 0. A negative
+    // target also fails the unsigned t < m test. For a valid residue,
+    // occurrences before x are x/m + (t < x%m), using the carry flag.
+    // Neither quotient exceeds x. Divide the full untagged 64-bit value.
+    let miss=[];append(code,unhex("48c1f9024531c04c39c9"));il_jump(d,"0f83",miss);
+    let prefix=unhex("48c1e80231d249f7f14839d14883d000");
+    append(code,prefix+unhex("4989c0"));
+    if nested { nc_first(code,d["caller"],0); }
+    else { il_op(code,first,"48c7c0","498b83"); }
+    append(code,prefix+unhex("4929c0"));il_patch(d,miss);
+}
+fn il_matches(d,plan,retry) {
+    let code=d["code"];let m=plan["mod"];let bound=plan["limit"];
+    let first=[1,plan["index"]];let threshold=plan["threshold"];let cmp=plan["condition"];
+    // [rsp] is the unused call space in either ABI. We have already
+    // returned from the last call. No stack adjustment is necessary.
+    if !has(d,"caller") || has(plan,"pair_total") || cmp==">" || cmp==">=" || cmp=="!=" { append(code,unhex("4c890424")); }
+    if m!=null {
+        append(code,unhex("4885c9"));il_jump(d,"0f88",retry);
+        il_op(code,m,"49c7c1","4d8b8b");append(code,unhex("49c1f9024d85c9"));il_jump(d,"0f8e",retry);
+    }
+    if has(plan,"offset") {
+        il_op(code,plan["offset"],"48c7c1","498b8b");
+        append(code,unhex("4881c1")+pack(4*threshold[1],4));
+    } else { il_op(code,threshold,"48c7c1","498b8b"); }
+    if cmp=="==" || cmp=="!=" { il_equal(d,plan,first,bound); }
+    else {
+        append(code,unhex("48c1f902"));
+        if cmp=="<=" || cmp==">" { append(code,unhex("48ffc1")); }
+        if m!=null {
+            if has(d,"caller") {
+                append(code,unhex("31d24839d1480f4cca4c39c9490f4fc9"));nc_prefix(d,retry);
+            } else {
+                append(code,unhex("31c04839c1480f4cc84c39c9490f4fc9"));
+                il_prefix(code,bound);append(code,unhex("4989c0"));il_prefix(code,first);
+            }
+        } else {
+            il_cut(code,bound);append(code,unhex("4989c0"));il_cut(code,first);
+        }
+        append(code,unhex("4929c0"));
+    }
+    if cmp==">" || cmp==">=" || cmp=="!=" { append(code,unhex("488b14244c29c24989d0")); }
+    // With an else arm both sides pay for the assignment. Only the
+    // true arm pays an extra jump. Without it, charge four per hit.
+    if plan["else"]==null { append(code,unhex("4a8d0485000000004929c2")); }
+    else if get(plan,"arm_jump",1)==0 { return; }
+    else { append(code,unhex("4d29c2")); }
+    il_jump(d,"0f88",retry);
+}
+fn il_both(d,plan,retry) {
+    let code=d["code"];let yes=plan["then"];let no=plan["else"];
+    append(code,unhex("488b14244c29c2"));
+    il_op(code,yes[1],"48c7c0","498b83");append(code,unhex("4883e0fc"));
+    if yes[0]=="-" { append(code,unhex("48f7d8"));il_jump(d,"0f80",retry); }
+    il_op(code,no[1],"49c7c1","4d8b8b");append(code,unhex("4983e1fc"));
+    if no[0]=="-" { append(code,unhex("49f7d9"));il_jump(d,"0f80",retry); }
+    // Opposite signs could overflow at an intermediate point. Use
+    // per-step checked arithmetic in that case, even if the end fits.
+    append(code,unhex("4889c14c31c9"));il_jump(d,"0f88",retry);
+    append(code,unhex("4c0fafc0"));il_jump(d,"0f80",retry);
+    append(code,unhex("490fafd1"));il_jump(d,"0f80",retry);
+    append(code,unhex("4901d0"));il_jump(d,"0f80",retry);
+    if has(plan,"pair_total") { append(code,unhex("4c89c0")); }
+    else { append(code,unhex("4d0383")+pack(8*plan["sum"],4));il_jump(d,"0f80",retry); }
+}
+fn il_interval(plan) {
+    if plan["step"]!=1 || plan["test"]!="<" { return false; }
+    if has(plan,"math") { return has(plan,"residue"); }
+    let index=[1,plan["index"]];
+    return (plan["condition"]==null || plan["then"][1]!=index) && (plan["else"]==null || plan["else"][1]!=index);
+}
+// Overwriting a heap value would need a release. Borrow the local
+// only when its old value is null or an immediate integer.
+fn iq_guard(d,plan,slow) {
+    let code=d["code"];let nil=[];
+    append(code,unhex("498b83")+pack(8*plan["choice_temp"],4)+unhex("4885c0"));
+    il_jump(d,"0f84",nil);
+    append(code,unhex("83e00383f803"));il_jump(d,"0f85",slow);il_patch(d,nil);
+}
+// Executed once, only after proving the nonempty interval, the full
+// instruction cost and all arithmetic. Re-evaluate the last comparison
+// using the original tagged frame, before committing the sum and index.
+fn iq_last(d,plan) {
+    let code=d["code"];let other=[];
+    il_op(code,plan["limit"],"48c7c1","498b8b");append(code,unhex("4883e904"));
+    if plan["mod"]!=null {
+        il_op(code,plan["mod"],"49c7c1","4d8b8b");append(code,unhex("49c1f902"));
+        il_modulo(code);il_op(code,plan["threshold"],"4881fa","493b93");
+    } else { il_op(code,plan["threshold"],"4881f9","493b8b"); }
+    // MOV keeps the comparison flags.
+    il_op(code,plan["else"][1],"48c7c0","498b83");
+    il_jump(d,il_false(plan["condition"]),other);
+    il_op(code,plan["then"][1],"48c7c0","498b83");
+    il_patch(d,other);append(code,unhex("498983")+pack(8*plan["choice_temp"],4));
+}
+fn il_range(d,plan,links) {
+    let yes=plan["then"];let test=plan["condition"];let bound=plan["limit"];
+    if !il_interval(plan) { return; }
+    let series=yes!=null && yes[1]==[1,plan["index"]];
+    let code=d["code"];let retry=[];
+    // r8=count. The runtime's remaining budget is at most 3e9, so
+    // count*cost, 4*hits and their differences fit exactly in i64.
+    il_op(code,bound,"48c7c0","498b83");
+    append(code,unhex("4839c8"));il_jump(d,"0f8e",retry);
+    append(code,unhex("4829c8"));il_jump(d,"0f80",retry);
+    append(code,unhex("48c1f8024c39d0"));il_jump(d,"0f87",retry);
+    let cost=plan["base"]+if yes!=null && (test==null || plan["else"]!=null) { 4 } else { 0 };
+    append(code,unhex("4989c0486bc0")+pack(cost,1)+unhex("4883c0044929c2"));il_jump(d,"0f88",retry);
+    if has(plan,"offset") {
+        // First charge exactly one additional instruction per strictly
+        // positive difference. Recover the original count for the cut.
+        let part={"index":plan["index"],"limit":bound,"mod":plan["mod"],"threshold":plan["offset"],
+            "condition":">","else":plan["else"],"arm_jump":1};
+        il_matches(d,part,retry);append(code,unhex("4c8b0424"));
+    }
+    if test!=null { il_matches(d,plan,retry); }
+    if has(plan,"residue") { ix_residue(d,plan,retry); }
+    else if plan["else"]!=null { il_both(d,plan,retry); }
+    else if yes!=null {
+        if series {
+            // 4*sum = count*2*(begin+end-1). All terms must have
+            // the same sign so checking the final sum is sufficient.
+            append(code,unhex("4885c9"));il_jump(d,"0f88",retry);
+            il_op(code,bound,"48c7c0","498b83");
+            append(code,unhex("48c1f80248c1f9024801c8488d4400fe"));
+        } else {
+            // Tagged delta without the low tag. It is constant across
+            // all matching iterations, including zero and negative values.
+            il_op(code,yes[1],"48c7c0","498b83");append(code,unhex("4883e0fc"));
+        }
+        append(code,unhex("4c0fafc0"));il_jump(d,"0f80",retry);
+        append(code,unhex("498b83")+pack(8*plan["sum"],4));
+        append(code,unhex(if yes[0]=="+" { "4c01c0" } else { "4c29c0" }));il_jump(d,"0f80",retry);
+        append(code,unhex("4989c0"));
+    }
+    if has(plan,"choice_temp") { iq_last(d,plan); }
+    il_op(code,bound,"48c7c1","498b8b");il_write(d,plan);
+    append(code,d["jmp"]);push(links,[size(code)-4,plan["end"]+1]);
+    il_patch(d,retry);
+    if has(plan,"choice_temp") || has(plan,"upper") { return; }
+    il_state(d,"4c8b15",7);
+    append(code,unhex("498b8b")+pack(8*plan["index"],4));
+    if plan["sum"]>=0 { append(code,unhex("4d8b83")+pack(8*plan["sum"],4)); }
+}
+// Guard the complete integer domain before omitting a nested call.
+// RCX is the tagged initial value. A nonpositive modulus is rejected by
+// il_matches before division. U<=2^32-1 makes 4*(U+1)+3 exact in i64.
+fn zn_guard(d,plan,slow) {
+    let code=d["code"];let m=plan["mod"];
+    // kind(int) temporarily owns a string. Require an unused block
+    // without relying on expansion or reuse from a free list.
+    il_rel(d,"488b05",d["loops"]["state"]+8);
+    il_rel(d,"483b05",d["loops"]["state"]+16);il_jump(d,"0f83",slow);
+    append(code,unhex("4885c9"));il_jump(d,"0f88",slow);
+    append(code,unhex("48ba")+pack(4*(plan["upper"]+1)+3,8));
+    il_op(code,if m==null { plan["limit"] } else { m },"48c7c0","498b83");
+    append(code,unhex("4839d0"));il_jump(d,"0f87",slow);
+    if has(plan,"offset") {
+        // Unsigned comparison also rejects all negative offsets.
+        il_op(code,plan["offset"],"48c7c0","498b83");
+        append(code,unhex("4839d0"));il_jump(d,"0f83",slow);
+    }
+}
+fn il_emit(d,f,plan,links) {
+    let code=d["code"];let slow=[];let start=size(code);
+    il_frame(d,f,plan,slow);
+    if has(plan,"choice_temp") { iq_guard(d,plan,slow); }
+    if has(plan,"upper") { zn_guard(d,plan,slow); }
+    il_range(d,plan,links);
+    if !has(plan,"choice_temp") && !has(plan,"upper") { il_count(d,plan,slow,links); }
+    il_patch(d,slow);
+    let amount=size(code)-start;
+    require(amount<=1024,"loops: code size");
+    put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+amount);
+}

@@ -1,0 +1,448 @@
+// Byte checks adapted from Blood f3debcfbd7e3a89b7097d254384a85dd083634ef,
+// compiler/syntax/parse/lex.blood:647, pkg/vt/feed.blood:1279 and
+// std/bytes.blood:1801. Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// Compiler for Bled's tool-language extension. This builds the compiler, not an
+// HTTP operation. The latter has a separate, fixed BLEX instruction set.
+// A shared, resolved syntax tree feeds the two independent output writers.
+
+fn reserved(t) {
+    return has(["fn","return","if","else","let","for","in","while","break","continue","true","false","null"],t);
+}
+// Positive widths describe one scalar. A negative width is one malformed
+// subsequence, consuming a truncated suffix only at the end of the file.
+fn src8_bom(data,i) {
+    return i>=0 && i+3<=size(data) && byte(data,i)==239 && byte(data,i+1)==187 && byte(data,i+2)==191;
+}
+fn src8_width(data,i,n) {
+    let c=byte(data,i);
+    if c<=127 { return 1; }
+    if c<194 || c>244 || i+1>=n { return -1; }
+    let lo=128;let hi=191;
+    if c==224 { lo=160; } else if c==240 { lo=144; }
+    if c==237 { hi=159; } else if c==244 { hi=143; }
+    let v=byte(data,i+1);if v<lo || v>hi { return -1; }
+    if c<=223 { return 2; }
+    if i+2>=n || (byte(data,i+2)&192)!=128 { return -2; }
+    if c<=239 { return 3; }
+    if i+3>=n || (byte(data,i+3)&192)!=128 { return -3; }
+    return 4;
+}
+fn src8_error(file,data) {
+    let n=size(data);let i=0;let line=1;let column=1;
+    if src8_bom(data,0) { i=3; }
+    while i<n {
+        let c=byte(data,i);
+        if c==10 || c==13 {
+            if c==13 && i+1<n && byte(data,i+1)==10 { i=i+1; }
+            line=line+1;column=1;i=i+1;continue;
+        }
+        let width=1;if c>=128 { width=src8_width(data,i,n); }
+        if width<0 {
+            fail(file+":"+text(line)+":"+text(column)+" invalid UTF-8 at byte "+text(i)+" (length "+text(0-width)+")");
+        }
+        i=i+width;column=column+1;
+    }
+    fail(file+" invalid UTF-8");
+}
+fn tokenize(file,src) { return tool_tokens(file,src,null); }
+fn tool_tokens(file,src,spans) {
+    if !isutf8(src) { src8_error(file,src); }
+    let tokens = [];
+    let lines = [];
+    let pairs = ["&&","||","<<",">>","<=",">=","==","!="];
+    let escapes = {"n":"\n","r":"\r","t":"\t","0":"\0","\"":"\"","\\":"\\"};
+    // All spans are byte offsets in the original, UTF-8 checked source.
+    // Stop *before* a delimiter. The existing decoder still handles
+    // escapes and the newline path still distinguishes CRLF from CR.
+    let digits=zeros(48)+"0123456789"+zeros(198);
+    let letters=slice(digits,0,65)+"ABCDEFGHIJKLMNOPQRSTUVWXYZ"+zeros(4)+"_"+zeros(1)+
+        "abcdefghijklmnopqrstuvwxyz"+zeros(133);
+    let lineset=zeros(10)+"x"+zeros(2)+"x"+zeros(242);
+    let blanks=zeros(9)+"x"+zeros(22)+"x"+zeros(223);
+    let stops="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"+zeros(2)+"x"+zeros(57)+"x"+zeros(163);
+    let i = 0;
+    let line = 1;
+    let n = size(src);
+    if src8_bom(src,0) { i = 3; }
+    while i < n {
+        let p = i;
+        let c = byte(src,i);
+        i = i + 1;
+        if c<=32 && space(c) {
+            // Match src8_error without changing raw token offsets.
+            if c == 13 {
+                if i < n && byte(src,i)==10 { i=i+1; }
+                line=line+1;
+            } else if c == 10 { line = line + 1; }
+            if i<n && byte(src,i)<=32 { i=spanbytes(src,i,blanks,true); }
+            continue;
+        }
+        if c == 47 && i < n && byte(src,i) == 47 {
+            i=spanbytes(src,i+1,lineset,false);
+            continue;
+        }
+        if c == 34 {
+            // A token retains the opening quote. Copy ordinary bytes in
+            // runs and allocate a decode buffer only after an escape.
+            let start=p;let buf=null;
+            while i<n {
+                i=spanbytes(src,i,stops,false);if i==n { break; }
+                let ch=byte(src,i);
+                if ch==34 { break; }
+                if ch==92 {
+                    if buf==null { buf=buffer(0); }
+                    append(buf,slice(src,start,i));i=i+1;
+                    if i==n || !has(escapes,src[i]) { fail(file + ":" + text(line) + " invalid escape"); }
+                    append(buf,escapes[src[i]]);i=i+1;start=i;
+                } else {
+                    fail(file + ":" + text(line) + " control byte in string");
+                }
+            }
+            if i>=n { fail(file + ":" + text(line) + " unterminated string"); }
+            let token=slice(src,start,i);
+            if buf!=null { append(buf,token);token=bytes(buf); }
+            require(size(token)<=3500,"tool string exceeds 3499 bytes");
+            i=i+1;push(tokens,token);
+        } else {
+            if byte(digits,c)!=0 {
+                i=spanbytes(src,i,digits,true);
+            } else if byte(letters,c)!=0 {
+                i=spanbytes(src,i,letters,true);
+                require(i - p < 192,"tool identifier too long");
+            } else if i < n && has(pairs,slice(src,p,i+1)) {
+                i = i + 1;
+            } else if !has("{}[]();:+-*/%&|^~=!<>,",src[p]) {
+                fail(file + ":" + text(line) + " unexpected byte " + text(c));
+            }
+            push(tokens,slice(src,p,i));
+        }
+        if spans!=null { push(spans,p); }
+        push(lines,line);
+        require(size(lines)<=200000,"tool module token limit");
+    }
+    push(lines,line);
+    return {"file":file,"lines":lines,"tokens":tokens,"i":0,"depth":0,"loops":0,"scope":[]};
+}
+fn peek(s) { return get(s["tokens"],s["i"],""); }
+fn loc(s) { return s["file"] + ":" + text(s["lines"][s["i"]]); }
+fn syntax_error(s,m) {
+    if has(s,"bindings") { fail(loc(s)+" "+m); }
+    fail(loc(s) + " " + m + " near '" + peek(s) + "'"); }
+fn take(s) {
+    let t = peek(s);
+    if t == "" { syntax_error(s,"unexpected end of input"); }
+    put(s,"i",s["i"]+1);
+    return t;
+}
+fn eat(s,t) {
+    let i=s["i"];
+    if get(s["tokens"],i,"")!=t { return false; }
+    if t=="" { syntax_error(s,"unexpected end of input"); }
+    put(s,"i",i+1);return true;
+}
+fn expect(s,t) { if !eat(s,t) { syntax_error(s,"expected " + t); } }
+fn ident(s) {
+    let k = peek(s);
+    if k == "" || !az(byte(k,0)) || reserved(k) { syntax_error(s,"expected identifier"); }
+    put(s,"i",s["i"]+1);return k;
+}
+fn new_slot(s) {
+    let id=s["slots"];
+    require(id<4096,"tool function has too many locals");
+    put(s,"slots",id+1);
+    return id;
+}
+fn local_define(s,n) {
+    let table = s["scope"][-1];
+    if has(table,n) { syntax_error(s,"duplicate local " + n); }
+    let id=new_slot(s);
+    if has(s,"bindings") {
+        let where=get(s,"binding_line",s["lines"][s["i"]-1]);
+        push(s["bindings"],[id,n,where]);
+    }
+    put(table,n,id);
+    return id;
+}
+fn local_use(s,n) {
+    let i=size(s["scope"]);
+    while i>0 {
+        i=i-1;
+        let scope=s["scope"][i];
+        if has(scope,n) { return scope[n]; }
+    }
+    let candidates=[];
+    for scope in s["scope"] { candidates=candidates+keys(scope); }
+    syntax_error(s,"undefined local " + n + spelling_hint(n,candidates));
+}
+fn arguments(s,close,map) {
+    let parts = [];
+    while peek(s) != close {
+        push(parts,expression(s,1));
+        if map {
+            expect(s,":");
+            push(parts,expression(s,1));
+        }
+        if !eat(s,",") { break; }
+    }
+    expect(s,close);
+    require(size(parts)<=4096,"tool argument limit");
+    return parts;
+}
+// Decimal tokens are digit runs from the lexer. Only 19 significant
+// digits can be on the signed boundary. Check the magnitude before
+// calling number(), whose malformed-input error ends the process.
+fn tool_minimum(digits) {
+    let n=size(digits);let p=0;
+    if n>19 { p=spanbytes(digits,0,zeros(48)+"x"+zeros(207),true); }
+    if n-p<19 { return false; }
+    require(n-p==19,"bad integer");
+    let bound="9223372036854775808";let i=0;
+    while i<19 {
+        let x=byte(digits,p+i);let top=byte(bound,i);
+        if x<top { return false; }
+        require(x==top,"bad integer");i=i+1;
+    }
+    return true;
+}
+fn atom(s) {
+    // An expression has exactly one value per arm. Only its chosen arm runs.
+    // No branch changes the cursor until its leading token matches.
+    let pos=s["i"];let t=get(s["tokens"],pos,"");
+    if t=="if" { put(s,"i",pos+1);
+        let test=expression(s,1);expect(s,"{");let yes=expression(s,1);
+        expect(s,"}");expect(s,"else");expect(s,"{");
+        let no=expression(s,1);expect(s,"}");return ["choice",test,yes,no];
+    }
+    if t=="(" { put(s,"i",pos+1);
+        let v=expression(s,1);
+        expect(s,")");
+        return v;
+    }
+    if t=="[" { put(s,"i",pos+1); return ["list",arguments(s,"]",false)]; }
+    if t=="{" { put(s,"i",pos+1); return ["map",arguments(s,"}",true)]; }
+    if t=="!" || t=="~" || t=="-" {
+        let op=t;put(s,"i",pos+1);
+        // Only the signed minimum lacks a positive int64 operand.
+        // Keep ordinary unary operations, indexing and the existing
+        // expression depth limit intact. All other negative values
+        // still lower to a positive constant followed by Unary.
+        if op=="-" {
+            let digits=peek(s);
+            if size(digits)>=19 && digit(byte(digits,0)) && get(s["tokens"],s["i"]+1,"")!="[" {
+                if s["depth"]>=80 { syntax_error(s,"expression too deep"); }
+                if tool_minimum(digits) { take(s);return ["value",-9223372036854775807-1]; }
+            }
+        }
+        return ["unary",op,expression(s,11)];
+    }
+    if t=="null" { put(s,"i",pos+1); return ["value",null]; }
+    if t=="true" { put(s,"i",pos+1); return ["value",true]; }
+    if t=="false" { put(s,"i",pos+1); return ["value",false]; }
+    if t!="" && byte(t,0)==34 { put(s,"i",pos+1);return ["value",slice(t,1,size(t))]; }
+    if t!="" && digit(byte(t,0)) {
+        if size(t)>=19 { require(!tool_minimum(t),"bad integer"); }
+        put(s,"i",pos+1);return ["value",number(t)];
+    }
+    // Contextual prefix on a user function. Arguments are evaluated first.
+    // The BLEX expression parser shares atom(), and has no host primitives.
+    let capture=false;
+    if t=="attempt" && has(s["host"],"fail") {
+        let target=get(s["tokens"],s["i"]+1,"");
+        capture=target!="" && az(byte(target,0)) && get(s["tokens"],s["i"]+2,"")=="(";
+    }
+    if capture { take(s); }
+    let n=ident(s);
+    if !eat(s,"(") { return ["var",local_use(s,n)]; }
+    let at=loc(s);
+    let parts=arguments(s,")",false);
+    push(s["calls"],[n,size(parts),at]);
+    if capture {
+        if has(s["host"],n) { syntax_error(s,"attempt target must be a Bled tool function"); }
+        return ["attempt",n,parts];
+    }
+    if has(s["host"],n) { return ["host",n,parts]; }
+    return ["call",n,parts];
+}
+fn expression(s,minimum) {
+    let prec=s["prec"];
+    put(s,"depth",s["depth"]+1);
+    if s["depth"]>80 { syntax_error(s,"expression too deep"); }
+    let r=atom(s);
+    let span_n=0;let next=peek(s);
+    while next=="[" {
+        put(s,"i",s["i"]+1);
+        let idx=expression(s,1);
+        expect(s,"]");
+        r=["at",r,idx];span_n=span_n+1;
+        require(span_n<96,"too many tool index operations");next=peek(s);
+    }
+    let level=get(prec,next,0);
+    while level>=minimum {
+        let op=next;put(s,"i",s["i"]+1);
+        let right=expression(s,level+1);
+        r=["op",op,r,right];span_n=span_n+1;
+        require(span_n<96,"too many operations in a tool expression");
+        next=peek(s);level=get(prec,next,0);
+    }
+    put(s,"depth",s["depth"]-1);
+    return r;
+}
+fn block(s,iterator) {
+    expect(s,"{");
+    let body=[];
+    push(s["scope"],{});
+    if iterator!="" { local_define(s,iterator); }
+    while !eat(s,"}") { push(body,statement(s)); }
+    pop(s["scope"]);
+    return body;
+}
+fn statement(s) {
+    // Line numbers only exist on the optional read-only analysis tree.
+    if !has(s,"bindings") { return tool_statement(s); }
+    let line=s["lines"][s["i"]];
+    let result=tool_statement(s);
+    push(result,line);
+    return result;
+}
+fn tool_statement(s) {
+    let pos=s["i"];let lead=get(s["tokens"],pos,"");
+    if lead=="if" { put(s,"i",pos+1);
+        let cond=expression(s,1);
+        let body=block(s,"");let alt=[];
+        if eat(s,"else") {
+            if peek(s)=="if" { push(alt,statement(s)); } else { alt=block(s,""); }
+        }
+        return ["if",cond,body,alt];
+    }
+    if lead=="while" || lead=="for" {
+        let loop=lead;put(s,"i",pos+1);let iterator="";let slot=-1;
+        let origin=s["i"];
+        if loop=="for" {
+            iterator=ident(s);
+            expect(s,"in");
+            // Two hidden slots hold the snapshot and its index.
+            slot=new_slot(s);new_slot(s);
+        }
+        let cond=expression(s,1);
+        put(s,"loops",s["loops"]+1);
+        if has(s,"bindings") { put(s,"binding_line",s["lines"][origin]); }
+        let body=block(s,iterator);
+        put(s,"loops",s["loops"]-1);
+        return [loop,cond,body,slot];
+    }
+    let result=[];
+    if lead=="let" { put(s,"i",pos+1);
+        if has(s,"bindings") { put(s,"binding_line",s["lines"][s["i"]]); }
+        let name=ident(s);expect(s,"=");
+        let val=expression(s,1);
+        result=["let",local_define(s,name),val];
+    } else if lead=="return" { put(s,"i",pos+1);
+        let val=["value",null];
+        if peek(s)!=";" { val=expression(s,1); }
+        result=["return",val];
+    } else if lead=="break" || lead=="continue" {
+        if s["loops"]==0 { syntax_error(s,"outside a loop"); }
+        put(s,"i",pos+1);result=[lead];
+    } else if get(s["tokens"],s["i"]+1,"")=="=" {
+        let n=ident(s);let id=local_use(s,n);
+        expect(s,"=");result=["set",id,expression(s,1)];
+    } else { result=["drop",expression(s,1)]; }
+    expect(s,";");
+    return result;
+}
+fn definition(s,names) {
+    expect(s,"fn");let n=ident(s);
+    if has(names,n) { syntax_error(s,"duplicate function "+n); }
+    push(s["scope"],{});put(s,"slots",0);
+    expect(s,"(");
+    if !eat(s,")") {
+        while true {
+            if has(s,"bindings") { put(s,"binding_line",s["lines"][s["i"]]); }
+            let name=ident(s);
+            local_define(s,name);
+            if !eat(s,",") { break; }
+        }
+        expect(s,")");
+    }
+    let argc=s["slots"];
+    require(argc<=128,"parameter limit");
+    put(names,n,argc);
+    let first_call=size(s["calls"]);
+    let body=block(s,"");
+    let uses=slice(s["calls"],first_call,size(s["calls"]));
+    pop(s["scope"]);
+    return {"name":n,"arity":argc,"slots":s["slots"],"body":body,"calls":uses};
+}
+fn tool_program(paths) { return tool_with_data(paths,null); }
+fn tool_inputs(root) {
+    let prec={"||":1,"&&":2,"|":3,"^":4,"&":5,"==":6,"!=":6,"<":7,">":7,"<=":7,">=":7,"<<":8,">>":8,"+":9,"-":9,"*":10,"/":10,"%":10};
+    return {"names":primitives(),"host":primitives(),"prec":prec,"calls":[],"program":[],"total":0,"root":root};
+}
+fn tool_add(st,file,raw,sources) {
+    put(st,"total",st["total"]+size(raw));require(st["total"]<=8388608,"tool source limit");
+    let spans=null;
+    if sources!=null { spans=[]; }
+    let s=tool_tokens(file,raw,spans);
+    let names=st["names"];let program=st["program"];
+    put(s,"host",st["host"]);put(s,"prec",st["prec"]);put(s,"calls",st["calls"]);
+    while peek(s)!="" {
+        let begin=s["i"];
+        if eat(s,"embed") {
+            let bled_only=eat(s,"bled");if !bled_only { expect(s,"assets"); }expect(s,";");
+            require(sources==null && !has(names,"asset"),"duplicate embedded asset definition");
+            put(names,"asset",1);
+            if !has(st,"lint") { push(program,resource_fn(st["root"],bled_only)); }
+        } else {
+            if has(st,"lint") { put(s,"bindings",[]);put(s,"binding_line",s["lines"][begin]); }
+            let item=definition(s,names);
+            if has(st,"lint") {
+                put(item,"bindings",s["bindings"]);put(item,"file",file);
+                put(item,"line",s["lines"][begin]);
+            }
+            if sources!=null {
+                let last=spans[s["i"]-1];require(raw[last]=="}","tool body boundary");
+                put(sources,item["name"],slice(raw,spans[begin],last+1));
+            }
+            push(program,item);
+        }
+        require(size(program)<=8192,"tool function count");
+    }
+}
+fn tool_finish(st) {
+    let names=st["names"];
+    require(get(names,"main",-1)==1,"a tool requires fn main(args)");
+    for call in st["calls"] {
+        let n=call[0];
+        if !has(names,n) { fail(call[2]+" unknown function "+n+spelling_hint(n,keys(names))); }
+        if names[n]!=call[1] { fail(call[2]+" wrong number of arguments to "+n); }
+    }
+    return st["program"];
+}
+fn tool_with_data(paths,root) {
+    let st=tool_inputs(root);
+    for file in paths { tool_add(st,file,read(file),null); }
+    return tool_finish(st);
+}
+fn tool_files(dir1) {
+    let paths=[];
+    for name in files(dir1) {
+        if back(name,".bled") { push(paths,dir1+"/"+name); }
+    }
+    return paths;
+}
+fn tool(args) {
+    require(size(args)>=4 && has(["tool","build-tool"],args[0]) && args[-2]=="--out","tool | build-tool FILE.bled ... --out NEW_FILE");
+    let root=null;let params=slice(args,1,-2);
+    if size(params)>=3 && params[-2]=="--data-dir" {
+        root=params[-1];params=slice(params,0,-2);
+    }
+    let paths=params;
+    if params[0]=="--source-dir" {
+        require(size(params)==2,"build-tool --source-dir DIR [--data-dir DIR] --out NEW_FILE");
+        paths=tool_files(params[1]);
+    }
+    let program=tool_with_data(paths,root);
+    if args[0]=="build-tool" { write(args[-1],bto_program(program)); }
+    else { write(args[-1],cpp_program(program)); }
+    return 0;
+}

@@ -1,0 +1,54 @@
+// Rebuild the test inputs from public Bled repro records supplied as files.
+// No expected observation values or test programs are linked into bledc.
+fn lx_vectors(args) {
+    require(size(args)==5 && has(["--out","--compare"],args[3]),"measure vectors TESTS --out NEW_DIR | --compare DIR");
+    let src=scan_local(args[2]);let dest=scan_local(args[4]);let create=args[3]=="--out";
+    require(pathpart(src,"kind")=="directory" && (create && !exists(dest) || !create && pathpart(dest,"kind")=="directory"),
+        "vectors: expected a local source and a suitable destination");
+    let path=src+"/reproduction.json";
+    if !exists(path) { path=src+"/layer1_cases.json"; }
+    let rows=sv_json(path,1048576);
+    let data=sv_json(src+"/layer2-results.json",2097152);
+    let table=data["observations"];let cases=data["cases"];
+    require(kind(rows)=="list" && size(rows)==82 && kind(table)=="map" && size(table)==33 &&
+        kind(cases)=="list" && size(cases)==82,"vectors: need the two public records");
+    let saved=index_by(cases,"id");let xs=[];let ys=[];let statuses={};let total=0;
+    for row in rows {
+        let id=row["id"];let result=saved[id];let op=result["kind"];
+        let status=result["status"];let plan=result["plans"];
+        let x=table[op]["inputs"];let y=table[op]["expected"];
+        require(kind(x)=="list" && size(x)>0 && size(x)<=128 && kind(y)=="list" && size(y)==2 &&
+            kind(plan)=="list" && size(plan)==2 && size(dump([x,y,plan,row]))<=65536 &&
+            iu_equal(result["bled"],y),"vectors: missing or inconsistent recorded values "+id);
+        if has(result,"reference") {
+            require(status=="PASS" && iu_equal(result["reference"],y),"vectors: external record differs "+id);
+        } else { require(has(["ENV","NO_REFERENCE"],status),"vectors: missing recorded reference "+id); }
+        put(statuses,status,get(statuses,status,0)+1);
+        require(kind(row["source"])=="str" && size(split(row["source"],"~"))==2,"vectors: source must have one slot");
+        let i=0;
+        for label in ["old","changed"] {
+            let a={"language":id,"inputs":x,"source":replace(row["source"],"~",row[label])};
+            let b={"language":id,"kind":op,"args":plan[i],"values":y[i]};
+            total=total+size(dump([a,b]));require(total<=1048576,"vectors: expanded data too large");
+            push(xs,a);push(ys,b);i=i+1;
+        }
+    }
+    require(statuses=={"PASS":75,"ENV":5,"NO_REFERENCE":2},"vectors: unexpected status counts");
+    let index=lx_index(rows,xs,ys);
+    if create {
+        let files={"reproduction.json":rows,"observations.inputs.json":xs,"observations.expected.json":ys};
+        let encoded={};
+        for name in sorted(keys(files)) {
+            let bytes=dump(files[name])+"\n";require(size(bytes)<=1048576,"vectors: output file too large");
+            put(encoded,name,bytes);
+        }
+        mkdir(dest);
+        for name in sorted(keys(encoded)) { write(dest+"/"+name,encoded[name]); }
+    }
+    let check=lx_inventory(dest);
+    require(iu_equal(check,index),"vectors: regenerated data differs from supplied directory");
+    print(dump({"format":"bled.public-vector-rebuild/1","profiles":size(rows),"inputs":size(xs),"cases":index["observations"],
+        "kinds":index["kinds"],"data_sha256":index["data_sha256"],"from_published_results":statuses,
+        "external_runtimes":false,"independently_verified":false,"approved":false}));
+    return 0;
+}

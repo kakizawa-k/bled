@@ -1,0 +1,323 @@
+// The target-specific module is always read from trusted compiler assets.
+// No application name, source or user-supplied directory enters this table.
+// Columns give the private Bled alias, OS symbol, arity and return class.
+// "n" returns one word, "u" a DWORD, "i" a signed C int.
+fn sy_os_table(sysv) {
+    if sysv {
+        return [
+            ["posix_calloc","calloc",2,"n"],["posix_realloc","realloc",2,"n"],
+            ["posix_free","free",1,"n"],["posix_memset","memset",3,"n"],
+            ["posix_memmove","memmove",3,"n"],["posix_exit","exit",1,"n"],
+            ["posix_errno","__errno_location",0,"n"],["posix_write","write",3,"n"],
+            ["posix_lstat","lstat",2,"i"],["posix_mkdir","mkdir",2,"i"],
+            ["posix_getcwd","getcwd",2,"n"],["posix_opendir","opendir",1,"n"],
+            ["posix_readdir","readdir",1,"n"],["posix_closedir","closedir",1,"i"],
+            ["posix_open","open",3,"i"],["posix_fstat","fstat",2,"i"],
+            ["posix_read","read",3,"n"],["posix_close","close",1,"i"]
+        ];
+    }
+    let signatures={
+        "HeapAlloc":[3,"n"],"HeapReAlloc":[4,"n"],"HeapFree":[3,"u"],"ExitProcess":[1,"n"],
+        "WriteFile":[5,"u"],"MultiByteToWideChar":[6,"i"],"WideCharToMultiByte":[8,"i"],
+        "GetStdHandle":[1,"n"],"GetProcessHeap":[0,"n"],"GetCommandLineW":[0,"n"],"LocalFree":[1,"n"],
+        "GetFileAttributesExW":[3,"u"],"CreateDirectoryW":[2,"u"],"GetFullPathNameW":[4,"u"],
+        "FindFirstFileW":[2,"n"],"GetLastError":[0,"u"],"FindNextFileW":[2,"u"],"FindClose":[1,"u"],
+        "CreateFileW":[7,"n"],"GetFileType":[1,"u"],"GetFileInformationByHandle":[2,"u"],
+        "ReadFile":[5,"u"],"CloseHandle":[1,"u"],"GlobalMemoryStatusEx":[1,"u"]
+    };
+    let entries=[];
+    for name in keys(signatures) { push(entries,["win_"+name,name,signatures[name][0],signatures[name][1]]); }
+    push(entries,["win_CommandLineToArgvW","CommandLineToArgvW",2,"n"]);
+    return entries;
+}
+fn sy_intrinsics() {
+    return {"io_state":0,"io_read8":1,"io_read16":1,"io_read32":1,"io_read64":1,
+        "io_write8":2,"io_write16":2,"io_write32":2,"io_write64":2,
+        "io_sum":2,"io_difference":2,"io_product":2,"io_quotient":2,"io_less":2,"io_double":1};
+}
+fn sy_exports(sysv) {
+    let out={"os_open":if sysv { 6 } else { 4 },"os_close":1,"os_load":2,"os_literal":1,"os_panic":1};
+    let api=wv_imports();
+    for key in keys(api) {
+        if key!="sys_number" && key!="sys_double" { put(out,key,api[key]); }
+    }
+    return out;
+}
+fn sy_sources(sysv,imports,common1,platform1) {
+    return sy_read(sysv,imports,common1,platform1,{});
+}
+fn sy_driver_parts(sysv,common1,platform1) {
+    return sy_driver_sources(sysv,common1,platform1,true);
+}
+// The isolated database trial has a fixed launcher. Do not add any
+// development-only options to that trusted, reproducible artifact.
+fn sy_driver_sources(sysv,common1,platform1,series) {
+    common1=common1+"\n"+kr_common()+"\n"+kr_repro_source(series)+"\n"+sm_native(sysv)+"\n"+probe_source(sysv)+"\n"+kf_shared_src()+"\n"+lpk_shared()+"\n";
+    platform1=platform1+"\n"+(if sysv { kr_linux64()+kf_linux_src()+"\n"+lpk_linux() } else { kr_win64()+kf_win_src()+"\n"+lpk_win() });
+    return [common1,platform1];
+}
+fn sy_read(sysv,imports,common1,platform1,sources) {
+    let stage=tool_inputs(null);let host=sy_intrinsics();
+    for item in imports { require(!has(host,item[0]),"system: duplicate import");put(host,item[0],item[2]); }
+    put(stage,"names",merge(host,{"main":1}));put(stage,"host",host);
+    tool_add(stage,"src/system/common.bled",common1,sources);
+    let platform=if sysv { "linux64" } else { "win64" };
+    tool_add(stage,"src/system/"+platform+".bled",platform1,sources);
+    let expected=sy_exports(sysv);
+    for k in keys(expected) {
+        require(get(stage["names"],k,-1)==expected[k],"system: missing or incorrect "+k);
+    }
+    return tool_finish(stage);
+}
+fn sy_address(s,kind1,offset) {
+    wx_part(s,s["rip_lea"]);push(s["os_refs"],[size(s["code"]),kind1,offset]);wx_part(s,zeros(4));
+}
+fn sy_text(s,v) {
+    let pool=s["os_pool"];let pos=s["os_strings"];
+    require(size(v)<=3499 && find(v,"\0",0)<0,"system: expected short text");
+    if !has(pos,v) { put(pos,v,size(pool));append(pool,v+"\0"); }
+    sy_address(s,"const",pos[v]);
+}
+fn sy_inline(s,key,args,k) {
+    if key=="io_state" { sy_address(s,"data",0);return null; }
+    wx_expr(s,args[0],k);
+    let loads=s["os_loads"];
+    if has(loads,key) { wx_part(s,loads[key]);return null; }
+    if key=="io_double" { wx_part(s,unhex("f2480f2ac066480f7ec0"));return null; }
+    require(size(args)==2,"system: binary intrinsic");
+    wx_local(s,"48898424",k);wx_expr(s,args[1],k+1);wx_local(s,"488b9424",k);
+    let stores=s["os_writes"];
+    if has(stores,key) { wx_part(s,stores[key]);wx_part(s,unhex("31c0"));return null; }
+    // XMM0 receives the left operand, XMM1 the right. The word interface
+    // always carries integer bit patterns, including signed zero.
+    wx_part(s,unhex("66480f6ec266480f6ec8"));
+    if key=="io_less" {
+        wx_part(s,unhex("660f2ec10f92c00f9bc220d00fb6c0"));return null;
+    }
+    let op=s["os_fp"];
+    require(has(op,key),"system: unknown intrinsic");wx_part(s,op[key]);wx_part(s,unhex("66480f7ec0"));
+}
+fn sy_abi_result(s,name) {
+    let mode=get(s["os_results"],name,"n");
+    if mode=="i" { wx_part(s,unhex("4863c0")); }
+    if mode=="u" { wx_part(s,unhex("89c0")); }
+}
+fn sy_generate(sysv) {
+    return sy_from(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }));
+}
+fn sy_from(sysv,common1,platform1) {
+    return sy_object(sysv,common1,platform1,false);
+}
+fn sy_object(sysv,common1,platform1,driver) {
+    return sy_private(sysv,common1,platform1,driver,false);
+}
+fn sy_private(sysv,common1,platform1,driver,dbtest) {
+    return sy_private_kind(sysv,common1,platform1,driver,dbtest,false);
+}
+fn sy_private_kind(sysv,common1,platform1,driver,dbtest,trial) {
+    require(!trial || dbtest || driver,"system: dedicated trial mode");
+    require(!(driver && dbtest),"system: disjoint private imports");
+    let imports=sy_os_table(sysv);
+    if dbtest {
+        require(common1==asset("sys_common") && platform1==asset(if sysv { "sys_linux64" } else { "sys_win64" }),
+            "system: fixed DB conformance source required");
+        if dbtest=="postgres" {
+            require(sysv,"fixture: Linux only");imports=pgx_imports();common1=common1+"\n"+if trial { pm_source() } else { pgx_source() };
+        } else {
+            require(dbtest==true,"system: unsupported fixture kind");
+            imports=gdb_imports(sysv);common1=common1+"\n"+if trial { ge_source() } else { gdb_source() };
+        }
+    }
+    if driver {
+        imports=kr_imports(sysv);
+        let sources=sy_driver_sources(sysv,common1,platform1,!trial);common1=sources[0];platform1=sources[1];
+        if trial { common1=common1+"\n"+ge_runner(); }
+    }
+    return sy_compile_os(sysv,imports,common1,platform1,driver,dbtest,trial);
+}
+fn sy_compile_os(sysv,imports,common1,platform1,driver,dbtest,trial) {
+    return sy_checked_os(sysv,imports,common1,platform1,driver,dbtest,trial,false);
+}
+// Only the integrated native profile can consume the extra value header.
+// Keep file reads by the driver, database evidence tools, optional C
+// adapters and external value modules on their established raw ABI.
+fn sy_padded_ready() {
+    return sy_access_source(asset("sys_common")) &&
+        fingerprint(asset("sys_win64"))=="ef82236660506dacad711681c1364bd8fd2dfeb59ecd329f8ca52e0bc6f23d68" &&
+        fingerprint(asset("sys_linux64"))=="cc8a64ee08d2ce4f77b11af907c4509423409040b8564152e95475f6bfa0f4e6";
+}
+fn sy_padded_os(sysv,src) {
+    let raw=asset(if sysv { "sys_linux64" } else { "sys_win64" });
+    let compact=src!=raw;
+    if compact { require(!sysv && src==sy_padded_args(raw),"system: unexpected file reader"); }
+    let name=if sysv { "ol_read_file" } else { "ow_read_file" };
+    let spec=replace(raw,"fn sys_open(id,n) {",
+        "fn sys_open(id,n) { return "+name+"(id,n,0); }\nfn "+name+"(id,n,offset) {");
+    spec=replace(spec,"fn sys_file(id,n,op) {","fn sys_file(id,n,op) {\n    if op==4 { return "+name+"(id,n,32); }");
+    if sysv {
+        spec=replace(spec,"let buf=sys_new(len);let pos=0;","let buf=sys_new(offset+len);let pos=0;");
+        spec=replace(spec,"os_span(buf,pos,len-pos,1)","os_span(buf,offset+pos,len-pos,1)");
+    } else {
+        spec=replace(spec,"let result=sys_new(size1);","let result=sys_new(offset+size1);");
+        spec=replace(spec,"os_span(result,0,size1,1)","os_span(result,offset,size1,1)");
+    }
+    return if compact { sy_padded_args(spec) } else { spec };
+}
+fn sy_padded_args(src) {
+    let win=replace(src,"win_CommandLineToArgvW(","oa_args(");
+    return replace(win,"win_LocalFree(argv);","os_release(argv);")+"\n"+oa_source();
+}
+// A small program does not need four thousand handles before creating
+// its first value. The literal count is only a sizing hint. os_add keeps
+// the original growth path, handle limit, ownership and range checks.
+fn sy_initial_handles(common1) {
+    let before="os_remember(0,os_alloc(131072));os_remember(1,1);os_remember(2,4096);";
+    let at=find(common1,before,0);
+    require(at>=0 && find(common1,before,at+size(before))<0,"system: initial handle table");
+    let setup=join([
+        "let room=512;",
+        "    while room<4096 && room<count+256 { room=room*2; }",
+        "    os_remember(0,os_alloc(32*room));os_remember(1,1);os_remember(2,room);"
+    ],"\n");
+    return replace(common1,before,setup);
+}
+fn sy_checked_os(sysv,imports,common1,platform1,driver,dbtest,trial,integrated) {
+    let access=integrated && !driver && !dbtest && !trial && common1==asset("sys_common") && sy_access_source(common1);
+    if access && sy_padded_ready() { platform1=sy_padded_os(sysv,platform1); }
+    if access { common1=sy_initial_handles(common1); }
+    let funcs=sy_sources(sysv,imports,common1,platform1);
+    let s=wx_state(sysv);
+    if (driver || dbtest) && !sysv { put(s,"outgoing",80); }
+    wi_collect(s,funcs);let code=s["code"];
+    put(s,"os_refs",[]);put(s,"os_pool",buffer(0));put(s,"os_strings",{});put(s,"os_inline",sy_intrinsics());
+    put(s,"os_loads",{"io_read8":unhex("0fb600"),"io_read16":unhex("0fb700"),
+        "io_read32":unhex("8b00"),"io_read64":unhex("488b00")});
+    put(s,"os_writes",{"io_write8":unhex("8802"),"io_write16":unhex("668902"),
+        "io_write32":unhex("8902"),"io_write64":unhex("488902")});
+    put(s,"os_fp",{"io_sum":unhex("f20f58c1"),"io_difference":unhex("f20f5cc1"),
+        "io_product":unhex("f20f59c1"),"io_quotient":unhex("f20f5ec1")});
+    let results={};put(s,"os_results",results);
+    for item in imports {
+        let name=item[0];put(s["addresses"],name,size(code));put(results,name,item[3]);
+        // open has a trailing mode argument but no vector arguments.
+        if name=="posix_open" || name=="posix_prctl" { wx_part(s,unhex("31c0")); }
+        wx_part(s,unhex("ff25"));push(s["os_refs"],[size(code),"api",item[1]]);wx_part(s,zeros(4));
+    }
+    wx_part(s,zeros(xp_align(size(code),16)-size(code)));
+    for f in funcs {
+        let name=f["name"];wv_name(name);wx_open(s,name,f["slots"]);
+        if access { sy_access(s,name); }
+        wx_inputs(s,f["arity"]);wx_block(s,f["body"],null);wx_close(s,name);
+    }
+    let addr=s["addresses"];put(addr,"@fault",addr["os_panic"]);
+    for pair in s["calls"] {
+        require(has(addr,pair[0]),"system: unresolved helper");dx_fix(code,pair[1],addr[pair[0]]);
+    }
+    let table={};
+    for name in keys(sy_exports(sysv)) { put(table,name,addr[name]); }
+    // Only the fixed development launcher dispatches after argument checks.
+    if driver { put(table,"os_close",addr[if trial { "ge_launch" } else { "kr_finish" }]); }
+    if dbtest {
+        put(table,"os_close",addr["gt_finish"]);put(table,"sys_emit",addr["gt_emit"]);
+    }
+    return {"text":bytes(code),"ro":bytes(s["os_pool"]),"addresses":table,"imports":imports,"driver":driver,"dbtest":dbtest,
+        "frame_span":addr["os_span"],"refs":s["os_refs"],"unwind":bytes(s["unwind"]),"pdata":bytes(s["pdata"]),
+        "functions":size(funcs),"calls":size(s["calls"]),"max_frame":s["max_frame"]};
+}
+// The integrated tool has a fixed private handle table. A change in any
+// of its definitions must go through the ordinary word generator until
+// its layout and fault behaviour have been checked again.
+fn sy_access_source(common1) {
+    return hex(sha256(bytes(common1)))=="92bb831eeaeca9f10a7caf1194c751706d7d48bc67a8a30674341e183e1158b3";
+}
+// Called immediately after wx_open. Only RAX, R10, R11 and flags are
+// scratch. A guard miss arrives at wx_inputs with every argument intact.
+// All stores follow the last guard. No pointer survives a call or resize.
+fn sy_access(s,name) {
+    if !has(["os_block","sys_len","sys_get","sys_put","sys_byte","sys_store"],name) { return false; }
+    let sysv=s["sysv"];let code=s["code"];let slow=[];
+    sy_address(s,"data",0);
+    // i > 0, i < state.next, table[i].pointer != 0.
+    wx_part(s,unhex(if sysv { "4885ff" } else { "4885c9" }));
+    push(slow,wx_branch(code,"0f8e"));
+    wx_part(s,unhex(if sysv { "483b7808" } else { "483b4808" }));
+    push(slow,wx_branch(code,"0f8d"));
+    wx_part(s,unhex(if sysv { "4989fa" } else { "4989ca" }));
+    wx_part(s,unhex("49c1e2054c03104d8b1a4d85db"));
+    push(slow,wx_branch(code,"0f84"));
+    if name=="os_block" { wx_part(s,unhex("4c89d0")); }
+    else {
+        wx_part(s,unhex("498b4208"));
+        if name!="sys_len" {
+            let word1=name=="sys_get" || name=="sys_put";
+            // Table lengths come from os_add or sys_resize. An unsigned
+            // compare against the number of complete slots excludes k<0.
+            if word1 { wx_part(s,unhex("48c1e803")); }
+            wx_part(s,unhex(if sysv { "4839c6" } else { "4839c2" }));
+            push(slow,wx_branch(code,"0f83"));
+            if name=="sys_get" { wx_part(s,unhex(if sysv { "498b04f3" } else { "498b04d3" })); }
+            else if name=="sys_byte" { wx_part(s,unhex(if sysv { "410fb60433" } else { "410fb60413" })); }
+            else {
+                wx_part(s,unhex("49837a1800"));push(slow,wx_branch(code,"0f85"));
+                if word1 { wx_part(s,unhex(if sysv { "498914f3" } else { "4d8904d3" })); }
+                else {
+                    wx_part(s,unhex(if sysv { "4881faff000000" } else { "4981f8ff000000" }));
+                    push(slow,wx_branch(code,"0f87"));
+                    wx_part(s,unhex(if sysv { "41881433" } else { "45880413" }));
+                }
+                wx_part(s,unhex("31c0"));
+            }
+        }
+    }
+    push(s["return"],wx_branch(code,"e9"));
+    for off in slow { wx_label(code,off); }
+    return true;
+}
+
+// Every slow branch must re-enter the ordinary implementation at the
+// first instruction after the fast path. Verify branch kinds, destinations,
+// the state relocation and the single shared epilogue on both ABIs.
+fn sy_access_jumps(raw,targets) {
+    for pair in targets {
+        let p=pair[0];
+        if p<0 || p+6>size(raw) || byte(raw,p)!=15 || byte(raw,p+1)!=pair[1] ||
+           unpack(raw,p+2,4)!=size(raw)-p-6 { return false; }
+    }
+    return true;
+}
+fn sy_access_self() {
+    let source=asset("sys_common");
+    require(sy_access_source(source) && !sy_access_source(replace(source,"i<=0","i<0")) &&
+        !sy_access_source(replace(source,"v>255","v>256")),"access: reviewed source required");
+    let accepted=0;let checked=0;let excluded=0;let refused=0;
+    for sysv in [false,true] {
+        let cases=[
+            ["os_block",51,[]],["sys_len",52,[]],
+            ["sys_get",69,[[59,131]]],["sys_put",82,[[59,131],[70,133]]],
+            ["sys_byte",66,[[55,131]]],["sys_store",91,[[55,131],[66,133],[79,135]]]
+        ];
+        for item in cases {
+            let s=wx_state(sysv);put(s,"os_refs",[]);wx_open(s,item[0],3);
+            let start=size(s["code"]);
+            require(sy_access(s,item[0]),"access: missing function");
+            let raw=slice(bytes(s["code"]),start,size(s["code"]));
+            let end1=item[1];
+            require(size(raw)==end1+5 && byte(raw,end1)==233 && s["return"]==[start+end1+1] &&
+                s["os_refs"]==[[start+3,"data",0]] && size(s["calls"])==0,"access: ABI "+item[0]);
+            let targets=[[10,142],[20,141],[42,132]]+item[2];
+            require(sy_access_jumps(raw,targets),"access: missing guard "+item[0]);
+            for pair in targets {
+                let pos=pair[0]+2;
+                let changed=slice(raw,0,pos)+pack(byte(raw,pos)^1,1)+slice(raw,pos+1,size(raw));
+                require(!sy_access_jumps(changed,targets),"access: changed jump");
+                refused=refused+1;
+            }
+            checked=checked+size(targets);accepted=accepted+1;
+        }
+        let other=wx_state(sysv);
+        for key in ["sys_resize","sys_free","sys_state","sys_fill","sys_move","os_span","main"] {
+            require(!sy_access(other,key) && size(other["code"])==0,"access: unexpected function");excluded=excluded+1;
+        }
+    }
+    return {"emitted":accepted,"guards":checked,"changed":refused,"excluded":excluded};
+}

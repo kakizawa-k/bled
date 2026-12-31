@@ -1,0 +1,207 @@
+// Source world and diagrams must agree in both directions. Preserve existing
+// ordering, provenance, and annotations when a field's projected value agrees.
+fn banned_figure_key(x,forbidden) {
+    if kind(x)=="map" {
+        for k in keys(x) { require(!has(forbidden,k),"E16 forbidden key "+k);banned_figure_key(x[k],forbidden); }
+    } else if kind(x)=="list" { for v in x { banned_figure_key(v,forbidden); } }
+}
+fn figure_value(cell) {
+    if cell==null || get(cell,"src","empty")=="empty" { return null; }
+    let v=cell["v"];
+    if string_list(v) { return sorted(v); }
+    return v;
+}
+fn check_cell(ctx,spec,cell,tag) {
+    let form=ctx["form"];let ids=ctx["ids"];
+    require(kind(cell)=="map" && has(cell,"v") && has(cell,"src"),"E07 field "+tag);
+    let src=cell["src"];let v=cell["v"];
+    require(has(form["src_values"],src),"E08 provenance "+tag);
+    if src=="empty" {
+        require(v==null && has(form["why_values"],get(cell,"why",null)),"E10 empty field "+tag);return;
+    }
+    if src=="declared" || src=="inferred" {
+        require(get(cell,"rule",null) && ((src=="inferred" && get(cell,"cand",false)==true) || (src=="declared" && !get(cell,"cand",false))),"E09 missing rule or invalid candidate "+tag);
+    }
+    if src=="stamped" { require(get(cell,"by",null),"E20 missing author "+tag); }
+    let t=spec["t"];
+    if t=="ref" {
+        if v==null && get(spec,"nullable",false) { return; }
+        require(kind(v)=="str" && has(ids[spec["to"]],v),"E12 missing reference "+tag);
+        require(!get(spec,"leaf",false) || !has(ctx["parents"],v),"E14 non-leaf reference "+tag);
+    } else if t=="refs" {
+        require(string_list(v) && v==sorted(unique(v)) && size(v)>=get(spec,"min",0),"E17 unordered or invalid references "+tag);
+        require(subset(v,ids[spec["to"]]),"E12 missing references "+tag);
+    } else if t!="any" {
+        let mapping={"text":"str","int":"int","obj":"map","bool":"bool","list":"list"};
+        require(kind(v)==mapping[t],"E11 field type "+tag);
+    }
+}
+fn figure_ids(figures,form) {
+    let ids={};
+    for name in keys(form["figures"]) {
+        let specs=form["figures"][name]["elements"];
+        for typ in keys(specs) { put(ids,name+"."+typ,{}); }
+        let fig=figures[name];
+        require(fig["form"]==form["form"] && fig["figure"]==name && kind(fig["elements"])=="list","E01 invalid figure "+name);
+        for el in fig["elements"] {
+            let typ=el["type"];let id=el["id"];let full=name+"."+typ;
+            require(has(specs,typ),"E02 unknown element "+full);
+            require(kind(id)=="str" && size(id)>0,"E03 invalid element identifier");
+            require(!has(ids[full],id),"E04 duplicate identifier "+id);
+            put(ids[full],id,true);
+        }
+        for typ in keys(specs) {
+            if get(specs[typ],"singleton",false) { require(size(ids[name+"."+typ])==1,"E18 singleton "+name+"."+typ); }
+        }
+    }
+    return ids;
+}
+fn check_figures(ctx,figures) {
+    let form=ctx["form"];let ids=figure_ids(figures,form);put(ctx,"ids",ids);
+    for name in keys(ctx["expected"]) {
+        let want=ctx["expected"][name];let seen={};
+        let specs=form["figures"][name]["elements"];
+        for el in figures[name]["elements"] {
+            let typ=el["type"];let id=el["id"];let spec=specs[typ];let fields=el["fields"];
+            let tag=name+"."+typ+"/"+id;
+            require(sorted(keys(el["keys"]))==sorted(spec["keys"]),"E03 key fields "+tag);
+            for k in keys(el["keys"]) { require(kind(el["keys"][k])=="str" && size(el["keys"][k])>0,"E23 key value "+tag); }
+            let actual=element_id(typ,el["keys"]);
+            require(typ=="screen" || id==actual,"E22 noncanonical identifier "+tag);
+            let key=typ+" "+actual;
+            require(!has(seen,key),"E04 duplicate element "+tag);put(seen,key,true);
+            banned_figure_key(el,form["forbidden_keys"]);
+            if get(spec,"exists_in",null) { require(has(ids[spec["exists_in"]],id),"E15 missing paired element "+tag); }
+            let refs=get(spec,"key_refs",{});
+            for k in keys(refs) { require(has(ids[refs[k]],el["keys"][k]),"E19 missing key reference "+tag); }
+            require(!has(spec,"fixed_id") || id==spec["fixed_id"],"E21 fixed identifier "+tag);
+            // Diagnose broken keys against the figure set before comparing it with the world.
+            require(has(want,key) && want[key]["keys"]==el["keys"],"D1_pair extra or wrong element "+tag);
+            require(subset(keys(spec["fields"]),fields),"E05 missing field "+tag);
+            require(subset(keys(fields),spec["fields"]),"E06 extra field "+tag);
+            for k in keys(fields) {
+                let cell=fields[k];let rule=spec["fields"][k];
+                check_cell(ctx,rule,cell,tag+"/"+k);
+                if rule["class"]!="c" { require(figure_value(cell)==want[key]["values"][k],"D1_pair mismatch "+tag+"/"+k); }
+            }
+        }
+        for key in keys(want) {
+            if !has(seen,key) { fail("D1_pair missing element in "+name+" "+quote(key)); }
+        }
+    }
+}
+fn render_figure(ctx,name,original) {
+    let form=ctx["form"];let specs=form["figures"][name]["elements"];let want=ctx["expected"][name];
+    let old={};let order=[];
+    require(original["form"]==form["form"] && original["figure"]==name,"E01 wrong figure "+name);
+    for el in original["elements"] {
+        let key=el["type"]+" "+element_id(el["type"],el["keys"]);
+        require(!has(old,key),"E04 duplicate figure element "+key);
+        put(old,key,el);if has(want,key) { push(order,key); }
+    }
+    order=order+sorted(except_keys(keys(want),old));
+    let out=[];
+    for key in order {
+        let row=want[key];let typ=row["type"];
+        let el=get(old,key,{"keys":row["keys"],"id":row["id"],"type":typ,"fields":{}});
+        let fields=merge({},el["fields"]);
+        for k in keys(specs[typ]["fields"]) {
+            let prev=get(fields,k,null);let v=get(row["values"],k,null);
+            if prev!=null && (!has(row["values"],k) || figure_value(prev)==v) { continue; }
+            let fresh={"src":"declared","rule":"contract","v":v};
+            if v==null { fresh={"src":"empty","why":"nodata","v":null}; }
+            if prev!=null && has(prev,"note") { put(fresh,"note",prev["note"]); }
+            put(fields,k,fresh);
+        }
+        push(out,merge(merge({},el),{"fields":fields}));
+    }
+    return merge(merge({},original),{"elements":out});
+}
+fn whole_figures(folder,contracts,emit1) {
+    return whole_at(folder+"/figures",contracts,emit1);
+}
+fn whole_at(directory,contracts,emit1) {
+    let dir1=scan_local(directory);require(pathpart(dir1,"kind")=="directory","E01 missing figures directory");
+    let world=op_json(dir1+"/world.json");
+    let form=json(asset("whole"),"whole form");
+    let ctx=world_projection(contracts,world,form);put(ctx,"form",form);
+    let figures={};
+    for name in keys(form["figures"]) {
+        let path=dir1+"/"+name+".json";
+        let original={"form":form["form"],"figure":name,"elements":[]};
+        if !emit1 || exists(path) { original=op_json(path); }
+        if emit1 { put(figures,name,render_figure(ctx,name,original)); }
+        else { put(figures,name,original); }
+    }
+    check_figures(ctx,figures);
+    put(figures,"world",world);
+    return figures;
+}
+fn fgd_inputs(args) {
+    let paths=[];let i=2;let base=null;
+    while i<size(args) {
+        if args[i]=="--figures" {
+            require(base==null && i+1<size(args) && !front(args[i+1],"--"),"figures: expected one directory");
+            base=args[i+1];i=i+2;
+        } else {
+            require(!front(args[i],"--") && back(args[i],".json"),"figures: expected contract file");
+            push(paths,args[i]);i=i+1;
+        }
+    }
+    require(base!=null && size(paths)>0 && size(paths)<=4096,"figures check --figures DIR CONTRACT.json ...");
+    let by={};let spec=op_inputs();let total=0;
+    for p in paths {
+        let raw=sv_path(p,33554432);total=total+size(raw);require(total<=33554432,"figures: combined input size");
+        let c=json(raw,p);cr_validate(spec,c);let id=c["id"];
+        require(!has(by,id),"figures: duplicate operation");put(by,id,c);
+    }
+    let contracts=[];for id in sorted(keys(by)) { push(contracts,by[id]); }
+    return [base,contracts];
+}
+fn figures_list(args) {
+    let input=fgd_inputs(args);let base=input[0];let contracts=input[1];
+    let figs=whole_at(base,contracts,false);
+    print(dump({"operations":size(contracts),"figures":4,"sha256":fingerprint(dump(figs))}));return 0;
+}
+fn figures_command(args) {
+    if get(args,1,"")=="diagnose" { return fgd_command(args); }
+    if get(args,1,"")=="check" && has(args,"--figures") { return figures_list(args); }
+    let generating=size(args)==5 && args[1]=="emit" && has(["--out","--compare"],args[3]);
+    let compare1=generating && args[3]=="--compare";
+    require(generating || (size(args)==3 && args[1]=="check" && !back(args[2],".json")),
+        "figures check PROJECT | figures check --figures DIR CONTRACT.json ... | figures emit PROJECT --out NEW_DIR | --compare DIR");
+    let folder=args[2];let contracts=[];
+    if !dir(folder) && back(folder,".bled") {
+        require(!generating,"use source import to edit project figures");
+        let app=compile_folder(folder);
+        print(dump({"operations":size(app["entries"]),"figures":4,"sha256":fingerprint(dump(app["figures"]))}));return 0;
+    }
+    let schema=json(asset("contract"),"contract schema");let common=json(asset("common"),"common");
+    for id in units(folder) {
+        let c=loadjson(folder+"/"+id+".contract.json");source_schema(c,schema,id,true);
+        require(id==c["id"],"operation id");contract_ctx(c,common);push(contracts,c);
+    }
+    let figures=whole_figures(folder,contracts,generating);
+    if generating {
+        let output=scan_local(args[4]);let list1=[];let data={};let total=0;
+        for k in sorted(keys(figures)) {
+            let name=k+".json";let raw=pretty_json(figures[k],"")+"\n";
+            total=total+size(raw);require(total<=33554432,"figures: combined output limit");
+            push(list1,name);put(data,name,raw);
+        }
+        if compare1 {
+            require(pathpart(output,"kind")=="directory" && files(output)==sorted(list1),"figures: file set mismatch");
+            for name in list1 {
+                let path=output+"/"+name;
+                require(pathpart(path,"kind")=="file" && pathpart(path,"length")==size(data[name]),"figures: file mismatch "+name);
+                compare_blob(path,data[name]);
+            }
+        } else {
+            require(!exists(output),"figures: expected fresh directory");mkdir(output);
+            for name in list1 { write(output+"/"+name,data[name]); }
+            for name in list1 { compare_blob(output+"/"+name,data[name]); }
+        }
+    }
+    print(dump({"operations":size(contracts),"figures":4,"sha256":fingerprint(dump(figures))}));
+    return 0;
+}

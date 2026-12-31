@@ -1,0 +1,45 @@
+fn ti_options(args) {
+    let opts={};let i=3;
+    while i<size(args) {
+        let k=args[i];i=i+1;
+        if k=="--" { put(opts,"argv",slice(args,i,size(args)));break; }
+        require(has(["--files","--out","--fuel"],k) && !has(opts,k) && i<size(args) && !front(args[i],"--") && size(args[i])>0,"bad bto eval option");
+        put(opts,k,args[i]);i=i+1;
+    }
+    return opts;
+}
+fn ti_eval_report(im,opts) {
+    let files1={};let fuel=number(get(opts,"--fuel","1000000"));
+    if has(opts,"--out") { require(back(opts["--out"],".json") && !exists(opts["--out"]),"expected new .json output"); }
+    if has(opts,"--files") { files1=json(read(opts["--files"]),"virtual files"); }
+    let result=tv_eval(im,get(opts,"argv",[]),files1,fuel);
+    let body=dump(result);require(size(body)<=16777216,"evaluation report exceeds 16 MiB");
+    if has(opts,"--out") {
+        write(opts["--out"],body+"\n");
+        print(dump({"virtual":true,"exit":result["exit"],"steps":result["steps"],"files":size(result["files"])}));
+    } else { print(body); }
+    return 0;
+}
+fn ti_command(args) {
+    let mode=get(args,1,"");
+    if mode=="eval" {
+        require(size(args)>=3,"bto eval TOOL.bto [--files FILES.json] [--out NEW.json] [--fuel N] [-- ARGS ...]");
+        return ti_eval_report(ti_load(read(args[2])),ti_options(args));
+    }
+    require((mode=="check" && size(args)==3) || (mode=="show" && size(args)==4) ||
+        ((mode=="check" || mode=="link") && size(args)==5 && args[3]=="--out"),
+        "bto check FILE.bto [--out NEW.json] | show FILE.bto NAME | link FILE.bto --out NEW.bto | eval TOOL.bto [options]");
+    if size(args)==5 {
+        let suffix=".json";if mode=="link" { suffix=".bto"; }
+        require(back(args[4],suffix) && !exists(args[4]),"expected new "+suffix+" output");
+    }
+    let im=ti_load(read(args[2]));
+    if mode=="link" { return ti_link_command(im,args[4]); }
+    if mode=="show" { print(dump(ti_details(im,args[3])));return 0; }
+    let report=ti_report(im,size(args)==5);
+    if size(args)==5 {
+        let body=dump(report)+"\n";require(size(body)<=16777216,"BTO1 report exceeds 16 MiB");write(args[4],body);
+        del(report,"definitions");
+    }
+    print(dump(report));return 0;
+}

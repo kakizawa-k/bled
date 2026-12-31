@@ -1,0 +1,1817 @@
+{
+  "bled/emit/emit.py": [
+    "専用実装・一部検証",
+    "src/emit.bled, src/expressions.bled, src/steps.bled, src/develop_parity.bled, src/develop_changes.bled",
+    "BLEX HTTP の生成。対応する式と段から20操作を生成し、Bledで既存の出力と全バイトを照合。改変や誤った承認の検出も試験。"
+  ],
+  "bled/blex/blex.py": [
+    "専用実装・一部検証",
+    "src/blex.bled",
+    "BLEX 3 の構築・ラベル・入出力検査。旧 CLI 一式の置換は対象外。"
+  ],
+  "bled/lib/link.py": [
+    "専用実装・一部検証",
+    "src/library.bled, src/graph.bled",
+    "全169手続きから到達先を残す。選択順、名前の別名、標準と追加19構成のバイト一致を確認。モジュールのPython動的読込みは使用しない。"
+  ],
+  "bled/lib/build.py": [
+    "専用実装・一部検証",
+    "src/library.bled, src/blex.bled, src/develop_whole.bled, tests/whole_cases.cmake",
+    "任意の入口による絞込み、名前表と共有イメージの出力。残す上限160個。旧発行器59件と全手続き143件の名前、引数、戻り値を照合。欠落、重複、異なる引数の対照。"
+  ],
+  "bled/lib/bledlib.py": [
+    "定義移行・出力比較",
+    "library/shared.blib, src/library.bled",
+    "登録される27手続きの定義を変換。標準と19種類を旧版と照合。既存のPython生成器そのものや全挙動の互換性は対象外。"
+  ],
+  "bled/contract/check_contract.py": [
+    "専用実装・部分移植",
+    "src/schema.bled, src/contract.bled, src/branches.bled, src/sql.bled, src/review.bled, src/example_rule_contracts.bled, tests/rule_checks.cmake",
+    "HTTP read/write の契約・意味・SQL字句。契約の変更35件と移行用の指摘。ジョブ・ストリーム・下書きは異なる。"
+  ],
+  "bled/flow/check_figure.py": [
+    "専用実装・部分移植",
+    "src/schema.bled, src/flow.bled, src/flow_values.bled, src/review_tree.bled, src/review_paths.bled, src/example_rule_flows.bled, tests/rule_checks.cmake, src/develop_origins.bled, tests/origin_cases.cmake",
+    "出所・入出力・分岐・監査の検査とフローの変更32件。実行できるHTTPの部分集合。ローカルへの書き込み後の出所の扱いを修正。公開例15件でF22拒否を確認し、旧236発行物と構築可否、944件の状態と呼び出しを順に照合。"
+  ],
+  "bled/flow/roleguard.py": [
+    "専用実装・部分移植",
+    "src/steps.bled, src/expressions.bled, src/emit.bled",
+    "role 門・権限付きの呼び出し。"
+  ],
+  "bled/refvm/refvm.py": [
+    "専用実装・部分移植",
+    "src/blex.bled, src/vm.bled",
+    "BLEX 3の読み込み、検査、命令の解釈、燃料。公開例で比較。MOREは拒否。"
+  ],
+  "bled/project.py": [
+    "専用実装・部分移植",
+    "src/project.bled, src/bundle.bled, src/run.bled, src/store.bled, src/operations.bled, src/develop_snapshot.bled, src/develop_mock.bled, tests/snapshot_checks.cmake",
+    "入力組の列挙・検査・生成、図と未署名候補の照合。build で一式を、emit で個別の操作を出力。承認済みストアは変更しない。 未署名の模擬実行用に、照合後に入力を変更しても手元の検査済みデータだけで74件を再生。元データを再読すると拒否。実運用の保管先と鍵による署名は対象外。"
+  ],
+  "bled/conform/reemit.py": [
+    "専用実装・部分移植",
+    "src/project.bled, src/paths.bled",
+    "元の契約から再構成して候補全ファイルとバイト比較。別実装の経路検査を併用。"
+  ],
+  "bled/runref.py": [
+    "専用実装・部分移植",
+    "src/run.bled, src/vm.bled, src/run_checked.bled",
+    "要求の設定、模擬DB応答、呼出順、式番号と引数個数、消費命令数。公開74件で比較。"
+  ],
+  "bled/newproj.py": [
+    "専用実装・部分移植",
+    "src/new.bled",
+    "新規または空のフォルダー、サービスの単一ファイルに入門例を生成。資源名を指定し模擬実行。"
+  ],
+  "bled/cli.py": [
+    "専用実装・部分移植",
+    "src/driver.bled, src/cli.bled, src/spelling.bled, src/operations.bled, src/contract_changes.bled, src/run_checked.bled, src/help.bled, src/help_topics.bled, src/tool_starter.bled, src/develop_tests.bled, src/develop_build.bled, src/develop_ports.bled, src/runner_common.bled, tests/port_checks.cmake",
+    "引数・綴り、旧契約の比較、flow check、emit、conform、chain build、データ出力、run の引数とファイル比較。旧31命令・77引数の制約は別表。Bledで開発用テスト・ビルド・配布。開発用 ports では環境変数3個、引数との優先順位、衝突、タグと働き手の上限を起動前に検査。空きや待ち受けは未確認。"
+  ],
+  "bled/selftest.py": [
+    "新しい方式・一部検証",
+    "src/driver.bled, src/selftest_examples.bled, src/selftest_sources.bled, src/develop_mutants.bled, tests/mutants.cmake, src/develop_gates.bled, src/operations.bled, tests/gate_cases.cmake",
+    "共有部品の再生成、18要求の比較、入力エラー4件のみが変化する部品の差し替え、繰り返しの代入削除と長さ上限変更を検出。全機能の試験や実DBを含まない。6操作の変異87件で想定段の拒否と計127件の診断を検査。通常の14項目で成功と拒否の両方を確認し、検査結果の変更42件を検出。原版21段の単独除外による試験と同等ではなく、署名・保存等7項目は未移植。"
+  ],
+  "bled/flow/check_inherit.py": [
+    "専用実装・部分移植",
+    "src/inherit.bled, src/flow.bled, src/review_rules.bled, src/review_writes.bled, src/review.bled, src/example_rule_inherit.bled",
+    "HTTPの更新件数・入力範囲・監査・空値・未使用の段を検査。変更16件中3件は先行拒否を保ち、個別に継承検査も確認。旧版との一部の診断差あり。"
+  ],
+  "bled/conform/aterm.py": [
+    "専用実装・部分移植",
+    "src/paths.bled",
+    "分岐を記号値で表す決定列と有限な予算。"
+  ],
+  "bled/conform/conform.py": [
+    "専用実装・部分移植",
+    "src/paths.bled, src/operations.bled, src/example_rule_inherit.bled, src/path_flow.bled, src/path_procedures.bled",
+    "2方向の経路比較と別経路での再生成を照合。公開例のループは0回または1回。補助手続き本体と、呼出しを展開した場合の経路数を区別。共有手続きの名前表全体の照合は旧版と異なる。未定義変数は経路照合でもF12を返す。"
+  ],
+  "bled/conform/lift_bin.py": [
+    "専用実装・部分移植",
+    "src/path_binary.bled, src/paths.bled",
+    "復号した命令列の記号実行。対応する命令と共有手続きだけ。"
+  ],
+  "bled/conform/lift_fig.py": [
+    "専用実装・部分移植",
+    "src/path_flow.bled, src/paths.bled",
+    "流れを命令列と独立に読み記号経路を展開。"
+  ],
+  "bled/conform/audit_two_way.py": [
+    "専用実装・部分移植",
+    "src/path_audit.bled, src/flow.bled",
+    "経路ごとの呼出し、門、応答と監査の照合。対応プロファイルに限定。"
+  ],
+  "bled/chain/onemap.py": [
+    "専用実装・部分移植",
+    "src/bundle.bled",
+    "経路の正規化・重なりの検査と照合、経路選択。"
+  ],
+  "bled/chain/bundle.py": [
+    "専用実装・部分移植",
+    "src/bundle.bled",
+    "操作と許可表をまとめる束を生成。読み込み済みの束を本番へ載せる機能は未対応。"
+  ],
+  "bled/chain/chain.py": [
+    "専用実装・部分移植",
+    "src/project.bled, src/bundle.bled, src/paths.bled, src/store.bled, src/chain_diff.bled, src/develop_timing.bled, src/runner_common.bled, tests/timing_cases.cmake",
+    "契約、流れ、生成物、許可表、経路と図を確認。11ファイル出力、旧形式の8件と照合。--since は前のデータと比較する。検査結果は再利用せず、承認・発行はしない。公開2見本の6工程で、別プロセスの起動と前処理を含む時間を記録し、全結果を再照合。旧版の段内だけの時間とは異なる。"
+  ],
+  "bled/figures/emit.py": [
+    "専用実装・部分移植",
+    "src/figures.bled, src/develop_figure_plan.bled, src/runner_figures.bled, tests/figure_refresh_checks.cmake",
+    "4図の差分更新、原本の保管、同時書込の拒否と途中の失敗時の巻き戻し。ローカルの協調ライターを対象にする。"
+  ],
+  "bled/figures/pair.py": [
+    "専用実装・部分移植",
+    "src/figures.bled, src/world.bled",
+    "全体契約から4枚を生成し入力と比較する。"
+  ],
+  "bled/figures/wf_form.py": [
+    "専用実装・部分移植",
+    "src/figures.bled, src/world.bled, src/schema.bled, src/example_rule_figures.bled, tests/rule_checks.cmake",
+    "全体図の書式と入力を検査し変更24件の指摘を確認。埋込みの指定版スキーマに限定。"
+  ],
+  "bled/figures/wf_rules.py": [
+    "専用実装・部分移植",
+    "src/figures.bled, src/world.bled, src/figure_advice.bled, src/develop_figure_matrix.bled",
+    "操作の所属、集合と参照、契約との照合。公開Notesの9規則を1件ずつ除いた検査結果も比較。"
+  ],
+  "bled/figures/whole.py": [
+    "専用実装・部分移植",
+    "src/figures.bled, src/world.bled, src/store.bled, src/develop_whole.bled, tests/whole_cases.cmake",
+    "全体契約と図、複数契約の一覧照合、更新案の出力を実装。図を種類と識別子で整列し、全体契約の入力バイトを保持。公開6操作の全体図8例を日英の規則名で拒否し、図の読戻しと欠落、構築拒否を確認。"
+  ],
+  "bled/ingest/__init__.py": [
+    "専用実装・部分移植",
+    "src/fragments.bled, src/xml_input.bled, src/grammar.bled, src/patterns.bled, src/ingest_unit.bled, src/template_syntax.bled",
+    "基本82種類の単位化と照合、追加の54言語99書式の構文を読み戻す。保存した構文の再読込、exportとobserve。任意のプログラムの全体木を保証しない。"
+  ],
+  "bled/ingest/profiles.py": [
+    "仕様移行・部分検証",
+    "library/fragments.blg, library/surface.blg, src/terminals.bled",
+    "31プロフィールの文法を変換。48プロフィールを独自の部分文法で書き、ほか3件は専用読取り。"
+  ],
+  "bled/ingest/kernel_flag_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（cuda、metal、opencl）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/sas_net_input.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json, src/translate.bled, library/targets.json",
+    "追加の入力書式（sas）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。減算の出力規則を移行。"
+  ],
+  "bled/ingest/gcode_flag.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（gcode）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/analog_comparison.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（verilogams）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/gpu_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（cuda、metal）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/modelica_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（modelica）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/isa_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（arm、riscv、x86）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/isa_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（arm、riscv、x86）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/compute_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（opencl、wgsl）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/xml_amount_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（xpath、xquery、xslt）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/shell_predicate_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（awk、bash、cmake）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/query_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（sparql、sql、xpath、xquery）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/openqasm_comparison.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（openqasm）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/native_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（cypher、dax、plpgsql、plsql、powerquery、tsql、xslt）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/numeric_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（cobol、latex、modelica）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/vendor_net_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json, src/translate.bled, library/targets.json",
+    "追加の入力書式（pli、rpg）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。減算の出力規則を移行。"
+  ],
+  "bled/decompile/from_python.py": [
+    "専用実装・部分移植",
+    "src/view_tokens.bled, src/view_read.bled, tests/wrap_checks.cmake",
+    "旧版と公開20操作の編集用テキストを交換。While・Lambda・Import・db.nopeを拒否し物理行を表示。任意のPython実行や汎用の構文読取りは含めない。"
+  ],
+  "bled/decompile/to_python.py": [
+    "専用実装・部分移植",
+    "src/view_write.bled, src/source_wrap.bled, tests/wrap_checks.cmake",
+    "処理の読み物用テキストと付帯情報を作る。100文字を超える行では、括弧内で文字列の外のカンマを使って折り返す。"
+  ],
+  "bled/lib/blexdsl.py": [
+    "新しい方式・一部検証",
+    "src/library.bled, src/emit.bled",
+    "Bled独自の .blib 言語で名前付きの式、ラベル、定数、引数と戻り値を表現。既存マクロの入力互換はない。"
+  ],
+  "bled/lib/rvtest.py": [
+    "専用実装・部分移植",
+    "src/library.bled, src/graph.bled",
+    "呼び出し元を先に、同順位は定義順に処理。Pythonによる値の復元や試験用APIの代替は未完。"
+  ],
+  "bled/runtime/asm.py": [
+    "専用実装・部分移植",
+    "src/blex.bled, src/library.bled",
+    "共有用のアセンブラ、アドレス解決、先頭ラベル規則を実装。ランタイムの一般アセンブラでは未対応の指定がある。"
+  ],
+  "bled/lib/rvlib_core.py": [
+    "定義移行・出力比較",
+    "library/shared.blib, src/runtime_functions.bled",
+    "基本54関数とtier 2の21関数を構造化fnへ移行。旧版の手続きと命令・名前・リンク結果を比較。"
+  ],
+  "bled/lib/rvlib_meth.py": [
+    "定義移行・出力比較",
+    "library/shared.blib, src/library.bled",
+    "登録される20手続きの定義を変換。標準と19種類を旧版と照合。既存のPython生成器そのものや全挙動の互換性は対象外。"
+  ],
+  "bled/lib/rvlib_app.py": [
+    "定義移行・出力比較",
+    "library/shared.blib, src/runtime_abi.bled",
+    "43関数を構造化fn、ap_sysをprocに移行。アプリ用定数40件を登録。手続きの全経路実行は未確認。"
+  ],
+  "bled/lib/rvlib_re.py": [
+    "定義移行・出力比較",
+    "library/shared.blib, src/runtime_functions.bled",
+    "3関数を構造化fnで再構築。標準の到達集合外。リンク前の命令を照合。対応するすべての式の実行は未確認。"
+  ],
+  "bled/ingest/observe.py": [
+    "専用実装・部分移植",
+    "src/observe.bled, src/observe_values.bled, src/collections.bled, src/patterns.bled, library/observations.json",
+    "43種類の限定された意味と計算。基本768と追加190の公開期待値を照合。外部処理系との全件等価性は未確認。"
+  ],
+  "bled/clihelp.py": [
+    "新しい方式・一部検証",
+    "src/driver.bled, src/cli.bled, src/help.bled, src/help_topics.bled, src/help_previous.bled, src/develop_diagnostics.bled, tests/entry_checks.cmake",
+    "現行61命令の説明と実行例。旧版31項目の日英の説明・実行例・終了値と77行の引数表を参照できる。以前のサービス自体を実行する機能は含まない。"
+  ],
+  "bled/i18n.py": [
+    "専用実装・部分移植",
+    "src/cli.bled",
+    "診断系4操作の明示的な言語選択。環境変数や全出力の翻訳はなし。"
+  ],
+  "bled/doctor.py": [
+    "新しい方式・一部検証",
+    "src/doctor.bled, src/driver.bled, src/doctor_native.bled, src/develop_ports.bled, src/runner_common.bled, tests/port_checks.cmake",
+    "資材と模擬実行、専用版で実行形式をソースから再構築して比較。ポートや実DBの有無を調べない。開発用 ports では環境変数3個、引数との優先順位、衝突、タグと働き手の上限を起動前に検査。空きや待ち受けは未確認。"
+  ],
+  "bled/demo.py": [
+    "専用実装・部分移植",
+    "src/doctor.bled, src/run.bled, src/develop_workflow.bled, src/develop_demo.bled, src/develop_demo_safety.bled, src/runner_common.bled, tests/environment_checks.cmake",
+    "公開見本の契約・図・経路・BLEX・模擬応答を検査。各起動の結果も照合。署名、実DB、通信は使わない。 見本の9または17ファイルを保存、再検査。誤設定や起動失敗の試験は合成データ。"
+  ],
+  "bled/messages.py": [
+    "仕様移行・部分検証",
+    "src/cli.bled, library/rules.json, src/develop_messages.bled, tests/message_checks.cmake",
+    "英日の規則番号を移行。複数の条件に使う見出しを調整し、図24項目と研究版2分類を追加。動的なメッセージの完全互換なし。 定型文8種、言語指定時の契約書式の終了値1と欄名の表示を追加。"
+  ],
+  "bled/fixes.py": [
+    "仕様移行・部分検証",
+    "src/cli.bled, library/rules.json",
+    "106規則の修正案を英語から移し、研究版の日本語案とともに explain で参照。"
+  ],
+  "bled/ingest/alloy_scalar_input.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（alloy）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/banking_profiles.py": [
+    "専用実装・部分移植",
+    "src/target_collections.bled, src/collections.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。定義済みの観測と入力検査を移行。"
+  ],
+  "bled/ingest/bitfield_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（c）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/cnc_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（rust）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/cobol_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（cobol）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/collection_profiles.py": [
+    "専用実装・部分移植",
+    "src/target_collections.bled, src/patterns.bled, library/patterns.json, src/collections.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（abap、c、cobol、cpp、javascript、julia、ocaml、r、rust、swift）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。定義済みの観測と入力検査を移行。"
+  ],
+  "bled/ingest/conductance_modelica.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/config_predicate_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（hcl、make、nix）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/config_scripts.py": [
+    "専用実装・部分移植",
+    "src/target_domain.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/css_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（css）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/decimal_dynamic.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/domain_export.py": [
+    "専用実装・部分移植",
+    "src/target_domain.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/embedded_profiles.py": [
+    "専用実装・部分移植",
+    "src/target_collections.bled, src/collections.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。定義済みの観測と入力検査を移行。"
+  ],
+  "bled/ingest/gcode_increment.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（gcode）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/hdl_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（systemverilog、verilog、vhdl）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/hdl_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（systemverilog、verilog、vhdl）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/host_scripts.py": [
+    "専用実装・部分移植",
+    "src/target_domain.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/html_number.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（html）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/html_query_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（html）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/ladder_comparison.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。追加の入力書式（ladder）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/make_comparison.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/make_variable.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/nix_observations.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_alloy.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_build.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_cobol_nix.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_css.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_database.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_dax.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_gpu.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_graphics.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_hcl.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_hdl.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_machine.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_queries.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_vendor_gpu.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_windows.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/predicate_xml_rdf.py": [
+    "専用実装・部分移植",
+    "src/target_predicate.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/quantum_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（javascript）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/query_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（cypher、sparql、sql）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/query_scripts.py": [
+    "専用実装・部分移植",
+    "src/target_domain.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/record_dynamic.py": [
+    "専用実装・部分移植",
+    "src/target_record.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/record_hcl.py": [
+    "専用実装・部分移植",
+    "src/target_record.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/record_lua.py": [
+    "専用実装・部分移植",
+    "src/target_record.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/record_perl.py": [
+    "専用実装・部分移植",
+    "src/target_record.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/record_powershell.py": [
+    "専用実装・部分移植",
+    "src/target_record.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/record_sql.py": [
+    "専用実装・部分移植",
+    "src/target_record.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/remaining_scripts.py": [
+    "専用実装・部分移植",
+    "src/target_domain.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_build.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_compiled.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_dynamic.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_fortran_csharp.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_hdl.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_jvm.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_machine.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_modelica.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_queries.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_science.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_st.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_swift_ts.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_windows.py": [
+    "専用実装・部分移植",
+    "src/target_scalar.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/scalar_xslt.py": [
+    "専用実装・部分移植",
+    "src/target_special.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/science_profiles.py": [
+    "専用実装・部分移植",
+    "src/target_collections.bled, src/collections.bled, src/patterns.bled, library/patterns.json",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。定義済みの観測と入力検査を移行。"
+  ],
+  "bled/ingest/script_record_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（lua、php、ruby）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/shader_comparison_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（glsl、hlsl、wgsl）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/shader_scripts.py": [
+    "専用実装・部分移植",
+    "src/target_special.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/style_inputs.py": [
+    "専用実装・部分移植",
+    "src/patterns.bled, library/patterns.json",
+    "追加の入力書式（html）。指定形の全体と型・範囲を照合。任意の同値表現は対象外。"
+  ],
+  "bled/ingest/xml_dynamic.py": [
+    "専用実装・部分移植",
+    "src/target_context.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/xml_scripts.py": [
+    "専用実装・部分移植",
+    "src/target_domain.bled",
+    "対象範囲のテキスト出力規則をBledに移行。出力先での実行・全分岐の検証は未実施。"
+  ],
+  "bled/ingest/export.py": [
+    "専用実装・部分移植",
+    "src/translate.bled, src/target_order.bled, src/ingest_unit.bled, src/translation_fees.bled, src/translation_matrix.bled, src/translation_support.bled",
+    "書式と料金計算、非対応の判定。577入力×82出力先を、変換後の全テキスト・意味・出力の欠落について旧版由来の対照と照合。対象側での実行の検査を含まない。"
+  ],
+  "bled/ingest/_target_syntax.py": [
+    "仕様移行・部分検証",
+    "library/targets.json, src/translate.bled",
+    "82種類の既定の出力書式・固定条件をデータ化。"
+  ],
+  "bled/flow/figcodec.py": [
+    "専用実装・部分移植",
+    "src/ir.bled, src/ir_values.bled",
+    "検査済みの契約と流れから、式や役の確認を含む中間表現を展開。旧Decと公開20操作が一致。未知の中間表現から任意の契約を組むEncと対応外の処理は未移植。"
+  ],
+  "bled/decompile/__main__.py": [
+    "専用実装・部分移植",
+    "src/view_write.bled, src/view_project.bled, src/decompile.bled",
+    "単独の流れと編集用の表示の往復、プロジェクトの編集、decompile to-python、to-flow、run を追加。テキストは構文解析し、契約を確認して新しく生成したBLEXを模擬実行。"
+  ],
+  "bled/decompile/runtime.py": [
+    "専用実装・部分移植",
+    "src/view_project.bled, src/run.bled, src/project.bled, src/view_write.bled, src/decompile.bled",
+    "データとして解析後にBLEX発行・模擬実行。20操作、74要求、変更と誤りの検査。一部手順の行番号と助言に対応。外部実行・全ての行位置の推定は含まない。"
+  ],
+  "bled/__main__.py": [
+    "専用実装・部分移植",
+    "src/driver.bled, src/cli.bled",
+    "専用CLIでサービスの新設・検査・模擬実行・コンパイル・依存・再生成比較・見本・規則説明を提供。署名、実DB等を除く新たなコマンド体系。"
+  ],
+  "bled/lib/rvabi.py": [
+    "専用実装・部分移植",
+    "src/runtime_abi.bled, src/runtime_values.bled",
+    "ABIの共有位置・ハンドル・型番号・定数と読み書きをBled実装。lib abi で表示。旧Python側のオブジェクト操作用APIは提供しない。"
+  ],
+  "bled/lib/rvc.py": [
+    "専用実装・部分移植",
+    "src/runtime_functions.bled, src/runtime_values.bled, src/runtime_abi.bled",
+    "計算・分岐・繰り返し・複数値・式のひな型をBledの構文木からBLEXへ変換。121件の旧定義の移行で命令一致。Python構文の解析は旧実装側だけ。"
+  ],
+  "bled/lib/rvlib_core_t2.py": [
+    "定義移行・出力比較",
+    "library/shared.blib, src/runtime_functions.bled",
+    "数値・比較・範囲取得・組込み等の21関数を構造化fnに移行。全169件の命令表とリンク試験で照合。すべての数値・例外の互換性は未確認。"
+  ],
+  "bled/wasm_entry/__main__.py": [
+    "専用実装・部分移植",
+    "src/wasm.bled",
+    "wasmコマンドの変換・検査・実行・表示を実装。外部呼び出し、実行ファイルの作成、機械語の実行は除外。"
+  ],
+  "bled/wasm_entry/_base.py": [
+    "専用実装・部分移植",
+    "src/wasm_read.bled, src/wasm_check.bled, src/wasm_extract.bled, tests/wasm_extract.cmake",
+    "i32の即値、比較、シフト、ビット演算、選択と局所変数。明示したときだけ静的な大域変数の宣言と添字を照合。値の読み書き、メモリー操作は未移植。"
+  ],
+  "bled/wasm_entry/core.py": [
+    "専用実装・部分移植",
+    "src/wasm_unit.bled, src/wasm_check.bled",
+    "BLX4 v5の限定した単位の保存・復元・構造と整合性の検査。外部ポートのない整数命令だけをBLEXと照合。"
+  ],
+  "bled/wasm_entry/tables.py": [
+    "専用実装・部分移植",
+    "src/wasm_read.bled, src/wasm_ports.bled",
+    "i32の上限とBLEXの32スロット制約。公表された外部関数7件の型を静的照合し、実行時には許可しない。"
+  ],
+  "bled/wasm_entry/to_flow.py": [
+    "専用実装・部分移植",
+    "src/wasm_lift.bled, src/develop_wasm.bled",
+    "i32の1〜2入力、1出力の減算・比較・選択を手続きの流れに変換しBledソースとして出力。"
+  ],
+  "bled/wasm_entry/to_javascript.py": [
+    "専用実装・部分移植",
+    "src/wasm_lift.bled",
+    "選択処理をESモジュールのテキストに変換する。生成物の実行は行わない。"
+  ],
+  "bled/sample.py": [
+    "専用実装・部分移植",
+    "src/sample.bled, src/new.bled",
+    "見本を単独 .bled または一式に再構成し試す。notesは公開JSONを使用。Python生成版と比べ4契約の監査引数11箇所でより詳しい出所を指定。"
+  ],
+  "bled/paths.py": [
+    "専用実装・部分移植",
+    "src/sample.bled, src/develop_contents.bled, src/runner_common.bled, tests/kit_contents.cmake",
+    "カレント又は明示 --root の見本と試験を検索。examplesでBLED_EXAMPLES、パッケージ、ソース、キットを順に照合。見つからなければ再取得と設定の案内。検査用の見本は変更しない。"
+  ],
+  "bled/data/ticket_cases.py": [
+    "定義移行・出力比較",
+    "tests/tickets.cases.json, src/sample.bled",
+    "56要求の入力と期待値をデータとして保持し照合。必須または禁止の並び17件を整列した。"
+  ],
+  "bled/scan.py": [
+    "専用実装・部分移植",
+    "src/scan.bled, src/pattern_read.bled, src/pattern_nfa.bled, src/develop_privacy.bled, tests/privacy_checks.cmake",
+    "指定したローカルのテキストだけを点検。検出した値を出さない。Bled拡張子4種に対応。正規表現に上限と部分対応あり。合成した15ファイルの照合と日英の表示、JSON出力、リンク非追跡を検査。"
+  ],
+  "bled/explain.py": [
+    "専用実装・部分移植",
+    "src/explain.bled, src/paths.bled, src/path_binary.bled",
+    "経路の最初の不一致と照合後のバイト差を日英で説明。旧署名検査5番号は説明だけで、署名・署名の検証はしない。"
+  ],
+  "bled/measure/__main__.py": [
+    "専用実装・部分移植",
+    "src/measure.bled, src/measure_plan.bled, src/runner_common.bled, tests/measure_plan.cmake, src/develop_measure.bled, tests/measurement_checks.cmake, src/develop_validate.bled, tests/validation_checks.cmake, src/measure_pair.bled, src/measure_pressure.bled, tests/runner_checks.cmake",
+    "init、freeze、run、compare、mutants、selftest。--bled はひな型の生成とローカル測定。 bled-dev measure と bledc measure から --dir 指定で同じBled用ひな型を生成。 日英の未記入例、完成例、固定後の変更と2件の書換えを再計算し比較。 自己再構築、詳細試験、再現試験をまとめて起動し、保存した結果を信頼済みのキットから再検査。 2つのシードと分割方法の変更に加え、開発用ランナーで実際の子への上限・停止を検査する。"
+  ],
+  "bled/measure/freeze.py": [
+    "専用実装・部分移植",
+    "src/measure_freeze.bled, src/measure_selftest.bled, tests/measure.cmake",
+    "既定はBledとバイナリも対象。旧既定の7形式も別指定。CRLFを正規化して指紋を比較。書換えず、保存先は新規限定。 合成入力の追加、削除、内容変更、改行の差を試験。"
+  ],
+  "bled/measure/compare.py": [
+    "専用実装・部分移植",
+    "src/measure_compare.bled, src/measure_selftest.bled, src/measure_pair.bled, tests/measure.cmake",
+    "旧記録も読み、判定の差・片側のみ・同一の種・部分実行を区別。重複名と集計の矛盾は拒否。 同一シードと判定の相違を合成入力で試験。"
+  ],
+  "bled/measure/lines.py": [
+    "専用実装・部分移植",
+    "src/measure_lines.bled, src/measure_plan.bled, src/measure_selftest.bled, tests/measure.cmake",
+    "前提、試験選択、スキップ、未実装、部品別失敗。JSONまたはBledのリテラルで閉じた条件を指定。 前提条件の失敗・未実装・省略を合格と誤認しないことも検査。"
+  ],
+  "bled/measure/mutants.py": [
+    "専用実装・部分移植",
+    "src/measure_mutants.bled, src/measure_sort.bled, tests/measure.cmake",
+    "1箇所ずつ文字を置換し検出可否を測る。メモリ上のデータだけを対象とし、外部コマンドと例外指定には非対応。 固定したソートの変更と、検査器自身の変更を既知の異常・個別の例で試験。"
+  ],
+  "bled/measure/selftest.py": [
+    "専用実装・部分移植",
+    "src/measure.bled, src/measure_sort.bled, src/measure_selftest.bled, src/measure_pressure.bled, src/measure_pair.bled, src/runner_common.bled, src/runner_win64.bled, src/runner_linux64.bled, tests/measure.cmake, tests/runner_checks.cmake, src/measure_groups.bled, src/develop_measure.bled, tests/measurement_checks.cmake",
+    "S1～S6と誤判定の検出、固定後の変更、100件の合成IDの分割と一度だけの使用をファイルで検査。前提条件、比較、実子の制限・停止を検査。旧Pythonのソース書換えや非公開入力は使用しない。"
+  ],
+  "bled/data/measure_templates/run_checks.py": [
+    "専用実装・部分移植",
+    "src/measure.bled, src/runner_common.bled, tests/measure_plan.cmake, src/develop_measure.bled, tests/measurement_checks.cmake",
+    "未実装を失敗にする計画表と実行例をBledから生成。元のスクリプトの実行や非公開試験へのアクセスなし。 bled-dev measure と bledc measure から --dir 指定で同じBled用ひな型を生成。 日英の未記入例、完成例、固定後の変更と2件の書換えを再計算し比較。"
+  ],
+  "bled/wasm_entry/native.py": [
+    "専用実装・部分移植",
+    "src/wasm_tool.bled, src/wasm_scalar.bled",
+    "i32 に限った _fold_bin の定数評価。例外順を守る。CPUの命令生成、メモリ実行、キャッシュは未移植。"
+  ],
+  "bled/wasm_entry/image.py": [
+    "新しい方式・一部検証",
+    "src/wasm_files.bled, src/wasm_tool.bled, src/lower.bled",
+    "明示した仮想ファイルから argv と読取専用の fs_image を作成・照合。単独関数はBledソースまたはBTO1へ。PE組立、OSへの接続、実ディレクトリーの収集は未移植。"
+  ],
+  "bled/wasm_entry/seams.py": [
+    "専用実装・部分移植",
+    "src/wasm_policy.bled",
+    "ポート名・予約名・使用許可・起動時のスレッド数とメモリ上限を静的に判定。デバイス探索・起動・署名は対象外。"
+  ],
+  "bled/wasm_entry/selftest.py": [
+    "専用実装・部分移植",
+    "src/wasm_policy.bled, tests/wasm.cmake, src/wasm_fixture.bled, src/wasm_fixture_numbers.bled, src/wasm_fixture_cases.bled, src/develop_tests.bled, tests/development.cmake",
+    "Wasm→BLX4の往復、BLEX照合、BTO1への再構築に加え、公開モジュールの全26件を命令と式で計算。変更14件を拒否。旧ネイティブ起動と実行ファイル形式の全再現は未移行。"
+  ],
+  "bled/wasm_entry/_selftest_data.py": [
+    "専用実装・部分移植",
+    "src/wasm_policy.bled, src/wasm_fixture_cases.bled, src/wasm_fixture.bled, tests/development.cmake",
+    "同梱の公開モジュール1,085バイトと期待値26件をBledへ移し、6関数を評価。64ビット乗算、浮動小数点、ループとメモリーもこの例の範囲で検査。旧Pythonの生成処理は不使用。"
+  ],
+  "bled/guard/__main__.py": [
+    "専用実装・部分移植",
+    "src/guard.bled",
+    "guard gen-checks と、ローカルの規則の点検だけ。接続、設置、攻撃試験や実際の権限確認は含めない。"
+  ],
+  "bled/guard/gen_checks.py": [
+    "専用実装・一部検証",
+    "src/guard_plan.bled, src/guard_sql.bled",
+    "契約を17欄の検査条件と役、式に変換しSQLをテキストで発行。公開2例52式で旧版と一致。役なしでは常に拒否。SQLの実行は行わない。"
+  ],
+  "bled/guard/drift_test.py": [
+    "専用実装・部分移植",
+    "src/guard.bled, src/guard_catalog.bled, src/develop_note_drift.bled, src/develop_detailed.bled, tests/detailed_checks.cmake",
+    "公開notes6操作から1項目ずつ変え、8欄と全欄の差を検査。実DBでの式・設置結果との照合は未移行。 Bledの詳細試験で記録を再生成して比較。"
+  ],
+  "bled/guard/install.py": [
+    "専用実装・部分移植",
+    "src/guard_catalog.bled",
+    "契約に基づく表とJSONで渡す記録の差を、17列・式・役の関数について検出。実DBとの接続・設置・権限とパスワード・署名は保留。"
+  ],
+  "bled/runtime/manifest.py": [
+    "専用実装・一部検証",
+    "src/manifest.bled, src/bundle.bled",
+    "再生成した各BLEXから経路と式の許可表を作り、見出し名と全バイトを照合。指定された表のパスを開かず、実行系を起動しない。"
+  ],
+  "bled/devdb/__main__.py": [
+    "専用実装・部分移植",
+    "src/devdb.bled, src/run.bled",
+    "入力したDBの見本を操作・式番号ごとに処理。サービスの公開や待受は未実装。"
+  ],
+  "bled/devdb/__init__.py": [
+    "専用実装・部分移植",
+    "src/devdb_wire.bled, src/devdb.bled",
+    "メモリ上に限定したフレーム、呼出し対象、開始・終了・データ・失敗の応答。接続とサーバーは含めない。"
+  ],
+  "bled/devdb/pgclient.py": [
+    "専用実装・部分移植",
+    "src/devdb_wire.bled",
+    "模擬用の固定した入力のパラメーターと応答行・エラーの読取り。汎用クライアント、認証やSQLの実行は保留。"
+  ],
+  "bled/conform/mutate_src.py": [
+    "専用実装・部分移植",
+    "src/conform_changes.bled, src/conform.bled",
+    "契約と流れに加える変更を再現し、注記を区別。20操作の28,798件で順番・指紋に渡す文字列の差と無変化を照合。変更時の検査は操作単位で、従来の承認一式は別。"
+  ],
+  "bled/conform/mutate_bin.py": [
+    "専用実装・部分移植",
+    "src/conform_binary.bled",
+    "同じ意味を意図した5種類を決まった順序でメモリ内に構成。3,607件は旧版と位置・指紋が一致。変更した命令は保存・実行しない。"
+  ],
+  "bled/devup.py": [
+    "専用実装・部分移植",
+    "src/dev_trial.bled",
+    "dev trial は公開試験データで実行枠・指定ポートの事前条件、式番号と経路を点検し、通常・単独・模擬DBの実行を照合。鍵や実際のサーバー起動停止は従来側。"
+  ],
+  "bled/measure/holdout.py": [
+    "専用実装・部分移植",
+    "src/measure_split.bled, src/measure_selftest.bled, tests/measure.cmake, src/measure_groups.bled, src/develop_measure.bled, tests/measurement_checks.cmake",
+    "公開IDの6対2対2分割、層別、重複除外と元形式の新規保存に対応。新規Bled形式は3群を再計算し、使用記録を排他的に新規作成して再使用を拒否。既存非公開群の読取り、強制再使用、時刻記録は非対応。"
+  ],
+  "bled/measure/memcap.py": [
+    "専用実装・部分移植",
+    "src/measure_resources.bled, src/develop_runner.bled, src/runner_common.bled, src/runner_linux64.bled, src/runner_win64.bled, src/supervisor_owner.bled, tests/owner_checks.cmake, src/measure_pressure.bled, tests/runner_checks.cmake",
+    "Bled製開発ツールの子に時間・メモリー・出力量の上限を適用。起動を控えるための印を確認。実際に自分で起動した子に限って引数・識別子・停止後の状態を検査。任意の外部コマンドや外部のPIDは指定できない。"
+  ],
+  "bled/measure/memwatch.py": [
+    "専用実装・部分移植",
+    "src/measure_resources.bled, src/runner_common.bled, src/runner_linux64.bled, src/runner_win64.bled",
+    "memory は明示した値から余裕を判定。開発試験では開始前にWindowsまたはLinuxで空き容量と目印を検査。常駐監視・記録・目印の変更なし。"
+  ],
+  "bled/measure/ports.py": [
+    "専用実装・部分移植",
+    "src/measure_resources.bled",
+    "既存の割当てと使用中のスナップショットに基づき、解放・再割当て・空き探索を計算。実際のポート確認、ロック、共有台帳の更新は未移植。"
+  ],
+  "bled/wasm_entry/_ports_data.py": [
+    "定義移行・出力比較",
+    "src/wasm_ports.bled",
+    "公開された生成データの外部関数7件・公開関数38件の名前と型を移し、Bled から宣言を照合。C由来の処理本体やOS接続は含めない。"
+  ],
+  "bled/runtime/x64.py": [
+    "専用実装・部分移植",
+    "src/x64_emit.bled",
+    "x64の32ビット演算、局所値、前後分岐の位置解決と COFF 用の出力。メモリ操作を含む一般のアセンブラは対象外"
+  ],
+  "bled/runtime/x64x.py": [
+    "専用実装・部分移植",
+    "src/x64_emit.bled",
+    "算術用の乗除算、比較結果のバイト化、シフトを BLEX の規則で出力。間接ジャンプ等の汎用表は移植していない"
+  ],
+  "bled/runtime/elf.py": [
+    "専用実装・部分移植",
+    "src/x64_elf.bled, src/develop_elf.bled, tests/elf_checks.cmake",
+    "ELF64 の固定ヘッダー、ページ境界、2つのロード領域と実行不可スタックを移植。純粋な符号なし32ビット計算用。DB サービスや汎用リンカーは含まない。WSL Ubuntu で直接実行とリンクを確認。 Linux用の計算プログラム4件の作業領域、参照先、外部取込み、OS呼出し2件を生成記録と実際のバイトで照合。署名済みサーバーは対象外。"
+  ],
+  "bled/runtime/proc.py": [
+    "専用実装・部分移植",
+    "src/supervisor_plan.bled, src/develop_ports.bled, src/runner_common.bled, tests/port_checks.cmake",
+    "タグ、働き手1～64、HTTPの許可範囲を設定ファイルから検査。実ポートの確保、待ち受け、PIDの操作は未移植。開発用 ports では環境変数3個、引数との優先順位、衝突、タグと働き手の上限を起動前に検査。空きや待ち受けは未確認。"
+  ],
+  "bled/runtime/control.py": [
+    "専用実装・部分移植",
+    "src/supervisor_plan.bled, src/supervisor_events.bled, src/develop_host.bled, src/native_check_pe.bled, src/native_check_elf.bled, tests/platform_checks.cmake, src/runtime_profile.bled, src/develop_exits.bled, tests/exit_checks.cmake",
+    "実行用のファイル名、HTTP番号、終了コードの集合を計画・表示。信頼ルートの配置、実際の起動停止は未移植。旧OS名、CPU、64ビット判定の表を共通化。実行対象をランナーから取得し、両ファイルのヘッダと取込み関数の別表、呼び出し側9箇所を検査。 Linux側の終了理由7件を共通の表から読み、制限計画9条件の値と照合。旧サーバーの起動、署名、カーネル設定は行わない。"
+  ],
+  "bled/runtime/osplat.py": [
+    "専用実装・部分移植",
+    "src/supervisor_plan.bled, src/develop_host.bled, src/native_check_pe.bled, src/native_check_elf.bled, tests/platform_checks.cmake, src/supervisor_owner.bled, tests/owner_checks.cmake, src/develop_abi.bled, tests/abi_checks.cmake, src/runtime_profile.bled, src/develop_exits.bled, tests/exit_checks.cmake",
+    "WindowsとLinuxのx86-64の範囲、拡張子、署名・隔離関連の終了コードを照合。実プロセスの照会や操作はしない。旧OS名、CPU、64ビット判定の表を共通化。実行対象をランナーから取得し、両ファイルのヘッダと取込み関数の別表、呼び出し側9箇所を検査。記録上のWindows実行名、公開例の表引数、Linuxの同一ファイル判定を処理。 旧親の切り離し設定、部品名とラベル変換を両OSの開発ランナーの実行形式と照合。サーバー用の親は未実装。 Linux側の終了理由7件を共通の表から読み、制限計画9条件の値と照合。旧サーバーの起動、署名、カーネル設定は行わない。"
+  ],
+  "bled/runtime/launcher.py": [
+    "専用実装・部分移植",
+    "src/supervisor_events.bled, src/supervisor_owner.bled, tests/owner_checks.cmake",
+    "正規のS・X・Fの集計、再起動数と最後のPID。終了未記録の表示を追加。起動と停止は未移植。記録のスロットとPIDの組ごとに起動・終了を突き合わせ、終了のない働き手を再検査。"
+  ],
+  "bled/runtime/rtparent.py": [
+    "専用実装・部分移植",
+    "src/supervisor_events.bled",
+    "Windows監督プロセスのS・X・FとJobのJ63・A62を同じ形式に変換。WindowsのプロセスやJob Objectを操作する機能は未移植。"
+  ],
+  "bled/runtime/lxparent.py": [
+    "専用実装・部分移植",
+    "src/supervisor_events.bled",
+    "Linuxの終了状態を終了コードに変換してS・X・Fを符号化。実プロセスの管理機能は未移植。"
+  ],
+  "bled/seal/ed25519_ref.py": [
+    "専用実装・部分移植",
+    "src/public_ed.bled",
+    "公開された署名の検査のみ。秘密鍵、鍵生成と署名は対象外。RFC 8032 §7.1の公開5例と変更を照合。"
+  ],
+  "bled/seal/seal.py": [
+    "専用実装・部分移植",
+    "src/public_payload.bled",
+    "式と引数の指紋、BSL1の未署名部分の生成・照合と形の検査。保管先と信頼する鍵の検査、配布承認、署名発行は行わない。"
+  ],
+  "bled/runtime/ed25519_asm.py": [
+    "専用実装・部分移植",
+    "src/public_hash.bled",
+    "公開署名の検査に用いるSHA-512の定数とラウンド処理。Bledの値演算で実装。アセンブリ出力は移植していない。"
+  ],
+  "bled/runtime/winos.py": [
+    "専用実装・部分移植",
+    "src/direct_emit.bled",
+    "Windows x64のDLL呼出しに渡す引数の配置をBledの値処理向けに移植。I/O、ソケット生成、待受、ミューテックス操作は未移植。"
+  ],
+  "bled/runtime/rtnet.py": [
+    "専用実装・部分移植",
+    "src/http_wire.bled",
+    "HTTP/1の要求と通常応答、各種サイズ制限、経路とBLEXの実行。ローカル入力専用。ソケット、TLS、実DB、試験用口の起動は含まない。"
+  ],
+  "bled/runtime/rtev.py": [
+    "専用実装・部分移植",
+    "src/http_events.bled",
+    "接続ごとの受信・本文待ち・未処理の末尾と期限を合成の事象で処理。OS待受とストリーミングは未移植。"
+  ],
+  "bled/runtime/lxev.py": [
+    "専用実装・部分移植",
+    "src/http_wire.bled",
+    "分割時のヘッダー終端の再走査、通常応答の理由句・長さ・本文。Linuxシステムコールの生成やネットワークは対象外。"
+  ],
+  "bled/runtime/lxos.py": [
+    "専用実装・部分移植",
+    "src/x64_linux.bled, src/develop_elf.bled, tests/elf_checks.cmake",
+    "算術コンソールの固定した標準出力書込み、割込み後の再試行とプロセス終了。ネットワークや他のOS操作は含まない。 Linux用の計算プログラム4件の作業領域、参照先、外部取込み、OS呼出し2件を生成記録と実際のバイトで照合。署名済みサーバーは対象外。"
+  ],
+  "bled/runtime/lxsb.py": [
+    "専用実装・部分移植",
+    "src/runtime_profile.bled, src/supervisor_plan.bled, src/develop_exits.bled, tests/exit_checks.cmake",
+    "Linux の制限計画、上限、Landlock ABI 1～6の機能、終了理由の読取り専用の照合。実際のカーネルへの適用、プロセスの起動や隔離は行わない。 Linux側の終了理由7件を共通の表から読み、制限計画9条件の値と照合。旧サーバーの起動、署名、カーネル設定は行わない。"
+  ],
+  "bled/runtime/rt.py": [
+    "専用実装・部分移植",
+    "src/runtime_isa.bled, src/blex.bled, src/vm.bled",
+    "43命令の実行用レコード、バイト位置でのデコード、手続きとスタックの照合。元の常駐サーバー・プロセス間のやり取りは含まない。"
+  ],
+  "bled/runtime/x64y.py": [
+    "専用実装・部分移植",
+    "src/x64_emit.bled, src/x64_console.bled, src/x64_linux.bled",
+    "符号付き8ビット即値の乗算を32ビット整数計算と十進入力へ移植。分岐先は最適化から除外し元の命令ごとに燃料検査を維持。その他の命令は未移植。"
+  ],
+  "bled/runtime/seal_asm.py": [
+    "専用実装・部分移植",
+    "src/public_review.bled, src/public_payload.bled",
+    "公開記録の形式・公開署名・最低版・束・共有ライブラリ・式の指紋と操作数を再構築し照合。実際の署名付きサービスの正常系、信頼の判定や起動時の適用は未確認。"
+  ],
+  "bled/guard/pg.py": [
+    "専用実装・部分移植",
+    "src/guard_names.bled",
+    "配置を区別する名前、接続・実行ロールの分離と規則データを投影して指紋を照合。実 DB へ接続しない。認証・鍵・権限変更は含まない。"
+  ],
+  "examples/add_operation.py": [
+    "専用実装・一部検証",
+    "src/operation_edit.bled, src/service_write.bled, src/develop_recent.bled, tests/recent_checks.cmake",
+    "recent で2番目の操作、開発用入力、模擬DBを新しい場所に作り、図を更新。任意の補助ファイルは持ち込まない。契約・フローと生成バイナリ、応答を旧例で対照。 2番目の操作を別フォルダーに追加し、旧図での拒否前後の全ファイル比較と更新後の退避・4応答を検査。"
+  ],
+  "examples/tickets/run_ref.py": [
+    "専用実装・一部検証",
+    "src/test_project.bled, src/run.bled",
+    "公開56件を test で再生し、操作ごとに2xxとそれ以外の応答、4xx、5xx、式の呼出しを照合。同一入力は最低試験数に重複算入しない。"
+  ],
+  "examples/tickets/run_checks.py": [
+    "専用実装・部分移植",
+    "src/operations.bled, src/store.bled, src/test_project.bled",
+    "オフラインで契約・フロー・式番号・操作別の出力と再検査、図、共有ライブラリと未署名の一式を確認。鍵生成、署名、正式な承認は対象外。"
+  ],
+  "examples/tickets/gen.py": [
+    "定義移行・出力比較",
+    "src/ticket_model.bled, src/ticket_build.bled, src/ticket_reads.bled, src/ticket_writes.bled, src/ticket_transitions.bled, src/ticket_figures.bled, src/ticket_generate.bled",
+    "14操作の分岐・式・権限・監査、番号、4図をBled関数で再生成。46点を改行だけ正規化して照合。ワールドは旧版と同様に手入力。SQLを実DBには送らない。"
+  ],
+  "examples/tickets/run_faults.py": [
+    "専用実装・一部検証",
+    "src/faults.bled, src/fault_plan.bled, tests/tickets.faults.json, src/contract_changes.bled",
+    "公開38件をメモリ上で実施。指定段階36件、別段階2件を検出。通常の契約検査と比較元指定を区別。実DBや変更したコードは実行しない。"
+  ],
+  "tests/test_contract_figure_consistency.py": [
+    "公開試験を移植",
+    "src/example_contracts.bled, tests/example_checks.cmake",
+    "15項目19条件。出力、列、分岐、監査と式番号の不一致を規則番号まで確認。"
+  ],
+  "tests/test_role_consistency.py": [
+    "公開試験を移植",
+    "src/example_contracts.bled, tests/example_checks.cmake",
+    "6項目8条件。契約、SQLと書き込みの役割、役割ゲートがない場合の全体図を検査。"
+  ],
+  "tests/test_ctx_role_shape.py": [
+    "公開試験を移植",
+    "src/example_context.bled, tests/example_checks.cmake",
+    "5項目16条件。ロール列の宣言と既定値、3種類の利用者、10種類の不正な値、式の呼出しを検査。"
+  ],
+  "tests/test_project.py": [
+    "公開試験を一部移植",
+    "tests/project_checks.cmake, tests/figure_refresh_checks.cmake, src/develop_recent.bled, tests/recent_checks.cmake, src/develop_snapshot.bled, src/develop_mock.bled, tests/snapshot_checks.cmake",
+    "7項目から初回作成、編集、2操作目、19不正入力、重複キーを更新前に拒否、未署名の出力と表示を検査。署名と運用ストアは未移植。 2番目の操作を別フォルダーに追加し、旧図での拒否前後の全ファイル比較と更新後の退避・4応答を検査。 未署名の模擬実行用に、照合後に入力を変更しても手元の検査済みデータだけで74件を再生。元データを再読すると拒否。実運用の保管先と鍵による署名は対象外。"
+  ],
+  "tests/test_figures_emit.py": [
+    "公開試験を一部移植",
+    "src/example_figures.bled, src/develop_figure_plan.bled, src/runner_figures.bled, tests/figure_checks.cmake, tests/figure_refresh_checks.cmake",
+    "図の比較、手書き欄・重複・参照に加え、ロック・巻き戻し・冪等な再試行を検査。"
+  ],
+  "tests/test_decompile.py": [
+    "公開試験を一部移植",
+    "src/develop_view_runs.bled, src/develop_view_faults.bled, src/develop_roundtrip.bled, tests/view_runs.cmake, tests/view_faults.cmake, tests/roundtrip_checks.cmake, tests/parts_checks.cmake, tests/wrap_checks.cmake, src/develop_views.bled, src/develop_view_errors.bled, tests/view_suite.cmake, tests/view_errors.cmake, src/develop_edit_chain.bled, tests/edit_chain_checks.cmake, src/develop_view_trees.bled, tests/view_tree_checks.cmake",
+    "20操作の構造再生成、編集後の動作、名前・マーカー保持、異常な要求等19件の拒否をBledで検査。対応する試験は旧テキストの処理系を実行しない。"
+  ],
+  "repro/layer1.py": [
+    "再現試験を一部移植",
+    "src/reproduction.bled, src/reproduction_tree.bled, tests/language_checks.cmake",
+    "82組の入力をBledのパーサーで読み直し、指定位置の変更、2組の取違え、消去を検査。旧外部パーサーの実行は含まない。"
+  ],
+  "repro/layer2_inputs.py": [
+    "公開入力を移植",
+    "tools/reproduction-vectors.bled, src/reproduction_data.bled, tests/language_checks.cmake",
+    "33種類の計算例、164件と768個の値を独自のBledコードで再作成。公開記録からの生成とも型・配列の順で照合。"
+  ],
+  "repro/layer2.py": [
+    "再現試験を一部移植",
+    "src/reproduction.bled, src/reproduction_data.bled, tests/language_checks.cmake",
+    "Bled上での計算と公開された期待値の突合、旧資料上の75比較、5環境不足、2参照なしの区別まで。外部処理系は起動しない。"
+  ],
+  "repro/layer2_host.py": [
+    "再現試験を一部移植",
+    "src/reproduction_host.bled, tests/layer2-vendor-host.json, tests/observation_checks.cmake",
+    "公開された追加7件の入力と記録を照合し、古いソースと取り違えを拒否。外部のベンダー環境や実行記録を新規に作る処理は含めない。"
+  ],
+  "tests/test_layer2.py": [
+    "公開試験を一部移植",
+    "tests/observation_checks.cmake, src/reproduction_host.bled",
+    "条件の境界、余分な手順、ラダー回路、CUDAの前提、手元の記録の不一致を公開5例からBledの検査に適応。"
+  ],
+  "tests/test_vendor_net_exports.py": [
+    "公開試験を一部移植",
+    "src/translation_fees.bled, tests/fee-tests.bled, tests/observation_checks.cmake",
+    "3つの出力先で料金の上限と省略・不正条件、宣言とフィルターを検査。対象言語の実行は含まない。"
+  ],
+  "tests/test_cli.py": [
+    "公開試験を一部移植",
+    "tests/entry_checks.cmake, src/help.bled, src/help_topics.bled, src/develop_mutants.bled, tests/mutants.cmake, src/develop_cli_faults.bled, tests/cli_faults.cmake, src/develop_contents.bled, tests/kit_contents.cmake, src/develop_ports.bled, src/runner_common.bled, tests/port_checks.cmake, src/develop_migration.bled, tests/migration_checks.cmake, src/operations.bled, src/help_previous.bled, src/develop_diagnostics.bled",
+    "日英の使用例、起動、存在しない場所・図の欠落の拒否、6操作の出力を検査。旧版の31項目を下位命令も含め日英で表示し、説明、引数例、終了値を照合。6操作の変異87件で想定段の拒否と計127件の診断を検査。3種類の build 拒否の終了値1、同じ理由を一度だけ出し、未署名の成功例・重複ID・署名を残さないことを実際の CLI で確認。展開したキットとメンバー、配布ZIPをBledで再生成照合。開発用 ports では環境変数3個、引数との優先順位、衝突、タグと働き手の上限を起動前に検査。空きや待ち受けは未確認。公開版の17フォルダー203ファイルについてパッケージ標識と欠落時の拒否を検査。旧CLIの空ディレクトリへの6操作の出力とメッセージ、フロー欠落時の終了値2と出力先を増やさないことを検査。examplesでBLED_EXAMPLES、パッケージ、ソース、キットを順に照合。見つからなければ再取得と設定の案内。検査用の見本は変更しない。"
+  ],
+  "tests/test_bled.py": [
+    "公開試験を一部移植",
+    "src/selftest_examples.bled, src/selftest_sources.bled, src/develop_routes.bled, tests/public_examples.cmake, tests/development.cmake, src/develop_mutants.bled, tests/mutants.cmake, src/develop_roles.bled, tests/role_cases.cmake, src/develop_gates.bled, src/operations.bled, tests/gate_cases.cmake, src/develop_limits.bled, tests/field_ranges.cmake, src/develop_whole.bled, tests/whole_cases.cmake, src/develop_leaves.bled, tests/leaf_checks.cmake",
+    "20操作・共有部品・繰り返し・経路、未知キー、指紋の追随、経路の順序・衝突・不正なパスの拒否。独立した署名や実運用の評価は含まない。6操作の変異87件で想定段の拒否と計127件の診断を検査。契約ロールの異なる2式を4種の模擬券で実行。237フローのうち236例を生成し944回の要求と別に39件の対照を検査。停止のあった要求はHTTP応答から分離し、実DBや実サーバーは使わない。通常の14項目で成功と拒否の両方を確認し、検査結果の変更42件を検出。原版21段の単独除外による試験と同等ではなく、署名・保存等7項目は未移植。入力長4例の422、上限緩和による変化、比較式12例の拒否、新規ひな型の誤記と模擬DBの応答を移植。実ソケット、鍵を使う試験は除く。公開6操作の全体図8例を日英の規則名で拒否し、図の読戻しと欠落、構築拒否を確認。notes全6操作の書換え8,228候補を数え、値の変化した8,226件で元の指紋と異なることを別プロセスで再計算。"
+  ],
+  "tests/test_oss_blockers.py": [
+    "公開試験を一部移植",
+    "src/expression_examples.bled, src/expression_checks.bled, src/expression_inspect.bled, tests/expression_checks.cmake, src/develop_messages.bled, tests/message_checks.cmake",
+    "5件の例を移し、最終結果が599になる既存の小数加算を明示。未知・欠落した欄と終端、SQLの字句と表・監査、補助手続きや式の再構築を検査。 定型文8種、言語指定時の契約書式の終了値1と欄名の表示を追加。"
+  ],
+  "repro/layer3.py": [
+    "再現試験を一部移植",
+    "src/direction_matrix.bled, src/direction_query.bled, src/direction_full.bled, src/direction_examples.bled, tests/direction_checks.cmake, tests/alternate_checks.cmake",
+    "基本の入力と追加の12組・71組で6,724方向を計算。未確認の組合せを分け、入力と出力の記録を照合。外部実行や追加の実行記録の取り込みは含まない。"
+  ],
+  "repro/layer3_evidence.py": [
+    "再現試験を一部移植",
+    "src/direction_records.bled, src/direction_matrix.bled",
+    "2つの入力、指紋・観測値・実行環境名・出力の照合。新しい実行記録の収集は含まない。"
+  ],
+  "repro/layer3_domains.py": [
+    "再現試験を一部移植",
+    "src/direction_routes.bled, src/direction_matrix.bled",
+    "分野別68件の選択と照合。外部言語ランタイムの実行部分を除く。"
+  ],
+  "repro/layer3_patterns.py": [
+    "再現試験を一部移植",
+    "src/direction_routes.bled, src/direction_records.bled, src/direction_matrix.bled",
+    "62グループ356件の対象・出力・観測の再照合。二重計上を除く。新しい測定は含まない。"
+  ],
+  "repro/layer3_alternate_sources.py": [
+    "再現試験を一部移植",
+    "src/direction_routes.bled, src/direction_records.bled, src/direction_matrix.bled, src/direction_suites.bled, src/direction_additional.bled, src/direction_full.bled",
+    "観測済み68組・保留3組を別々に照合し、出力先と実行状況の重複を除いた集計を再現。未計測の3言語を成功に含めない。"
+  ],
+  "repro/layer3_examples.py": [
+    "再現試験を一部移植",
+    "src/direction_suites.bled, src/direction_full.bled, tests/alternate_checks.cmake",
+    "既存の入力、科学、組み込み、金融、文書、接点の6系列12組の計算・両側の記録との照合・順序と既存カウントの比較。外部の実行環境は起動しない。"
+  ],
+  "repro/layer3_hdl_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（verilog/subtract、systemverilog/subtract、vhdl/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_query_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（sql/subtract、cypher/subtract、sparql/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_modelica_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（modelica/current）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_style_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（html/margin）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_cnc_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（rust/move）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_bitfield_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（c/bounded-predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_quantum_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（javascript/quantum）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_openqasm_comparison.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（openqasm/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_analog_comparison.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（verilogams/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_isa_comparison_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（x86/predicate、arm/predicate、riscv/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_gcode_increment.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。2組（gcode/subtract、gcode/counter）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_query_comparison_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。4組（sql/predicate、sparql/predicate、xpath/predicate、xquery/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_css_comparison_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。2組（css/predicate、css/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_config_predicate_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（hcl/predicate、nix/predicate、make/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_shader_comparison_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（glsl/predicate、hlsl/predicate、wgsl/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_shell_predicate_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（bash/predicate、awk/predicate、cmake/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_script_record_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（lua/graph-nodes、ruby/graph-nodes、php/graph-nodes）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_html_query_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（html/nodes）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_html_number.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（html/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_xml_amount_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（xpath/subtract、xquery/subtract、xslt/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_gpu_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。2組（metal/subtract、cuda/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_alloy_scalar_input.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（alloy/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_circuit_numeric_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。6組（verilog/predicate、systemverilog/predicate、vhdl/predicate、cobol/predicate、modelica/predicate、latex/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_gcode_flag.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（gcode/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_ladder_comparison.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（ladder/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_native_comparison_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。7組（plsql/predicate、plpgsql/predicate、tsql/predicate、cypher/predicate、powerquery/predicate、xslt/predicate、dax/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_kernel_flag_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（metal/predicate、opencl/predicate、cuda/predicate）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_compute_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。2組（opencl/subtract、wgsl/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_isa_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。3組（x86/subtract、arm/subtract、riscv/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_cobol_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（cobol/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_vendor_net_inputs.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。2組（rpg/subtract、pli/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_sas_net_input.py": [
+    "再現試験を一部移植",
+    "src/direction_examples.bled, src/template_syntax.bled, src/direction_additional.bled, tests/alternate_checks.cmake",
+    "examplesの公開入力生成に対応。1組（sas/subtract）の2入力・観測値を再現。実処理系の起動や独自の対照試験の全ては含めない。"
+  ],
+  "repro/layer3_net_runtime.py": [
+    "再現試験を一部移植",
+    "src/receipt_inputs.bled, src/receipt_projection.bled, tests/receipt_checks.cmake",
+    "RPG、PL/I、SASの追加観測を入力とし、対応する減算を戻した場合の集計を試算。実機での観測、公開値の変更を含まない。"
+  ],
+  "tests/test_layer3_net_runtime.py": [
+    "公開試験を一部移植",
+    "src/receipt_public.bled, src/receipt_tests.bled, tests/receipt_checks.cmake",
+    "8形式64方向の合成試験、空の記録と1・2言語の組合せ、117件の入力の拒否、参照元の束縛を検査。外部処理系の再実行は含まない。"
+  ],
+  "tests/test_layer3_net_publication.py": [
+    "公開試験を一部移植",
+    "src/receipt_public.bled, src/table_marks.bled, tests/receipt_tables.cmake",
+    "日英で合成記録の前後の表を作成し、各6,724方向を読み戻す。合成記録による68方向の相違を確認。外部観測や公開は含まない。"
+  ],
+  "repro/layer3_docs.py": [
+    "再現試験を一部移植",
+    "src/table_marks.bled, src/table_render.bled, src/table_read.bled, tests/table_checks.cmake",
+    "実行記録と入力から方向ごとの印と集計の表を日英で生成・照合。原稿の本文や公開用一括出力は含まない。"
+  ],
+  "repro/layer1_docs.py": [
+    "再現試験を一部移植",
+    "src/table_render.bled, src/table_read.bled",
+    "13分野の分類、日英の名称と表の出力・照合。第1層の本文と自動更新は対象外。"
+  ],
+  "repro/rust_shipping.py": [
+    "再現試験を一部移植",
+    "src/shipping_tool.bled, tests/shipping_checks.cmake",
+    "旧例の金額74件をBledのソース試験として再計算。Rust実行ファイルと照合。旧版のPython出力と外部モジュールの検査は含まない。"
+  ],
+  "repro/discount_shipping.py": [
+    "再現試験を一部移植",
+    "src/shipping_tool.bled, tests/shipping_checks.cmake",
+    "割引142件で別の式の結果と照合。Cの計算とRustの出力にも照合。旧版の4通りの言語環境への変換は対象外。"
+  ],
+  "repro/order_shipping.py": [
+    "再現試験を一部移植",
+    "src/shipping_tool.bled, tests/shipping_checks.cmake",
+    "小計・割引・送料と合計の明細。別料金17円と不正入力も確認。Pythonワーカーとその異常時の振る舞いは含まない。"
+  ],
+  "repro/wasm_entry_ops.py": [
+    "再現試験を一部移植",
+    "src/wasm_exercises.bled, tests/wasm_exercises.cmake",
+    "int_edges(32)の34個、純粋なi32演算31命令の入力29,104組。i64、浮動小数点、分岐等と残りの旧試験は含まない。"
+  ],
+  "tests/test_example_gen.py": [
+    "公開試験を移植",
+    "src/ticket_generate.bled, tests/ticket_generation.cmake",
+    "チケット14操作の契約、フロー、番号と4図、計46点をBledから生成し、CRLFをLFにした上でリポジトリとバイト単位で照合。"
+  ],
+  "tests/test_measure_memcap.py": [
+    "公開試験を一部移植",
+    "src/runner_linux64.bled, src/runner_common.bled, tests/runner_checks.cmake, src/supervisor_owner.bled, tests/owner_checks.cmake",
+    "親のアドレス空間上限を子が緩めないことをLinuxで実測。親の上限も試験後に確認。無効なPIDや目印は記録参照前に拒否。Darwinの照会は保存した4例で判定のみ実施。"
+  ],
+  "tests/test_demo.py": [
+    "公開試験を一部移植",
+    "src/develop_workflow.bled, src/runner_common.bled, tests/workflow_checks.cmake, src/develop_cli_faults.bled, tests/cli_faults.cmake, src/develop_demo.bled, src/develop_demo_safety.bled, tests/environment_checks.cmake",
+    "公開2例の引数、既存の保存先保護、明示DBとの衝突や改変を検査。実DBや署名なし。実コマンドの誤った参照と、実行中の束の変更を検出。変更を見落とす条件で成功と判定しないことを検査。 既存の保存先、異なる見本での再検査、設定の引き継ぎ、起動失敗の模擬試験。実際のDBの準備と削除は行わない。"
+  ],
+  "templates/measure/run_checks.py": [
+    "専用実装・部分移植",
+    "src/measure.bled, src/measure_plan.bled, src/measure_lines.bled, src/measure_mutants.bled, src/measure_compare.bled, src/measure_freeze.bled",
+    "Bled用試験計画の生成と測定。F1の固定、条件、省略、指定した種、変更・比較の検査。外部コールバック、秘密の種選定は行わない。"
+  ],
+  "tests/test_local_safety.py": [
+    "公開試験を一部移植",
+    "src/measure_plan.bled, tests/measure_plan.cmake, src/develop_ports.bled, src/runner_common.bled, tests/port_checks.cmake, src/supervisor_owner.bled, tests/owner_checks.cmake, src/develop_privacy.bled, tests/privacy_checks.cmake, src/measure.bled, src/develop_measure.bled, tests/measurement_checks.cmake",
+    "日英の5ファイルひな型を生成し、Bledで翻訳と形式試験。旧2入口のPython版生成は行わない。開発用 ports では環境変数3個、引数との優先順位、衝突、タグと働き手の上限を起動前に検査。空きや待ち受けは未確認。記録上の親の取り違え、実行名、同じPIDの再使用と未終了の組を公開試験と照合。合成した15ファイルの照合と日英の表示、JSON出力、リンク非追跡を検査。 bled-dev measure と bledc measure から --dir 指定で同じBled用ひな型を生成。 日英の未記入例、完成例、固定後の変更と2件の書換えを再計算し比較。"
+  ],
+  "tests/test_wasm_to_python.py": [
+    "公開試験を一部移植",
+    "src/develop_wasm.bled, src/wasm_lift.bled, tests/wasm.cmake, tests/development.cmake",
+    "2通りのBled出力とBLEX・整数モデルで比較・減算・局所再代入を実測。範囲外操作、未知の公開名を拒否。旧Python・JSの出力実行なし。"
+  ],
+  "tests/test_sas_net_runtime.py": [
+    "公開試験を一部移植",
+    "src/receipt_log.bled, tests/receipt_checks.cmake, tests/development.cmake",
+    "版・終了・エラー・列・値の検査と読み取り専用処理。SASを起動しない。"
+  ],
+  "repro/layer3_sas_net_runtime.py": [
+    "専用実装・部分移植",
+    "src/receipt_log.bled, src/receipt_projection.bled",
+    "公開バッチ記録の版・終了・エラー、数値列NETと整数1個の検査。SASの外部実行や記録発行なし。"
+  ],
+  "tests/test_layer3_pending.py": [
+    "公開試験を一部移植",
+    "src/develop_pending.bled, src/direction_additional.bled, tests/development.cmake",
+    "7言語を取り出し、未観測の分離、優先順位、重複、診断・実行方法の欠落、入力と出力の異常、再読込での未観測を検査。外部実行なし。"
+  ],
+  "tests/test_runtime_exit_codes.py": [
+    "公開試験を一部移植",
+    "src/develop_platform.bled, src/supervisor_plan.bled, tests/development.cmake, src/runtime_profile.bled, src/develop_exits.bled, tests/exit_checks.cmake",
+    "終了コードの範囲と重複、Linux形式の生成。ネットワーク実行系を生成しない。 Linux側の終了理由7件を共通の表から読み、制限計画9条件の値と照合。旧サーバーの起動、署名、カーネル設定は行わない。"
+  ],
+  "tests/test_runtime_linux_build.py": [
+    "公開試験を一部移植",
+    "src/develop_platform.bled, src/x64_elf.bled, tests/development.cmake, src/develop_elf.bled, tests/elf_checks.cmake, src/supervisor_plan.bled, src/runtime_profile.bled, src/develop_exits.bled, tests/exit_checks.cmake",
+    "計算用のELFコンソール4件。ヘッダー、権限分離と必要領域の確保、意図的に変えたときの拒否。サーバー本体は対象外。 Linux用の計算プログラム4件の作業領域、参照先、外部取込み、OS呼出し2件を生成記録と実際のバイトで照合。署名済みサーバーは対象外。 Linux側の終了理由7件を共通の表から読み、制限計画9条件の値と照合。旧サーバーの起動、署名、カーネル設定は行わない。"
+  ],
+  "tests/test_osplat.py": [
+    "公開試験を一部移植",
+    "src/develop_platform.bled, src/supervisor_plan.bled, src/supervisor_events.bled, tests/supervisor.cmake, src/develop_host.bled, src/native_check_pe.bled, src/native_check_elf.bled, tests/platform_checks.cmake, src/develop_abi.bled, tests/abi_checks.cmake",
+    "WindowsとLinuxで実行名やCPU、終了コードと集計の違いを照合。実運用の親プロセスは対象外。旧OS名、CPU、64ビット判定の表を共通化。実行対象をランナーから取得し、両ファイルのヘッダと取込み関数の別表、呼び出し側9箇所を検査。 旧親の切り離し設定、部品名とラベル変換を両OSの開発ランナーの実行形式と照合。サーバー用の親は未実装。"
+  ],
+  "repro/_common.py": [
+    "専用実装・部分移植",
+    "src/develop_reproduce.bled, tests/reproduction-ops.json, tests/reproduce_checks.cmake, src/develop_cases.bled, tests/case_suite.cmake",
+    "公開23操作の入力の取込み、式番号・生成・経路検査、照合と報告。Python依存の外部実行等は含めない。追加8報告、34回のコマンド試験とOS間の比較。旧7本一括の署名等の経路は含まない。"
+  ],
+  "repro/mutation_closure.py": [
+    "専用実装・部分移植",
+    "src/repro_runner.bled, src/develop_reproduce.bled, src/conform_changes.bled, src/conform.bled, tests/reproduce_checks.cmake, src/develop_closure.bled, tests/closure_cases.cmake",
+    "公開23操作を上限付きで自動分割し、列挙・50件抽出・再生成・経路検査と集計。旧判定の段を外したときの試験は未対応。各々の書換えで生成バイトの差と経路検査の差を分離し、保存した元の試験と連番・拒否段・最初の異なる位置を照合。署名等の全工程は含まない。"
+  ],
+  "repro/consistent_rewrites.py": [
+    "専用実装・部分移植",
+    "src/develop_rewrites.bled, src/develop_reproduce.bled, tests/rewrite_checks.cmake",
+    "変更後のソースを検査して出し直し、経路と図4種・重複値・位置の形を集計。検査順と段別の扱いが旧版と異なる。"
+  ],
+  "setup.py": [
+    "専用実装・部分移植",
+    "src/runner_samples.bled, src/runner_common.bled, tests/runner_checks.cmake",
+    "公開見本78点を指定して新規出力、リンク拒否、読み戻し、余分なファイルの検査。Pythonパッケージ生成は対象外。"
+  ],
+  "tests/test_guard.py": [
+    "公開試験を一部移植",
+    "src/develop_local.bled, src/guard_plan.bled, src/develop_note_drift.bled, tests/note_drift_checks.cmake, src/notes_session.bled, tests/development.cmake",
+    "規則・監査・4種類の束縛・無効な参照、90件以上の契約変更と保存表を照合。6操作と13要求を2組のテナントで順に試し、模擬状態と監査、9つの変更拒否を検査。実DBとの照合と強制は未移行。"
+  ],
+  "tests/test_seal_figures.py": [
+    "公開試験を一部移植",
+    "src/develop_local.bled, src/world.bled, src/develop_figures.bled, src/figure_help.bled, src/develop_figure_matrix.bled, tests/figure_matrix_checks.cmake",
+    "4図の生成と逆変換、根・上限・79変更、9規則を個別に除いた場合の比較と23規則の修正案。署名手続きは対象外。"
+  ],
+  "repro/_decompile_forms.py": [
+    "専用実装・部分移植",
+    "src/develop_forms.bled, tests/forms_checks.cmake",
+    "64件の入力と型付きの期待値。日英の資料で全件確認。"
+  ],
+  "repro/decompile_forms.py": [
+    "専用実装・部分移植",
+    "src/develop_forms.bled, src/develop_reproduce.bled, src/forms_runner.bled, tests/forms_checks.cmake, tests/forms_runner.cmake",
+    "64件の読み戻し、生成、公開判定と模擬実行、別プロセスのemit照合。旧版の外部VMとは別系統。"
+  ],
+  "repro/decompile_roundtrip.py": [
+    "専用実装・部分移植",
+    "src/develop_roundtrip.bled, tests/roundtrip_checks.cmake",
+    "20操作の型付き読み戻しと再整形、注記の扱い。旧版の外部実行比較と生成された編集は個別検査。"
+  ],
+  "repro/_decompile_fuzz.py": [
+    "専用実装・部分移植",
+    "src/develop_edits.bled, tests/view_edits.cmake",
+    "公開20操作で注記付きの構造編集と拒否を検査。旧乱数列や外部ASTの全再現は別。"
+  ],
+  "repro/store_tamper.py": [
+    "専用実装・部分移植",
+    "src/develop_store.bled, src/store.bled, tests/store_tests.cmake",
+    "未署名の実ファイルに対して変更・不足・追加・空ディレクトリーを照合。署名、別ストリーム、全リンクの検証は別。"
+  ],
+  "repro/all.py": [
+    "専用実装・部分移植",
+    "src/develop_regression.bled, src/runner_common.bled, tests/regression_checks.cmake, src/develop_cases.bled, tests/case_suite.cmake, src/develop_all.bled, tests/reproduce_all.cmake, src/develop_validate.bled, tests/validation_checks.cmake",
+    "元の7区分を公開入力で一括起動し、終了値・判定・入力番号・各報告と集計を照合。工程別の所要時間を表示。署名を含む全体と検査段の個別除外、一部の処理は未移植。 自己再構築、詳細試験、再現試験をまとめて起動し、保存した結果を信頼済みのキットから再検査。"
+  ],
+  "repro/duplicate_and_prefix.py": [
+    "専用実装・部分移植",
+    "src/develop_duplicates.bled, src/operations.bled, tests/duplicate_ops.cmake, src/develop_prefixes.bled, tests/prefix_ops.cmake",
+    "23操作の生成345例と追加3例で重複を拒否。生成に至らない45例を区別し、署名や実DBを使わない。似た経路の衝突、操作番号前後、直列化した束の宛先を検査。"
+  ],
+  "repro/role_enforcement.py": [
+    "専用実装・部分移植",
+    "src/develop_roles.bled, tests/role_cases.cmake, src/develop_origins.bled, tests/origin_cases.cmake",
+    "契約ロールの異なる2式を4種の模擬券で実行。237フローのうち236例を生成し944回の要求と別に39件の対照を検査。停止のあった要求はHTTP応答から分離し、実DBや実サーバーは使わない。用意した二つの長さ初期化を切り替える試験で、ゲスト停止を辞書とリストに切り分け。操作のバイト列と互換版は保持。ローカルへの書き込み後の出所の扱いを修正。公開例15件でF22拒否を確認し、旧236発行物と構築可否、944件の状態と呼び出しを順に照合。"
+  ],
+  "repro/gate_knockout.py": [
+    "専用実装・部分移植",
+    "src/develop_gates.bled, src/operations.bled, tests/gate_cases.cmake",
+    "通常の14項目で成功と拒否の両方を確認し、検査結果の変更42件を検出。原版21段の単独除外による試験と同等ではなく、署名・保存等7項目は未移植。"
+  ],
+  "repro/layer2_docs.py": [
+    "再現試験を一部移植",
+    "src/develop_published.bled, src/reproduction.bled, src/reproduction_host.bled, tests/layer2-labels.json, tests/published_checks.cmake",
+    "公開記録82件の日英の実行比較欄と33観測の入力・期待値。Bledで164入力、768値を再計算。外部処理系を実行して得た新しい結果は含めない。 旧版の比較欄と付録をBledから直接再照合。"
+  ],
+  "repro/layer3_contact.py": [
+    "再現試験を一部移植",
+    "src/develop_records.bled, src/observe_values.bled, tests/record_checks.cmake",
+    "接点の二値入力、公開C式2種の出力の再計算、観測行の件数・値・バッチ分割の検査。Cのコンパイル・実行は未移行。"
+  ],
+  "repro/layer3_literal_table.py": [
+    "再現試験を一部移植",
+    "src/develop_records.bled, src/xml_input.bled, tests/record_checks.cmake",
+    "XSLTのリテラル表の座標、列幅、欠損、入れ子の文字をBledで読取り、公開値と照合。任意のXSLT実行は行わない。"
+  ],
+  "repro/layer3_banking.py": [
+    "再現試験を一部移植",
+    "src/record_ledger.bled, src/develop_records.bled, src/target_collections.bled, tests/record_checks.cmake",
+    "COBOLとABAPの検査用プログラムの文字列、符号付き整数の観測行、丸めと通貨別の集計、公開記録の再計算を実装。外部処理系の起動と処理系固有の結果は未検証。"
+  ],
+  "repro/layer3_make_variable.py": [
+    "再現試験を一部移植",
+    "src/record_build.bled, src/develop_records.bled, src/target_context.bled, tests/record_checks.cmake",
+    "単純な変数宣言、大小文字、空値と未定義、元の由来や値の3観測、WORKERSの公開例2件を照合。環境変数は読まずGNU Make実行は未移行。"
+  ],
+  "repro/layer3_make_comparison.py": [
+    "再現試験を一部移植",
+    "src/record_build.bled, src/develop_records.bled, src/target_context.bled, tests/record_checks.cmake",
+    "GNU Make向けの3形式の生成、固定桁のキー順と整数比較、出力の行と型、42境界値と公開記録を照合。GNU Make実行は未移行。"
+  ],
+  "repro/layer3_embedded.py": [
+    "再現試験を一部移植",
+    "src/record_words.bled, src/develop_records.bled, src/target_collections.bled, tests/record_checks.cmake",
+    "3形式の入力・観測行とx86、Arm、RISC-V向け出力18件を照合。8命令以内の限定した出力形式をBledで読み、2か所の配置で2バイト読取、環状加算やビット列を再計算。実コンパイラー、アセンブラー、外部エミュレーターは未移行。"
+  ],
+  "repro/layer3_science.py": [
+    "再現試験を一部移植",
+    "src/record_vectors.bled, src/develop_records.bled, src/target_collections.bled, tests/record_checks.cmake",
+    "R分位点とJuliaの二階差分を4分の1単位の整数から再計算。欠測と空列の扱い、標準入力、元言語とAWKの記録、SQL・AWKの生成内容を照合。実処理系の再実行は未移行。"
+  ],
+  "tests/test_runtime_seal.py": [
+    "公開試験を一部移植",
+    "src/develop_environment.bled, src/develop_platform.bled, src/system_unit.bled, tests/environment_checks.cmake",
+    "環境変数の参照と許可表の試験1件。開発ランナーの生成に使う構文木で、読取り箇所・関数本体・子の環境を両OSで照合。旧版が間接指定する2種のポート名も明記した。署名済み実行環境、ストア、バージョン下限など他7件は未移行。"
+  ],
+  "repro/layer3_record_dynamic.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "RubyとPHPの7種類。整数・配列・真偽値と標準入力・順序を検査。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_record_hcl.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "Terraformで読む7種類。二重のJSONと入力変数、値の型を照合。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_record_perl.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "Perl向け7種類の入力とJSONの出力検査。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_record_powershell.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "PowerShellの行選択。大文字小文字、元の順序、重複、他の欄も照合。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_record_sql.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "SQLiteの行・グラフ・三つ組の記録。1列のみ、入力行数以内、文字列とレコードの区別を検査。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_nix_observations.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "Nix向け表とホストの7種類。64 KiB以内の入力と出力型。スカラー試験は別。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_query_scripts.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/target_record.bled, src/target_domain.bled, src/target_context.bled, tests/row_checks.cmake",
+    "SQL、SAS、Cypher、SPARQLからのPython・JavaScript出力の再生成。順序と集合の違いを照合。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_host_scripts.py": [
+    "再現試験を一部移植",
+    "src/record_rows.bled, src/record_markup.bled, src/target_domain.bled, tests/row_checks.cmake, tests/markup_checks.cmake",
+    "awk、Bash、Make、表のセル、余白、範囲付きの比較の出力と観測を検査。実処理系での再実行は未移行。"
+  ],
+  "repro/layer3_record_lua.py": [
+    "再現試験を一部移植",
+    "src/record_lua.bled, src/record_rows.bled, src/target_record.bled, tests/row_checks.cmake",
+    "型付きのレコードと出力を7形式で照合。長さはUTF-8バイト、浮動小数点の負のゼロと16進表記、重複キー・末尾・深さ・サイズの拒否を検査。Luaの再実行は未移行。"
+  ],
+  "repro/layer3_decimal_dynamic.py": [
+    "再現試験を一部移植",
+    "src/record_amounts.bled, src/target_context.bled, src/target_domain.bled, tests/amount_checks.cmake",
+    "RubyとPHP向け固定小数点を文字列で照合。精度18、整数部の許容桁数が0の場合、小数の末尾、真偽値と整数の区別を検査。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_remaining_scripts.py": [
+    "再現試験を一部移植",
+    "src/record_amounts.bled, src/target_context.bled, src/target_domain.bled, tests/amount_checks.cmake",
+    "料金、ブロックとグリッドの範囲、固定小数点の桁数、丸め、添字の範囲について6種類の生成物と記録を照合。実処理系の再実行は未移行。"
+  ],
+  "repro/layer3_scalar_compiled.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "C・C++・Rust・Goの生成コード、範囲、行単位の型と件数を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_dynamic.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "Ruby・PHP・Perlの配列入力と行ごとの整数・真偽値・実数を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_jvm.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "Java・Kotlin・Scalaの7種類の式と入力・出力の型を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_fortran_csharp.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "Fortran・C#の式、実数と整数の区別、正規化後の値を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_science.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "R・Julia・MATLABの生成物と実数乗算・出力の照合を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_swift_ts.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "SwiftとTypeScriptの個別入力、256件の上限と観測値を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_build.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "BashとCMakeの個別引数と、整数・真偽値を明記した出力を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_st.py": [
+    "再現試験を一部移植",
+    "src/record_scalar.bled, src/target_scalar.bled, tests/scalar_checks.cmake",
+    "Structured Textの整数・真偽値式、符号と範囲、応答の件数を検査。実処理系での再実行や呼出し規約の実測は未移行。"
+  ],
+  "repro/layer3_scalar_machine.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "32ビット無符号レジスタと符号の復元、真偽値、料金、反復数の上限を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_scalar_hdl.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "VHDL・Verilog・SystemVerilog向けの定義済み1ビット・64ビットと出力件数を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_scalar_modelica.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "読み込み成功と末尾のエラー欄、真偽値の型、整数を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_conductance_modelica.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "16分の1単位の電圧、CSVの電圧・電流・正負と全サンプルの一致を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_scalar_windows.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "Power Queryの状態・出力欄・型、T-SQLの行と数値を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_scalar_queries.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "SQLの0/1と整数、XPathの真偽値と数、AWKの出力構文を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_scalar_xslt.py": [
+    "再現試験を一部移植",
+    "src/record_profiles.bled, src/record_scalar.bled, tests/scalar_checks.cmake",
+    "型属性付きの単一result要素と整数・真偽値を検査。保存された観測と生成物を照合。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_config_scripts.py": [
+    "再現試験を一部移植",
+    "src/record_markup.bled, src/observe_values.bled, src/target_domain.bled, tests/markup_checks.cmake",
+    "Ruby・PHP・Perlの設定項目の大文字小文字、未定義値、数値と文字列の区別を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_xml_scripts.py": [
+    "再現試験を一部移植",
+    "src/record_markup.bled, src/observe_values.bled, src/target_domain.bled, tests/markup_checks.cmake",
+    "Python・JavaScript向けのXML要素選択とテキスト、空要素、順序、名前空間を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_xml_dynamic.py": [
+    "再現試験を一部移植",
+    "src/record_markup.bled, src/observe_values.bled, src/target_domain.bled, tests/markup_checks.cmake",
+    "Ruby・PHP向けのXML属性条件、文字の保持と空要素、DTD拒否、文字列または配列の出力を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_shader_scripts.py": [
+    "再現試験を一部移植",
+    "src/record_markup.bled, src/observe_values.bled, src/target_domain.bled, tests/markup_checks.cmake",
+    "定数ベクトルの個数、成分、二進表現、反復結果とターゲット別の数値の型を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_alloy.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "Alloyの比較結果の行と対象の整数幅を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_build.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "Bash・CMake・LaTeXの行頭、真偽の綴りと結果数を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_cobol_nix.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "COBOLの0/1行とNixの真偽配列を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_css.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "CSSカスタム値と不透明度の一致、有界の負値を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_database.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "PL/SQL・PL/pgSQLの行型、Cypherの列名・真偽を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_dax.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "DAXの行数、順序、真偽型、整数の上限を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_gpu.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "WGSLとOpenCLの前後および末尾の未使用領域、結果語を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_graphics.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "GLSLとHLSLのRGBA32UI全4成分を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_hcl.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "Terraformの空配列、真偽型と上限を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_hdl.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "Verilog・SystemVerilog・VHDLの結果マーカーと未定義ビットを検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_machine.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "3命令セットの全レジスター値の0/1と順序を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_queries.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "SQL・XPath・AWKの整数、真偽、0/1行を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_vendor_gpu.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "CUDAとMetalの先頭2語、結果語、後端と余白を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_windows.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "T-SQLの真偽配列とPower Queryの状態・値型を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_predicate_xml_rdf.py": [
+    "再現試験を一部移植",
+    "src/record_predicates.bled, src/target_predicate.bled, tests/predicate_checks.cmake",
+    "XQueryの真偽行、SPARQLのASK結果と型を検査。外部処理系での再実行は未移行。"
+  ],
+  "repro/layer3_controls.py": [
+    "再現試験を一部移植",
+    "src/develop_evidence.bled, src/direction_suites.bled, src/direction_records.bled, src/direction_additional.bled, tests/evidence_checks.cmake, src/develop_detailed.bled, tests/detailed_checks.cmake",
+    "比較の境界・非対応の組、一次記録・分野・共通・追加の記録を一項目ずつ壊し、出力先の証拠欠落と未実行の誤認を検査。外部Pythonでの再実行は未移行。 Bledの詳細試験で記録を再生成して比較。"
+  ],
+  "repro/layer2_vendor.py": [
+    "公開入力を移植",
+    "src/develop_vendor.bled, src/develop_published.bled, tests/vendor_checks.cmake",
+    "Apex・RPG・PL/I用の単体検査プログラムを、公開の変更前後の入力から作成・比較。生成したプログラムの実行は含めない。"
+  ],
+  "repro/layer2_asm.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "x86、Arm、RISC-V の単一加算の符号化、デコードと32ビットの桁あふれを照合。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_beremiz.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "PLCopen の接点・コイル・配線を照合し、Motor の構造化テキストを生成。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_domains.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "表・余白、機械の相対座標、RDF行の重複、OpenCLのオフセットと書込み範囲を照合。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_gpu.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "頂点と画素の4成分、WGSLの呼び出し数、CUDAの全バッファーを照合。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_industrial.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "構造化テキスト・ラダー、電流の向きと導関数を照合。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_logic.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "TLA+の真偽値列とAlloy 5ビット領域のSAT行を照合。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_nvrtc.py": [
+    "再現試験を一部移植",
+    "src/reference_devices.bled, src/observe_values.bled, tests/device_checks.cmake",
+    "CUDAの単一ブロック制約と書き込まない領域も含む記録を照合。外部処理系や機器での再実行は未移行。"
+  ],
+  "repro/layer2_reference.py": [
+    "再現試験を一部移植",
+    "src/develop_reference.bled, src/reference_devices.bled, src/develop_published.bled, tests/reference_checks.cmake",
+    "基本の真偽と数値・COBOLの丸め・Makeの終了値・XML・SQL・シェル等を検査。新規の外部実行とバージョンの照会は未移行。"
+  ],
+  "repro/layer2_windows.py": [
+    "再現試験を一部移植",
+    "src/develop_reference.bled, src/reference_devices.bled, src/develop_published.bled, tests/reference_checks.cmake",
+    "VBAの拒否、DAXとT-SQLの整数、Power Queryの正常状態・型・行数を検査。新規の外部実行とバージョンの照会は未移行。"
+  ],
+  "repro/layer2_extended.py": [
+    "再現試験を一部移植",
+    "src/develop_reference.bled, src/reference_devices.bled, src/develop_published.bled, tests/reference_checks.cmake",
+    "ABAP、Apex、SAS、構成値、量子レジスターの範囲等を検査。新規の外部実行とバージョンの照会は未移行。"
+  ],
+  "examples/tickets/run_guard.py": [
+    "専用実装・部分移植",
+    "src/develop_ticket_drift.bled, src/guard_catalog.bled, tests/drift_checks.cmake",
+    "チケット14操作の正常時と契約変更6件を保存表で検査。実DB照会・稼働中の権限は対象外。"
+  ]
+}

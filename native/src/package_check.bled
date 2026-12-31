@@ -1,0 +1,65 @@
+// Parse only Bled's deterministic stored ZIP profile. Validate every range
+// before reading it. This command never writes archive members to disk.
+fn zip_profile(root) {
+    if has(["Bled-start","Bled-start-linux"],root) { return "starter"; }
+    if has(["Bled-dev","Bled-dev-linux"],root) { return "developer"; }
+    if has(["Bled-native","Bled-native-linux"],root) { return "native"; }
+    if has(["Bled-executable","Bled-executable-linux"],root) { return "executable"; }
+    if has(["Bled-core","Bled-core-linux","Bled-program","Bled-program-linux"],root) {
+        if front(root,"Bled-core") { return "core"; }
+        return "binary";
+    }
+    if root=="Bled-words" { return "win64"; }
+    if root=="Bled-words-linux" { return "linux64"; }
+    if root=="Bled-service" { return "service"; }
+    if root=="Bled-project" { return "project"; }
+    if root=="Bled-source" { return "source"; }
+    require(root=="Bled-app","package: unknown archive root");
+    return "object";
+}
+fn zip_record(name,pos,n) {
+    return {"path":name,"bytes":n,"offset":pos,"executable":zip_mode(name)==33261};
+}
+fn zip_summary(root,rows,total) {
+    return {"format":"bled.zip/1","profile":zip_profile(root),"root":root,"files":size(rows),
+        "bytes":total,"entries":rows,"stored":true,"approved":false,"extracted":false,"executed":false};
+}
+fn zip_validate(raw) { return zip_read_verified(raw)[0]; }
+fn zip_read_verified(raw) {
+    let layout=zip_read_layout(raw);let root=layout[0];let rows=layout[1];let files1=layout[2];
+    zip_contents(root,rows);zip_validate_entries(root,files1);
+    return [zip_summary(root,rows,size(raw)),files1];
+}
+// Format checks shared with the read-only inventory. Installation, execution
+// and receipt verification require the profile checks in zip_read_verified.
+fn zip_read_layout(raw) {
+    let n=size(raw);require(n>=22 && n<=33554432,"package: archive size");
+    let end=n-22;
+    require(slice(raw,end,end+8)==unhex("504b050600000000") && unpack(raw,end+20,2)==0,"package: end record");
+    let count=unpack(raw,end+8,2);let central=unpack(raw,end+16,4);
+    require(count>=1 && count<=2048 && unpack(raw,end+10,2)==count,"package: entry count");
+    require(central>=30*count && central+46*count<=end && central+unpack(raw,end+12,4)==end,"package: directory span");
+    let state={"names":{},"dirs":{}};let rows=[];let table=zip_crc_tables();
+    let files1={};let local=0;let pos=central;let root="";let previous="";
+    while size(rows)<count {
+        require(pos+46<=end && slice(raw,pos,pos+16)==unhex("504b0102140314000008000000002100"),"package: central header");
+        let crc=unpack(raw,pos+16,4);let len=unpack(raw,pos+20,4);let width=unpack(raw,pos+28,2);
+        require(width>0 && width<=224 && pos+46+width<=end,"package: name length");
+        require(len<=16777216 && unpack(raw,pos+24,4)==len,"package: stored size");
+        require(unpack(raw,pos+30,8)==0 && unpack(raw,pos+42,4)==local,"package: central attributes or offset");
+        let name=slice(raw,pos+46,pos+46+width);let top=zip_unique(state,name);
+        if root=="" { root=top; }
+        require(root==top && previous<name,"package: root or file order");previous=name;
+        require(unpack(raw,pos+38,4)==(zip_mode(name)<<16),"package: mode mismatch");
+        let begin=local+30+width;
+        require(begin+len<=central && slice(raw,local,local+4)==unhex("504b0304"),"package: local span or header");
+        require(slice(raw,local+4,local+30)==slice(raw,pos+6,pos+32) && slice(raw,local+30,begin)==name,"package: local and central fields differ");
+        let payload=slice(raw,begin,begin+len);
+        require(zip_crc(payload,table)==crc,"package: CRC-32 differs");
+        put(files1,slice(name,size(top)+1,size(name)),payload);
+        push(rows,zip_record(name,local,len));
+        local=begin+len;pos=pos+46+width;
+    }
+    require(local==central && pos==end,"package: unreferenced bytes");
+    return [root,rows,files1];
+}

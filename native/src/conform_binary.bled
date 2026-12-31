@@ -1,0 +1,65 @@
+// Five deterministic representation controls after the first BLEX procedure.
+// Adapted from the equivalent rewrites in bled/conform/mutate_bin.py.
+// Only regenerated in-memory programs are inputs. Never execute a variant.
+fn cx_binary_sites(p) {
+    let ins=p["ins"];let sites=[];
+    for k in ["nop","pushsplit","jzexpand","commute","dupexpand"] {
+        let i=get(p["roots"],1,size(ins));
+        while i<size(ins) {
+            let op=ins[i][0];
+            if ((k=="nop" || k=="pushsplit") && op==6) || (k=="jzexpand" && op==2) ||
+               (k=="commute" && (op==6 || op==10) && i+1<size(ins) && has([6,10],ins[i+1][0])) ||
+               (k=="dupexpand" && op==8) { push(sites,["binary",k,i]); }
+            i=i+1;
+        }
+    }
+    return sites;
+}
+fn cx_free(p,i) {
+    let j=p["owner"][i];let used={};
+    while j<size(p["ins"]) && p["owner"][j]==p["owner"][i] {
+        let current=p["ins"][j];
+        if current[0]==10 || current[0]==11 { put(used,text(current[1]),true); }
+        j=j+1;
+    }
+    let k=31;
+    while k>0 && has(used,text(k)) { k=k-1; }return k;
+}
+fn cx_patch(p,control) {
+    let ins=p["ins"];let i=control[2];let k=control[1];let v=ins[i][1];let n=1;let replacement=[];
+    if k=="nop" { replacement=[[6,1],[7,0],ins[i]]; }
+    else if k=="pushsplit" { replacement=[[6,v/2],[6,v-v/2],[12,0]]; }
+    else if k=="jzexpand" { replacement=[[25,0],[3,v]]; }
+    else if k=="commute" {
+        for old in ins { if address_op(old[0]) && old[1]==i+1 { return null; } }
+        replacement=[ins[i+1],ins[i],[9,0]];n=2;
+    } else {
+        require(k=="dupexpand","unknown binary control");
+        let slot=cx_free(p,i);if slot==0 { return null; }
+        replacement=[[11,slot],[10,slot],[10,slot]];
+    }
+    let code=slice(ins,0,i)+replacement+slice(ins,i+n,size(ins));let add=size(replacement)-n;let out=[];
+    for e in code {
+        let target=e[1];
+        if address_op(e[0]) {
+            if target>i || (target==i && k=="nop") { target=target+add; }
+        }
+        push(out,[e[0],target]);
+    }
+    return out;
+}
+fn cx_check_variant(p,control,lib) {
+    let code=cx_patch(p,control);if code==null { return null; }
+    let blob=image(p["mid"],p["region"],encode(code,lib["ops"]),p["data"],p["rows"]);
+    let parsed=verify_image(blob,lib);
+    require(parsed["mid"]==p["mid"] && parsed["rows"]==p["rows"] && parsed["data"]==p["data"],"variant metadata changed");
+    return blob;
+}
+fn cx_verify_binary(item,control,lib) {
+    let modified=attempt cx_check_variant(item["image"],control,lib);
+    if !modified["ok"] { return ["structure",null]; }
+    let raw=modified["value"];if raw==null { return ["unchanged",null]; }
+    let first=cx_first(item["raw"],raw);
+    if first==-1 { return ["unexplained_match",null]; }
+    return ["different_bytes",[control[2],first,hex(slice(raw,24,56))]];
+}

@@ -1,0 +1,56 @@
+// Exercise the full in-memory checks against the installed kit. The
+// independent on-disk round trip is part of dev repro whole.
+fn dqa_whole(root,checked) {
+    let p=dk_fixture(checked,sample_path(root,"notes")["source"]);
+    let cs=column(p["entries"],"contract");let world=p["figures"]["world"];
+    let figs=pv_except(p["figures"],["world"]);
+    require(size(cs)==6 && size(figs)==4 && fg_check(cs,world,figs) && qs_consistent(cs,figs),"dev whole: baseline");
+    let lib=whl_library(p["library"]);let edits=whl_checks(cs,figs);
+    return {"operations":size(cs),"refused":size(edits),"edits":edits,"library":lib,"disk":false};
+}
+// Pin independently compared output, not just the number of matching
+// profiles. No external compiler or reference program runs here.
+fn dqa_published(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let data=lv2_inputs(dir1);let report=lv2_record(data);let refused=lv2_controls(data);
+    let en=fingerprint(lv2_render(report,data,false));let ja=fingerprint(lv2_render(report,data,true));
+    let record=fingerprint(dump(report)+"\n");
+    require(en=="5433704e0ef7f787703b45c0bbe1dfe38aa3c8171f10a6b5e9b23c7295bbd5ba" &&
+        ja=="7df40cd15619c563ea81438a16ba3691f82bdda6660ad54ea3a6d4a1a42f7c0f" &&
+        record=="b659037d55ea158487213623ed91d8a2ce893a6ff9c1549fdd83289b329d9cd2",
+        "dev published: reviewed comparison output differs");
+    let result=pv_except(report,["rows"]);put(result,"refused",refused);
+    put(result,"sha256",{"en":en,"ja":ja,"record":record});return result;
+}
+
+// Run exactly the two probes in each vendor profile, with both encodings.
+// Recompute the pin over bytes and check the conversion independently.
+fn dqa_vendor(data) {
+    let outputs={};let windows={};let results=[];
+    for name in ["apex","rpg","pli"] {
+        let a=lvq_pair(data,name,outputs,false);let b=lvq_pair(data,name,windows,true);
+        require(iu_equal(a["expected"],b["expected"]),"dev vendor: changed observation");
+        push(results,[a,b]);
+    }
+    require(sorted(keys(outputs))==sorted(keys(windows)) && size(outputs)==6,"dev vendor: inventory");
+    for file in keys(outputs) {
+        require(!has(outputs[file],"\r") && windows[file]!=outputs[file] &&
+            replace(windows[file],"\r\n","\n")==outputs[file],"dev vendor: newline mismatch");
+    }
+    return {"programs":size(outputs),"crlf":size(windows),"sha256":fingerprint(dump(results)),"external_executions":0};
+}
+fn dqa_records(root,name) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let data=lv2_inputs(dir1);
+    if name=="vendor" { return dqa_vendor(data); }
+    let ctx={"profiles":ingest_profiles(),"forms":json(asset("observations"),"forms")};
+    let result=null;let controls=null;
+    if name=="devices" {
+        result=irf_table(ctx,data);controls=irf_controls();
+    } else {
+        require(name=="reference","dev records: unknown suite");put(ctx,"kinds",lrf_kinds());
+        result=lrf_report(ctx,data);controls=lrf_controls();
+    }
+    let slim=pv_except(result,["records"]);put(slim,"sha256",fingerprint(dump(result)+"\n"));
+    put(slim,"controls",controls);put(slim,"external_executions",0);return slim;
+}

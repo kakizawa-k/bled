@@ -1,0 +1,24 @@
+// Synthetic, local parser controls. This test cannot contact any peer.
+fn main(args) {
+    let mode=get(args,0,"");let path=get(args,1,"");
+    if mode=="vectors" {
+        let out=[];
+        let values=[null,"","A","é","𐀀","日本語","\n","🍎"];
+        for mid in [1,2147483648,4294967295] {
+            for no in [0,10,12,10000,61438,65536] {
+                for status in [0,1] {
+                    let v=dw_query(mid,no,["","61","313233"]);let r=dw_answer(no,[status,values]);
+                    dw_target(v,mid,no,["","61","313233"]);
+                    push(out,[mid,no,status,hex(v),hex(r),dw_decode(r)]);
+                }
+            }
+        }
+        for m in ["BEGIN","COMMIT","ROLLBACK"] {
+            let pair=dw_simple(m);push(out,[m,hex(pair[0]),hex(pair[1])]);
+        }
+        write(path,dump(out));return 0;
+    }
+    if mode=="answer" { let result=dw_decode(read(path));print(text(result[0]));return 0; }
+    if mode=="bind" { dw_target(read(path),1,10,["","61","313233"]);return 0; }
+    fail("expected a test command");
+}

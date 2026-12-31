@@ -1,0 +1,87 @@
+// Apply records in the historical order. Preserve the status of an earlier
+// program when a later example has weaker evidence for the same direction.
+fn ld_merge(ctx,result,pattern) {
+    let cells=ctx["cells"];let ids=ctx["ids"];
+    for id in ids {
+        let k=ctx["items"][id]["kind"];
+        for t in ids {
+            let route=result["routes"][id][t];let before=cells[id][t];let after=result["cells"][id][t];
+            if pattern && has(["pattern","domain+pattern"],route) {
+                if after=="✓" || before=="–" { put(cells[id],t,after); }
+                if after=="✓" { ld_mark(ctx,id,t,k); }
+            } else if !pattern && route=="reimport" && before=="–" { put(cells[id],t,after); }
+        }
+    }
+}
+fn ld_reimports(result) {
+    let out=[];
+    for a in result["ids"] {
+        for b in result["ids"] {
+            if result["routes"][a][b]=="reimport" {
+                let status=result["cells"][a][b];
+                require(status=="B" || status=="T","additional: unexpected reimport state");
+                push(out,[a,b,status]);
+            }
+        }
+    }
+    return out;
+}
+fn ld_full(ctx,result,items,root,pairs) {
+    require(!exists(root+"/layer3-net-runtime"),"additional: separate runtime receipts are outside this snapshot");
+    let ids=result["ids"];let cells=json(dump(result["base"]),"additional base");let other={};let phases={};
+    merge(ctx,{"root":root,"items":items,"ids":ids,"sources":result["sources"],"cells":cells,"different":other,
+        "stages":phases,"batches":[],"batch":true,"confirmed":{}});
+    let rules=sg_rules(root,ctx["profiles"]);put(ctx,"syntax",rules);
+    put(ctx["records_sha256"],"template-syntax.json",fingerprint(dump(rules)));
+    ld_index(ctx);ld_stage(ctx,"base");
+    for id in ids {
+        for t in ids { if cells[id][t]=="✓" { ld_mark(ctx,id,t,items[id]["kind"]); } }
+    }
+    for b in ld_schedule() {
+        if b[0]=="documents" { ld_merge(ctx,result,true);ld_stage(ctx,"patterns"); }
+        ld_suite(ctx,b);
+    }
+    ld_merge(ctx,result,false);ld_stage(ctx,"before_alternates");
+    put(ctx,"batch",false);
+    let inputs=ld_pairs(ctx["profiles"],pairs);let more=ld_alternates(ctx,inputs);
+    ld_stage(ctx,"final");
+    let extra=[];let same=0;let stats=phases["final"];
+    for id in sorted(ids) {
+        if cells[id][id]=="✓" { same=same+1; }
+        for t in sorted(ids) {
+            require(has(ctx["confirmed"],id+"/"+t)==(cells[id][t]=="✓"),"additional: evidence differs from table");
+            if has(other,id+"/"+t) {
+                require(cells[id][t]=="✓","additional: unconfirmed behavior");
+                push(extra,[id,t]);
+            }
+        }
+    }
+    require(size(extra)==size(other),"additional: unmatched directions");
+    return merge(more,{"format":"bled.all-directions/1","ids":ids,"profiles":size(ids),"directions":size(ids)*size(ids),
+        "matches_on_diagonal":same,"distinct_other":extra,"non_predicate_count":size(extra),"confirmed_kinds":ctx["confirmed"],
+        "cells":cells,"cells_sha256":stats["digest"],"counts":stats["counts"],"stages":phases,
+        "primary_reimports":ld_reimports(result),"basic_counts":result["counts"],"basic_sha256":result["cells_sha256"],"templates_sha256":fingerprint(dump(inputs)),
+        "records_sha256":ctx["records_sha256"],"batches":ctx["batches"],"sources":ctx["sources"],
+        "additional_sources":true,"external_runtimes":false,"new_reference_runs":0,"runtime_supplements":0,
+        "approved":false,"independently_verified":false});
+}
+fn ld_select(report,opts) {
+    if !has(opts,"--from") && !has(opts,"--to") { return report; }
+    let s=get(opts,"--from",null);let t=get(opts,"--to",null);
+    let ids=report["ids"];let rows=[];let counts={};let different={};
+    require((s==null || has(ids,s)) && (t==null || has(ids,t)),"directions: unknown input or target");
+    for pair in report["distinct_other"] { put(different,pair[0]+"/"+pair[1],true); }
+    for a in ids {
+        if s!=null && s!=a { continue; }
+        for b in ids {
+            if t!=null && t!=b { continue; }
+            let status=report["cells"][a][b];sv_count(counts,status);
+            push(rows,{"from":a,"to":b,"state":status,"recorded_match":status=="✓",
+                "confirmed_kinds":get(report["confirmed_kinds"],a+"/"+b,[]),
+                "non_predicate":has(different,a+"/"+b),"generated":status!="–"});
+        }
+    }
+    return {"format":"bled.selected-all-directions/1","rows":rows,"counts":counts,"directions":size(rows),
+        "cells_sha256":report["cells_sha256"],"additional_sources":true,"external_runtimes":false,
+        "new_reference_runs":0,"approved":false,"independently_verified":false};
+}

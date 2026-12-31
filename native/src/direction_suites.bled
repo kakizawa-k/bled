@@ -1,0 +1,104 @@
+// Replay the six ordered batches of additional examples in layer3_examples.py.
+// An execution record is never a substitute for a new parse of the two programs.
+fn ld_schedule() {
+    return [
+        ["inputs","input",3,"9c1282c9108658156121a9246558476bfa1a17d00d2c9050b1ed5045a2e10687"],
+        ["science","science",2,"53dd4d448fa7425e0a60149d89d623eb997fb0d2f632892fda19bfce29710e53"],
+        ["embedded","embedded",3,"c807f70954b6aa32e297c8f744d6bbf3ae5742b096ba964a7ee715a5464f390c"],
+        ["banking","banking",2,"a8891b3998ad213af72f4e4f6bfbc1715fea4f07defcc17e77efe1b140667960"],
+        ["documents","document",1,null],
+        ["contacts","contact",1,null]
+    ];
+}
+fn ld_source(ctx,id,k,rec,source_hash,unit_hash,input_hash,values) {
+    let label=id+"/"+k;
+    if rec!=null {
+        let fields=["inputs_sha256","kind","language","source_runtime","source_sha256","source_values","unit_sha256"];
+        if ctx["batch"] { push(fields,"targets"); }
+        require(sorted(keys(rec))==sorted(fields),"additional: altered source record fields "+label);
+        lc_record(rec["source_runtime"]);
+        require(rec["language"]==id && rec["kind"]==k && rec["source_sha256"]==source_hash,
+            "additional: source differs "+label);
+        require(rec["unit_sha256"]==unit_hash,"additional: syntax differs "+label);
+        require(rec["inputs_sha256"]==input_hash && iu_equal(rec["source_values"],values),
+            "additional: runtime values differ "+label);
+    }
+}
+fn ld_target(id,t,made,run,eligible) {
+    require(sorted(keys(run))==["output","runtime","values"],"additional: altered target record fields");
+    lc_record(run["runtime"]);
+    require(eligible && run["output"]==made["outputs"][t] &&
+        iu_equal(run["values"],made["values"]),"additional: inconsistent target "+id+"/"+t);
+}
+fn ld_trial(ctx,id,k,sources,inputs,expected,rec) {
+    let label=id+"/"+k;let profiles=ctx["profiles"];let forms=ctx["forms"];
+    require(kind(inputs)=="list" && size(inputs)>0 && size(inputs)<=128 && kind(sources)=="list" &&
+        size(sources)==2 && sources[0]!=sources[1],"additional: expected a controlled pair "+label);
+    let values=[];let source_hash=[];let unit_hash=[];let out=[];
+    for source in sources {
+        require(kind(source)=="str" && size(source)>0 && size(source)<=65536,"additional: source size");
+        let unit=ingest_unit(profiles,id,source);
+        let result=obs_request(profiles,forms,id,source,inputs);
+        let written=xt_request(ctx["config"],profiles,forms,{"unit":unit});
+        require(written["kind"]==k && result["kind"]==k && iu_equal(written["args"],result["args"]),
+            "additional: different observation "+label);
+        let syntax=if unit["backend"]=="xml" { unit } else { sg_unit(ctx,id,source,unit) };
+        push(source_hash,fingerprint(source));push(unit_hash,fingerprint(dump(syntax)));
+        push(values,result["values"]);push(out,written["outputs"]);
+    }
+    let input_hash=fingerprint(dump(inputs));
+    require(!iu_equal(values[0],values[1]) && iu_equal(values,expected),"additional: different returned values "+label);
+    ld_source(ctx,id,k,rec,source_hash,unit_hash,input_hash,values);
+    let result={};
+    require(sorted(keys(out[0]))==sorted(keys(out[1])),"additional: missing one output "+label);
+    for dest in keys(out[0]) {
+        let left=out[0][dest];let right=out[1][dest];
+        require(left!=right && size(left)>0 && size(right)>0,"additional: insensitive output "+label+"/"+dest);
+        put(result,dest,[fingerprint(left),fingerprint(right)]);
+    }
+    return {"language":id,"kind":k,"inputs_sha256":input_hash,"values":values,
+        "source_sha256":source_hash,"unit_sha256":unit_hash,"outputs":result};
+}
+fn ld_mark(ctx,id,t,k) {
+    let pair=id+"/"+t;let index=ctx["confirmed"];
+    if !has(index,pair) { put(index,pair,[]); }
+    if !has(index[pair],k) { push(index[pair],k); }
+    if k!="predicate" { put(ctx["different"],pair,true); }
+}
+fn ld_stage(ctx,name) {
+    let counts={};let matrix=ctx["cells"];
+    for id in ctx["ids"] { for t in ctx["ids"] { sv_count(counts,matrix[id][t]); } }
+    if ctx["marks"]!=null { tb_mark(ctx,name); }
+    put(ctx["stages"],name,{"counts":counts,"digest":fingerprint(dump(matrix))});
+}
+fn ld_read(ctx,name,n) {
+    let data=sv_json(ctx["root"]+"/"+name,1048576);
+    require(kind(data)=="list" && size(data)==n,"additional: missing or unexpected records "+name);
+    put(ctx["records_sha256"],name,fingerprint(dump(data)));return data;
+}
+fn ld_suite(ctx,batch) {
+    let root="layer3-"+batch[1];let cells=ctx["cells"];let pin=batch[3];
+    if pin!=null { require(fingerprint(dump(cells))==pin,"additional: different earlier table "+batch[0]); }
+    let rows=ld_read(ctx,root+"-examples.json",batch[2]);
+    let records=ld_read(ctx,root+"-evidence.json",batch[2]);let i=0;
+    for row in rows {
+        require(sorted(keys(row))==["expected","inputs","kind","language","operands","source","targets"],
+            "additional: altered example fields");
+        let id=row["language"];let k=row["kind"];let inputs=row["inputs"];let rec=records[i];i=i+1;
+        require(has(cells,id) && kind(row["operands"])=="list" && size(row["operands"])==2 &&
+            kind(row["source"])=="str" && size(split(row["source"],"~"))==2,"additional: invalid template "+id);
+        let pair=[];
+        for value in row["operands"] { push(pair,replace(row["source"],"~",value)); }
+        let made=ld_trial(ctx,id,k,pair,inputs,row["expected"],rec);
+        let targets=sorted(keys(rec["targets"]));
+        require(targets==sorted(row["targets"]) && targets==sorted(keys(made["outputs"])),
+            "additional: changed target inventory "+id);
+        for t in targets {
+            let run=rec["targets"][t];
+            ld_target(id,t,made,run,pin==null || cells[id][t]=="–");
+            put(cells[id],t,"✓");ld_mark(ctx,id,t,k);
+        }
+        push(ctx["batches"],made);
+    }
+    ld_stage(ctx,batch[0]);
+}

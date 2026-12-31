@@ -1,0 +1,155 @@
+// Test data only. Public Bled repro/layer2_inputs.py, adapted for Bled.
+// Keep the expected values separate from src/observe*.bled.
+fn rv_cases(name) {
+    let amounts=[0,6,7,8,9,2147483647];
+    if name=="decimal-fit" {
+        return [["0","-99999.99","100000.00","999999.99","1000000","0.001"],
+            [[true,true,false,false,false,false],[true,true,true,true,false,false]]];
+    }
+    if name=="rung" {
+        let a={"Motor":false};let b={"Motor":true};
+        return [[[{"Start":false,"Enable":true},{"Start":true,"Enable":false},{"Start":true,"Enable":true}]],[[[a,b,b]],[[b,a,b]]]];
+    }
+    if name=="variable" { return [["WORKERS","workers","missing"],[["7",null,null],["8",null,null]]]; }
+    if name=="attribute" { return [["WORKERS","workers","missing"],[[null,7,null],[null,8,null]]]; }
+    if name=="bounded-predicate" { return [[-16,6,7,8,15],[[false,false,true,true,true],[false,false,false,true,true]]]; }
+    if name=="fee" { return [[0,6,7,8,9],[[6,6,0,0,0],[6,6,6,0,0]]]; }
+    if name=="graph-nodes" || name=="filter-rows" {
+        let rows=[{"id":"D","amount":6},{"id":"A","amount":7},{"id":"C","amount":8},{"id":"B","amount":null}];
+        let a=if name=="graph-nodes" { "A" } else { rows[1] };
+        let c=if name=="graph-nodes" { "C" } else { rows[2] };
+        return [[[],rows],[[[],[a,c]],[[],[c]]]];
+    }
+    if name=="current" || name=="derivative" { return [[-2,0,3],[[-14,0,21],[-16,0,24]]]; }
+    if name=="block-store" || name=="grid-store" {
+        let data=[{"buffer":[1,2,3,4],"lanes":1,"groups":1},{"buffer":[9,3,-1,4,2],"lanes":2,"groups":2}];
+        if name=="block-store" {
+            put(data[1],"groups",1);
+            return [data,[[[7,2,3,4],[7,7,-1,4,2]],[[8,2,3,4],[8,8,-1,4,2]]]];
+        }
+        return [data,[[[7,2,3,4],[7,7,7,7,2]],[[8,2,3,4],[8,8,8,8,2]]]];
+    }
+    if name=="position" || name=="pixel" {
+        let a=decimal("7.0");let b=decimal("8.0");let z=decimal("0.0");let one=decimal("1.0");
+        let p=[a,a,a,a];let q=[b,b,b,b];
+        if name=="pixel" { p=[a,z,z,one];q=[b,z,z,one]; }
+        return [[1,2],[[[p],[p,p]],[[q],[q,q]]]];
+    }
+    if name=="invocations" { return [[0,1,3],[[0,7,21],[0,8,24]]]; }
+    if name=="quantum" {
+        let ok=[0,0];let bad=[0,"out-of-range"];
+        return [[6,7,8],[[ok,bad,bad],[ok,ok,bad]]];
+    }
+    if name=="subtract" { return [[-1,0,6,7,8],[[-8,-7,-1,0,1],[-9,-8,-2,-1,0]]]; }
+    if name=="counter" { return [[-8,-1,0,1],[[-1,6,7,8],[0,7,8,9]]]; }
+    if name=="move" {
+        return [[{"mode":"G90","x":5,"y":-2},{"mode":"G91","x":-7,"y":3}],[[[7,-2,120],[0,3,120]],[[8,-2,120],[1,3,120]]]];
+    }
+    if name=="bindings" {
+        let a="urn:a";let key="urn:amount";
+        return [[[],[[a,key,7],[a,key,8],["urn:b",key,6],["urn:c","urn:other",9],[a,key,8]]],[[[],[a,a]],[[],[a]]]];
+    }
+    if name=="store" {
+        return [[{"buffer":[1,-1,0,4],"offset":0,"count":1},{"buffer":[-3,1,2,4],"offset":1,"count":3}],
+            [[[7,-1,0,4],[-3,7,7,7]],[[8,-1,0,4],[-3,8,8,8]]]];
+    }
+    if name=="cell" { return [[[0,0],[0,1],[1,0]],[[[7,"Total"],null,null],[[8,"Total"],null,null]]]; }
+    if name=="margin" {
+        return [[{"classes":[],"base":2},{"classes":["fee","big"],"base":2},{"classes":["fee"],"base":2,"inline":11}],
+            [[2,7,11],[2,8,11]]];
+    }
+    if name=="add32" {
+        let xs=[];for x in [0,1,4294967287,4294967288,4294967289,4294967295] { push(xs,{"eax":x,"w1":x,"a1":x}); }
+        return [xs,[[7,8,4294967294,4294967295,0,6],[8,9,4294967295,0,1,7]]];
+    }
+    if name=="outdated" {
+        return [[{"input":1,"source":1},{"build":2,"input":2,"source":2},{"build":2,"input":3,"source":1},
+            {"build":2,"input":1,"source":3}],[[true,false,true,false],[true,false,false,true]]];
+    }
+    if name=="predicate" { return [amounts,[[false,false,true,true,true,true],[false,false,false,true,true,true]]]; }
+    if name=="echo-if" {
+        let t=["free"];return [amounts,[[[],[],t,t,t,t],[[],[],[],t,t,t]]];
+    }
+    if name=="select" {
+        let orders=[];
+        for pair in [["A",7],["D",6],["B",8],["A",7],["E",9],["Z",null]] { push(orders,{"id":pair[0],"amount":pair[1]}); }
+        return [[{"orders":[]},{"orders":orders}],[[[],["A","A","B","E"]],[[],["B","E"]]]];
+    }
+    if name=="awk" { return [[[],["D 6","A 7","B 8","A 7"]],[[[],["A","B","A"]],[[],["B"]]]]; }
+    if name=="rounded" {
+        let inputs=["0","0.004","0.005","12.345","9999999.994","9999999.995","10000000.00","99999999.995"];
+        let low=["0.00","0.00","0.01","12.35","9999999.99"];
+        return [inputs,[low+["overflow","overflow","overflow"],low+["10000000.00","10000000.00","overflow"]]];
+    }
+    if name=="edge" {
+        let sample=[];
+        for value in [[1,0,1],[1,1,0],[0,1,1],[1,1,0],[0,0,1],[1,0,0]] {
+            push(sample,{"clk":value[0],"d":value[1],"alt":value[2]});
+        }
+        return [[sample],[[[0,0,0,1,1,0]],[[1,1,1,0,0,0]]]];
+    }
+    if name=="nodes" || name=="first-text" {
+        let xm="<orders><order amount=\"7\">A</order><order>B</order><other amount=\"9\">X</other><order amount=\"8\">C</order></orders>";
+        let docs=["<orders/>",xm,"<orders><order amount='8'> A &amp; B </order></orders>"];
+        let t=" A & B ";
+        if name=="nodes" { return [docs,[[[],["A","C"],[t]],[[],["C"],[t]]]]; }
+        return [docs,[["","A",t],["","C",t]]];
+    }
+    fail("vectors: unknown observation "+name);
+}
+fn rv_read(p) {
+    require(pathpart(p,"kind")=="file" && pathpart(p,"length")<=2097152,"vectors: missing or oversized file");
+    return json(utf8(read(p)),p);
+}
+fn rv_pair(row,source,table,vectors,inputs,expected) {
+    let id=row["id"];let k=source["kind"];let pair=rv_cases(k);
+    let xs=pair[0];let ys=pair[1];
+    require(dump(table[k]["inputs"])==dump(xs) && dump(table[k]["expected"])==dump(ys),"vectors: inconsistent observations "+k);
+    require(dump(source["bled"])==dump(ys),"vectors: inconsistent saved Bled values "+id);
+    if has(source,"reference") {
+        require(source["status"]=="PASS" && dump(source["reference"])==dump(ys),"vectors: reference result "+id);
+    } else { require(has(["NO_REFERENCE","ENV"],source["status"]),"vectors: unexpected status "+id); }
+    require(size(source["plans"])==2 && size(split(row["source"],"~"))==2 && row["old"]!=row["changed"],"vectors: need two distinct sources");
+    let i=0;
+    for side in ["old","changed"] {
+        let src=replace(row["source"],"~",row[side]);
+        push(inputs,{"language":id,"source":src,"inputs":xs});
+        push(expected,{"language":id,"kind":k,"args":source["plans"][i],"values":ys[i]});
+        i=i+1;
+    }
+    put(vectors,k,true);
+    return 2*size(xs);
+}
+fn main(args) {
+    require(size(args)==3 && has(["--out","--compare"],args[1]),"vectors PUBLIC_REPRO --out NEW_DIR | --compare TESTS");
+    let src=args[0];let output=args[2];let create=args[1]=="--out";
+    require(!create || !exists(output),"vectors: new folder needed");
+    let path=src+"/layer1_cases.json";
+    if !exists(path) { path=src+"/reproduction.json"; }
+    let rows=rv_read(path);
+    let published=rv_read(src+"/layer2-results.json");let results=index_by(published["cases"],"id");
+    require(size(rows)==82 && size(index_by(rows,"id"))==82 && size(results)==82 && size(published["observations"])==33,
+        "vectors: unexpected source inventory");
+    let xs=[];let ys=[];let n=0;let verified=0;let statuses={};let vectors={};
+    for row in rows {
+        let result=results[row["id"]];let status=result["status"];
+        n=n+rv_pair(row,result,published["observations"],vectors,xs,ys);
+        put(statuses,status,get(statuses,status,0)+1);
+        if has(result,"reference") { verified=verified+1; }
+    }
+    require(n==768 && size(vectors)==33 && size(xs)==164 && size(ys)==164 && verified==75 &&
+        statuses=={"PASS":75,"ENV":5,"NO_REFERENCE":2},"vectors: denominator");
+    let data={"reproduction.json":read(path),"observations.inputs.json":dump(xs)+"\n","observations.expected.json":dump(ys)+"\n"};
+    for item in keys(data) { require(size(data[item])<=1048576,"vectors: output limit"); }
+    if create {
+        mkdir(output);
+        for name in sorted(keys(data)) { write(output+"/"+name,data[name]); }
+    }
+    for name in sorted(keys(data)) {
+        let actual=rv_read(output+"/"+name);
+        require(dump(actual)==dump(json(data[name],"generated vectors")),"vectors: saved data differs "+name);
+    }
+    print(dump({"format":"bled.public-vector-check/1","profiles":size(rows),"inputs":size(xs),"cases":n,
+        "kinds":size(vectors),"from_published_results":statuses,"external_runtimes":false,"approved":false}));
+    return 0;
+}

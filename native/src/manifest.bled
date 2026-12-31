@@ -1,0 +1,106 @@
+// Review-only manifest from the BLEX images regenerated from project sources.
+// Route precedence, header rules and statement projection are adapted from
+// bled/runtime/manifest.py. Never follow a path stored in the comparison file.
+fn mf_headers(opts) {
+    let out={};
+    for k in ["ticket","idem"] {
+        let value=get(opts,"--"+k,"x-bled-"+k);
+        require(size(value)<=24 && nonempty_set(value,"abcdefghijklmnopqrstuvwxyz0123456789-"),
+            "manifest header name requires 1..24 lowercase ASCII letters, digits or hyphens");
+        put(out,k,value);
+    }
+    require(out["ticket"]!=out["idem"],"manifest header names must differ");return out;
+}
+fn mf_routes(mouths) {
+    let rows=[];let lengths=[];let fixed=[];let prefix=[];
+    for m in mouths {
+        for r in m["routes"] {
+            if (r[2]&2)==2 { push(prefix,size(rows)); } else { push(fixed,size(rows)); }
+            push(lengths,0-size(r[1]));push(rows,[r[0],r[1],m["name"],r[2]]);
+        }
+    }
+    let result=[];
+    for idx in sort_within(lengths,fixed)+sort_within(lengths,prefix) { push(result,rows[idx]); }
+    return result;
+}
+fn mf_route_sets(project) {
+    let routes={};let wild={};let exact=[];let fallback=[];
+    for item in project["entries"] { put(routes,item["id"],[]); }
+    for r in project["bundle"]["routes"] {
+        push(routes[r[2]],[r[0],r[1],r[3]]);
+        if r[0]==4294967295 && r[3]!=2 { put(wild,r[2],true); }
+    }
+    // The wildcard for a group must follow every method-specific row with
+    // the same path. A stable length sort preserves this order for ties.
+    for item in project["entries"] {
+        let name=item["id"];
+        let v={"name":name,"binary":name+".blex","routes":routes[name]};
+        if has(wild,name) { push(fallback,v); } else { push(exact,v); }
+    }
+    return exact+fallback;
+}
+fn mf_allow(image,entries,offsets) {
+    let out=[];let grouped={};let mids=[];
+    for m in image["mouths"] {
+        let item=entries[m["name"]];let p=item["image"];let mid=p["mid"];let key=text(mid);
+        require(!has(grouped,key) && unpack(item["raw"],8,4)==mid,"manifest operation mismatch");
+        put(grouped,key,[]);push(mids,mid);
+        for pair in p["rows"] {
+            if pair[0]<61439 {
+                let row=[mid,pair[0],pair[1]];push(out,row);push(grouped[key],row);
+            }
+        }
+    }
+    let binary=offsets["binary"];let pos=offsets["allow"];
+    for mid in sorted(mids) {
+        let rows=grouped[text(mid)];let numbers=[];
+        for row in rows { push(numbers,row[1]); }
+        for idx in sort_order(numbers) {
+            let read1=[unpack(binary,pos,4),unpack(binary,pos+4,2),unpack(binary,pos+6,2)];
+            require(read1==rows[idx],"bundle allow-list differs from BLEX");pos=pos+8;
+        }
+    }
+    require(pos+8==size(binary) && slice(binary,pos,pos+8)==zeros(8),"invalid bundle allow-list terminator");
+    return out;
+}
+fn mf_project(project,headers) {
+    let image={"lib":"lib.blex","mouths":mf_route_sets(project),"headers":headers};
+    let entries=index_by(project["entries"],"id");let routes=mf_routes(image["mouths"]);
+    let bundle=project["bundle"];let probes=0;
+    for item in project["entries"] {
+        let trigger=item["contract"]["trigger"];let pattern=wire_path(trigger["path"]);
+        for arg in ["1","x","a.b","%2F","日本語","a b",".."] {
+            let path=replace(pattern,chr(1),arg);
+            require(dispatch(routes,trigger["method"],path)==item["id"],"runtime route mismatch "+item["id"]);
+            probes=probes+1;
+        }
+    }
+    return {"format":"bled-runtime-review/1","approved":false,"applied":false,
+        "candidate":manifest(project),"layout":image,"runtime_routes":routes,
+        "bundle_routes":bundle["routes"],"allow":mf_allow(image,entries,bundle),"route_probes":probes};
+}
+fn mf_command(args) {
+    let mode=get(args,1,"");
+    require(has(["export","verify"],mode) && size(args)>=4,
+        "manifest export PROJECT --out NEW.json | manifest verify PROJECT FILE.json");
+    let create=mode=="export";let spec={"--ticket":"maybe","--idem":"maybe","--candidate":"maybe"};
+    if create { put(spec,"--out","one"); }
+    let opts=cli_options(slice(args,if create { 3 } else { 4 },size(args)),spec);
+    let path=if create { opts["--out"] } else { args[3] };
+    require(back(path,".json"),"manifest expects .json");
+    if create { require(!exists(path),"output exists"); }
+    let headers=mf_headers(opts);let project=compile_folder(args[2]);
+    if has(opts,"--candidate") { require_folder(project,opts["--candidate"]); }
+    let review=mf_project(project,headers);let raw=dump(review)+"\n";
+    require(size(raw)<=8388608,"manifest review exceeds 8 MiB");
+    if !create {
+        let result=ir_first(review,loadjson(path),"$");
+        if result!=null { fail("runtime manifest mismatch at "+result); }
+    }
+    let out={"format":review["format"],"approved":false,"applied":false,"compared":!create,
+         "candidate_compared":has(opts,"--candidate"),"bytes":size(raw),"sha256":fingerprint(raw),
+         "routes":size(review["runtime_routes"]),"operations":size(project["entries"]),
+         "checks":review["route_probes"],"allowed":size(review["allow"])};
+    if create { write(path,raw); }
+    print(dump(out));return 0;
+}

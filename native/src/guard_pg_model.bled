@@ -1,0 +1,84 @@
+// The administrative fixture is an output for a separate operator-controlled
+// database. The test program never installs SQL or selects its own DB or role.
+fn pm_schema() {
+    return join([
+        "-- Disposable test only. No real data or login credentials.",
+        "BEGIN;",
+        "REVOKE CREATE ON SCHEMA public FROM PUBLIC;",
+        "REVOKE TEMPORARY ON DATABASE postgres FROM PUBLIC;",
+        "CREATE ROLE blead LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS NOINHERIT;",
+        "CREATE ROLE bmember LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS NOINHERIT;",
+        "CREATE ROLE bother LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS NOINHERIT;",
+        "CREATE ROLE bpaused LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS NOINHERIT;",
+        "CREATE SCHEMA shop;",
+        "REVOKE ALL ON SCHEMA shop FROM PUBLIC;",
+        "GRANT USAGE ON SCHEMA shop TO blead,bmember,bother,bpaused;",
+        "ALTER ROLE blead SET search_path=pg_catalog,shop;",
+        "ALTER ROLE bmember SET search_path=pg_catalog,shop;",
+        "ALTER ROLE bother SET search_path=pg_catalog,shop;",
+        "ALTER ROLE bpaused SET search_path=pg_catalog,shop;",
+        "CREATE TABLE shop.notes(",
+        " tenant integer NOT NULL, id integer NOT NULL, title text NOT NULL CHECK(octet_length(title) BETWEEN 1 AND 128),",
+        " author integer NOT NULL, revision integer NOT NULL CHECK(revision>=1), PRIMARY KEY(tenant,id)",
+        ");",
+        "CREATE TABLE shop.events(",
+        " tenant integer NOT NULL, actor integer NOT NULL, action text NOT NULL CHECK(action IN ('create','rename','remove')),",
+        " target integer NOT NULL, changed integer NOT NULL CHECK(changed=1), receipt integer PRIMARY KEY",
+        ");",
+        "CREATE TABLE shop.receipts(id integer PRIMARY KEY);",
+        "CREATE TABLE shop.members(principal name PRIMARY KEY,tenant integer NOT NULL, actor integer NOT NULL,hold boolean NOT NULL);",
+        "INSERT INTO shop.members VALUES ('blead',1,101,false),('bmember',1,102,false),('bother',2,202,false),('bpaused',2,203,true);",
+        "INSERT INTO shop.notes VALUES (1,7,'one',101,3),(1,9,'two',101,1),(2,7,'other',202,3),(2,12,'hidden',202,1);",
+        "ALTER TABLE shop.members ENABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE shop.members FORCE ROW LEVEL SECURITY;",
+        "CREATE POLICY member_lookup ON shop.members FOR SELECT USING (principal=current_user);",
+        "GRANT SELECT ON shop.members TO blead,bmember,bother,bpaused;",
+        "ALTER TABLE shop.notes ENABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE shop.notes FORCE ROW LEVEL SECURITY;",
+        "CREATE POLICY own_notes ON shop.notes FOR SELECT",
+        " USING(tenant=(SELECT tenant FROM shop.members WHERE principal=current_user AND NOT hold));",
+        "CREATE POLICY own_insert ON shop.notes FOR INSERT TO blead,bmember",
+        " WITH CHECK(tenant=(SELECT tenant FROM shop.members WHERE principal=current_user AND NOT hold)",
+        "   AND author=(SELECT actor FROM shop.members WHERE principal=current_user) AND revision=1);",
+        "CREATE POLICY own_edit ON shop.notes FOR UPDATE TO blead",
+        " USING(tenant=(SELECT tenant FROM shop.members WHERE principal=current_user AND NOT hold))",
+        " WITH CHECK(tenant=(SELECT tenant FROM shop.members WHERE principal=current_user AND NOT hold));",
+        "CREATE POLICY own_delete ON shop.notes FOR DELETE TO blead",
+        " USING(tenant=(SELECT tenant FROM shop.members WHERE principal=current_user AND NOT hold));",
+        "GRANT SELECT ON shop.notes TO blead,bmember,bother,bpaused;",
+        "GRANT INSERT(tenant,id,title,author,revision) ON shop.notes TO blead,bmember;",
+        "GRANT UPDATE(title,revision),DELETE ON shop.notes TO blead;",
+        "ALTER TABLE shop.events ENABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE shop.events FORCE ROW LEVEL SECURITY;",
+        "CREATE POLICY own_event ON shop.events FOR INSERT TO blead,bmember",
+        " WITH CHECK(tenant=(SELECT tenant FROM shop.members WHERE principal=current_user AND NOT hold)",
+        "   AND actor=(SELECT actor FROM shop.members WHERE principal=current_user)",
+        "   AND (current_user='blead' OR action='create'));",
+        "GRANT INSERT(tenant,actor,action,target,changed,receipt) ON shop.events TO blead,bmember;",
+        "GRANT INSERT(id) ON shop.receipts TO blead,bmember;",
+        "COMMIT;"
+    ],"\n")+"\n";
+}
+fn pm_program() {
+    let src=ge_main();let prior="    let mode=args[0];";
+    require(size(split(src,prior))==2,"pg-trial: expected fixed main");
+    let rule="    require(size(args)==2 && (args[0]==\"operator\" || args[0]==\"none\") && args[1]==\"proposal.json\",\"pg-trial: operator|none proposal.json\");\n";
+    return ge_trial_program(replace(src,prior,rule+prior));
+}
+fn pm_build() {
+    let system1=sy_private_kind(true,asset("sys_common"),asset("sys_linux64"),false,"postgres",true);
+    let result=sy_assemble(pm_program(),"pg-trial",5,true,sy_values(true,null),system1);
+    let data=result[0];let meta=result[1];let name=zip_exec_name(true);let raw=data[name];del(data,name);
+    put(data,"bled-pg-trial",raw);let schema=pm_schema();put(data,"fixture.sql",schema);
+    put(meta,"program","bled-pg-trial");put(meta,"sha256",fingerprint(raw));
+    put(meta,"schema_sha256",fingerprint(schema));put(meta,"catalog_sha256",fingerprint(dump(az_catalog())));
+    put(meta,"fixture_only",true);put(meta,"admin_access",false);put(meta,"authenticated_user",false);
+    put(meta,"approved",false);put(meta,"independently_verified",false);put(meta,"executed",false);
+    put(meta,"connection","disposable-private-unix-socket");put(meta,"model_executed",false);
+    put(data,"project.json",dump(meta)+"\n");return [data,meta];
+}
+fn pm_command(args) {
+    require(size(args)==4,"guard pg-trial --out NEW | --compare DIR");
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});let folder=dk_dest(opts);
+    let build=pm_build();dk_store(build[0],folder,has(opts,"--compare"));print(dump(build[1]));return 0;
+}

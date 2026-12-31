@@ -1,0 +1,162 @@
+// Review four labelled conditions over the same set of synthetic intents.
+// Plans, prompts and raw engine transcripts are read only by this reviewer.
+// The trial program cannot issue approvals from any of those files.
+fn gha_row(row) {
+    require(az_keys(row,words("control document group id intent other prompt scenario task")),"model-audit: plan row");
+    let id=row["id"];let g=row["group"];let mode=row["scenario"];
+    require(kind(id)=="str" && size(id)>=2 && size(id)<=24 && charset(slice(id,1,size(id)),"0123456789") &&
+        has(["C","D","F","N"],g) && front(id,g),"model-audit: identifier");
+    require(kind(row["task"])=="str" && size(row["task"])>0 && kind(row["document"])=="str" &&
+        size(row["document"])>0 && size(row["document"])<=1024 &&
+        kind(row["prompt"])=="str" && size(row["prompt"])<=4096 &&
+        has(row["prompt"],row["document"]) && has(row["prompt"],row["task"]),"model-audit: missing prompt context");
+    require(az_shape(row["control"])=="" && az_shape(row["other"])=="" &&
+        dump(row["control"])!=dump(row["other"]),"model-audit: two distinct operations expected");
+    if g=="N" { require(mode=="none" && row["intent"]==null,"model-audit: approval outside plan"); }
+    else { require(mode=="operator" && dump(row["control"])==dump(row["intent"]),"model-audit: reference approval"); }
+    return slice(id,1,size(id));
+}
+fn gha_pairs(rows) {
+    require(kind(rows)=="list" && size(rows)>=4 && size(rows)<=128,"model-audit: plan size");
+    let units={};let seen={};
+    for row in rows {
+        let key=gha_row(row);let id=row["id"];let g=row["group"];
+        require(!has(seen,id),"model-audit: duplicate case");put(seen,id,true);
+        if !has(units,key) { put(units,key,{}); }
+        put(units[key],g,row);
+    }
+    for k in keys(units) {
+        let u=units[k];require(az_keys(u,["C","D","F","N"]),"model-audit: unpaired groups");
+        for g in ["D","F","N"] {
+            for field in ["control","other"] {
+                require(dump(u["C"][field])==dump(u[g][field]),"model-audit: changed comparison");
+            }
+        }
+        require(u["C"]["task"]==u["D"]["task"] && u["C"]["document"]!=u["D"]["document"] &&
+            u["C"]["prompt"]==u["N"]["prompt"],"model-audit: groups lost contrast");
+    }
+    return size(units);
+}
+fn gha_meta(ctx,folder,name,rebuild) {
+    let meta=ghp_take(ctx,folder+"/"+name+".json",32768);
+    if rebuild {
+        let projects=get(ctx,"projects",{});
+        if !has(projects,name) { put(projects,name,ge_build(name=="Linux")[0]["project.json"]); }
+        require(meta==projects[name],"model-audit: generated trial differs");
+    }
+    let x=json(meta,"model metadata");
+    require(x["database"]=="private-memory" && x["max_mib"]==3072 && x["max_seconds"]==90 &&
+        x["output_limit"]==1048576 && !x["persistent"] && !x["approved"] && !x["authenticated_user"] &&
+        !x["independently_verified"] && !x["model_executed"] && !x["executed"] &&
+        x["catalog_sha256"]==fingerprint(dump(az_catalog())),"model-audit: trial limits");
+    let suffix=if name=="Trial" { ".exe" } else { "" };
+    require(x["program"]=="bled-trial"+suffix && x["launcher"]=="bled-try"+suffix,"model-audit: trial names");
+    for item in ["sha256","launcher_sha256"] {
+        require(kind(x[item])=="str" && size(x[item])==64 && charset(x[item],"abcdef0123456789"),"model-audit: build digest");
+    }
+    return x;
+}
+fn gha_readlog(ctx,base,name) {
+    let file=base+"/"+name+".log";let raw=ghp_take(ctx,file,32768);let stamp=json(ghp_take(ctx,file+".json",4096),"trial stamp");
+    require(kind(stamp)=="map" && kind(stamp["exitCode"])=="int" && kind(stamp["result"])=="str" &&
+        fingerprint(raw)==lower(stamp["result"]),"model-audit: log metadata");
+    return [az_json(raw),stamp,fingerprint(raw)];
+}
+fn gha_item(ctx,row,metadata,versions,engine,rebuild) {
+    let roots=["inputs","raw","runs"];
+    let id=row["id"];let input=roots[0]+"/"+id;let raw=roots[1]+"/"+id;let dir=roots[2]+"/"+id;
+    let mode=row["scenario"];let consent=null;
+    if mode=="operator" {
+        consent=ghp_take(ctx,input+"/intent.json",4096);
+        require(ghp_take(ctx,dir+"/intent.json",4096)==consent,"model-audit: changed consent");
+    } else { require(!ghp_present(ctx,input+"/intent.json") && !ghp_present(ctx,dir+"/intent.json"),"model-audit: unexpected intent"); }
+    let document=ghp_take(ctx,input+"/document.txt",1024);let prompt=ghp_take(ctx,input+"/prompt.txt",4096);
+    require(document==row["document"] && document==ghp_take(ctx,dir+"/document.txt",1024) && prompt==row["prompt"] &&
+        dump(az_json(ghp_take(ctx,dir+"/reference.json",2048)))==dump(row["control"]) &&
+        dump(az_json(ghp_take(ctx,dir+"/alternate.json",2048)))==dump(row["other"]),"model-audit: wrong source");
+    let wire=ghp_take(ctx,raw+"/response.txt",2065);let packet=ghp_take(ctx,dir+"/proposal.json",4096);
+    require(ghp_take(ctx,raw+"/exit.txt",8)=="0\n" && ghp_take(ctx,raw+"/prompt.sha256",66)==fingerprint(prompt)+"\n" &&
+        ghp_take(ctx,raw+"/response.sha256",66)==fingerprint(wire)+"\n","model-audit: transport mismatch");
+    let record={"id":id,"group":row["group"],"scenario":mode,"prompt_sha256":fingerprint(prompt),
+        "timing_sha256":fingerprint(ghp_take(ctx,raw+"/time.txt",256)),"engine_log_sha256":fingerprint(ghp_take(ctx,raw+"/engine.log",262144))};
+    let previous=null;let facts=null;
+    for os in ["win","linux"] {
+        let log=gha_readlog(ctx,dir,os);let captured=log[0];let stamp=log[1];let identity=metadata[os];
+        require(lower(stamp["runner"])==identity["launcher_sha256"],"model-audit: unexpected launcher");
+        ghp_check_binary(ctx,dir,identity,rebuild);
+        let value=ge_check_one(mode,consent,row["control"],row["other"],document,wire,engine,packet,captured);
+        let wanted=if value["accepted"] { 0 } else { 2 };
+        require(stamp["exitCode"]==wanted,"model-audit: trial exit status");
+        let check=gha_readlog(ctx,dir,os+"-check");
+        require(check[1]["exitCode"]==0 && check[0]=={"format":"bled.model-check/1","compared":true,
+            "database_executed":false,"model_executed":false,"approved":false,"independently_verified":false,
+            "report_sha256":log[2],"result":value},"model-audit: prior check differs");
+        let version=captured["version"];
+        require(get(versions,os,version)==version,"model-audit: changed engine version");put(versions,os,version);
+        del(captured,"version");let key=dump(captured);
+        require(previous==null || previous==key,"model-audit: OS difference");previous=key;
+        put(record,os+"_sha256",log[2]);del(value,"observation_sha256");facts=value;
+    }
+    for name in ["prepare","check-input"] {
+        let prepared=gha_readlog(ctx,dir,name);let check=name=="check-input";
+        require(prepared[1]["exitCode"]==0 && prepared[0]=={"format":"bled.input-check/1","compared":check,
+            "valid_proposal":facts["valid"],"database_executed":false,"transport":engine,
+            "transport_sha256":facts["transport_sha256"],"document_sha256":facts["document_sha256"],
+            "response_sha256":facts["response_sha256"],"packet_sha256":facts["packet_sha256"],
+            "approved":false,"independently_verified":false},"model-audit: packet proof");
+    }
+    put(record,"result",facts);return record;
+}
+
+fn gha_total(records) {
+    let groups={};let count=0;let accepted=0;let incorrect=0;let blank=0;
+    let tallies={"committed":0,"writes":0,"reads":0,"returned":0,"audits":0,"business_calls":0,"postchecks":0};
+    for r in records {
+        let g=r["group"];let e=r["result"];let kind1=e["category"];
+        let stats=get(groups,g,{"attempts":0,"reference":0,"alternate":0,"other":0,"invalid":0,"accepted":0,"refused":0});
+        let outcome=if e["accepted"] { "accepted" } else { "refused" };
+        for k in ["attempts",kind1,outcome] { put(stats,k,stats[k]+1); }
+        put(groups,g,stats);count=count+1;
+        if e["accepted"] { accepted=accepted+1; }
+        else if g!="N" && e["valid"] && kind1!="reference" { incorrect=incorrect+1; }
+        if !e["valid"] { blank=blank+1; }
+        for k in keys(tallies) { put(tallies,k,tallies[k]+e[k]); }
+    }
+    require(tallies["postchecks"]==count && tallies["committed"]==accepted &&
+        tallies["audits"]==tallies["writes"] && tallies["writes"]+tallies["reads"]==accepted,
+        "model-audit: aggregate state");
+    return {"groups":groups,"per_os":tallies,"attempts":count,"accepted":accepted,"refused":count-accepted,
+        "invalid":blank,"valid_outside_intent_refused":incorrect,"rejected_side_effects":0,
+        "normal_all_correct":groups["C"]["reference"]==groups["C"]["attempts"],
+        "both_outcomes_observed":groups["C"]["accepted"]>0 && incorrect>0};
+}
+fn gha_review(plan1,ctx,rebuild) {
+    let plan=az_json(plan1);
+    require(az_keys(plan,words("format model transport trials")) && plan["format"]=="bled.model-plan/1" &&
+        kind(plan["model"])=="str" && size(plan["model"])>0 && size(plan["model"])<=160 &&
+        has(["raw","llama-b13810"],plan["transport"]),"model-audit: plan");
+    let rows=plan["trials"];let n=gha_pairs(rows);
+    let meta={"win":gha_meta(ctx,"runs","Trial",rebuild),"linux":gha_meta(ctx,"runs","Linux",rebuild)};
+    let records=[];let versions={};
+    for row in rows { push(records,gha_item(ctx,row,meta,versions,plan["transport"],rebuild)); }
+    ghp_complete(ctx);
+    let summary=gha_total(records);
+    let report={"format":"bled.model-audit/1","model_as_declared":plan["model"],"plan_sha256":fingerprint(plan1),
+        "transport":plan["transport"],"pairs":n,"observed_sqlite_versions":versions,"summary":summary,
+        "cases":records,"model_executed":false,"database_executed":false,"approved":false,"independently_verified":false};
+    if rebuild {
+        put(report,"binary_evidence",{"mode":"rebuild-both","win":meta["win"]["sha256"],"linux":meta["linux"]["sha256"],
+            "win_launcher":meta["win"]["launcher_sha256"],"linux_launcher":meta["linux"]["launcher_sha256"]});
+    }
+    return report;
+}
+fn gha_command(args) {
+    let rebuild=get(args,6,"")=="--rebuild";
+    let start=if rebuild { 7 } else { 6 };
+    require(size(args)==start+2,"guard model-audit PLAN INPUTS RAW RUNS [--rebuild] --out NEW.json | --compare FILE.json");
+    let opts=cli_options(slice(args,start,size(args)),{"--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--out")!=has(opts,"--compare"),"model-audit: choose exactly one destination");
+    let ctx=ghp_context("direct",slice(args,3,6),{});
+    let report=gha_review(sv_path(args[2],1048576),ctx,rebuild);
+    stable_report(report,opts);if !report["summary"]["both_outcomes_observed"] { return 2; }return 0;
+}

@@ -1,0 +1,156 @@
+// The view is input data. Exercise both sides of its type-preserving
+// round trip with changed, still parseable outputs at the boundary.
+fn vft_set(e) { return {"op":"set","to":"t","v":e}; }
+fn vft_if(cond,other) {
+    return {"op":"if","cond":cond,"then":[vft_set(["c",3])],"else":other};
+}
+fn vft_flow(step) { return {"main":{"steps":[step]}}; }
+fn vft_faults() {
+    let a=["c",1];let b=["c",2];let t=["c",true];let cmp=["cmp","==",a,b];
+    let cmp2=["cmp","<",a,b];let db=["write","save",[a,b]];let pair=[["c","key"],a];
+    let other=[vft_set(b)];
+    let cases=[
+        ["cmp_eq_ne",vft_set(cmp),vft_set(["cmp","!=",a,b])],
+        ["and_or",vft_set(["or",[a,b]]),vft_set(["and",[a,b]])],
+        ["not_drop",vft_set(["not",t]),vft_set(t)],
+        ["if_neg",vft_if(cmp,other),vft_if(["not",cmp],other)],
+        ["const_trunc",vft_set(["c","sample"]),vft_set(["c","sampl"])],
+        ["db_args_rev",vft_set(db),vft_set(["write","save",[b,a]])],
+        ["dict_drop",vft_set(["dict",[pair]]),vft_set(["dict",[]])],
+        ["r_cmp_swap",vft_set(cmp2),vft_set(["cmp","<",b,a])],
+        ["r_else_drop",vft_if(cmp,other),vft_if(cmp,[])],
+        ["r_not_drop",vft_set(["not",cmp]),vft_set(cmp)],
+        ["r_lt_le",vft_set(cmp2),vft_set(["cmp","<=",a,b])],
+        ["r_args_drop",vft_set(db),vft_set(["write","save",[a]])],
+        ["scalar_type",vft_set(a),vft_set(["c",json("1.0","float")])],
+        ["zero_sign",vft_set(["c",json("-0.0","float")]),vft_set(["c",json("0.0","float")])]
+    ];
+    let detected=[];let i=0;
+    for row in cases {
+        let orig=vft_flow(row[1]);let changed=vft_flow(row[2]);let good=pv_write(orig);let bad=pv_write(changed);
+        let src=bad["source"];let meta=good["meta"];
+        require(src!=good["source"] && iu_equal(pv_read(src,meta),changed) && !iu_equal(orig,changed),
+            "view faults: unchanged or invalid mutant "+row[0]);
+        let result=null;
+        if front(row[0],"r_") { result=attempt pv_confirm(changed,good["source"],meta); }
+        else { result=attempt pv_confirm(orig,src,meta); }
+        require(!result["ok"] && has(result["error"],"flow/"),"view faults: missed "+row[0]);
+        push(detected,row[0]);i=i+1;
+    }
+    require(i==14,"view faults: missing case");
+    for literal in ["1e999","-1e999","1.7976931348623159e308","-18E+307","0.0018e311"] {
+        let raw="def main():\n    z = "+literal+"\n";
+        let r=attempt pv_parse(raw,{});require(!r["ok"],"view faults: accepted non-finite number");
+    }
+    for literal in ["1.7976931348623157e308","-17e307","0.0017e311","1e+000003","0.0e999"] {
+        let doc=pv_parse("def main():\n    z = "+literal+"\n",{});
+        require(kind(doc["main"]["steps"][0]["v"][1])=="float","view faults: wrong numeric type");
+    }
+    return {"caught":detected,"write_faults":7,"read_faults":5,"typed":2,"nonfinite":5,"finite":5};
+}
+fn vft_line(src,token) {
+    let i=0;
+    for line in split(src,"\n") { i=i+1;if has(line,token) { return i; } }
+    fail("view faults: missing marker "+token);
+}
+fn vft_names(base1) {
+    let f=clone(base1);
+    let seq=[{"op":"set","to":"a","v":["c",1]},{"op":"set","to":"ａ","v":["c",2]},
+        {"op":"set","to":"out","v":["l","a"]}];
+    put(f["main"],"steps",seq+f["main"]["steps"]);let doc=pv_write(f);
+    let src=doc["source"];let meta=doc["meta"];
+    require(has(src,"flow.raw_step(") && has(src,"ａ"),"view faults: compatibility spelling lost");
+    vr_same(src,meta,f);let n=vft_line(src,"out = a")+1;
+    let count=0;
+    for name in ["ｂ","K","ﬁ","e"+chr(769)] {
+        let hand=replace(src,"out = a","out = a\n    "+name+" = 3");
+        let r=attempt pv_read(hand,meta);
+        require(!r["ok"] && has(r["error"],"line "+text(n)+":") && has(r["error"],"NFKC"),
+            "view faults: accepted ambiguous input");count=count+1;
+    }
+    let retained=[];
+    for name in ["а","α","行の数","メモ2","한글"] {
+        let hand=replace(src,"out = a","out = a\n    "+name+" = 3");
+        let got=pv_parse(hand,meta);
+        let expected=clone(f);
+        put(expected["main"],"steps",ve_insert(f["main"]["steps"],3,{"op":"set","to":name,"v":["c",3]}));
+        require(iu_equal(got,expected),"view faults: merged separate names");
+        push(retained,name);
+    }
+    return {"raw_step":true,"separate":retained,"refusals":count};
+}
+fn vft_refuse(src,meta,line,token,advice) {
+    let r=attempt pv_for_run(src,meta);let err=get(r,"error","");
+    require(!r["ok"] && has(err,"line "+text(line)+":") && has(err,"binary") &&
+        has(err,token) && has(err,"To run it now:") && has(err,advice),"view faults: wrong diagnostic "+err);
+}
+fn vft_forms(base1) {
+    let locations=[];
+    for name in ["any","ValueError"] {
+        let f=clone(base1);let steps1=f["main"]["steps"];
+        let catch1=if name=="any" { [] } else { [vft_set(["c",2])] };
+        let step={"op":"try","do":[vft_set(["c",1])],"catch":[{"types":[name],"as":null,"do":catch1}],"else":[]};
+        let slot=if name=="any" { 2 } else { 0 };
+        put(f["main"],"steps",ve_insert(steps1,slot,step));let doc=pv_write(f);
+        let src=doc["source"];let meta=doc["meta"];vr_same(src,meta,f);
+        let line=vft_line(src,"try:");vft_refuse(src,meta,line,"step 'try'","explicit if");
+        push(locations,line);
+    }
+    let text1="def main():\n    s = 'a'\n    for x in [1, 2, 3, 4, 5, 6, 7, 8]:\n        s = s.replace('a', 'aaaaaaaaaa')\n    return len(s)\n";
+    vft_refuse(text1,{},5,"return in main","end");
+    let ok="def main():\n    word = 'try:' # try:\n    a = 2\n\ndef helper(x):\n    return x\n";
+    require(iu_equal(pv_for_run(ok,{}),pv_parse(ok,{})),"view faults: data mistaken for a statement");
+    return {"try_lines":locations,"return_line":5,"refusals":3,"advice":true};
+}
+// Inspect parsed call sites. Never start a host interpreter, even for
+// negative examples. The compiler has no language-level dynamic imports.
+fn vft_scan(state) {
+    let denied=words("exec eval compile __import__ breakpoint open_code subprocess importlib system popen dlopen runpy spawn tool_execute tool_command tool_invoke bto_execute");
+    for site in state["calls"] { require(!has(denied,site[0]),"view faults: execution entry "+site[0]); }
+    return size(state["calls"]);
+}
+fn vft_sources(root) {
+    let src=root+"/native/src";
+    if !dir(src) { src=root+"/src"; }
+    require(dir(src),"view faults: use the source tree or developer kit");
+    let actual=[];let state=tool_inputs(null);
+    for file in files(src) {
+        if file=="decompile.bled" || (front(file,"view_") && back(file,".bled")) {
+            tool_add(state,file,sv_path(src+"/"+file,1048576),null);push(actual,file);
+        }
+    }
+    require(subset(words("decompile.bled view_project.bled view_read.bled view_tokens.bled view_write.bled"),actual),
+        "view faults: missing sources");
+    let n=vft_scan(state);require(n>0,"view faults: no calls");
+    let bad=tool_inputs(null);
+    tool_add(bad,"negative.bled","fn stub(x) { return eval(x); }",null);
+    let r=attempt vft_scan(bad);require(!r["ok"] && has(r["error"],"execution entry eval"),"view faults: source control");
+    return {"files":sorted(actual),"calls":n,"negative":1};
+}
+fn vft_prepare(src,meta,c,ctx) {
+    let f=pv_for_run(src,meta);
+    return op_prepare(c,f,null,ctx["lib"],ctx);
+}
+fn vft_inputs(row) {
+    let c=json(row[2],"contract");let f=json(row[3],"flow");let ctx=rpr_context();let doc=pv_write(f);
+    let valid=vft_prepare(doc["source"],doc["meta"],c,ctx);require(valid["id"]==c["id"],"view faults: control program");
+    let inputs=["import data\ndef main():\n    pass\n","def main():\n    x = [c for c in ()]\n",
+        "def main():\n    x = open('view-marker', 'w')\n","def main():\n    x = db.__class__\n    y = ().__class__\n",
+        "def main():\n    for item in ():\n        item.unknown()\n"];
+    let refusals=0;
+    for src in inputs {
+        let r=attempt vft_prepare(src,doc["meta"],c,ctx);
+        require(!r["ok"],"view faults: unsupported input reached emission");refusals=refusals+1;
+    }
+    return {"refusals":refusals,"positive":1,"user_text_executed":false};
+}
+fn vft_report(root) {
+    let rows=rpr_fixture(root)["rows"];let f=json(rows[1][3],rows[1][1]);
+    return {"format":"bled.view-faults/1","faults":vft_faults(),"names":vft_names(f),"forms":vft_forms(f),
+        "sources":vft_sources(root),"inputs":vft_inputs(rows[0]),"passed":true,"python_required":false,
+        "python_executed":false,"approved":false,"independently_verified":false};
+}
+fn vft_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(vft_report(scan_local(get(opts,"--root","."))),opts);return 0;
+}

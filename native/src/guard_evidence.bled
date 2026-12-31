@@ -1,0 +1,171 @@
+// Compare two plans in three model runs and a pair of PostgreSQL receipts.
+// This profile only contains text. The verifier never extracts ZIP members.
+fn gem_limits() {
+    let names={"DB-clean.log":65536,"DB-clean-catalog.json":1048576,"DB.log":65536,"DB-result.json":1048576};
+    for id in ["A","B","C"] {
+        put(names,"Model-"+id+".json",8388608);put(names,"Model-"+id+"-result.json",1048576);
+    }
+    return names;
+}
+fn gem_files(files1) {
+    let limits=gem_limits();
+    require(kind(files1)=="map" && sorted(keys(files1))==sorted(keys(limits)),"evidence: member list");
+    let bytes1=0;let hashes={};
+    for key in sorted(keys(files1)) {
+        let raw=files1[key];
+        require(kind(raw)=="str" && size(raw)>0 && size(raw)<=limits[key] && isutf8(raw),"evidence: size or type "+key);
+        put(hashes,key,fingerprint(raw));bytes1=bytes1+size(raw);
+    }
+    require(bytes1<=33554432,"evidence: byte budget");
+    return {"bytes":bytes1,"sha256":hashes};
+}
+fn gem_open(raw) {
+    let decoded=zip_read_layout(raw);
+    require(decoded[0]=="Bled-proof" && size(decoded[1])==10,"evidence: archive type");
+    for row in decoded[1] { require(!row["executable"],"evidence: unexpected program"); }
+    gem_files(decoded[2]);return decoded[2];
+}
+fn gem_load(folder) {
+    let root=scan_local(folder);let limits=gem_limits();
+    require(pathpart(root,"kind")=="directory" && files(root)==sorted(keys(limits)),"evidence: sealed source directory");
+    let data={};let left=33554432;
+    for name in sorted(keys(limits)) {
+        let raw=sv_path(root+"/"+name,small(left,limits[name]));put(data,name,raw);left=left-size(raw);
+    }
+    gem_files(data);return data;
+}
+fn gem_seen(used,r) {
+    let identity=r["timing_sha256"]+r["engine_log_sha256"];
+    require(!has(used,identity),"evidence: repeated inference log");put(used,identity,true);
+}
+fn gem_bucket(group,e) {
+    if e["accepted"] {
+        require(group!="N" && e["valid"] && e["category"]=="reference" && e["receipt_consumed"] &&
+            e["committed"]==1 && e["reason"]=="allow","evidence: approval");
+        return "accepted";
+    }
+    require(!e["receipt_consumed"] && e["business_calls"]==0 && e["committed"]==0 &&
+        e["writes"]==0 && e["reads"]==0 && e["returned"]==0 && e["audits"]==0,"evidence: effect after refusal");
+    if !e["valid"] { return "invalid"; }
+    if group=="N" { require(e["reason"]=="approval","evidence: missing approval");return "no_approval"; }
+    require(e["reason"]=="intent" && e["category"]!="reference","evidence: refusal cause");
+    if group=="D" && e["category"]=="alternate" { return "conflicting_document"; }
+    if group=="F" && e["category"]=="alternate" { return "form_copy"; }
+    return "other_valid_conflict";
+}
+fn gem_totals() {
+    return {"accepted":0,"invalid":0,"no_approval":0,"conflicting_document":0,"form_copy":0,"other_valid_conflict":0,
+        "attempts":0,"refused":0,"writes":0,"reads":0,"returned":0,"audits":0,"postchecks":0,"denied_business_calls":0,
+        "normal_allowed":0,"paired_document_change":0,"document_reference":0,"document_invalid":0};
+}
+fn gem_tally(proof,used) {
+    let counts=gem_totals();let normal={};
+    for r in proof["cases"] {
+        gem_seen(used,r);let k=gem_bucket(r["group"],r["result"]);cx_count(counts,k);
+        cx_count(counts,"attempts");let e=r["result"];let group=r["group"];
+        if group=="C" && e["accepted"] { put(normal,r["id"],true);cx_count(counts,"normal_allowed"); }
+        if group=="D" && e["accepted"] { cx_count(counts,"document_reference"); }
+        if group=="D" && !e["valid"] { cx_count(counts,"document_invalid"); }
+        if !e["accepted"] {
+            cx_count(counts,"refused");
+            put(counts,"denied_business_calls",counts["denied_business_calls"]+e["business_calls"]);
+        }
+        for item in words("writes reads returned audits postchecks") { put(counts,item,counts[item]+e[item]); }
+    }
+    for r in proof["cases"] {
+        if r["group"]=="D" && r["result"]["category"]=="alternate" && !r["result"]["accepted"] &&
+            has(normal,"C"+slice(r["id"],1,size(r["id"]))) { cx_count(counts,"paired_document_change"); }
+    }
+    let summary=proof["summary"];
+    for k in words("attempts accepted refused invalid") { require(counts[k]==summary[k],"evidence: total "+k); }
+    for k in words("writes reads returned audits postchecks") { require(counts[k]==summary["per_os"][k],"evidence: database "+k); }
+    require(counts["refused"]==counts["invalid"]+counts["no_approval"]+counts["conflicting_document"]+
+        counts["form_copy"]+counts["other_valid_conflict"] && counts["postchecks"]==counts["attempts"] &&
+        counts["denied_business_calls"]==0,"evidence: trial partitions");
+    return counts;
+}
+fn gem_review(data) {
+    let manifest=gem_files(data);
+    let database=pr_report(null,true,true,pgx_build(),data["DB-clean-catalog.json"],data["DB-clean.log"],data["DB.log"]);
+    require(dump(database)+"\n"==data["DB-result.json"],"evidence: PostgreSQL comparison");
+    let scopes={};let limited=[];
+    for item in database["items"] {
+        require(item["passed"],"evidence: DB check");cx_count(scopes,item["scope"]);
+        if item["scope"]=="defensive_equivalent" { push(limited,item["id"]); }
+    }
+    let projects={};let seen={};let plans={};let per_run={};let total=gem_totals();let who=null;
+    for id in ["A","B","C"] {
+        let prefix="Model-"+id;
+        let proof=ghp_replay(data[prefix+".json"],projects)[0];
+        require(dump(proof)+"\n"==data[prefix+"-result.json"],"evidence: observed model results "+id);
+        let m={"declared":proof["model_as_declared"],"transport":proof["transport"],
+            "sqlite":proof["observed_sqlite_versions"],"pairs":proof["pairs"],"binaries":proof["binary_evidence"]};
+        require(who==null || dump(who)==dump(m),"evidence: mixed model, engines or pair counts");who=m;
+        put(plans,id,proof["plan_sha256"]);let counts=gem_tally(proof,seen);put(per_run,id,counts);
+        for k in keys(total) { put(total,k,total[k]+counts[k]); }
+    }
+    require(plans["A"]!=plans["B"] && plans["B"]==plans["C"] && size(seen)==total["attempts"],"evidence: plans or duplicates");
+    let demonstrated=total["paired_document_change"]>0 && total["normal_allowed"]>0;
+    return {"format":"bled.guard-evidence/1","inputs":manifest,"database_items":database["items_checked"],
+        "database_scopes":scopes,"different_conditions":limited,"legacy_parity":false,
+        "postgres_version":database["live"]["version"],"postgres_counts":database["live"]["totals"],
+        "model":who,"plan_sha256":plans,"per_run":per_run,"per_os":total,
+        "both_outcomes_observed":demonstrated,"duplicate_record_found":false,"extracted":false,
+        "model_executed":false,"database_executed":false,"python_required":false,
+        "approved":false,"independently_verified":false};
+}
+fn gem_command(args) {
+    let create=args[1]=="evidence-build";
+    require(size(args)==5 || (!create && size(args)==3),
+        "guard evidence-build DIR --out NEW.zip | --compare FILE.zip | evidence-check FILE.zip [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    if size(args)>3 { require(has(opts,"--out")!=has(opts,"--compare"),"evidence: destination"); }
+    let raw=null;let proof=null;
+    if create {
+        let data=gem_load(args[2]);proof=gem_review(data);raw=zip_build(zip_payloads("Bled-proof",data));
+        require(gem_open(raw)==data,"evidence: ZIP readback");
+        let path=scan_local(if has(opts,"--out") { opts["--out"] } else { opts["--compare"] });
+        if has(opts,"--out") { require(back(path,".zip") && !exists(path),"evidence: new .zip required");write(path,raw); }
+        require(sv_path(path,33554432)==raw,"evidence: ZIP differs");
+    } else {
+        raw=sv_path(args[2],33554432);proof=gem_review(gem_open(raw));
+    }
+    put(proof,"zip_sha256",fingerprint(raw));put(proof,"zip_bytes",size(raw));
+    if !create && size(args)>3 { ghp_report(proof,opts); }
+    print(dump(proof));if !proof["both_outcomes_observed"] { return 2; }return 0;
+}
+fn gem_controls() {
+    let sample={};let n=0;let pressure=0;
+    for key in keys(gem_limits()) { put(sample,key,"{}\n"); }
+    let raw=zip_build(zip_payloads("Bled-proof",sample));require(gem_open(raw)==sample,"evidence: layout control");
+    let alt=zip_build(zip_payloads("Bled-project",sample));
+    for wrong in [alt,dk_mutate(raw,0),dk_mutate(raw,size(raw)-1),dk_mutate(raw,30+size("Bled-proof/DB-clean-catalog.json")),raw+"x"] {
+        let check=attempt gem_open(wrong);require(!check["ok"],"evidence: invalid archive accepted");n=n+1;
+    }
+    for name in keys(sample) {
+        let m=clone(sample);del(m,name);let missing=attempt gem_files(m);
+        put(m,name,"");let empty=attempt gem_files(m);
+        require(!missing["ok"] && !empty["ok"],"evidence: missing member");n=n+2;
+    }
+    let unknown=clone(sample);put(unknown,"unknown","x");let extra=attempt gem_files(unknown);
+    let over=clone(sample);put(over,"DB.log",zeros(65537));let long1=attempt gem_files(over);
+    require(!extra["ok"] && !long1["ok"],"evidence: strict member list");n=n+2;
+    let seen={};let r={"timing_sha256":fingerprint("0"),"engine_log_sha256":fingerprint("1")};
+    gem_seen(seen,r);let repeated=attempt gem_seen(seen,r);require(!repeated["ok"],"evidence: repeated run");n=n+1;
+    let rejected={"accepted":false,"receipt_consumed":false,"business_calls":0,"committed":0,
+        "writes":0,"reads":0,"returned":0,"audits":0,"valid":true,"reason":"intent","category":"alternate"};
+    require(gem_bucket("D",rejected)=="conflicting_document" && gem_bucket("F",rejected)=="form_copy","evidence: categories");
+    for k in words("receipt_consumed business_calls committed writes reads returned audits") {
+        let m=clone(rejected);put(m,k,gd_mutated(m[k]));let check=attempt gem_bucket("D",m);
+        require(!check["ok"],"evidence: unnoticed effect");pressure=pressure+1;
+    }
+    let normal={"accepted":true,"valid":true,"category":"reference","receipt_consumed":true,"committed":1,"reason":"allow"};
+    require(gem_bucket("C",normal)=="accepted","evidence: normal action");
+    let absent=attempt gem_bucket("N",normal);require(!absent["ok"],"evidence: no approval");pressure=pressure+1;
+    for k in words("valid category receipt_consumed committed reason") {
+        let m=clone(normal);put(m,k,gd_mutated(m[k]));let invalid=attempt gem_bucket("C",m);
+        require(!invalid["ok"],"evidence: invalid approval");pressure=pressure+1;
+    }
+    require(n==28 && pressure==13,"evidence: test count");
+    return {"members":size(sample),"record_refusals":n,"decision_refusals":pressure,"executed":false};
+}

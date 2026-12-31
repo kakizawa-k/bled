@@ -1,0 +1,42 @@
+// The view is data only. Its enclosing contract, routes, numbers and
+// diagrams come exclusively from a previously checked project.
+fn view_project(args) {
+    let cmd=args[1];
+    require(size(args)>=5,"view extract PROJECT ID --out NEW.txt | apply PROJECT ID VIEW --out NEW.bled | run PROJECT ID VIEW [options] | replay PROJECT ID VIEW --cases FILE");
+    let folder=args[2];let id=args[3];let opts={};
+    if cmd=="extract" || cmd=="apply" {
+        let start=if cmd=="extract" { 4 } else { 5 };
+        opts=cli_options(slice(args,start,size(args)),{"--out":"one"});
+        require(!exists(opts["--out"]),"output exists");
+        if cmd=="apply" { require(back(opts["--out"],".bled"),"expected new .bled service"); }
+    } else { opts=run_options(slice(args,5,size(args)),cmd=="replay"); }
+    let base1=compile_folder(folder);
+    let index=index_by(base1["entries"],"id");
+    require(has(index,id),"unknown operation "+id);
+    let original=index[id]["flow"];
+    if cmd=="extract" {
+        let out=scan_local(opts["--out"]);
+        require(pathpart(out,"kind")=="unknown","view: output exists");
+        let raw=if back(out,".bled") { sp_write(original,"flow") } else { pv_write(original)["source"] };
+        write(out,raw);compare_blob(out,raw);return 0;
+    }
+    let changed=null;
+    if back(args[4],".bled") { changed=sp_input(args[4],"flow"); }
+    else {
+        let view_src=sv_path(args[4],33554432);let meta=pv_write(original)["meta"];
+        changed=if cmd=="apply" { pv_parse(view_src,meta) } else { pv_for_run(view_src,meta) };
+    }
+    let units1={};
+    for e in base1["entries"] {
+        let flow=if e["id"]==id { changed } else { e["flow"] };
+        put(units1,e["id"],{"contract":e["contract"],"flow":flow,"numbers":e["numbers"]});
+    }
+    let patched=compile_source(folder,{"units":units1,"figures":base1["figures"]});
+    if cmd=="apply" {
+        write(opts["--out"],svc_write(patched));
+        print(dump({"id":id,"before":base1["index"][id]["sha256"],"after":patched["index"][id]["sha256"],
+                    "operations":size(units1),"approved":false}));
+        return 0;
+    }
+    return run_project(patched,folder,opts,cmd=="replay",id);
+}

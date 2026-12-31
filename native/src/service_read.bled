@@ -1,0 +1,150 @@
+// A .bled service is a closed description of one application. Only the
+// current file is read. There are no macros, imports, host calls or I/O terms.
+fn svc_skip(s) {
+    while true {
+        jskip(s);let p=s["p"];let data=s["s"];
+        if !matchat(data,p,"//") { return; }
+        let end=p+2;
+        while end<size(data) && byte(data,end)!=10 && byte(data,end)!=13 { end=end+1; }
+        put(s,"p",end);
+    }
+}
+fn svc_bad(s,why) { jerror(s,"service "+why); }
+fn svc_eat(s,token) {
+    svc_skip(s);let p=s["p"];
+    if !matchat(s["s"],p,token) { return false; }
+    let end=p+size(token);
+    if az(byte(token,0)) && end<size(s["s"]) && gr_ident(byte(s["s"],end)) { return false; }
+    put(s,"p",end);return true;
+}
+fn svc_expect(s,token) { if !svc_eat(s,token) { svc_bad(s,"expected "+token); } }
+fn svc_key(s) {
+    svc_skip(s);let c=jch(s);
+    if c==34 { return jstring(s); }
+    if !az(c) { svc_bad(s,"expected a name"); }
+    let start=s["p"];let end=gr_word_end(s["s"],start);
+    require(end-start<=120,"service identifier limit");put(s,"p",end);
+    return slice(s["s"],start,end);
+}
+fn svc_unique(s,obj,k,v) {
+    if has(obj,k) { svc_bad(s,"duplicate "+k); }put(obj,k,v);
+}
+fn svc_value(s) { svc_skip(s);return jvalue(s,0); }
+fn svc_meta(s,v) {
+    if svc_eat(s,"with") {
+        let attrs=svc_value(s);require(kind(attrs)=="map","metadata must be an object");
+        for k in keys(attrs) { svc_unique(s,v,k,attrs[k]); }
+    }
+    return v;
+}
+fn svc_term(s,depth) {
+    require(depth<=64,"service expression depth");svc_skip(s);
+    let c=jch(s);let end=")";let out=[];
+    if c==36 { svc_expect(s,"$");return ["l",svc_key(s)]; }
+    if c==91 { svc_expect(s,"[");end="]"; }
+    else if az(c) {
+        let k=svc_key(s);
+        if k=="true" { return true; }
+        if k=="false" { return false; }
+        if k=="null" { return null; }
+        svc_expect(s,"(");push(out,k);
+    } else { return svc_value(s); }
+    if !svc_eat(s,end) {
+        while true {
+            push(out,svc_term(s,depth+1));
+            if svc_eat(s,end) { break; }
+            svc_expect(s,",");
+        }
+    }
+    return out;
+}
+fn svc_step_fields() {
+    return {"in":["field","to"],"body":["to","fields"],"check":["branches"],"authz":["expr","gates"],"gate":["gate"],
+        "do":["v"],"setitem":["on","key","v"],"break":[],"continue":[],"return":["v"],"end":["branch","v"],
+        "fail":["branch","msg","det"]};
+}
+fn svc_block(s,depth) {
+    require(depth<=48,"service block depth");svc_expect(s,"{");
+    let steps=[];
+    while !svc_eat(s,"}") {
+        let op=svc_key(s);let item={"op":op};
+        put(s,"left",s["left"]-1);require(s["left"]>=0,"service step limit");
+        if op=="set" {
+            put(item,"to",svc_key(s));svc_expect(s,"=");put(item,"v",svc_term(s,0));
+        } else if op=="if" {
+            put(item,"cond",svc_term(s,0));put(item,"then",svc_block(s,depth+1));
+            svc_expect(s,"else");put(item,"else",svc_block(s,depth+1));
+        } else if op=="for" {
+            svc_skip(s);
+            if jch(s)==91 { put(item,"to",svc_value(s)); }else { put(item,"to",svc_key(s)); }
+            svc_expect(s,"in");put(item,"in",svc_term(s,0));put(item,"do",svc_block(s,depth+1));
+        } else {
+            let fields=s["fields"];
+            if !has(fields,op) { svc_bad(s,"unknown step "+op+spelling_hint(op,keys(fields)+["set","for","if"])); }
+            let first=true;
+            for name in fields[op] {
+                if op=="return" && svc_eat(s,"void") { break; }
+                if !first { svc_expect(s,","); }
+                put(item,name,svc_term(s,0));first=false;
+            }
+        }
+        svc_meta(s,item);svc_expect(s,";");push(steps,item);
+    }
+    return steps;
+}
+fn svc_fields(s,flow) {
+    let out={};svc_expect(s,"{");
+    while !svc_eat(s,"}") {
+        let name=svc_key(s);
+        if flow && name=="main" {
+            let m=svc_meta(s,{});
+            svc_unique(s,m,"steps",svc_block(s,0));svc_unique(s,out,"main",m);
+        } else if flow && name=="procs" {
+            svc_expect(s,"{");let procs=[];
+            while !svc_eat(s,"}") {
+                svc_expect(s,"proc");let p={"name":svc_key(s)};
+                svc_expect(s,"(");let params=[];
+                if !svc_eat(s,")") {
+                    while true {
+                        push(params,svc_key(s));
+                        if svc_eat(s,")") { break; }svc_expect(s,",");
+                    }
+                }
+                put(p,"params",params);svc_meta(s,p);svc_unique(s,p,"steps",svc_block(s,0));push(procs,p);
+            }
+            svc_unique(s,out,"procs",procs);
+        } else {
+            svc_unique(s,out,name,svc_value(s));svc_expect(s,";");
+        }
+    }
+    return out;
+}
+fn svc_parser(raw,label) {
+    require(size(raw)<=16777216,"service source limit 16 MiB");
+    let s={"label":label,"s":utf8(raw),"p":0,"left":100000,"fields":svc_step_fields()};
+    if front(raw,chr(65279)) { put(s,"p",3); }
+    return s;
+}
+fn svc_operation(s,records) {
+    let id=svc_key(s);svc_expect(s,"{");
+    svc_expect(s,"contract");let c=svc_fields(s,false);
+    let nums=null;
+    if svc_eat(s,"numbers") { nums=svc_value(s);require(kind(nums)=="map","invalid expression numbers");svc_expect(s,";"); }
+    svc_expect(s,"flow");let f=svc_fields(s,true);svc_expect(s,"}");
+    require(size(records)<4096,"operation limit");svc_unique(s,records,id,{"contract":c,"flow":f,"numbers":nums});
+}
+fn svc_read(raw,label) {
+    let s=svc_parser(raw,label);
+    svc_expect(s,"service");svc_expect(s,"1");svc_expect(s,";");
+    let records={};let figures={};
+    while svc_eat(s,"operation") {
+        svc_operation(s,records);
+    }
+    require(size(records)>0,"service needs at least one operation");
+    svc_expect(s,"world");put(figures,"world",svc_value(s));svc_expect(s,";");
+    while svc_eat(s,"figure") {
+        let name=svc_key(s);svc_unique(s,figures,name,svc_value(s));svc_expect(s,";");
+    }
+    svc_skip(s);if jch(s)!=-1 { svc_bad(s,"unexpected trailing input"); }
+    return {"units":records,"figures":figures};
+}

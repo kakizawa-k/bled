@@ -1,0 +1,44 @@
+// Verify the embedded local mock once, replace its source slot, then
+// execute the captured image. No external store or signature is accepted.
+fn snp_read(slot,expected) {
+    put(slot,"reads",slot["reads"]+1);
+    return mock_restore(slot["data"],expected);
+}
+fn snp_replay(project,data,cases,ref) {
+    let slot={"data":data,"reads":0};let expected=fingerprint(data);
+    let app=snp_read(slot,expected);let hash=fingerprint(app["bundle"]["binary"]);
+    require(hash==ref["artifacts"]["bundle.bin"] && app["manifest"]==manifest(project),"snapshot: captured manifest");
+    let altered=dk_mutate(data,size(data)/2);
+    put(slot,"data",altered);
+    let result=replay_cases(app,cases,30000000,true);sample_match_results(ref,cases,result);
+    require(slot["reads"]==1 && slot["data"]==altered && hash==fingerprint(app["bundle"]["binary"]),
+        "snapshot: read again or changed in memory");
+    let ok=0;
+    for row in result["results"] { if get(row,"status",null)==200 { ok=ok+1; } }
+    require(ok>0,"snapshot: no successful request");
+    let refused=0;
+    for wrong in [altered,"changed after capture","",dk_mutate(data,0),dk_mutate(data,size(data)-1)] {
+        put(slot,"data",wrong);let check=attempt snp_read(slot,expected);
+        require(!check["ok"] && front(check["error"],"mock payload differs from its build"),
+            "snapshot: changed source was not refused");refused=refused+1;
+    }
+    require(slot["reads"]==6 && refused==5,"snapshot: wrong read count");
+    let stats={"original_reads":1,"refused":refused,"ok":ok,"requests":size(cases),"bundle":hash,
+        "trace":fingerprint(dump(result["results"])),"payload":expected};
+    return [app,result,stats];
+}
+fn snp_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let entries={};let requests=0;let refused=0;
+    for name in ["notes","tickets"] {
+        let paths=sample_path(root,name);let project=compile_folder(paths["source"]);
+        let ref=loadjson(paths["reference"])[name];let cases=loadjson(paths["cases"]);
+        sample_match_binaries(project,ref["artifacts"],manifest(project));
+        let row=snp_replay(project,mock_snapshot(project),cases,ref)[2];
+        put(entries,name,row);requests=requests+row["requests"];refused=refused+row["refused"];
+    }
+    require(requests==74 && refused==10,"snapshot: incomplete suite");
+    let report={"format":"bled.mock-snapshot/1","cases":entries,"requests":requests,"refused":refused,"in_memory":true,
+        "external_store":false,"network":false,"signed":false,"approved":false,"python_required":false};
+    stable_report(report,opts);return 0;
+}

@@ -1,0 +1,109 @@
+// Offline runtime configuration adapted from Bled 08be9c29
+// runtime/{proc,osplat,control,launcher}.py. These relative names are report
+// fields only. No system process, address, trust directory or store is opened.
+fn sv_tag(s) {
+    require(kind(s)=="str" && size(s)>0 && size(s)<=64 && byte(s,0)!=46,"runtime: invalid tag");
+    let i=0;
+    while i<size(s) {
+        let b=byte(s,i);require(az(b) || digit(b) || b==45 || b==46,"runtime: invalid tag");i=i+1;
+    }
+    return s;
+}
+fn sv_ports(v) {
+    if kind(v)=="str" {
+        let t=gd_trim(v);if size(t)==0 { return [8720,8724]; }
+        let pair=split(t,"-");require(size(pair)==2,"runtime: expected low-high ports");
+        let a=bl_int(gd_trim(pair[0]),65535,"runtime: ");let b=bl_int(gd_trim(pair[1]),65535,"runtime: ");
+        return mr_range(a,b,100);
+    }
+    require(kind(v)=="list" && size(v)==2,"runtime: expected port range");
+    return mr_range(v[0],v[1],100);
+}
+fn sv_config(config) {
+    require(kind(config)=="map" && subset(keys(config),["platform","machine","bits","tag","workers","port","db_port","ports","busy"]),
+        "runtime: unknown configuration");
+    let os=get(config,"platform","windows");let machine=get(config,"machine","x86_64");let bits=get(config,"bits",64);
+    let plat=plt_select(os,machine,bits);let suffix=plat["suffix"];
+    let tag=sv_tag(get(config,"tag","main"));let range=sv_ports(get(config,"ports",""));
+    let port=mr_int(get(config,"port",8720),range[0],range[1],"HTTP port");
+    let db=mr_int(get(config,"db_port",6475),1,65535,"database port");
+    let workers=mr_int(get(config,"workers",2),1,64,"worker count");
+    let busy=mr_busy(get(config,"busy",[]));require(!has(busy,text(port)),"runtime: busy local port in snapshot");
+    require(port!=db,"runtime: HTTP and database ports must differ");
+    let prefix="run/mp_"+tag;
+    let names={"parent":"bin/bled_parent_"+tag+suffix,"worker":"bin/bled_rt_"+tag+suffix,"log":prefix+".log",
+        "pid":prefix+".pid","port":prefix+".port","manifest":"work/"+tag+"/manifest.json"};
+    return {"platform":os,"machine":"x86_64","bits":bits,"tag":tag,"files":names,
+        "address":"127.0.0.1","port":port,"db_port":db,"ports":range,"workers":workers};
+}
+// The supervisor and the declarative Linux profile share one table.
+// Project the public label, exit value and reason without applying a policy.
+fn sv_linux_failures() {
+    return [[41,"no_new_privs"],[42,"limits"],[43,"ruleset"],[44,"network_rule"],
+        [45,"restrict_self"],[46,"seccomp"],[47,"tcp_required"]];
+}
+fn sv_failure_index(rows) {
+    let numbers=[];let reasons={};let codes={};let labels={};
+    for row in rows {
+        let n=row[0];let reason=row[1];let key=text(n);
+        require(kind(n)=="int" && n>=1 && n<=255 && !has(reasons,key) &&
+            kind(reason)=="str" && size(reason)>0 && !has(codes,reason),"runtime: invalid failure table");
+        put(reasons,key,reason);put(codes,reason,n);put(labels,"lxsb_f"+key,n);push(numbers,n);
+    }
+    return {"numbers":numbers,"reasons":reasons,"codes":codes,"labels":labels};
+}
+fn sv_codes(platform) {
+    require(has(["windows","linux"],platform),"runtime: unknown platform for exit codes");
+    return {"seal":[31,33,34,35,36],"sandbox":if platform=="linux" { sv_failure_index(sv_linux_failures())["numbers"] } else { [] }};
+}
+fn sv_plan(path,config) {
+    let opts=sv_config(config);let project=compile_folder(path);
+    let preflight=dv_preflight(project,opts)[0];let codes=sv_codes(opts["platform"]);let results=[];
+    for entry in project["entries"] {
+        let op=entry["image"];
+        push(results,{"id":entry["id"],"number":op["mid"],"instructions":size(op["ins"]),"expressions":size(entry["numbers"])});
+    }
+    return {"format":"bled.runtime.plan/1","settings":opts,"bundle_sha256":preflight["bundle"],
+        "routes":preflight["routes"],"route_checks":preflight["paths"],"allowed":preflight["allowed"],
+        "operations":results,"expressions":preflight["expressions"],"exit_codes":codes,
+        "approved":false,"signed":false,"live":false,"started":false,"network":false,"applied":false};
+}
+fn sv_json(path,limit) { return json(sv_path(path,limit),path); }
+fn sv_emit(report,opts) {
+    require(!has(opts,"--out") || !has(opts,"--compare"),"runtime: choose one output");
+    let raw=dump(report)+"\n";require(size(raw)<=8388608,"runtime: report size limit");
+    if has(opts,"--out") {
+        let dest=opts["--out"];require(back(dest,".json") && !exists(dest),"runtime: expected a new .json");
+        write(dest,raw);
+    }
+    if has(opts,"--compare") {
+        let path=ir_first(report,sv_json(opts["--compare"],8388608),"$");
+        if path!=null { fail("runtime: report mismatch at "+path); }
+    }
+    print(dump(report));
+}
+fn sv_command(args) {
+    if get(args,1,"")=="review" { return own_command(args); }
+    if has(["table","inspect","check"],get(args,1,"")) { return rt_command(args); }
+    require(size(args)>=3 && has(["plan","log","events"],args[1]),"runtime plan PROJECT | log LOG | events EVENTS.json [--config SETTINGS.json]");
+    let mode=args[1];let flags={"--config":"maybe","--out":"maybe","--compare":"maybe"};
+    if mode=="log" { put(flags,"--strict","flag"); }
+    let opts=cli_options(slice(args,3,size(args)),flags);
+    let config={};if has(opts,"--config") { config=sv_json(opts["--config"],65536); }
+    if mode=="plan" { sv_emit(sv_plan(args[2],config),opts);return 0; }
+    let settings=sv_config(config);
+    if mode=="events" {
+        require(has(opts,"--out")!=has(opts,"--compare"),"runtime: choose --out or --compare");
+        let raw=sv_encode(sv_json(args[2],4194304),settings);let snapshot=sv_log(raw,settings);
+        require(snapshot["counts"]["ignored"]==0,"runtime: event encoder mismatch");
+        if has(opts,"--out") {
+            let dest=opts["--out"];require(back(dest,".log") && !exists(dest),"runtime: expected new .log");
+            write(dest,raw);
+        } else {
+            require(raw==sv_path(opts["--compare"],1048576),"runtime: log bytes differ");
+        }
+        print(dump(snapshot));return 0;
+    }
+    let result=sv_log(sv_path(args[2],1048576),settings);sv_emit(result,opts);
+    return flag(has(opts,"--strict") && !result["consistent"]);
+}

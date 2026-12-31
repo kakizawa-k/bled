@@ -1,0 +1,211 @@
+// Scalar observations. Each target has its own generator and transport.
+// Untrusted observed values enter only through the data decoder.
+fn sqa_kinds() { return split("subtract counter bounded-predicate fee invocations current derivative"," "); }
+fn sqa_real(k) { return k=="current" || k=="derivative"; }
+fn sqa_dest(k) {
+    let ts=split("c cpp rust go ruby php perl java kotlin scala fortran csharp r julia matlab swift typescript"," ");
+    if !sqa_real(k) { for t in ["st","bash","cmake"] { push(ts,t); } }
+    return ts;
+}
+fn sqa_emit(p,t) {
+    if has(["c","cpp","rust","go"],t) { return ["scalar-compiled",xt_scalar_compiled_emit(p,t)]; }
+    if has(["ruby","php","perl"],t) { return ["scalar-dynamic",xt_scalar_dynamic_emit(p,t)]; }
+    if has(["java","kotlin","scala"],t) { return ["scalar-jvm",xt_scalar_jvm_emit(p,t)]; }
+    if has(["fortran","csharp"],t) { return ["scalar-fortran-csharp",xt_scalar_fortran_csharp_emit(p,t)]; }
+    if has(["r","julia","matlab"],t) {
+        return [if t=="matlab" { "scalar-matlab" } else { "scalar-r-julia" },xt_scalar_science_emit(p,t)];
+    }
+    if t=="swift" || t=="typescript" { return ["scalar-swift-ts",xt_scalar_swift_ts_emit(p,t)]; }
+    if t=="st" { return ["scalar-st",xt_scalar_st_emit(p,t)]; }
+    return ["scalar-build",xt_scalar_build_emit(p,t)];
+}
+fn sqa_limit(t) {
+    if t=="bash" || t=="cmake" { return 128; }
+    if t=="swift" || t=="typescript" { return 256; }
+    return 4096;
+}
+// The source comparison normalizes finite whole binary64 results to int.
+// Reading the exponent avoids routing long integral values via decimal text.
+fn sqa_number(x) {
+    require((kind(x)=="int" || kind(x)=="float") && x>= -4611686018427387904 && x<=4611686018427387904,
+        "scalar: expected a finite result within 2^62");
+    if kind(x)=="int" { return x; }
+    if x==decimal("0.0") { return 0; }
+    let bits=unpack(floatbytes(x),0,8);let e=((bits>>52)&2047)-1023;
+    if e<0 { return x; }
+    require(e<=62,"scalar: exponent outside bounds");
+    let m=(bits&4503599627370495)+4503599627370496;
+    if e<52 {
+        let shift=52-e;let n=m>>shift;
+        if (n<<shift)!=m { return x; }
+        m=n;
+    } else { m=m<<(e-52); }
+    return if bits<0 { 0-m } else { m };
+}
+fn sqa_compare(k,a,x) {
+    let n=a["n"];
+    if sqa_real(k) {
+        require((kind(x)=="int" || kind(x)=="float") && x>= -2147483648 && x<=2147483648,
+            "scalar: expected input within 2^31");
+        let f=if kind(x)=="int" { decimal(text(x)) } else { x };
+        return sqa_number(f*n);
+    }
+    if k=="subtract" || k=="counter" {
+        obs_int(x,-1073741824,1073741824);
+        return if k=="counter" { x+n } else { x-n };
+    }
+    if k=="invocations" { return obs_int(x,0,256)*n; }
+    if k=="fee" { obs_int(x,0,2147483647); } else { obs_int(x,-16,15); }
+    let ok=x>n || (x==n && a["op"]==">=");
+    if k=="fee" { return if ok { a["yes"] } else { a["no"] }; }
+    return ok;
+}
+fn sqa_marker(t,k) {
+    if t!="bash" && t!="cmake" { return ""; }
+    let prefix=if t=="cmake" { "-- " } else { "" };
+    return prefix+(if k=="bounded-predicate" { "BLED_BOOLEAN=" } else { "BLED_INTEGER=" });
+}
+fn sqa_decode(k,t,stream,n) {
+    let rows=vq_lines(stream);require(size(rows)==n,"scalar: wrong observation count");
+    let prefix=sqa_marker(t,k);let out=[];
+    for row in rows {
+        require(front(row,prefix),"scalar: result marker differs");
+        let raw=slice(row,size(prefix),size(row));
+        // Short overflowing captures must fail within an attempted comparison, before the native conversion.
+        if size(raw)<80 && sqa_real(k) { pv_finite(hw_trim(raw)); }
+        let v=json(raw,"scalar observation");
+        if sqa_real(k) { v=sqa_number(v); }
+        else if k=="bounded-predicate" { require(kind(v)=="bool","scalar: expected boolean"); }
+        else { require(kind(v)=="int","scalar: expected signed integer"); }
+        if size(prefix) { require(raw==dump(v) && size(raw)<=20,"scalar: noncanonical script result"); }
+        push(out,v);
+    }
+    return out;
+}
+fn sqa_wire(t,xs) {
+    if has(["ruby","php","perl","typescript"],t) { return rk_wire(xs,true); }
+    let out=[];
+    for x in xs { push(out,dump(x)); }
+    if t=="bash" || t=="cmake" { return out; }
+    return if size(out) { join(out,"\n")+"\n" } else { "" };
+}
+fn sqa_request(item) {
+    require(kind(item)=="map" && (sorted(keys(item))==["inputs","kind","settings","target"] ||
+        sorted(keys(item))==["inputs","kind","settings","stream","target"]),"scalar: request shape");
+    let k=item["kind"];let a=item["settings"];let t=item["target"];let xs=item["inputs"];
+    require((k=="predicate" || has(sqa_kinds(),k)) && has(spq_dest(k),t) && kind(a)=="map","scalar: unsupported profile");
+    require(kind(xs)=="list" && size(xs)<=spq_limit(k,t),"scalar: input count");
+    let pair=spq_emit([k,a],t);let code=pair[1];
+    require(kind(code)=="str" && size(code)>0 && size(code)<=4096,"scalar: invalid settings");
+    let values=[];
+    for x in xs {
+        let y=spq_values(k,t,a,x);
+        if !sqa_real(k) { require(iu_equal(y,obs_execute([k,a],x)),"scalar: operation mismatch"); }
+        push(values,y);
+    }
+    let wire=spq_wire(k,t,xs);require((if kind(wire)=="list" { size(dump(wire)) } else { size(wire) })<=131072,"scalar: input size");
+    if has(item,"stream") {
+        let got=spq_capture(k,t,item["stream"],xs);
+        require(iu_equal(got,values),"scalar: observation differs");
+    }
+    return {"kind":k,"target":t,"family":pair[0],"source_sha256":fingerprint(code),"inputs":wire,
+        "values":values,"stream_checked":has(item,"stream")};
+}
+fn sqa_controls() {
+    let checks=0;let refused=0;
+    for row in [["subtract",{"n":2147483647},[-1073741824,0,1073741824],[-3221225471,-2147483647,-1073741823]],
+        ["counter",{"n":2147483647},[-1073741824,0,1073741824],[1073741823,2147483647,3221225471]],
+        ["bounded-predicate",{"n":0,"op":">="},[-16,-1,0,1,15],[false,false,true,true,true]],
+        ["fee",{"n":9,"op":">","yes":2,"no":600},[0,8,9,10,2147483647],[600,600,600,2,2]],
+        ["fee",{"n":9,"op":">=","yes":2,"no":600},[8,9,10],[600,2,2]],
+        ["invocations",{"n":256},[0,1,255,256],[0,256,65280,65536]],
+        ["current",{"n":9},[decimal("-0.5"),decimal("0.125"),0,decimal("0.5"),2147483648],
+            [decimal("-4.5"),decimal("1.125"),0,decimal("4.5"),19327352832]],
+        ["derivative",{"n":3},[decimal("-0.125"),decimal("0.1"),decimal("2.0")],
+            [decimal("-0.375"),decimal("0.30000000000000004"),6]]] {
+        for t in sqa_dest(row[0]) {
+            let content=[];
+            for v in row[3] { push(content,sqa_marker(t,row[0])+dump(v)); }
+            let capture=join(content,"\r\n")+"\r\n";
+            let ok=sqa_request({"kind":row[0],"target":t,"settings":row[1],"inputs":row[2],"stream":capture});
+            require(ok["stream_checked"],"scalar: missed observation");
+            checks=checks+size(row[2]);
+        }
+    }
+    for t in sqa_dest("counter") {
+        let p={"kind":"bounded-predicate","target":t,"settings":{"n":0,"op":">="},"inputs":[0]};
+        let prefix=sqa_marker(t,p["kind"]);
+        for s in [prefix+"1\n",prefix+"false\n",prefix+"true\n"+prefix+"true\n"] {
+            let check=attempt sqa_request(merge(clone(p),{"stream":s}));
+            require(!check["ok"],"scalar: bad boolean accepted");refused=refused+1;
+        }
+    }
+    let sample={"kind":"current","target":"java","settings":{"n":3},"inputs":[decimal("0.1")]};
+    for change in [{"stream":"0.3\n"},{"stream":"true"},{"stream":"1e999"},{"stream":"4611686018427387905"},
+        {"inputs":[true]},{"inputs":[2147483649]},{"inputs":[-2147483649]},{"target":"st"},{"settings":{"n":2147483648}}] {
+        let check=attempt sqa_request(merge(clone(sample),change));
+        require(!check["ok"],"scalar: invalid number accepted");refused=refused+1;
+    }
+    for t in ["bash","typescript","c"] {
+        let xs=[];while size(xs)<=sqa_limit(t) { push(xs,1); }
+        let check=attempt sqa_request({"kind":"counter","target":t,"settings":{"n":0},"inputs":xs});
+        require(!check["ok"],"scalar: missing input limit");refused=refused+1;
+    }
+    require(checks==596 && refused==72,"scalar: incomplete controls");
+    return {"checked":checks,"refused":refused,"transport":spq_controls()};
+}
+fn sqa_report(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let info=lv2_inputs(dir1)["layer2-results.json"];let ix=index_by(info["cases"],"id");
+    let pattern=rq_input(dir1,"pattern-evidence");let items={};
+    let families=words("scalar-compiled scalar-dynamic scalar-jvm scalar-fortran-csharp scalar-r-julia scalar-matlab scalar-swift-ts scalar-st scalar-build "+
+        "scalar-machine scalar-hdl scalar-modelica conductance-modelica scalar-xslt scalar-query-values scalar-query-arithmetic scalar-powerquery scalar-tsql");
+    for rec in pattern {
+        if has(families,rec["family"]) {
+            let id=rec["kind"]+"/"+rec["target"];require(!has(items,id),"scalar: duplicate case");put(items,id,rec);
+        }
+    }
+    let sources={"predicate":["javascript","typescript","python"],"subtract":["plsql","tsql","plpgsql"],"counter":["latex"],"bounded-predicate":["alloy"],
+        "fee":["dax","powerquery"],"invocations":["wgsl"],"current":["verilogams"],"derivative":["modelica"]};
+    let output=[];let count=0;
+    let modes=sqa_kinds();push(modes,"predicate");
+    for k in modes {
+        let form=info["observations"][k];let xs=form["inputs"];let plans=ix[sources[k][0]]["plans"];
+        for name in sources[k] {
+            require(ix[name]["kind"]==k && iu_equal(ix[name]["plans"],plans),"scalar: input plans differ");
+        }
+        for t in spq_dest(k) {
+            let record=items[k+"/"+t];lc_record(record["runtime"]);
+            require(record["inputs_sha256"]==fingerprint(dump(xs)) && size(record["values"])==2 &&
+                size(record["outputs"])==2,"scalar: historical input");
+            let rows=[];
+            for i in [0,1] {
+                let r=sqa_request({"kind":k,"target":t,"inputs":xs,"settings":plans[i]});
+                require(iu_equal(r["values"],form["expected"][i]) && iu_equal(r["values"],record["values"][i]) &&
+                    r["family"]==record["family"] && r["source_sha256"]==record["outputs"][i],
+                    "scalar: historical comparison differs "+k+"/"+t);
+                push(rows,r["values"]);count=count+1;
+            }
+            require(!iu_equal(rows[0],rows[1]),"scalar: no changed observation");
+            push(output,{"kind":k,"sources":sources[k],"target":t,"observations":rows,"artifacts":record["outputs"],
+                "runtime_record":record["runtime"],"family":record["family"]});
+        }
+    }
+    require(count==412 && size(items)==206 && size(output)==206,"scalar: incomplete comparisons");
+    return {"comparisons":count,"records":output};
+}
+fn sqa_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let report={"format":"bled.scalar-comparison/1","python_required":false,"external_executions":0,
+        "approved":false,"independently_verified":false};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"scalar: choose one input");
+        put(report,"result",sqa_request(sv_json(opts["--input"],1048576)));
+    } else {
+        put(report,"controls",sqa_controls());
+        if !has(opts,"--self") { merge(report,sqa_report(scan_local(get(opts,"--root",".")))); }
+        else { require(!has(opts,"--root"),"scalar: self does not use a project"); }
+    }
+    put(report,"passed",true);stable_report(report,opts);return 0;
+}

@@ -1,0 +1,3 @@
+// This directive is evaluated by the Bled compiler, once for each new image.
+embed assets;
+fn packaged_text(name) { return asset(name); }

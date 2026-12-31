@@ -1,0 +1,433 @@
+[
+  {
+    "language": "c",
+    "kind": "register-field",
+    "source_runtime": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "source_sha256": [
+      "9a8a54493cde4d73073deacdd6aa4af0d7103549d7cbe9490d12c47991b09f28",
+      "95651a5fe533dba22ddf08fd10beef19f0db477dc77b70d0ea2c17b5d8998ef6"
+    ],
+    "unit_sha256": [
+      "7a88738b6d0888fa55435f2e6fc740c49a85e79b5867cc782cac5a806b88daa0",
+      "0c1536163456d088330f1609202b8e79e16f4124eccd969479e4fe33af99d775"
+    ],
+    "inputs_sha256": "42773d2b2a6c1b022c041c99c6ea0136021dc05565017ca3046bbb19d8986443",
+    "source_values": [
+      [
+        0,
+        0,
+        1,
+        31,
+        0,
+        31,
+        0,
+        0,
+        0,
+        0,
+        31
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        31,
+        0,
+        0,
+        31
+      ]
+    ],
+    "targets": {
+      "x86": {
+        "output": [
+          "dfeded5537aa69e4913c5e421f63e978c86832a9718395ed3a93e35beea416ae",
+          "72356cd687ff040419525ee6a3b42287759b3ad531848da392f3f1467da78fc0"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            0,
+            0,
+            1,
+            31,
+            0,
+            31,
+            0,
+            0,
+            0,
+            0,
+            31
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            31,
+            0,
+            0,
+            31
+          ]
+        ]
+      },
+      "arm": {
+        "output": [
+          "c0f6f09fad5145b1763821b95a27a57218bb10671002232f5b48475d4f67b2f7",
+          "e8624a2d1269d997fc8e1266e477fd09e1c599d8616b0cd65cdefd39426ef3fc"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            0,
+            0,
+            1,
+            31,
+            0,
+            31,
+            0,
+            0,
+            0,
+            0,
+            31
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            31,
+            0,
+            0,
+            31
+          ]
+        ]
+      },
+      "riscv": {
+        "output": [
+          "87db2834ceac250ca7bf64305b8e3e333b4eb1b3f7f4a8865c5231588992ea90",
+          "dc6f7e6e150731b917fc3dda23dfaac979bce20d9a869bd4768d3f821a7ad4f5"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            0,
+            0,
+            1,
+            31,
+            0,
+            31,
+            0,
+            0,
+            0,
+            0,
+            31
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            31,
+            0,
+            0,
+            31
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "language": "cpp",
+    "kind": "ring-next",
+    "source_runtime": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "source_sha256": [
+      "fabbd17b12236c6bd89bf6e45c03aaae279d70d3967d27c1cd7daa66483bdaa8",
+      "754321a61932788eb831a8c63d900bc54fca405f92649570e3404e988a0ca7d6"
+    ],
+    "unit_sha256": [
+      "5b119256a3efb9c3714c8a3bed2149459f175a336f354e748e14634e57b49daa",
+      "ea698118b7e7ee7e76bc1cb46eff04ce973223503220e372601178625e5875ff"
+    ],
+    "inputs_sha256": "a0c67a773c20bfd109f789c7aef7aada4da4f9de227d96877f81fc853652f271",
+    "source_values": [
+      [
+        1,
+        7,
+        0,
+        1,
+        7,
+        0,
+        1,
+        0,
+        1,
+        7,
+        0
+      ],
+      [
+        1,
+        7,
+        8,
+        9,
+        15,
+        0,
+        1,
+        0,
+        1,
+        15,
+        0
+      ]
+    ],
+    "targets": {
+      "x86": {
+        "output": [
+          "014b2b66026e41d1b1a116bcc7a964ab7d4fd24937f71855ec8cd516d1a9f930",
+          "be0d5e020c46c5d8282ffd72add0a9fe7d7d4bb4d4fa3375c8d828a149a4fcf4"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            1,
+            7,
+            0,
+            1,
+            7,
+            0,
+            1,
+            0,
+            1,
+            7,
+            0
+          ],
+          [
+            1,
+            7,
+            8,
+            9,
+            15,
+            0,
+            1,
+            0,
+            1,
+            15,
+            0
+          ]
+        ]
+      },
+      "arm": {
+        "output": [
+          "34c308fc71f34653a92ae6f0b35e752f0df505311b02dff40d718f296dc4bbf8",
+          "a892db200d031b99700d019882be9f35dcd84b0d6dbb4959c1dddecd078378d4"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            1,
+            7,
+            0,
+            1,
+            7,
+            0,
+            1,
+            0,
+            1,
+            7,
+            0
+          ],
+          [
+            1,
+            7,
+            8,
+            9,
+            15,
+            0,
+            1,
+            0,
+            1,
+            15,
+            0
+          ]
+        ]
+      },
+      "riscv": {
+        "output": [
+          "28785a5ad27002fbb030f5df1c24ed54c53292348362f47c5e684172f21dcc0a",
+          "c018bbb047b3fc11d29752059a29b7940b96c88f66e5bb6e4da5df5c512bf926"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            1,
+            7,
+            0,
+            1,
+            7,
+            0,
+            1,
+            0,
+            1,
+            7,
+            0
+          ],
+          [
+            1,
+            7,
+            8,
+            9,
+            15,
+            0,
+            1,
+            0,
+            1,
+            15,
+            0
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "language": "rust",
+    "kind": "decode-u16",
+    "source_runtime": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "source_sha256": [
+      "0f582343bbf55754fffa41812ad065b62bf669d5c47f90af5325eec41126f0d3",
+      "c7621c17f7c77485b2ef46053f9c660e60f2b2a3ef497b526dbf78f82ac8a590"
+    ],
+    "unit_sha256": [
+      "074905a45b64b21036ef09fecb72ffd220f1c70c7baaa2db6388429ea6bb6f4e",
+      "9c9d286c127caaeff115ad876dd794288d992b781b1d4272088a14647f81596f"
+    ],
+    "inputs_sha256": "22756007a946cb230626585f8fce47d55047a776b490e608e30e77b16ff3ff64",
+    "source_values": [
+      [
+        0,
+        1,
+        256,
+        4660,
+        13330,
+        128,
+        32768,
+        511,
+        65535
+      ],
+      [
+        0,
+        256,
+        1,
+        13330,
+        4660,
+        32768,
+        128,
+        65281,
+        65535
+      ]
+    ],
+    "targets": {
+      "x86": {
+        "output": [
+          "b4511895c4d19a3ce6fe97f8e106b31c2b8a73f36c24c95e2b0554f3c5d4a9df",
+          "619346c5f1e1996d63cad8b7bbc368c86be661ab37c191d3e272d070aab6e2be"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            0,
+            1,
+            256,
+            4660,
+            13330,
+            128,
+            32768,
+            511,
+            65535
+          ],
+          [
+            0,
+            256,
+            1,
+            13330,
+            4660,
+            32768,
+            128,
+            65281,
+            65535
+          ]
+        ]
+      },
+      "arm": {
+        "output": [
+          "64afe2dddde4df3986baf9706dbd6e30ccea1bb4e972063b06ff3d72fb8b2cd5",
+          "92bf2ba087a71e56f9e15e80f442d1bcadd50bc009de0108f6c1d0e1c2ff0e55"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            0,
+            1,
+            256,
+            4660,
+            13330,
+            128,
+            32768,
+            511,
+            65535
+          ],
+          [
+            0,
+            256,
+            1,
+            13330,
+            4660,
+            32768,
+            128,
+            65281,
+            65535
+          ]
+        ]
+      },
+      "riscv": {
+        "output": [
+          "da0dfd6c4e4ce456a47feac7c24114b68c893f7d5c84e6c847b9f1823d90390d",
+          "18d7f27aa2ed147baae025bf27d4ecf262fe48e65afb15c2004bb22cf0cbfef7"
+        ],
+        "runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+        "values": [
+          [
+            0,
+            1,
+            256,
+            4660,
+            13330,
+            128,
+            32768,
+            511,
+            65535
+          ],
+          [
+            0,
+            256,
+            1,
+            13330,
+            4660,
+            32768,
+            128,
+            65281,
+            65535
+          ]
+        ]
+      }
+    }
+  }
+]

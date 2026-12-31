@@ -1,0 +1,102 @@
+// Emit canonical COBOL and a readable, editable JSON plan. Whitespace
+// changes in a plan are excluded from the plan identity.
+fn cbs_code(body,indent,out) {
+    for item in body {
+        if item["op"]=="if" {
+            let v=item["test"];push(out,indent+"if "+text(v[0])+" "+v[1]+" "+text(v[2]));
+            cbs_code(item["then"],indent+"    ",out);
+            if item["else"] { push(out,indent+"else");cbs_code(item["else"],indent+"    ",out); }
+            push(out,indent+"end-if");
+        } else {
+            let v=item["value"];
+            if kind(v)=="list" {
+                push(out,indent+"compute "+item["to"]+" = "+text(v[0])+" "+v[1]+" "+text(v[2])+" end-compute");
+            } else { push(out,indent+"move "+text(v)+" to "+item["to"]); }
+        }
+    }
+}
+fn cbs_cobol(plan) {
+    cbv_check(plan);
+    let lines=["identification division.","program-id. "+plan["name"]+".","data division.","working-storage section."];
+    for f in plan["fields"] { push(lines,"01 "+f["name"]+" pic 9("+text(f["digits"])+")."); }
+    push(lines,"procedure division.");
+    for k in plan["inputs"] { push(lines,"    accept "+k+" end-accept"); }
+    cbs_code(plan["body"],"    ",lines);
+    let display1="    display "+join(plan["outputs"]," \":\" ")+" end-display";
+    require(size(display1)<=255,"convert: DISPLAY exceeds source line width");
+    push(lines,display1);push(lines,"    stop run.");
+    let source=join(lines,"\n")+"\n";
+    require(cbi_parse(source)==plan,"convert: COBOL round trip");
+    return source;
+}
+fn cbs_pretty(rows,indent) {
+    let lines=[];
+    for row in rows {
+        if row["op"]=="set" { push(lines,indent+dump(row)); }
+        else {
+            let text1=indent+"{\"op\":\"if\", \"test\":"+dump(row["test"])+",\n";
+            text1=text1+indent+" \"then\": "+cbs_pretty(row["then"],indent+"  ")+",\n";
+            text1=text1+indent+" \"else\": "+cbs_pretty(row["else"],indent+"  ")+"}";
+            push(lines,text1);
+        }
+    }
+    if !lines { return "[]"; }
+    return "[\n"+join(lines,",\n")+"\n"+slice(indent,2,size(indent))+"]";
+}
+fn cbs_json(plan) {
+    let fields=[];for field in plan["fields"] { push(fields,dump(field)); }
+    let s="{\n  \"format\": "+quote(plan["format"])+",\n  \"name\": "+quote(plan["name"])+",\n";
+    s=s+"  \"fields\": [\n    "+join(fields,",\n    ")+"\n  ],\n";
+    s=s+"  \"inputs\": "+dump(plan["inputs"])+",\n  \"body\": "+cbs_pretty(plan["body"],"    ")+",\n";
+    s=s+"  \"outputs\": "+dump(plan["outputs"])+"\n}\n";
+    require(json(s,"convert plan")==plan,"convert: JSON round trip");return s;
+}
+fn cbo_file(raw,opts,ends) {
+    let check=has(opts,"--compare");
+    require(check!=has(opts,"--out"),"convert: choose --out NEW_FILE or --compare FILE");
+    let path=scan_local(if check { opts["--compare"] } else { opts["--out"] });
+    require(back(lower(path),ends) && size(raw)<=8388608,"convert: expected "+ends+" output");
+    if !check {
+        require(!exists(path) && pathpart(path,"kind")=="unknown","convert: expected a new output file");
+        write(path,raw);
+    }
+    require(sv_path(path,8388608)==raw,"convert: output differs");
+}
+fn cbo_command(args) {
+    let action=get(args,1,"--help");
+    if action=="--help" || action=="help" {
+        print("convert sample --out DIR | --compare DIR");
+        print("convert cobol FILE.cob --out PLAN.json | --compare PLAN.json");
+        print("convert build PLAN.json --inputs FIXED.txt --against EXPECTED.txt [--source FILE.cob] [--variant SECOND.json] --out DIR | --compare DIR");
+        print("convert compare BUNDLE WIN_RUN LINUX_RUN BROWSER.json");
+        print("convert native HOST BUNDLE --verify RUN");
+        print("convert emit PLAN.json --out FILE.cob | --compare FILE.cob");
+        print("convert run PLAN.json --inputs FIXED.txt [--against EXPECTED.txt] [--out RUN.json | --compare RUN.json]");
+        return 0;
+    }
+    require(size(args)>=3,"convert: expected a source or plan");
+    if action=="sample" { return cbf_command(args); }
+    if action=="native" || action=="compare" { return cbr_command(args); }
+    if action=="build" { return cbd_command(args); }
+    let path=scan_local(args[2]);
+    if action=="cobol" || action=="emit" {
+        let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+        let raw=sv_path(path,65536);let plan=if action=="cobol" { cbi_parse(raw) } else { json(raw,path) };
+        let ctx=cbv_check(plan);let source=cbs_cobol(plan);let result=source;
+        if action=="cobol" { result=cbs_json(plan); }
+        require(sv_path(path,65536)==raw,"convert: source changed");
+        cbo_file(result,opts,if action=="cobol" { ".json" } else { ".cob" });
+        print(dump({"format":"bled.integer-conversion/1","source_sha256":fingerprint(raw),"output_sha256":fingerprint(result),
+            "plan_sha256":fingerprint(dump(plan)+"\n"),"conditions":ctx["conditions"],"statements":ctx["steps"],
+            "round_trip":true,"compiled_original":false,"executed_input":false,"approved":false,"python_required":false}));
+        return 0;
+    }
+    require(action=="run","convert: unknown command");
+    let opts=cli_options(slice(args,3,size(args)),{"--inputs":"maybe","--against":"maybe","--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--inputs"),"convert: --inputs is required");
+    let plan=sv_json(path,65536);let inputs=sv_path(opts["--inputs"],65536);
+    let ref=if has(opts,"--against") { sv_path(opts["--against"],65536) } else { null };
+    let report=cbv_report(plan,inputs,ref);let result=report[0];let code=if size(result["differences"]) { 1 } else { 0 };
+    if has(opts,"--out") || has(opts,"--compare") { cbo_file(dump(result)+"\n",opts,".json"); }
+    print(dump(result));return code;
+}

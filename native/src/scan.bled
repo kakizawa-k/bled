@@ -1,0 +1,154 @@
+// Publication checks over an explicitly chosen, stationary local tree.
+// Never include matching text or the directory above the scan root in a finding.
+fn scan_mask(chars1) {
+    let out=buffer(256);let i=0;
+    while i<size(chars1) { put(out,byte(chars1,i),1);i=i+1; }return out;
+}
+fn scan_kind(name) {
+    let n=lower(name);
+    if n==".env" || front(n,".env.") { return "sensitive"; }
+    let ext=split(n,".");
+    if size(ext)>1 {
+        let tail=ext[size(ext)-1];
+        if has(words("priv pem key p12 pfx pw"),tail) { return "sensitive"; }
+        if has(words("py md json toml txt sql js yaml yml sh ps1 cmd bat ini cfg csv jsonl html xml svg rs c h cpp go swift cff in ts tsx css bled blib blg blexasm"),tail) { return "text"; }
+    }
+    if has(words(".gitignore .gitattributes Dockerfile LICENSE NOTICE Makefile"),name) { return "text"; }
+    return "skip";
+}
+fn scan_patterns(opts) {
+    let rules={"words":[],"regex":[],"left":6000000,
+      "pem":rx_compile("BEGIN [A-Z ]*PRIVATE KEY"),"home":rx_compile("[A-Za-z]:[\\\\/]+Users[\\\\/]+|/(?:Users|home)/[\\w.\\-]|/(?:Users|home)/[^\\x00-\\x7f]"),
+      "quote":scan_mask("\"'"),"eq":scan_mask(":="),
+      "blank":scan_mask(" \t"+chr(11)+chr(12)),
+      "mail":scan_mask("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-")};
+    if !has(opts,"--words") { return rules; }
+    let p=scan_local(opts["--words"]);
+    require(pathpart(p,"kind")=="file" && scan_kind(pathpart(p,"name"))!="sensitive" && pathpart(p,"length")<=262144,"scan: invalid rule file");
+    let spec=json(read(p),"scan rules");
+    require(kind(spec)=="map" && subset(keys(spec),["words","regex"]),"scan: expected words and regex lists");
+    for key in ["words","regex"] {
+        let xs=get(spec,key,[]);
+        require(kind(xs)=="list" && size(xs)<=if key=="regex" { 64 } else { 512 },"scan: invalid list");
+        for x in xs {
+            require(kind(x)=="str" && size(x)>0 && size(x)<=1024 && !has(x,"\r") && !has(x,"\n"),"scan: invalid entry");
+            if key=="regex" { push(rules[key],rx_compile(x)); }else { push(rules[key],x); }
+        }
+    }
+    return rules;
+}
+fn scan_reserved(host1) {
+    let d=lower(host1);
+    for item in words("example.com example.org example.net test example invalid localhost") {
+        if d==item || back(d,"."+item) { return true; }
+    }
+    return false;
+}
+fn scan_email(s,rules) {
+    let at=0;
+    while true {
+        at=find(s,"@",at);
+        if at<0 { return false; }
+        at=at+1;
+        if at<2 { continue; }
+        if !gr_ident(byte(s,at-2)) && !has(".%+-",sliceat(s,at-2,1)) { continue; }
+        let end=spanbytes(s,at,rules["mail"],true);let i=end;
+        while i>at+1 {
+            i=i-1;
+            if byte(s,i)==46 {
+                let q=i+1;
+                while q<end && az(byte(s,q)) { q=q+1; }
+                if q>=i+3 {
+                    if !scan_reserved(slice(s,at,q)) { return true; }
+                    break;
+                }
+            }
+        }
+        at=end;
+    }
+}
+fn scan_assignment(s,rules) {
+    if !has(s,"\"") && !has(s,"'") { return false; }
+    let pos=0;let space1=rules["blank"];let quotes=rules["quote"];
+    while true {
+        let sep=spanbytes(s,pos,rules["eq"],false);
+        if sep>=size(s) { return false; }
+        pos=sep+1;let q=spanbytes(s,pos,space1,true);
+        if q>=size(s) || !quotes[byte(s,q)] { continue; }
+        let end=spanbytes(s,q+1,quotes,false);
+        if end>=size(s) || end<=q+3 || chars(slice(s,q+1,end))<3 { continue; }
+        let hi=sep;while hi>0 && space1[byte(s,hi-1)] { hi=hi-1; }
+        let lo=hi;while lo>0 && gr_ident(byte(s,lo-1)) { lo=lo-1; }
+        if hi-lo<5 { continue; }
+        let name=lower(slice(s,lo,hi));
+        for part in ["token","passwd","password","api_key","apikey","credential"] {
+            if has(name,part) { return true; }
+        }
+    }
+}
+fn scan_extra(s,rules) {
+    for word in rules["words"] { if has(s,word) { return true; } }
+    for pattern in rules["regex"] { if rn_test(pattern,s,rules) { return true; } }
+    return false;
+}
+fn scan_hit(result,file,line,kind1) {
+    require(size(result["findings"])<20000 && result["path_bytes"]+size(file)<=2097152,"scan: finding limit");
+    put(result,"path_bytes",result["path_bytes"]+size(file));
+    push(result["findings"],{"file":file,"line":line,"kind":kind1});
+}
+fn scan_file(path,file,rules,result) {
+    let category=scan_kind(pathpart(path,"name"));
+    if category=="skip" { return null; }
+    put(result,"files",result["files"]+1);
+    if category=="sensitive" { scan_hit(result,file,0,"sensitive_file");return null; }
+    let n=pathpart(path,"length");
+    require(n>=0 && n<=33554432 && result["bytes"]+n<=67108864,"scan: file size limit");
+    put(result,"bytes",result["bytes"]+n);
+    let data=read(path);require(size(data)==n,"scan: file changed");
+    if !isutf8(data) { scan_hit(result,file,0,"utf8");return null; }
+    if has(data,"\r") { data=replace(replace(data,"\r\n","\n"),"\r","\n"); }
+    let start=if front(data,chr(65279)) { 3 } else { 0 };let line=0;
+    while start<size(data) {
+        let end=find(data,"\n",start);if end<0 { end=size(data); }
+        require(end-start<=262144,"scan: line limit");
+        let s=slice(data,start,end);line=line+1;start=end+1;
+        if has(s,"BEGIN ") && rn_test(rules["pem"],s,rules) { scan_hit(result,file,line,"secret_pem"); }
+        if (has(s,":") || has(s,"=")) && scan_assignment(s,rules) { scan_hit(result,file,line,"secret_assign"); }
+        if has(s,"App"+"Data") || ((has(s,"Users") || has(s,"/home/")) && rn_test(rules["home"],s,rules)) { scan_hit(result,file,line,"userpath"); }
+        if has(s,"@") && scan_email(s,rules) { scan_hit(result,file,line,"email"); }
+        if scan_extra(s,rules) { scan_hit(result,file,line,"word"); }
+    }
+    put(result,"lines",result["lines"]+line);
+}
+fn scan_walk(path,relative,rules,result,depth) {
+    require(depth<=128 && result["entries"]<65536,"scan: tree limit");put(result,"entries",result["entries"]+1);
+    let state=pathpart(path,"kind");
+    if state=="link" { scan_hit(result,relative,0,"link");return null; }
+    if state=="file" { scan_file(path,relative,rules,result);return null; }
+    require(state=="directory","scan: missing, unreadable or unsupported entry");
+    let prefix=if depth==0 { "" } else { relative+"/" };
+    for item in files(path) {
+        let child=path+"/"+item;
+        if has([".git","__pycache__"],item) && pathpart(child,"kind")=="directory" { continue; }
+        scan_walk(child,prefix+item,rules,result,depth+1);
+    }
+}
+fn scan_result(root,rules) {
+    let result={"files":0,"lines":0,"bytes":0,"entries":0,"findings":[],"path_bytes":0};
+    scan_walk(root,pathpart(root,"name"),rules,result,0);
+    del(result,"path_bytes");put(result,"count",size(result["findings"]));return result;
+}
+fn scan_command(args) {
+    require(size(args)>=2 && !front(args[1],"--"),"scan ROOT [--words FILE.json] [--lang en|ja] [--json]");
+    let opts=cli_options(slice(args,2,size(args)),{"--words":"maybe","--lang":"maybe","--json":"flag"});
+    let lang=cli_language(opts);let rules=scan_patterns(opts);let root=scan_local(args[1]);
+    let result=scan_result(root,rules);let count=result["count"];
+    if has(opts,"--json") { print(dump(result)); }
+    else {
+        for item in result["findings"] {
+            print(quote(item["file"])+"  "+text(item["line"])+"  "+item["kind"]);
+        }
+        print(cli_say(lang,"Scanned files ","検査ファイル ")+text(result["files"])+cli_say(lang,"  findings "," 件　検出 ")+text(count));
+    }
+    if count { return 1; }return 0;
+}

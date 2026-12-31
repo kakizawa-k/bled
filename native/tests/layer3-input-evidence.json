@@ -1,0 +1,317 @@
+[
+  {
+    "language": "javascript",
+    "kind": "query-values",
+    "source_runtime": "v22.23.5",
+    "source_sha256": [
+      "6e2113d8657ecf71a2acf1f77913aede8f9ca9b188a9bb6512f9b71090b2fdbc",
+      "dad25fdef682e446ff8e397ecb6c04927195fe5754ffa1751d79b3da3951b6e5"
+    ],
+    "unit_sha256": [
+      "0df78945aa8a53d504c1276d274a225ff4fb2f314f4d4ad8720ef3a12c582123",
+      "817a6c9b014f63da9821364d4ee63cc4f4dabb02fdaaed3ca62e12cf5ee95904"
+    ],
+    "inputs_sha256": "ca2c65a8f84ea470d59589ab117cc860d8b6f492250d25e919eb2a39ec6d94af",
+    "source_values": [
+      [
+        [],
+        [],
+        [
+          "a+b",
+          "",
+          "a+b"
+        ],
+        [
+          "猫"
+        ]
+      ],
+      [
+        [],
+        [],
+        [
+          "日本",
+          "&<>"
+        ],
+        [
+          "%2B"
+        ]
+      ]
+    ],
+    "targets": {
+      "sql": {
+        "output": [
+          "d975325caf0325c1fee2f2acd40a70791765997d073d14f2c4ccd458cafefa40",
+          "57e8fe0cb44f22e8d90de1d669746882c4cd3b9fe1d17a95a598afffbc17de98"
+        ],
+        "runtime": "SQLite 3.45.1",
+        "values": [
+          [
+            [],
+            [],
+            [
+              "a+b",
+              "",
+              "a+b"
+            ],
+            [
+              "猫"
+            ]
+          ],
+          [
+            [],
+            [],
+            [
+              "日本",
+              "&<>"
+            ],
+            [
+              "%2B"
+            ]
+          ]
+        ]
+      },
+      "xslt": {
+        "output": [
+          "9f9aaeb43bbcf0de33d24ac0fbb009b1f1c9418e85430faa67ca2eaadbdea71f",
+          "b451f8cd707fc426d0e22f4127a6c1b1985fb4624fa4aae4bc27dc0be429bb1a"
+        ],
+        "runtime": "libxslt 1.1.43",
+        "values": [
+          [
+            [],
+            [],
+            [
+              "a+b",
+              "",
+              "a+b"
+            ],
+            [
+              "猫"
+            ]
+          ],
+          [
+            [],
+            [],
+            [
+              "日本",
+              "&<>"
+            ],
+            [
+              "%2B"
+            ]
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "language": "swift",
+    "kind": "visible-row",
+    "source_runtime": "Swift version 6.4.3 (swift-6.4.3-RELEASE)",
+    "source_sha256": [
+      "cf8ffc395afb0c7a9a97af81f227d1b2440ab1e2c5b3ad5d3dff4115604f995e",
+      "4d2495f503f6583c83198e6a1b001f4f92a224a3101ae87d5f90796b7fee8c79"
+    ],
+    "unit_sha256": [
+      "cf10c92c3c874274463688adceb69b9e2d55c909091c135efa94dda03261aff4",
+      "b6f8da10db9118afddad3635feba013593694400be0f2ae00c8b1023624a10e3"
+    ],
+    "inputs_sha256": "57bf5dce79573866850c5b6404173ac214bd0ad535e6700bb40ab608c6a08800",
+    "source_values": [
+      [
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        44739242
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        1,
+        2,
+        33554431
+      ]
+    ],
+    "targets": {
+      "sql": {
+        "output": [
+          "cc3dbcea287b719678775c630c0ec8218b2a1e6eb35e380680dd2dffc1a7f445",
+          "6818a356a50231bbff95c35e6819957521b096fa3856c2ca17a2ba1da71d116f"
+        ],
+        "runtime": "SQLite 3.45.1",
+        "values": [
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            2,
+            2,
+            2,
+            44739242
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            2,
+            33554431
+          ]
+        ]
+      },
+      "xpath": {
+        "output": [
+          "1e7d2ca313363ae6901c35bca21b6332ae282833ea4327c353668ced58662c89",
+          "45395e72f6576bcaa58d67ab3f2ea0a5b1cb39664546fda4413aaad7227eac49"
+        ],
+        "runtime": "libxml2 2.13.8",
+        "values": [
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            2,
+            2,
+            2,
+            44739242
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            2,
+            33554431
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "language": "ocaml",
+    "kind": "checksum-fold",
+    "source_runtime": "The OCaml toplevel, version 4.14.1",
+    "source_sha256": [
+      "4e8d73e3a5213a63d87b8b01213482a1edf3f102b4730de063c2f40298039184",
+      "b943219c1c932fba0acc4dba7dfdd661bc960866a290b3b576c39f94c494d9ca"
+    ],
+    "unit_sha256": [
+      "9202f896e1620efff221e37b1b67003773a265bbe64e727e5d34c509a2a37106",
+      "6365dcdf90a3578cf5048b5784f8e13601829df236c0e1133d90cbe78d883f55"
+    ],
+    "inputs_sha256": "eae699fcd3d21f815d7d93e6b254fcfd5737dcb9f323d3c28e51c5f0f25cd247",
+    "source_values": [
+      [
+        0,
+        9,
+        66,
+        65,
+        28,
+        1,
+        7
+      ],
+      [
+        0,
+        9,
+        49,
+        95,
+        33,
+        1,
+        11
+      ]
+    ],
+    "targets": {
+      "sql": {
+        "output": [
+          "5e903e7d1d55750c2b3d921d0a7d82f8695b1ea28e7ea21bedf5b94958476387",
+          "cd23bedabf86f8f8f1ffb4fcbc05cbef9205f8dc53fe3bbb63ec39a069298544"
+        ],
+        "runtime": "SQLite 3.45.1",
+        "values": [
+          [
+            0,
+            9,
+            66,
+            65,
+            28,
+            1,
+            7
+          ],
+          [
+            0,
+            9,
+            49,
+            95,
+            33,
+            1,
+            11
+          ]
+        ]
+      },
+      "xslt": {
+        "output": [
+          "6b031d0029d25afd1a7dc3da75f43f855383018fe7bb8f24d33e4990dcfe6688",
+          "82065b474f780e10cff8e9ea372195439cb403b0970c68c0489cec27a706a798"
+        ],
+        "runtime": "libxslt 1.1.43",
+        "values": [
+          [
+            0,
+            9,
+            66,
+            65,
+            28,
+            1,
+            7
+          ],
+          [
+            0,
+            9,
+            49,
+            95,
+            33,
+            1,
+            11
+          ]
+        ]
+      }
+    }
+  }
+]

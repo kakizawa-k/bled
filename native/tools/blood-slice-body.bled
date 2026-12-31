@@ -1,0 +1,150 @@
+fn bs_line(s,d,code) {
+    let pad="";let i=0;while i<d { pad=pad+"    ";i=i+1; }
+    append(s["code"],pad+code+"\n");
+}
+fn bs_decl(s) {
+    if eat(s,"[") { expect(s,"u8");expect(s,"]");return "[u8]"; }
+    let t=take(s);require(bs_type(t),"local-type");return t;
+}
+fn bs_pair(s,d) {
+    let left=bs_id(s);expect(s,",");let right=bs_id(s);expect(s,")");let decl=null;
+    if eat(s,":") {
+        expect(s,"(");let a=bs_decl(s);expect(s,",");let b=bs_decl(s);expect(s,")");decl="("+a+","+b+")";
+    }
+    expect(s,"=");let v=bs_expr(s,1,0);
+    require((decl==null || decl==v[0]) && has(["(bool,u64)","(u8,u8)"],v[0]),"pair-result");
+    let types=split(slice(v[0],1,size(v[0])-1),",");let name=bs_fresh(s);
+    bs_line(s,d,"let "+name+"="+v[1]+";");let i=0;
+    for key in [left,right] {
+        if key!="_" { bs_line(s,d,"let "+bs_define(s,key,types[i])+"="+name+"["+text(i)+"];"); }
+        i=i+1;
+    }
+}
+fn bs_let(s,d) {
+    if eat(s,"(") { bs_pair(s,d);return; }
+    let name=bs_id(s);let ty=null;
+    if eat(s,":") { ty=bs_decl(s); }expect(s,"=");
+    let v=bs_expr(s,1,0);
+    if ty==null { ty=v[0];require(ty!="int","implicit-width"); }
+    let key=bs_define(s,name,ty);
+    bs_line(s,d,"let "+key+"="+bs_need(v,ty)+";");
+}
+fn bs_write(s,d) {
+    let key=bs_id(s);let item=bs_resolve(s,key);
+    require(!has(s["locked"],item[1]),"immutable-loop-target");
+    let op=take(s);let v=bs_expr(s,1,0);
+    if op!="=" { v=bs_binary(item,op[0],v,s["wrap"]); }
+    bs_line(s,d,item[1]+"="+bs_need(v,item[0])+";");
+}
+fn bs_branch(s,d,loops) {
+    require(d<=18,"block-depth");let cond=bs_need(bs_expr(s,1,0),"bool");
+    bs_line(s,d,"if "+cond+" {");let x=bs_block(s,d+1,loops);
+    bs_line(s,d,"}");let y=0;
+    if eat(s,"else") {
+        bs_line(s,d,"else {");
+        if eat(s,"if") { y=bs_branch(s,d+1,loops); }
+        else { y=bs_block(s,d+1,loops); }
+        bs_line(s,d,"}");
+    }
+    if x==2 || y==2 { require(x>0 && y>0,"incomplete-choice");return 2; }
+    if x>0 && y>0 { return 1; }
+    return 0;
+}
+fn bs_for(s,d,loops) {
+    let name=bs_id(s);let decl=null;
+    if eat(s,":") { decl=bs_decl(s); }
+    expect(s,"in");let init=bs_expr(s,1,0);let target=bs_fresh(s);
+    let pos=bs_fresh(s);let end=bs_fresh(s);
+    let range=eat(s,"..");let ty="u64";
+    if range {
+        let first=bs_need(init,"u64");let last=bs_need(bs_expr(s,1,0),"u64");
+        bs_line(s,d,"let "+pos+"="+first+";");bs_line(s,d,"let "+end+"="+last+";");
+        bs_line(s,d,"require("+pos+"<="+end+",\"range order\");");
+    } else {
+        let data=bs_need(init,"[u8]");ty="u8";
+        bs_line(s,d,"let "+target+"="+data+";");bs_line(s,d,"let "+pos+"=0;");
+        bs_line(s,d,"let "+end+"=size("+target+");");
+    }
+    require(decl==null || decl==ty,"range-target");
+    push(s["scope"],{});let v=bs_define(s,name,ty);put(s["locked"],v,true);
+    bs_line(s,d,"while "+pos+"<"+end+" {");bs_line(s,d+1,"bx_tick(budget);");
+    let value=if range { pos } else { "byte("+target+","+pos+")" };
+    bs_line(s,d+1,"let "+v+"="+value+";");bs_line(s,d+1,pos+"="+pos+"+1;");
+    require(bs_block(s,d+1,loops+1)!=2,"loop-result");bs_line(s,d,"}");pop(s["scope"]);
+}
+// 0 means the block can continue, 1 is explicit control transfer,
+// 2 includes a result expression and must be in tail position.
+fn bs_block(s,d,loops) {
+    require(d<=18,"block-depth");expect(s,"{");push(s["scope"],{});let flow=0;
+    while !eat(s,"}") {
+        require(flow==0,"nonterminal-result");let h=peek(s);
+        if eat(s,"let") { bs_let(s,d); }
+        else if eat(s,"loop") {
+            let state=eat(s,"(");let level=text(loops+1);
+            push(s["scope"],{});
+            if state {
+                let key=bs_id(s);expect(s,":");expect(s,"u64");expect(s,"=");
+                let value=bs_need(bs_expr(s,1,0),"u64");expect(s,")");
+                let v=bs_define(s,key,"u64");bs_line(s,d,"let "+v+"="+value+";");
+                put(s["carry"],level,v);put(s["locked"],v,true);
+            } else { require(!has(s["tokens"],"break"),"loop-break"); }
+            bs_line(s,d,"while true {");bs_line(s,d+1,"bx_tick(budget);");
+            let end=bs_block(s,d+1,loops+1);require(end!=2,"loop-result");bs_line(s,d,"}");
+            if state { require(end==1,"missing-continue");del(s["carry"],level); }
+            else { flow=1; }
+            pop(s["scope"]);
+        }
+        else if eat(s,"while") {
+            let cond=bs_need(bs_expr(s,1,0),"bool");
+            bs_line(s,d,"while "+cond+" {");bs_line(s,d+1,"bx_tick(budget);");
+            require(bs_block(s,d+1,loops+1)!=2,"loop-result");bs_line(s,d,"}");
+        } else if eat(s,"for") { bs_for(s,d,loops); }
+        else if eat(s,"if") { flow=bs_branch(s,d,loops); }
+        else if h=="continue" || h=="break" {
+            require(loops>0,"loop-control");let cmd=take(s);let level=text(loops);
+            if cmd=="continue" && has(s["carry"],level) {
+                expect(s,"(");let value=bs_need(bs_expr(s,1,0),"u64");expect(s,")");
+                bs_line(s,d,s["carry"][level]+"="+value+";");
+            }
+            bs_line(s,d,cmd+";");flow=1;
+        } else if has(["=","+=","-=","*=","/=","%=","|=","&=","^="],get(s["tokens"],s["i"]+1,"")) {
+            bs_write(s,d);
+        } else {
+            let explicit=eat(s,"return");let v=bs_need(bs_expr(s,1,0),s["result"]);
+            bs_line(s,d,"return "+v+";");flow=if explicit { 1 } else { 2 };
+        }
+        eat(s,";");
+    }
+    pop(s["scope"]);return flow;
+}
+fn bs_translate(row,body,all1) {
+    require(bs_type(row["result"]) || has(["i32","(bool,u64)","(u8,u8)"],row["result"]),"result-type");
+    let s=bs_lex(body);put(s,"wrap",row["wrap"]);
+    for var1 in keys(row["constants"]) {
+        let rec=row["constants"][var1];let ty=rec[0];let val=rec[1];
+        let expr=if ty=="[u8]" { "unhex("+dump(val)+")" } else { text(val) };
+        let k=bs_define(s,var1,ty);put(s["scope"][0],var1,[ty,expr]);
+    }let id=text(row["id"]);let params=[];let valid=[];
+    put(s,"code",buffer(0));put(s,"used",{});put(s,"locked",{});put(s,"carry",{});put(s,"result",row["result"]);
+    for ref in row["direct"] {
+        let target=get(all1,text(ref[1]),null);
+        if target!=null {
+            require(!has(s["ref"],ref[0]),"ambiguous-call");put(s["ref"],ref[0],target);
+        }
+    }
+    for item in row["inputs"] {
+        let ty=item[1];require(bs_type(ty) || has(["str","Lang","PathFlavor"],ty),"parameter-type");let name=bs_define(s,item[0],ty);push(params,name);
+        if ty=="[u8]" { push(valid,"kind("+name+")==\"str\" && size("+name+")<=4096"); }
+        else if ty=="Lang" { push(valid,"has([\"WebScript\",\"C\",\"Rust\"],"+name+")"); }
+        else if ty=="PathFlavor" { push(valid,"has([\"Windows\",\"Posix\"],"+name+")"); }
+        else if ty=="str" { push(valid,"kind("+name+")==\"str\" && size("+name+")<=4096 && isutf8("+name+")"); }
+        else if ty=="bool" { push(valid,"kind("+name+")==\"bool\""); }
+        else { push(valid,"kind("+name+")==\"int\" && "+name+">=0 && "+name+"<="+bs_narrow(ty)); }
+    }
+    let args=join(params,",");let intro="fn bx"+id+"("+args+") { return bx_i"+id+"([16384],"+args+"); }\n";
+    bs_line(s,0,intro+"fn bx_i"+id+"(budget,"+args+") {");
+    bs_line(s,1,"bx_tick(budget);");
+    for expr in valid { bs_line(s,1,"require("+expr+",\"input range\");"); }
+    require(bs_block(s,1,0)>0 && peek(s)=="","missing-result");bs_line(s,0,"}");
+    return {"code":bytes(s["code"]),"used":sorted(keys(s["used"]))};
+}

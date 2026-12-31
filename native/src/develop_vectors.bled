@@ -1,0 +1,84 @@
+// Replay only the published RFC 8032 section 7.1 public input triples.
+// No key generation, private inputs, signing or runtime store admission.
+fn pvt_read(raw) {
+    let text1=replace(raw,"\r\n","\n");
+    require(fingerprint(text1)=="cafa53ec741b4b60092728f9bbd4f7ddb0c9749a2ba29a87ea0ba739d553e1b4",
+        "vectors: public input differs");
+    let data=json(text1,"RFC 8032 public inputs");let lengths=[0,1,2,1023,64];let rows=[];let n=0;
+    require(kind(data)=="list" && size(data)==size(lengths),"vectors: public input count");
+    for row in data {
+        let key=unhex(row["public"]);let msg=unhex(row["message"]);let sig=unhex(row["signature"]);
+        require(size(key)==32 && size(sig)==64 && size(msg)==lengths[n],"vectors: input shape");
+        push(rows,[key,msg,sig]);n=n+1;
+    }
+    return rows;
+}
+fn pvt_file(root) {
+    let base=pathpart(sample_path(root,"notes")["reference"],"parent");
+    return base+"/public-vectors.json";
+}
+fn pvt_inputs(root) {
+    let raw=sv_path(pvt_file(root),16384);let rows=pvt_read(raw);
+    let bad=attempt pvt_read(dk_mutate(raw,0));
+    require(!bad["ok"] && has(bad["error"],"public input differs"),"vectors: input change missed");
+    let row=rows[0];let key=row[0];let sig=row[2];let refused=0;
+    for pair in [[slice(key,0,31),sig],[key+"x",sig],[key,slice(sig,0,63)],[key,sig+"x"]] {
+        require(!pe_verify(pair[0],"",pair[1]),"vectors: wrong field size");refused=refused+1;
+    }
+    require(size(rows)==5 && refused==4,"vectors: inventory");
+    return {"public_inputs":size(rows),"length_refusals":refused,"input_refused":true,
+        "signatures_replayed":false,"signed":false,"approved":false};
+}
+fn pvt_trial(rows,n) {
+    require(n>=1 && n<=5,"vectors: case range");
+    let row=rows[n-1];let key=row[0];let msg=row[1];let sig=row[2];
+    require(pe_verify(key,msg,sig),"vectors: published signature refused");
+    let count=0;
+    if n==1 {
+        require(!pe_verify(key,"x",sig),"vectors: changed message accepted");
+        require(!pe_verify(key,msg,dk_mutate(sig,5)),"vectors: changed signature accepted");
+        count=2;
+    }
+    return {"case":n,"message_bytes":size(msg),"valid":true,"changed_refused":count};
+}
+fn pvt_execute(root,which) {
+    let path=pvt_file(root);let raw=sv_path(path,16384);let rows=pvt_read(raw);
+    let runs=[];let refused=0;let n=1;
+    while n<=5 {
+        if which==0 || which==n {
+            let result=pvt_trial(rows,n);push(runs,result);refused=refused+result["changed_refused"];
+        }
+        n=n+1;
+    }
+    require(size(runs)==(if which==0 { 5 } else { 1 }) && refused==(if which<2 { 2 } else { 0 }) &&
+        sv_path(path,16384)==raw,"vectors: missing trial or changed inputs");
+    return {"format":"bled.public-vectors/1","source":"RFC 8032 7.1","input_sha256":fingerprint(replace(raw,"\r\n","\n")),
+        "cases":runs,"valid":size(runs),"changed_refused":refused,"all":which==0,
+        "private_inputs":false,"generated":false,"signed":false,"store_checked":false,
+        "approved":false,"independently_verified":false,"python_required":false};
+}
+fn pvt_command(args) {
+    require(size(args)>=3 && (args[2]=="--all" || (args[2]=="--case" && size(args)>=4 && has(["1","2","3","4","5"],args[3]))),
+        "dev public-vectors --all | --case 1..5 [--root DIR] [--out FILE | --compare FILE]");
+    let all=args[2]=="--all";let first=if all { 3 } else { 4 };
+    let opts=cli_options(slice(args,first,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let which=if all { 0 } else { number(args[3]) };
+    stable_report(pvt_execute(root,which),opts);return 0;
+}
+fn pvt_scope(plan) {
+    let row=get(plan,"test_bled.py#test_d_ed25519",[]);
+    require(size(row)==4 && row[0]=="partial" && row[1]=="development" &&
+        has(row[2],"public-vectors") && has(row[3],"No key generation") && has(row[3],"signing"),
+        "coverage: published inputs are verification only");
+    return true;
+}
+fn pvt_scope_trials(plan) {
+    let key="test_bled.py#test_d_ed25519";let row=plan[key];let count=0;
+    for other in [[],["adapted",row[1],row[2],""],["partial",row[1],row[2],"none"],
+            ["partial",row[1],"unrelated",row[3]]] {
+        let copy=cx_shallow(plan);put(copy,key,other);let test=attempt pvt_scope(copy);
+        require(!test["ok"] && has(test["error"],"verification only"),"coverage: published input scope");
+        count=count+1;
+    }
+    require(count==4 && pvt_scope(plan),"coverage: partial verification");return count;
+}

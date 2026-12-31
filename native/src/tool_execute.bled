@@ -1,0 +1,381 @@
+// BTO1 reference evaluator. Only the value-level primitives below are passed
+// through. Files, messages, and path queries have a separate in-memory model.
+fn tv_builtin(env,op,args) {
+    if op=="primitives" { return primitives(); }
+    if op=="memory_info" { return null; } // Virtual evaluations have no host readings.
+    let a=args[0];let b=get(args,1,null);let c=get(args,2,null);
+    if op=="size" { return size(a); }
+    if op=="kind" { return kind(a); }
+    if op=="text" { return text(a); }
+    if op=="number" { return number(a); }
+    if op=="decimal" { return decimal(a); }
+    if op=="base" { return base(a,b); }
+    if op=="has" { return has(a,b); }
+    if op=="get" { return get(a,b,c); }
+    if op=="put" { return put(a,b,c); }
+    if op=="keys" { return keys(a); }
+    if op=="push" { return push(a,b); }
+    if op=="pop" { return pop(a); }
+    if op=="slice" { return slice(a,b,c); }
+    if op=="find" { return find(a,b,c); }
+    if op=="split" { return split(a,b); }
+    if op=="replace" { return replace(a,b,c); }
+    if op=="join" { return join(a,b); }
+    if op=="byte" { return byte(a,b); }
+    if op=="chr" { return chr(a); }
+    if op=="utf8" { return utf8(a); }
+    if op=="isutf8" { return isutf8(a); }
+    if op=="zeros" { return zeros(a); }
+    if op=="pack" { return pack(a,b); }
+    if op=="unpack" { return unpack(a,b,c); }
+    if op=="buffer" { return buffer(a); }
+    if op=="bytes" { return bytes(a); }
+    if op=="copybytes" { return copybytes(a,b,c,args[3],args[4]); }
+    if op=="fill" { return fill(a,b,c); }
+    if op=="chars" { return chars(a); }
+    if op=="del" { return del(a,b); }
+    if op=="floatbytes" { return floatbytes(a); }
+    if op=="spanbytes" { return spanbytes(a,b,c,args[3]); }
+    if op=="countbyte" { return countbyte(a,b,c,args[3]); }
+    if op=="append" { return append(a,b); }
+    if op=="sliceat" { return sliceat(a,b,c); }
+    return tv_io(env,op,a,b);
+}
+fn tv_binary(op,a,b) {
+    if op=="+" { return a+b; }
+    if op=="-" { return a-b; }
+    if op=="*" { return a*b; }
+    if op=="/" { return a/b; }
+    if op=="%" { return a%b; }
+    if op=="|" { return a|b; }
+    if op=="&" { return a&b; }
+    if op=="^" { return a^b; }
+    if op=="<<" { return a<<b; }
+    if op==">>" { return a>>b; }
+    if op=="==" { return a==b; }
+    if op=="!=" { return a!=b; }
+    if op=="<" { return a<b; }
+    if op==">" { return a>b; }
+    if op=="<=" { return a<=b; }
+    if op==">=" { return a>=b; }
+    fail("invalid BTO1 binary operation");
+}
+fn tv_unary(op,a) {
+    if op=="!" { return !a; }
+    if op=="~" { return ~a; }
+    if op=="-" { return -a; }
+    fail("invalid BTO1 unary operation");
+}
+fn tv_take(stack,n) {
+    if n==0 { return []; }
+    if n==1 { return [pop(stack)]; }
+    let data=slice(stack,size(stack)-n,size(stack));
+    while n>0 { pop(stack);n=n-1; }
+    return data;
+}
+fn tv_rejection(message) {
+    require(kind(message)=="str","BTO1 invalid rejection message");return {"ok":false,"error":message};
+}
+// Run only a bounded sequence of already-verified BTO1 instructions.
+// Leave the first unsupported instruction untouched. The enclosing evaluator
+// handles other calls, exceptions, collections and general value arithmetic.
+// Low 13 bits track instructions, bit 13 records a completed leaf, and
+// the upper bits are the next instruction position.
+fn tv_window(code,pool,slots,stack,pc,quota,leaves) {
+    let stop=size(code)/5;let used=0;let called=0;
+    while used<quota && used<4096 && pc>=0 && pc<stop {
+        let op=byte(code,pc*5);let x=unpack(code,pc*5+1,4);let next=pc+1;
+        if op==0 {
+            if x>=size(pool) || size(stack)>=8192 { break; }
+            push(stack,pool[x]);
+        } else if op==1 {
+            if x>=size(slots) || size(stack)>=8192 { break; }
+            push(stack,slots[x]);
+        } else if op==2 {
+            if x>=size(slots) || size(stack)==0 { break; }
+            put(slots,x,pop(stack));
+        } else if op==7 {
+            if x>=size(pool) || size(stack)<2 { break; }
+            let a=stack[-2];let b=stack[-1];let symbol=pool[x];let y=null;
+            if kind(a)!="int" || kind(b)!="int" || kind(symbol)!="str" ||
+                a< -2147483648 || a>2147483647 || b< -2147483648 || b>2147483647 { break; }
+            if symbol=="+" { y=a+b; }
+            else if symbol=="-" { y=a-b; }
+            else if symbol=="*" { y=a*b; }
+            else if symbol=="%" && b!=0 { y=a%b; }
+            else if symbol=="/" && b!=0 { y=a/b; }
+            else if symbol=="<" { y=a<b; }
+            else if symbol==">" { y=a>b; }
+            else if symbol=="==" { y=a==b; }
+            else if symbol=="!=" { y=a!=b; }
+            else if symbol=="<=" { y=a<=b; }
+            else if symbol==">=" { y=a>=b; }
+            else if symbol=="&" { y=a&b; }
+            else if symbol=="|" { y=a|b; }
+            else if symbol=="^" { y=a^b; }
+            else { break; }
+            pop(stack);pop(stack);push(stack,y);
+        } else if op==9 {
+            // Run an eligible leaf in private slots. Do not consume the
+            // caller's arguments unless the whole call and return fit.
+            if leaves==null || x>=size(leaves) || kind(leaves[x])!="list" { break; }
+            let target=leaves[x];let body=target[0];let argc=target[1];let count=target[2];
+            let room=quota-used-2;
+            if room>4094-used { room=4094-used; }
+            if room>64 { room=64; }
+            let first=size(stack)-argc;
+            if room<1 || first<0 || first>=8192 || argc<0 || count<argc || count>32 ||
+                    size(body)==0 || size(body)>320 || size(body)%5!=0 { break; }
+            let args=slice(stack,first,size(stack));let sub=[];
+            while size(args)<count { push(args,null); }
+            let state=tv_window(body,pool,args,sub,0,room,null);
+            let at=state/16384;let done=state%8192;
+            if at*5>=size(body) || byte(body,at*5)!=11 || size(sub)!=1 { break; }
+            while size(stack)>first { pop(stack); }
+            push(stack,pop(sub));used=used+done+1;called=1;
+        } else if op==12 {
+            if x>=stop { break; }next=x;
+        } else if op==13 {
+            if x>=stop || size(stack)==0 { break; }
+            if !pop(stack) { next=x; }
+        } else { break; }
+        pc=next;used=used+1;
+    }
+    return pc*16384+called*8192+used;
+}
+// Cache only the layout of a small, forward-only leaf. No argument or
+// result is stored, and the original checked function remains available.
+fn tv_leaf_plan(leaves,x,child) {
+    while size(leaves)<=x { push(leaves,null); }
+    put(leaves,x,false);
+    let count=child["locals"];let code=child["code"];
+    if count>32 || size(code)>320 { return null; }
+    let i=0;
+    while i<size(code) {
+        let op=byte(code,i);
+        if op==12 || op==13 {
+            if unpack(code,i+1,4)*5<=i { return null; }
+        } else if op!=0 && op!=1 && op!=2 && op!=7 && op!=11 { return null; }
+        i=i+5;
+    }
+    put(leaves,x,[code,child["argc"],count]);
+}
+// Pure intervals in an already verified BTO1 image. The evaluator
+// retains the full instruction stream. Guard and compute in private
+// values, then commit the result and the corresponding steps together.
+fn tw_input(ref,slots) {
+    if ref[0]==0 { return ref[1]; }
+    return slots[ref[1]];
+}
+fn tw_prefix(n,m,cmp,t) {
+    if cmp=="==" || cmp=="!=" {
+        let equal=0;
+        if t>=0 {
+            if m==0 { if t<n { equal=1; } }
+            else if t<m { equal=n/m+(if n%m>t { 1 }else{ 0 }); }
+        }
+        return if cmp=="==" { equal } else { n-equal };
+    }
+    if cmp=="<=" || cmp==">" { t=t+1; }
+    let hits=0;
+    if t>0 {
+        if m==0 { hits=small(n,t); }
+        else if t>=m { hits=n; }
+        else { hits=(n/m)*t+small(n%m,t); }
+    }
+    return if cmp=="<" || cmp=="<=" { hits } else { n-hits };
+}
+fn tw_term(slot,slots) {
+    let x=tw_input(slot[1],slots);
+    return if slot[0]=="+" { x }else{ -x };
+}
+fn tw_residues(n,m) {
+    let r=n%m;
+    return ((n-r)*(m-1))/2+(r*(r-1))/2;
+}
+fn tw_result(im,f,slots,from,last,left,depth) {
+    let p=il_plan(im,f,from,last);
+    let frames=get(p,"frames",if has(p,"callee") { 1 } else { 0 });
+    if !il_interval(p) || depth+frames>192 { return null; }
+    // The first ordinary iterations may already have carried the
+    // accumulator out of i32. All other operands fit i32, so every
+    // partial sum has magnitude at most 2^60 + 10^7 * 2^31 < 2^61.
+    for key in keys(p["slots"]) {
+        let slot=p["slots"][key];let value=slots[slot];
+        if kind(value)!="int" { return null; }
+        if slot==p["sum"] {
+            if value< -1152921504606846976 || value>1152921504606846976 { return null; }
+        } else if value< -2147483648 || value>2147483647 { return null; }
+    }
+    let start=slots[p["index"]];let end1=tw_input(p["limit"],slots);
+    let count=end1-start;let cost=p["base"]*count+4;
+    if start<0 || count<=0 || count>10000000 || cost>left { return null; }
+    let m=0;let hits=count;let selected=true;let temp=get(p,"choice_temp",-1);
+    if p["mod"]!=null {
+        m=tw_input(p["mod"],slots);if m<=0 { return null; }
+    }
+    let validators=0;
+    if p["condition"]!=null {
+        let cmp=p["condition"];let t=tw_input(p["threshold"],slots);
+        if has(p,"upper") {
+            let high=p["upper"];let bound=if m==0 { end1 } else { m };
+            if bound>high+1 { return null; }
+            validators=count;
+            if has(p,"offset") {
+                let d=tw_input(p["offset"],slots);if d<0 || d>high { return null; }
+                cost=cost+tw_prefix(end1,m,">",d)-tw_prefix(start,m,">",d);
+                t=t+d;validators=3*count;
+            }
+        }
+        hits=tw_prefix(end1,m,cmp,t)-tw_prefix(start,m,cmp,t);
+        if temp>=0 {
+            let before=slots[temp];if before!=null && kind(before)!="int" { return null; }
+            let x=end1-1;if m>0 { x=x%m; }selected=tv_binary(cmp,x,t);
+        }
+    }
+    let sum=0;let value=null;let yes=p["then"];let no=p["else"];
+    if yes!=null {
+        cost=cost+if no==null { 4*hits } else { 4*count+hits*get(p,"arm_jump",1) };
+        if cost>left { return null; }
+        sum=slots[p["sum"]];
+        if has(p,"residue") || yes[1]==[1,p["index"]] {
+            let span=if m>0 { tw_residues(end1,m)-tw_residues(start,m) } else { (end1+start-1)*count/2 };
+            sum=if yes[0]=="+" { sum+span }else{ sum-span };
+        } else {
+            sum=sum+hits*tw_term(yes,slots);
+            if no!=null { sum=sum+(count-hits)*tw_term(no,slots); }
+        }
+        if temp>=0 { value=tw_input((if selected { yes } else { no })[1],slots); }
+    }
+    return [p["index"],end1,p["sum"],sum,temp,value,cost,frames,validators];
+}
+// Do not plan small loops or enter through a nonempty stack. With
+// tracing enabled the ordinary window boundaries remain observable.
+fn tw_try(im,f,slots,stack,from,last,left,depth) {
+    if size(stack)!=0 || last-from<8 || last-from>23 { return null; }
+    let b=f["code"];let pos=5*from;
+    if byte(b,pos)!=1 || byte(b,pos+10)!=7 || byte(b,pos+15)!=13 { return null; }
+    let op=byte(b,pos+5);let k=unpack(b,pos+6,4);let limit=null;
+    if op==0 { limit=im["pool"][k]; }
+    else if op==1 { limit=slots[k]; }else{ return null; }
+    let first=slots[unpack(b,pos+1,4)];
+    if kind(first)!="int" || kind(limit)!="int" || first<0 || limit>2147483647 ||
+        first>=limit || limit-first<256 { return null; }
+    return tw_result(im,f,slots,from,last,left,depth);
+}
+fn tv_call(im,f,locals,env,depth) {
+    require(depth<=192,"BTO1 evaluation depth limit");if depth>env["peak"] { put(env,"peak",depth); }
+    while size(locals)<f["locals"] { push(locals,null); }
+    let code=f["code"];let pool=im["pool"];let needs=f["needs"];let host=env["hosts"];
+    let stack=[];let pc=0;let loops=0;let grouped=!get(env,"single_step",false);let leaves=null;
+    while true {
+        require(env["steps"]<env["fuel"],"BTO1 evaluation fuel exhausted");put(env,"steps",env["steps"]+1);
+        let op=byte(code,pc*5);let x=unpack(code,pc*5+1,4);pc=pc+1;
+        if op==0 { push(stack,pool[x]); }
+        else if op==1 { push(stack,locals[x]); }
+        else if op==2 { put(locals,x,pop(stack)); }
+        else if op==3 { pop(stack); }
+        else if op==4 { push(stack,tv_take(stack,x)); }
+        else if op==5 {
+            let entries=tv_take(stack,x);let table={};let i=0;
+            while i<x {
+                require(!has(table,entries[i]),"BTO1 duplicate key");put(table,entries[i],entries[i+1]);i=i+2;
+            }
+            push(stack,table);
+        } else if op==6 {
+            let key=pop(stack);let holder=pop(stack);push(stack,holder[key]);
+        } else if op==7 {
+            let right=pop(stack);let left=pop(stack);push(stack,tv_binary(pool[x],left,right));
+        } else if op==8 { push(stack,tv_unary(pool[x],pop(stack))); }
+        else if op==9 || op==19 {
+            let child=im["functions"][x];let callargs=tv_take(stack,child["argc"]);
+            if op==9 && loops>=3 && depth<192 {
+                if leaves==null {
+                    if !has(env,"leaf_table") { put(env,"leaf_table",[]); }
+                    leaves=env["leaf_table"];
+                }
+                if x>=size(leaves) || leaves[x]==null { tv_leaf_plan(leaves,x,child); }
+            }
+            let result=tv_call(im,child,callargs,env,depth+1);
+            if op==19 { push(stack,result); }
+            else {
+                if !result["ok"] { return result; }
+                push(stack,result["value"]);
+            }
+        } else if op==10 {
+            let prim=pool[x];let inputs=tv_take(stack,unpack(needs,(pc-1)*2,2));
+            put(host,prim,get(host,prim,0)+1);
+            if prim=="fail" { return tv_rejection(inputs[0]); }
+            if prim=="require" {
+                if !inputs[0] { return tv_rejection(inputs[1]); }
+                if depth==1 && has(env,"assertions") { put(env,"assertions",env["assertions"]+1); }
+                push(stack,null);
+            } else { push(stack,tv_builtin(env,prim,inputs)); }
+        } else if op==11 { return {"ok":true,"value":pop(stack)}; }
+        else if op==12 {
+            if x<pc && grouped {
+                loops=loops+1;
+                if loops>=4 {
+                    let left=env["fuel"]-env["steps"];
+                    if left>=4096 && loops==4 && !has(env,"leaf_windows") {
+                        let batch=attempt tw_try(im,f,locals,stack,x,pc-1,left,depth);
+                        if batch["ok"] && batch["value"]!=null {
+                            let out=batch["value"];
+                            put(locals,out[0],out[1]);
+                            if out[2]>=0 { put(locals,out[2],out[3]); }
+                            if out[4]>=0 { put(locals,out[4],out[5]); }
+                            put(env,"steps",env["steps"]+out[6]);
+                            if env["peak"]<depth+out[7] { put(env,"peak",depth+out[7]); }
+                            // Successful validators run below the entry point.
+                            // Their hosts are observable, but top-level test
+                            // assertions are unaffected.
+                            if out[8]>0 {
+                                put(host,"kind",get(host,"kind",0)+out[8]);
+                                put(host,"require",get(host,"require",0)+out[8]);
+                            }
+                            if has(env,"intervals") { put(env,"intervals",env["intervals"]+1); }
+                            continue;
+                        }
+                    }
+                    pc=x;
+                    while left>0 {
+                        let state=tv_window(code,pool,locals,stack,pc,left,leaves);
+                        let done=state%8192;pc=state/16384;
+                        if (state&8192)!=0 {
+                            if env["peak"]<depth+1 { put(env,"peak",depth+1); }
+                            if has(env,"leaf_windows") { put(env,"leaf_windows",env["leaf_windows"]+1); }
+                        }
+                        if done>0 { put(env,"steps",env["steps"]+done);left=left-done; }
+                        if done<4096 {
+                            if done<5 { loops=-32; }
+                            break;
+                        }
+                    }
+                    continue;
+                }
+            }
+            pc=x;
+        }
+        else if op==13 { if !pop(stack) { pc=x; } }
+        else if op==14 || op==15 {
+            let truth=!!pop(stack);
+            if truth==(op==15) { push(stack,truth);pc=x; }
+        } else if op==16 { push(stack,!!pop(stack)); }
+        else if op==17 {
+            let xs=pop(stack);require(kind(xs)=="list","BTO1 snapshot expects list");
+            put(locals,x,slice(xs,0,size(xs)));put(locals,x+1,0);
+        } else {
+            let it=locals[x];let idx=locals[x+1];
+            require(kind(it)=="list" && kind(idx)=="int" && idx>=0 && idx<=size(it),"BTO1 bad iterator state");
+            if idx<size(it) { put(locals,x+2,it[idx]);put(locals,x+1,idx+1);push(stack,true); }
+            else { push(stack,false); }
+        }
+    }
+}
+fn tv_eval(im,args,files,fuel) {
+    require(fuel>=1 && fuel<=10000000,"expected --fuel 1..10000000");
+    let env=tv_environment(files,fuel);
+    let result=tv_call(im,im["functions"][im["entry"]],[args],env,1);
+    if !result["ok"] { fail("BTO1 tool rejected input: "+result["error"]); }
+    return tv_output(env,result["value"]);
+}

@@ -1,0 +1,152 @@
+// Public declarations reconstructed from Bled wasm_entry/tables.py and the
+// function tables of _ports_data.py at 08be9c297ddbb8506c470a961e3717ee51219378.
+// No shim bytes, host addresses or procedure bodies are part of this module.
+// Type abbreviations: i is i32, l is i64 and > precedes the result sequence.
+fn wi_profile() {
+    return {"fd_write":"iiii>i","fd_read":"iiii>i","fd_close":"i>i","fd_seek":"ilii>i",
+            "fd_fdstat_get":"ii>i","clock_time_get":"ili>i","proc_exit":"i>"};
+}
+fn wi_shim() {
+    return {
+        "imports": {
+            "env.a_write": "iii>i",
+            "env.os_clock": ">l",
+            "env.os_random": "ii>i",
+            "env.os_exit": "i>",
+            "env.a_read": "iii>i",
+            "env.os_read": "ii>i",
+            "env.os_write": "iii>i"
+        },
+        "exports": {
+            "args_sizes_get": "ii>i",
+            "args_get": "ii>i",
+            "environ_sizes_get": "ii>i",
+            "environ_get": "ii>i",
+            "clock_time_get": "ili>i",
+            "clock_res_get": "ii>i",
+            "random_get": "ii>i",
+            "sched_yield": ">i",
+            "proc_exit": "i>",
+            "fd_prestat_get": "ii>i",
+            "fd_prestat_dir_name": "iii>i",
+            "fd_fdstat_get": "ii>i",
+            "fd_fdstat_set_flags": "ii>i",
+            "fd_filestat_get": "ii>i",
+            "path_filestat_get": "iiiii>i",
+            "path_readlink": "iiiiii>i",
+            "path_open": "iiiiillii>i",
+            "fd_close": "i>i",
+            "fd_read": "iiii>i",
+            "fd_seek": "ilii>i",
+            "fd_tell": "ii>i",
+            "fd_readdir": "iiili>i",
+            "fd_advise": "illi>i",
+            "fd_datasync": "i>i",
+            "fd_sync": "i>i",
+            "fd_filestat_set_size": "il>i",
+            "fd_filestat_set_times": "illi>i",
+            "fd_pwrite": "iiili>i",
+            "path_create_directory": "iii>i",
+            "path_filestat_set_times": "iiiilli>i",
+            "path_link": "iiiiiii>i",
+            "path_remove_directory": "iii>i",
+            "path_rename": "iiiiii>i",
+            "path_symlink": "iiiii>i",
+            "path_unlink_file": "iii>i",
+            "fd_pread": "iiili>i",
+            "poll_oneoff": "iiii>i",
+            "fd_write": "iiii>i"
+        }
+    };
+}
+fn wi_name(r) {
+    let v=utf8(wa_take(r,wa_count(r,256)));
+    require(size(v)>0 && !has(v,"\0"),"ports: expected nonempty name");return v;
+}
+fn wi_arity(r) {
+    let n=wa_count(r,128);let types="";
+    while n>0 {
+        let k=wa_byte(r);require(k==127 || k==126,"ports: only i32/i64 parameter types");
+        if k==127 { types=types+"i"; }else { types=types+"l"; }n=n-1;
+    }
+    return types;
+}
+fn wi_declarations(data) {
+    require(size(data)<=8388608,"ports: module exceeds limit");let r=wa_reader(data);
+    require(wa_take(r,8)==unhex("0061736d01000000"),"ports: expected Wasm 1");
+    let parts={};let end=0;let skipped=[];let ns=0;
+    while r["p"]<r["n"] {
+        ns=ns+1;require(ns<=512,"ports: too many sections");
+        let id=wa_byte(r);let sub=wa_take(r,wa_leb(r,false));
+        if id==0 { continue; }
+        require(id<=12 && !has(parts,text(id)),"ports: unexpected section");
+        let rank=id;if id==12 { rank=10; }else if id>=10 { rank=id+1; }
+        require(rank>end,"ports: section order");end=rank;
+        if !has([1,2,3,7],id) { push(skipped,id); }
+        put(parts,text(id),sub);
+    }
+    let types=[];let imports={};let fns=[];let exp={};let names={};let other={};
+    for section in ["1","2","3","7"] {
+        if !has(parts,section) { continue; }
+        let view=wa_reader(parts[section]);let count=wa_count(view,4096);
+        while count>0 {
+            if section=="1" {
+                require(wa_byte(view)==96,"ports: expected function type");
+                let params=wi_arity(view);let results=wi_arity(view);
+                push(types,params+">"+results);
+            } else if section=="2" {
+                let prefix=wi_name(view);let key=wi_name(view);
+                require(wa_byte(view)==0,"import.kind");
+                require(!has(prefix,".") && !has(key,"."),"ports: dot in name");
+                let label=prefix+"."+key;require(!has(imports,label),"ports: duplicate import");
+                let index=wa_leb(view,false);require(index<size(types),"ports: bad import type");
+                put(imports,label,types[index]);push(fns,types[index]);
+            } else if section=="3" {
+                let index=wa_leb(view,false);require(index<size(types),"ports: bad definition type");push(fns,types[index]);
+            } else {
+                let name=wi_name(view);require(!has(names,name),"ports: duplicate export");put(names,name,true);
+                let category=wa_byte(view);let index=wa_leb(view,false);
+                if category==0 { require(index<size(fns),"ports: bad export index");put(exp,name,fns[index]); }
+                else { require(category<=3,"ports: bad export kind");put(other,name,[category,index]); }
+            }
+            count=count-1;
+        }
+        require(view["p"]==view["n"],"ports: unexpected declaration bytes");
+    }
+    return {"types":size(types),"functions":size(fns),"imports":imports,"exports":exp,"other_exports":other,"unexamined":skipped};
+}
+fn wi_audit(doc,bridge) {
+    let imports=doc["imports"];let wanted=wi_profile();let ref=wi_shim();
+    let problems=[];let mode="application";
+    if bridge {
+        mode="shim";
+        for scope in ["exports","imports"] {
+            let q=ir_first(ref[scope],doc[scope],"$"+"/"+scope);
+            if q!=null { push(problems,"interface differs at "+q); }
+        }
+    } else {
+        for path in sorted(keys(imports)) {
+            let pieces=split(path,".");let name=pieces[1];
+            if pieces[0]!="wasi_snapshot_preview1" || !has(wanted,name) { push(problems,"import.undeclared "+path); }
+            else if imports[path]!=wanted[name] { push(problems,"import.signature "+path); }
+        }
+    }
+    for key in keys(wanted) { require(ref["exports"][key]==wanted[key],"ports: reference signature drift"); }
+    return {"scope":"function declarations","kind":mode,"checked_code":false,"executed":false,"granted":false,
+            "interface_matches":size(problems)==0,"declarations":doc,"issues":problems};
+}
+fn wi_command(args) {
+    if size(args)==3 && args[2]=="list" {
+        print(dump({"types":{"i":"i32","l":"i64",">":"results"},"profile":"wasi_snapshot_preview1",
+            "declared":wi_profile(),"shim":wi_shim(),"granted":false,"executed":false}));return 0;
+    }
+    require((size(args)==4 || (size(args)==6 && args[4]=="--out")) && has(["audit","shim"],args[2]),
+        "wasm ports list | audit FILE.wasm | shim FILE.wasm [--out NEW.json]");
+    if size(args)==6 { require(back(args[5],".json") && !exists(args[5]),"ports: new .json required"); }
+    let report=wi_audit(wi_declarations(read(args[3])),args[2]=="shim");let body=dump(report)+"\n";
+    require(size(body)<=8388608,"ports: report limit");
+    if size(args)==6 {
+        write(args[5],body);print(dump(pv_except(report,["declarations"])));
+    } else { print(dump(report)); }
+    return flag(!report["interface_matches"]);
+}

@@ -1,0 +1,75 @@
+// Typed, data-only changes to public test services. A path has no wildcards
+// or file syntax. An incorrect precondition is a broken plan, never a hit.
+fn fx3_stages() { return ["contract","flow","conform","figures","chain"]; }
+fn fx3_location(obj,key) {
+    if kind(obj)=="map" {
+        require(kind(key)=="str" && has(obj,key),"faults: missing key");
+    } else {
+        require(kind(obj)=="list" && kind(key)=="int" && key>=0 && key<size(obj),"faults: array position");
+    }
+    return obj[key];
+}
+fn fx3_change(doc,edit) {
+    let path=edit["path"];let act=edit["action"];let root=cx_shallow(doc);let current=root;let i=0;
+    while i+1<size(path) {
+        let base=fx3_location(current,path[i]);
+        require(has(["map","list"],kind(base)),"faults: path enters a scalar");
+        let next=cx_shallow(base);put(current,path[i],next);current=next;i=i+1;
+    }
+    let key=path[-1];let old=fx3_location(current,key);
+    if act=="swap" {
+        require(kind(current)=="list" && key+1<size(current),"faults: expected two neighbours");
+        old=[old,current[key+1]];require(old[0]!=old[1],"faults: equal neighbours");
+    }
+    require(dump(edit["before"])==dump(old),"faults: previous value changed for "+edit["case"]);
+    if act=="replace" {
+        require(dump(old)!=dump(edit["after"]),"faults: unchanged replacement");
+        put(current,key,edit["after"]);
+    } else if act=="swap" { cx_swap(current,key,key+1); }
+    else {
+        require(act=="remove","faults: invalid change");
+        cx_edit_local(current,key,if kind(current)=="map" { "delkey" } else { "delitem" });
+    }
+    return root;
+}
+fn fx3_toggle(raw,path) {
+    require(size(path)==1,"faults: expected one byte position");
+    let k=path[0];if k=="middle" { k=size(raw)/2; }
+    require(kind(k)=="int" && k>= -size(raw) && k<size(raw),"faults: byte position");
+    if k<0 { k=k+size(raw); }
+    return slice(raw,0,k)+pack(byte(raw,k)^1,1)+slice(raw,k+1,size(raw));
+}
+fn fx3_trial(ctx,edit) {
+    let id=edit["id"];let item=ctx["entries"][id];let units1=cx_shallow(ctx["source"]["units"]);
+    let figs=ctx["source"]["figures"];let fresh=oe_record(item);let part=edit["part"];
+    let raw=item["raw"];
+    if part=="binary" { raw=fx3_toggle(raw,edit["path"]); }
+    else if part=="figures" { figs=fx3_change(figs,edit); }
+    else { put(fresh,part,fx3_change(fresh[part],edit)); }
+    put(units1,id,fresh);
+    return {"id":id,"source":{"units":units1,"figures":figs},"raw":raw};
+}
+fn fx3_plan(ctx,plan) {
+    require(kind(plan)=="map" && size(plan)==2 && plan["format"]=="bled.faults/1","faults: plan version");
+    let rows=plan["changes"];let seen={};
+    require(kind(rows)=="list" && size(rows)>0 && size(rows)<=128,"faults: expected 1..128 changes");
+    for row in rows {
+        require(kind(row)=="map","faults: change object expected");
+        let key=me_label(row["case"]);let id=me_label(row["id"]);me_label(row["label"]);
+        require(!has(seen,key) && has(ctx["entries"],id),"faults: repeated case or unknown operation");
+        put(seen,key,true);let stage=row["stage"];let part=row["part"];let act=row["action"];let path=row["path"];
+        require(has(fx3_stages(),stage) && has(["contract","flow","figures","binary"],part),"faults: stage or part");
+        require(kind(path)=="list" && size(path)>0 && size(path)<=64,"faults: path length");
+        let fields=words("case id label stage part action path");
+        if part=="binary" { require(act=="toggle","faults: binary action"); }
+        else {
+            require(has(["replace","remove","swap"],act),"faults: invalid action");push(fields,"before");
+            if act=="replace" { push(fields,"after"); }
+        }
+        require(sorted(keys(row))==sorted(fields),"faults: missing or unexpected fields");
+        // Includes rows outside a requested window. A stale plan cannot
+        // silently pass a short run of the unaffected rows.
+        fx3_trial(ctx,row);
+    }
+    return rows;
+}

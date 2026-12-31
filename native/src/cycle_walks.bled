@@ -1,0 +1,220 @@
+// Consider an input-dependent walk with one live cursor, one additive
+// accumulator and a read-only table. Other writes must unconditionally
+// overwrite their locals before the first read on every path. Neither
+// the loop counter nor the accumulator can influence control flow,
+// element selection or the next cursor.
+fn ac_add(expr,s) {
+    let n=size(expr);
+    if n<3 || expr[0]!=[1,s] || (expr[n-1]!=[7,"+"] && expr[n-1]!=[7,"-"]) { return false; }
+    // Check the whole right-hand operand as a separate postfix tree.
+    // Looking only at the outermost operator would accept (s*x)+y.
+    let level=0;let at=1;
+    while at<n-1 {
+        if expr[at][0]==7 { if level<2 { return false; }level=level-1; }
+        else { level=level+1; }
+        at=at+1;
+    }
+    return level==1;
+}
+fn ac_roles(p,sum,cursor) {
+    let used=false;
+    for row in p["body"] {
+        let expr=row[2];let accumulating=row[3]==2 && row[4]==sum;
+        if accumulating && !ac_add(expr,sum) { return false; }
+        let i=if accumulating { 1 } else { 0 };
+        while i<size(expr) {
+            let token=expr[i];
+            if token[0]==6 {
+                token=token[1];if token==[1,cursor] { used=true; }
+            }
+            if token==[1,sum] || token==[1,p["index"]] { return false; }
+            i=i+1;
+        }
+    }
+    return used;
+}
+fn ac_walk(p) {
+    let live=[];
+    for slot in p["writes"] { if !has(p["fresh"],text(slot)) { push(live,slot); } }
+    if size(live)!=2 { return null; }
+    for side in [0,1] {
+        let sum=live[side];let cursor=live[1-side];
+        if ac_roles(p,sum,cursor) {
+            return {"sum":sum,"sr":p["regs"][text(sum)],"cr":p["regs"][text(cursor)]};
+        }
+    }
+    return null;
+}
+
+// Nine existing unowned VM stack slots hold a checkpoint, the range
+// visited by the accumulator and one candidate index. No new allocations.
+// On guard failure the borrowed scratch is dead. Only the private
+// leaves below see these scratch values.
+fn ac_slot(f,n) { return pack(8*(f["locals"]+n),4); }
+fn ac_save(code,f,w) {
+    append(code,unhex("4d8983")+ac_slot(f,0));
+    append(code,unhex("66490f7e")+pack(131+8*w["cr"],1)+ac_slot(f,1));
+    append(code,unhex("66490f7e")+pack(131+8*w["sr"],1)+ac_slot(f,2));
+    append(code,unhex("4d8993")+ac_slot(f,3));
+}
+fn ac_start(code,f,w) {
+    ac_save(code,f,w);
+    append(code,unhex("49c783")+ac_slot(f,4)+pack(4,4));
+    for n in [5,6] { append(code,unhex("66490f7e")+pack(131+8*w["sr"],1)+ac_slot(f,n)); }
+}
+fn ac_step(d,f,p,w) {
+    let code=d["code"];let stop=[];let miss=[];let disable=[];
+    let window=ac_slot(f,4);let first=ac_slot(f,0);let end1=ac_slot(f,7);
+    append(code,unhex("4983bb")+window+pack(0,1));il_jump(d,"0f84",stop);
+    append(code,unhex("66480f7e")+pack(192+8*w["cr"],1)+unhex("493b83")+ac_slot(f,1));
+    il_jump(d,"0f85",miss);
+    // At a repeated cursor every future lookup and branch repeats in
+    // order. Divide the tagged distance by the tagged period length.
+    // A nonpositive distance, overflow or short budget disables skipping.
+    il_op(code,p["limit"],"48c7c0","498b83");
+    append(code,unhex("4c29c0"));il_jump(d,"0f80",disable);il_jump(d,"0f8e",disable);
+    append(code,unhex("4c89c1492b8b")+first);il_jump(d,"0f8e",disable);
+    append(code,unhex("489948f7f94885c0"));il_jump(d,"0f84",disable);
+    append(code,unhex("4889c1"));il_op(code,p["limit"],"48c7c0","498b83");
+    append(code,unhex("4829d0498983")+end1);
+    // RCX periods. RDX total logical instructions in those periods.
+    append(code,unhex("498b93")+ac_slot(f,3)+unhex("4c29d2480fafd1"));il_jump(d,"0f80",disable);
+    append(code,unhex("4939d2"));il_jump(d,"0f82",disable);
+    // The signed shift is a multiple of four. Every point in the
+    // observed period shifts by that amount after all extra repeats.
+    // Check both extrema, covering either direction and internal peaks.
+    append(code,unhex("66480f7e")+pack(192+8*w["sr"],1)+unhex("492b83")+ac_slot(f,2));
+    il_jump(d,"0f80",disable);append(code,unhex("480fafc1"));il_jump(d,"0f80",disable);
+    for n in [5,6] {
+        append(code,unhex("4889c149038b")+ac_slot(f,n));il_jump(d,"0f80",disable);
+    }
+    append(code,unhex("66480f7e")+pack(193+8*w["sr"],1)+unhex("4801c866480f6e")+pack(192+8*w["sr"],1));
+    append(code,unhex("4929d24d8b83")+end1);
+    il_patch(d,disable);
+    append(code,unhex("49c783")+window+pack(0,4));il_jump(d,"e9",stop);
+    // Search with a doubling interval and constant space. The logical
+    // instruction limit bounds both the power and the elapsed distance.
+    il_patch(d,miss);
+    append(code,unhex("4c89c0492b83")+first+unhex("493b83")+window);il_jump(d,"0f82",stop);
+    append(code,unhex("49d1a3")+window);ac_save(code,f,w);
+    il_patch(d,stop);
+}
+
+// Shared routines are appended only to images with a selected walk.
+// Windows uses the ordinary 40-byte frame and a matching unwind
+// record for each routine. System V retains the stackless leaves.
+// No call out, allocation or observable effect outside checked scratch.
+fn ac_call(d,f,p,w,part) {
+    let code=d["code"];let base=ac_slot(f,0);
+    if part==0 {
+        il_op(code,p["limit"],"48c7c0","498b83");
+        append(code,unhex("498983")+ac_slot(f,8));
+    }
+    if part==2 {
+        append(code,unhex("498d93")+base);
+    } else {
+        append(code,unhex("660f6f")+pack(224+w["cr"],1)+unhex("660f6f")+pack(232+w["sr"],1));
+        append(code,unhex("4d8d9b")+base);
+    }
+    push(d["walk_refs"],[size(code)+1,part]);append(code,unhex("e800000000"));
+    if part!=2 {
+        append(code,unhex("4981eb")+base);
+        if part==1 { append(code,unhex("660f6f")+pack(197+8*w["sr"],1)); }
+    }
+}
+fn ac_link(d) {
+    let refs=get(d,"walk_refs",[]);if !size(refs) { return 0; }
+    let code=d["code"];let base=size(code);let f={"locals":0};let w={"cr":4,"sr":5};
+    let start=if d["sysv"] { "" } else { unhex("4883ec28") };
+    let end1=if d["sysv"] { unhex("c3") } else { unhex("4883c428c3") };
+    let targets=[base];append(code,start);ac_start(code,f,w);append(code,end1);dx_finish(d,base);
+    push(targets,size(code));append(code,start);ac_step(d,f,{"limit":[1,8]},w);
+    append(code,end1);dx_finish(d,targets[1]);
+    // RDX is the checked scratch base. The caller's new tagged sum
+    // remains in RAX. Include intermediate peaks on both branch paths.
+    push(targets,size(code));append(code,start);
+    append(code,unhex("483b42287d0448894228483b42307e0448894230")+end1);dx_finish(d,targets[2]);
+    let n=size(code)-base;
+    require(n<=1024 && d["loop_bytes"]+n<=524288 && size(code)<=25165824,"walk: shared code limit");
+    for ref in refs { dx_fix(code,ref[0],targets[ref[1]]); }
+    put(d,"loop_bytes",d["loop_bytes"]+n);return n;
+}
+
+
+fn ac_self() {
+    let selected=0;let skipped=0;let emitted=0;let linked=0;
+    let images=[];
+    for body in [
+        "s=s+a[k];k=(k+1)%3;",
+        "s=s-a[k];k=(k+1)%3;",
+        "let x=a[k];k=x%3;s=s+x;",
+        "let x=a[k];s=s+x;k=k;",
+        "let x=a[k];s=s+3;s=s-x;k=(k+1)%3;",
+        "let x=a[k];if x<2 { s=s+1; }else { s=s-2; }k=(k+1)%3;"
+    ] {
+        let im=al_sample(body);let f=im["functions"][0];let all=al_find(im,f,{});
+        require(size(all)==1 && ac_walk(all[keys(all)[0]])!=null,"walk: missed "+body);
+        selected=selected+1;push(images,[f,all[keys(all)[0]]]);
+    }
+    for body in [
+        "s=s+a[i];k=(k+1)%3;",
+        "s=s+a[k];",
+        "s=s+a[k];k=(k+i)%3;",
+        "s=s+i;k=a[k];",
+        "s=(s*3)+a[k];k=(k+1)%3;",
+        "s=a[k]-s;k=(k+1)%3;",
+        "s=s+s;k=a[k];",
+        "s=s+a[k];k=(k+s)%3;",
+        "s=s+a[s];k=a[k];",
+        "if s>2 { s=s+a[k]; }k=(k+1)%3;",
+        "s=s+a[k];s=s/2;k=(k+1)%3;",
+        "let x=a[k];s=x;k=k+1;",
+        "s=s+(a[k]%s);k=k+1;",
+        "k=a[k];s=s+(i%3);",
+        "let x=a[k];k=k+1;s=s+x;b=b+1;",
+        "s=s+(s%3);k=a[k];"
+    ] {
+        let im=al_sample(body);let all=al_find(im,im["functions"][0],{});
+        for slot in keys(all) {
+            let plan=all[slot];
+            require(!has(plan,"list") || ac_walk(plan)==null,"walk: unsafe "+body);
+        }
+        skipped=skipped+1;
+    }
+    for sysv in [false,true] {
+        let d={"sysv":sysv,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+            "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0,
+            "pdata":buffer(0),"unwind":12000};
+        require(ac_link(d)==0,"walk: unused helpers");
+        for row in images {
+            let before=size(d["code"]);
+            require(al_emit(d,row[0],row[1]) && size(d["code"])-before<=1024 &&
+                d["reductions"]["walk"]==d["loop_count"],"walk: failed emission");
+            emitted=emitted+1;
+        }
+        let start=size(d["code"]);let extra=ac_link(d);let code=bytes(d["code"]);let entries={};
+        require(extra>0 && extra<=1024 && size(code)==start+extra && d["loop_bytes"]==size(code),"walk: leaf bounds");
+        for ref in d["walk_refs"] {
+            let label=text(ref[1]);let pos=ref[0];
+            let to=pos+4+unpack(code,pos,4);
+            require(byte(code,pos-1)==232 && to>=start && to<size(code) &&
+                to==get(entries,label,to),"walk: invalid call");
+            put(entries,label,to);
+        }
+        require(size(entries)==3 && entries["0"]==start && entries["0"]<entries["1"] &&
+            entries["1"]<entries["2"] && byte(code,-1)==195,"walk: shared code");
+        let frames=bytes(d["pdata"]);let u=0;
+        for i in [0,1,2] {
+            let a=entries[text(i)];let b=if i<2 { entries[text(i+1)] } else { size(code) };
+            if !sysv {
+                require(matchat(code,a,unhex("4883ec28")) && matchat(code,b-5,unhex("4883c428c3")) &&
+                    matchat(frames,u,xp_pair(d["start"]+a,d["start"]+b)+pack(d["unwind"],4)),
+                    "walk: Windows procedure data");
+                u=u+12;
+            }
+        }
+        require(size(frames)==u,"walk: unexpected procedure data");
+        linked=linked+1;
+    }
+    return {"selected":selected,"excluded":skipped,"emitted":emitted,"linked":linked};
+}

@@ -1,0 +1,171 @@
+// Strings are byte strings. Validate Unicode only at an explicit text
+// boundary. A negative count distinguishes invalid text from empty text.
+fn vs_count(s) {
+    let h=v_string(s);let i=32;let end=32+sys_get(h,2);let count=0;
+    while i<end {
+        // Read only complete aligned words. A set high bit sends the whole
+        // word to the scalar decoder, including split and invalid sequences.
+        if (i&7)==0 {
+            while end-i>=8 && (sys_get(h,i>>3)&(-9187201950435737472))==0 {
+                i=i+8;count=count+8;
+            }
+            if i==end { break; }
+        }
+        let c=sys_byte(h,i);i=i+1;count=count+1;
+        if c<128 { continue; }
+        if c<194 || c>=245 { return -1; }
+        let n=if c<224 { 1 } else { if c<240 { 2 } else { 3 } };
+        if end-i<n { return -1; }
+        let first=sys_byte(h,i);
+        if (c==224 && first<160) || (c==237 && first>=160) ||
+           (c==240 && first<144) || (c==244 && first>=144) { return -1; }
+        while n {
+            if (sys_byte(h,i)&192)!=128 { return -1; }
+            i=i+1;n=n-1;
+        }
+    }
+    return count;
+}
+fn vs_valid(s) { let n=vs_count(s);v_must(n>=0,"invalid UTF-8");return n; }
+fn vs_point(c) {
+    v_must(c>=0 && c<=1114111 && (c<55296 || c>=57344),"invalid codepoint");
+    if c<128 {
+        let cache=sys_state(9);if cache { return v_share(sys_get(cache,c)); }
+        let h=v_block(4,1);v_store(h,0,c);return h;
+    }
+    let n=if c<2048 { 2 } else { if c<65536 { 3 } else { 4 } };
+    let out=v_block(4,n);let i=n-1;
+    while i>0 { v_store(out,i,128|(c&63));c=c>>6;i=i-1; }
+    let head=if n==2 { 192 } else { if n==3 { 224 } else { 240 } };
+    v_store(out,0,head|c);return out;
+}
+fn vs_slice(a,start,end,by_size) {
+    let n=v_size(a);let low=v_offset(start,n,1);
+    let high=if by_size { low+v_limit(end) } else { v_offset(end,n,1) };
+    v_must(low<=high && high<=n,"bad slice");
+    if v_tag(a)==5 { return v_seq(a,low,high); }
+    return v_copy(4,v_raw(a),32+low,high-low);
+}
+fn vs_find(x,y,at) {
+    let a=v_string(x);let b=v_string(y);
+    let n=v_size(x);let k=v_size(y);v_limit(at);
+    if at>n { return -1; }
+    if k==0 { return at; }
+    let c=sys_byte(b,32);let i=at;
+    while i<=n-k {
+        let j=sys_find(a,32+i,n-k-i+1,c,0);
+        if j<0 { return -1; }
+        i=i+j;
+        if k==1 || sys_compare(a,32+i,b,32,k)==0 { return i; }
+        i=i+1;
+    }
+    return -1;
+}
+fn vs_has(x,k) {
+    let t=v_tag(x);
+    if t==6 { return vm_index(x,k)>=0; }
+    if t==4 { return vs_find(x,k,0)>=0; }
+    v_check(x,5);let i=0;let n=v_size(x);
+    while i<n { if v_eq(v_item(x,i),k,0) { return 1; }i=i+1; }
+    return 0;
+}
+fn vs_split(x,k,replacing,y) {
+    let a=v_string(x);v_string(k);let n=v_size(x);let m=v_size(k);
+    v_must(m!=0,"empty separator");
+    let w=if replacing { v_block(7,0) } else { v_list() };
+    let i=0;
+    while true {
+        let j=vs_find(x,k,i);let limit=if j<0 { n } else { j };
+        if replacing {
+            v_append_bytes(w,a,32+i,limit-i);
+            if j>=0 { v_append_bytes(w,v_string(y),32,v_size(y)); }
+        } else { v_take(w,v_copy(4,a,32+i,limit-i)); }
+        if j<0 { break; }
+        i=j+m;
+    }
+    if replacing { sys_put(w>>2,0,4); }
+    return w;
+}
+fn vs_join(a,sep) {
+    v_check(a,5);let n=v_size(a);let out=v_block(7,0);let i=0;
+    while i<n {
+        if i { v_append_bytes(out,v_string(sep),32,v_size(sep)); }
+        let x=v_item(a,i);v_append_bytes(out,v_string(x),32,v_size(x));i=i+1;
+    }
+    sys_put(out>>2,0,4);return out;
+}
+fn vs_span(a,lo,table,match1) {
+    let id=v_raw(a);let set1=v_raw(table);let n=v_size(a);
+    v_must(v_size(table)==256,"byte set must contain 256 entries");
+    let i=v_offset(lo,n,1);
+    while i<n && (sys_byte(set1,32+sys_byte(id,32+i))!=0)==match1 { i=i+1; }
+    return i;
+}
+fn vs_tally(a,lo,hi,c) {
+    let h=v_raw(a);let n=v_size(a);
+    let i=v_offset(lo,n,1);let end=v_offset(hi,n,1);
+    v_must(i<=end && c>=0 && c<=255,"byte counting range");
+    let count=0;
+    while i<end { if sys_byte(h,32+i)==c { count=count+1; }i=i+1; }
+    return count;
+}
+fn vs_bound(x,i,n) {
+    v_limit(i);v_limit(n);v_must(i+n<=v_size(x),"byte range");return 0;
+}
+fn vs_move(x,i,y,j,n) {
+    v_check(x,7);vs_bound(x,i,n);vs_bound(y,j,n);
+    return sys_move(x>>2,32+i,v_raw(y),32+j,n);
+}
+fn vs_pack(bits,n) {
+    v_must(n>=1 && n<=8,"byte width");
+    let x=v_block(4,n);let i=0;
+    while i<n { v_store(x,i,bits&255);bits=bits>>8;i=i+1; }
+    return x;
+}
+fn vs_unpack(x,i,n) {
+    v_must(n>=1 && n<=8,"byte width");
+    vs_bound(x,i,n);let v=0;let h=v_raw(x);
+    while n>0 { n=n-1;v=(v<<8)|sys_byte(h,32+i+n); }
+    return v;
+}
+fn vs_emit(x,channel) { return sys_emit(channel,v_string(x),32,v_size(x)); }
+fn vs_log(x,channel) {
+    let value=vn_scalar(x);vs_emit(value,channel);v_drop(value);
+    return sys_emit(channel,"\n",0,1);
+}
+fn vo_less(a,b) {
+    let x=v_tag(a);let y=v_tag(b);
+    if x==4 && y==4 { return v_text_order(a,b)<0; }
+    if x==3 || y==3 { return sys_math(60,vn_bits(a),vn_bits(b)); }
+    return v_number(a)<v_number(b);
+}
+fn vo_unary(op,a) {
+    let c=v_byte(op,0);
+    if c==33 { return v_bool(!v_truth(a)); }
+    if c==126 { return v_int(~v_number(a)); }
+    v_must(c==45,"invalid unary operation");
+    if v_tag(a)==3 { return vn_real(vn_bits(a)^vn_min()); }
+    return v_int(vn_checked(0,v_number(a),45));
+}
+fn vo_binary(op,a,b) {
+    let c=v_byte(op,0);let n=v_size(op);
+    if n==2 {
+        let d=v_byte(op,1);
+        if c==61 && d==61 { return v_bool(v_eq(a,b,0)); }
+        if c==33 && d==61 { return v_bool(!v_eq(a,b,0)); }
+        if c==60 && d==61 { return v_bool(!vo_less(b,a)); }
+        if c==62 && d==61 { return v_bool(!vo_less(a,b)); }
+        v_must((c==60 || c==62) && d==c,"invalid binary operator");
+    } else {
+        v_must(n==1,"operator length");
+        if c==60 { return v_bool(vo_less(a,b)); }
+        if c==62 { return v_bool(vo_less(b,a)); }
+    }
+    let x=v_tag(a);let y=v_tag(b);
+    if c==43 && (x==4 || (x==5 && y==5)) { return v_cat(a,b); }
+    if x==3 || y==3 {
+        v_must(n==1,"invalid float operation");
+        return vn_real(sys_math(c,vn_bits(a),vn_bits(b)));
+    }
+    return v_int(vn_checked(v_number(a),v_number(b),c));
+}

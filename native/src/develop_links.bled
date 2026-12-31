@@ -1,0 +1,102 @@
+// A receipt describes what the child inspected. Reading saved receipts
+// does not execute the candidate or re-run its build.
+fn lks_examples() {
+    return {"language":[18,1060,33,89],"decimal":[3,327,4,16],"files":[6,780,6,59],
+        "digits":[32,2019,107,177],"notes":[107,9270,270,751],"tickets":[107,9285,270,751]};
+}
+// Keep the independent count and compare it with the actual value source
+// modules in the source-based tests, before a full two-target link check.
+fn lks_word_count() { return 181; }
+fn lks_value_source(root) {
+    let base=if exists(root+"/native/src/core.bled") { root+"/native" } else { root };
+    let input=wx_stage(base+"/values/src");let stage=input[0];let count=size(stage["program"]);
+    require(input[1]==9 && count==lks_word_count(),"links: value module count");
+    for name in ["vb_sha256","vb_zip_crc","vb_tv_window"] {
+        require(get(stage["names"],name,-1)==0,"links: private entry missing");
+    }
+    return count;
+}
+fn lks_uint(n,lo,hi) {
+    return kind(n)=="int" && n>=lo && n<=hi;
+}
+fn lks_record(r,arch,key,examples) {
+    let compiler=key=="compiler";let win=arch=="win64";
+    require(kind(r)=="map" && size(r)==(if compiler { 20 } else { 21 }) && r["format"]=="bled.link-check/1" &&
+        r["target"]==arch && r["subject"]==key && r["approved"]==false && r["matched"]==true &&
+        r["executed_generated_program"]==false && r["independently_verified"]==false && r["python_required"]==false,
+        "links: report identity "+key);
+    require(lks_uint(r["bytes"],16384,33554432) && lks_uint(r["code_bytes"],1,25165824) && r["code_bytes"]<r["bytes"],
+        "links: section size");
+    for name in ["sha256","object_text_sha256"] {
+        let h=r[name];
+        require(kind(h)=="str" && size(h)==64 && hex(unhex(h))==h && unhex(h)!=zeros(32),"links: digest");
+    }
+    require(r["sha256"]!=r["object_text_sha256"],"links: distinct forms");
+    let host=if win { 54 } else { 56 };
+    require(r["system_functions"]==host && r["word_functions"]==lks_word_count() && lks_uint(r["functions"],1,8192) &&
+        lks_uint(r["instructions"],1,25165824) && lks_uint(r["direct_calls"],1,r["instructions"]) &&
+        lks_uint(r["branches"],0,r["instructions"]) &&
+        r["unwind_records"]==(if win { host+lks_word_count()+r["functions"]+2 } else { 0 }),"links: ABI counts");
+    let counts=[r["functions"],r["instructions"],r["direct_calls"],r["branches"]];
+    let special=[];
+    if compiler { special=["sha256","tv_window","zip_crc"]; }
+    else if has(["notes","tickets"],key) { special=["sha256"]; }
+    let entries=r["integrated"];require(kind(entries)=="map" && sorted(keys(entries))==special,"links: entry names");
+    let used={};
+    for name in special {
+        let item=entries[name];let i=item["entry"];let lower1=item["value_entry"];let old=item["object_offset"];
+        require(kind(item)=="map" && size(item)==4 && lks_uint(i,1,r["code_bytes"]-26) &&
+            item["resume"]==i+25 && lks_uint(lower1,16,i-1) && lks_uint(old,182,i-1),"links: entry span");
+        for field in ["entry","value_entry","object_offset"] {
+            let id=field+"/"+text(item[field]);require(!has(used,id),"links: repeated entry");put(used,id,true);
+        }
+    }
+    if compiler {
+        require(r["functions"]>=size(examples) && r["instructions"]>=r["functions"] && !has(r,"refusals"),
+            "links: compiler bounds");
+    } else {
+        require(counts==examples[key] && r["refusals"]==6+9*size(entries),"links: sample or fault count "+key);
+    }
+    return counts;
+}
+fn lks_read(path) {
+    let examples=lks_examples();let subjects=sorted(keys(examples));push(subjects,"compiler");
+    let names=[];
+    for arch in ["win64","linux64"] { for key in subjects { push(names,arch+"-"+key+".json"); } }
+    require(pathpart(path,"kind")=="directory" && files(path)==sorted(names),"links: expected fourteen reports");
+    let result={};let budget=1048576;let faults=0;let total=0;
+    for key in subjects {
+        let counts=null;let item={};
+        for arch in ["win64","linux64"] {
+            let source=path+"/"+arch+"-"+key+".json";
+            require(pathpart(source,"kind")=="file","links: expected report file");
+            let raw=sv_path(source,small(budget,65536));budget=budget-size(raw);
+            let r=json(raw,"link evidence");require(raw==dump(r)+"\n","links: noncanonical report");
+            let n=lks_record(r,arch,key,examples);
+            if counts==null { counts=n;total=total+n[1]; }
+            else { require(counts==n,"links: different instructions between targets"); }
+            faults=faults+get(r,"refusals",0);
+            put(item,arch,{"report":fingerprint(raw),"sha256":r["sha256"],"bytes":r["bytes"],"object":r["object_text_sha256"]});
+        }
+        for field in ["report","sha256","object"] {
+            require(item["win64"][field]!=item["linux64"][field],"links: duplicate target digest");
+        }
+        put(item,"functions",counts[0]);put(item,"instructions",counts[1]);put(result,key,item);
+    }
+    require(faults==108,"links: fault coverage");
+    return {"format":"bled.link-tests/1","targets":2,"reports":14,"subjects":result,"refusals":faults,
+        "instructions_per_target":total,"passed":true,"python_required":false,"independently_verified":false,
+        "approved":false,"executed_generated_program":false,"repeated_by_reader":false};
+}
+fn lks_command(args) {
+    require(size(args)>=3,"dev links REPORTS [--against PRIOR] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--against":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"links: choose one output");
+    let result=lks_read(scan_local(args[2]));
+    if has(opts,"--against") {
+        let root=scan_local(opts["--against"]);let saved=lks_read(root+"/reports");
+        require(sv_path(root+"/summary.json",65536)==dump(saved)+"\n","links: prior summary differs");
+        require(saved==result,"links: different report");
+    }
+    stable_report(result,opts);return 0;
+}

@@ -1,0 +1,153 @@
+// File-backed evaluation groups for newly prepared public IDs. The
+// existing split command and earlier records keep their old formats.
+// A local record is a reproducibility aid, not an access-control system.
+fn msg_label(label) {
+    require(kind(label)=="str" && size(label)>0 && size(label)<=64,"groups: public label required");
+    let i=0;while i<size(label) {
+        let c=byte(label,i);require(az(c) || digit(c) || c==45 || c==95,"groups: use letters, digits, - or _");i=i+1;
+    }
+    return label;
+}
+fn msg_plan(input,seed) {
+    require(kind(seed)=="int" && seed>=0 && seed<100000000,"groups: bad seed");
+    let split1=ms_assign(input,seed);let buckets=split1["groups"];
+    require(size(buckets["blind"]) && size(buckets["sealed"]) && size(buckets["seen"]),
+        "groups: three nonempty samples required");
+    for key in ["seen","blind","sealed"] {
+        require(size(dump(buckets[key]))<1048576,"groups: sample exceeds output limit");
+    }
+    let members=sorted(buckets["seen"]+buckets["blind"]+buckets["sealed"]);
+    let labels=get(input,"strata",{});
+    let clean={"items":members,"strata":labels};
+    let index={"format":"bled.measure-groups/1","seed":seed,"input":clean,
+        "counts":split1["n"],"groups_sha256":fingerprint(dump(buckets))};
+    let raw=dump(index)+"\n";require(size(raw)<=8388608,"groups: plan limit 8 MiB");
+    return {"raw":raw,"sha256":fingerprint(raw),"counts":index["counts"],"groups":buckets,"seed":seed};
+}
+fn msg_load(raw,pin) {
+    require(me_hash(pin) && fingerprint(raw)==pin,"groups: fingerprint differs");
+    let saved=json(raw,"measurement group record");
+    require(get(saved,"format","")=="bled.measure-groups/1","groups: not a Bled group record");
+    let plan=msg_plan(saved["input"],saved["seed"]);
+    require(plan["raw"]==raw,"groups: split does not match");return plan;
+}
+fn msg_marker(plan,by) {
+    let reserved=plan["groups"]["sealed"];
+    return dump({"format":"bled.measure-use/1","by":msg_label(by),"at":null,
+        "sha256":plan["sha256"],"count":size(reserved),"group_sha256":fingerprint(dump(reserved)),
+        "repeat":false,"approved":false})+"\n";
+}
+fn msg_dir(path,pin) {
+    let root=scan_local(path);require(pathpart(root,"kind")=="directory","groups: expected directory");
+    let names=files(root);
+    require(names==["groups.json"] || names==["groups.json","used.json"],"groups: unexpected contents");
+    let plan=msg_load(sv_path(root+"/groups.json",8388608),pin);
+    put(plan,"root",root);put(plan,"used",size(names)==2);
+    if plan["used"] {
+        let record=sv_path(root+"/used.json",4096);let who=get(json(record,"group use"),"by","");
+        require(msg_marker(plan,who)==record,"groups: invalid use record");
+    }
+    return plan;
+}
+fn msg_summary(plan) {
+    return {"format":"bled.measure-groups-summary/1","seed":plan["seed"],"counts":plan["counts"],
+        "sha256":plan["sha256"],"used":plan["used"],"python_required":false,"approved":false};
+}
+fn msg_save(path,input,seed) {
+    let root=scan_local(path);require(pathpart(root,"kind")=="unknown","groups: new folder required");
+    let plan=msg_plan(input,seed);mkdir(root);write(root+"/groups.json",plan["raw"]);
+    let saved=msg_dir(root,plan["sha256"]);
+    require(!saved["used"] && saved["groups"]==plan["groups"],"groups: saved result differs");
+    return msg_summary(saved);
+}
+fn msg_take(path,pin,by) {
+    let plan=msg_dir(path,pin);require(!plan["used"],"groups: final sample already used");
+    let marker=msg_marker(plan,by);let file1=plan["root"]+"/used.json";
+    // Both native implementations of write use exclusive creation.
+    // Commit before handing any IDs to the caller. An incomplete marker
+    // prevents automatic retries even after a failed write.
+    write(file1,marker);
+    require(sv_path(file1,4096)==marker && sv_path(plan["root"]+"/groups.json",8388608)==plan["raw"],
+        "groups: inputs changed during use");
+    return plan["groups"]["sealed"];
+}
+fn msg_show(path,pin,group) {
+    require(group=="seen" || group=="blind","groups: expected seen or blind");
+    let plan=msg_dir(path,pin);return plan["groups"][group];
+}
+fn msg_command(args) {
+    require(size(args)>=4,"measure groups prepare|check|show|consume PATH ...");
+    let action=args[2];let path=args[3];
+    if action=="prepare" {
+        let opts=cli_options(slice(args,4,size(args)),{"--seed":"one","--out":"one"});
+        let input=json(sv_path(path,4194304),"public IDs");
+        print(dump(msg_save(opts["--out"],input,me_number(opts))));return 0;
+    }
+    if action=="show" {
+        require(size(args)>=5,"measure groups show DIR seen|blind --sha256 HEX");
+        let opts=cli_options(slice(args,5,size(args)),{"--sha256":"one"});
+        print(dump(msg_show(path,opts["--sha256"],args[4])));return 0;
+    }
+    if action=="consume" {
+        let opts=cli_options(slice(args,4,size(args)),{"--sha256":"one","--by":"one"});
+        print(dump(msg_take(path,opts["--sha256"],opts["--by"])));return 0;
+    }
+    require(action=="check","measure groups: unknown action");
+    let opts=cli_options(slice(args,4,size(args)),{"--sha256":"one"});
+    print(dump(msg_summary(msg_dir(path,opts["--sha256"]))));return 0;
+}
+fn msg_accept_no(result,expect) {
+    require(!result["ok"] && has(result["error"],expect),"groups: missed test "+expect);return 1;
+}
+// This test writes only to a new directory. Review is read-only and
+// accepts only this public synthetic sample and the matching use record.
+fn msg_public() {
+    let items=[];let n=0;
+    while n<100 { push(items,"case"+slice(text(1000+n),1,4));n=n+1; }
+    return {"items":items};
+}
+fn msg_self(path,review) {
+    let input=msg_public();let seed=20261201;let plan=msg_plan(input,seed);let pin=plan["sha256"];
+    let names=plan["groups"];let controls=0;
+    require(fingerprint(dump(names))=="42a72c157b28ad815f2f3ea7070679b49bdb6c90963f87fd60ea5a6d2878904a",
+        "groups: public IDs changed");
+    let root=scan_local(path);
+    if !review {
+        require(pathpart(root,"kind")=="unknown","groups: new folder required");
+        let summary=msg_save(root,input,seed);
+        require(!summary["used"] && pin==summary["sha256"],"groups: initial state");
+        let a=msg_show(root,pin,"seen");let b=msg_show(root,pin,"blind");
+        require(a==names["seen"] && b==names["blind"],"groups: wrong published rows");
+        let bad=attempt msg_show(root,pin,"sealed");controls=controls+msg_accept_no(bad,"expected seen or blind");
+        let wrong=attempt msg_take(root,fingerprint("wrong synthetic plan"),"test");
+        controls=controls+msg_accept_no(wrong,"fingerprint differs");
+        let missing=attempt msg_take(root,pin,"");controls=controls+msg_accept_no(missing,"public label");
+        let label=attempt msg_take(root,pin,"bad/path");controls=controls+msg_accept_no(label,"use letters");
+        require(!msg_dir(root,pin)["used"],"groups: refused call marked as used");
+        let value=msg_take(root,pin,"selftest");
+        require(value==names["sealed"],"groups: different final sample");
+        put(value,0,"edited");require(controls==4,"groups: refusal count");
+    }
+    // Review only recognizes the exact synthetic plan and the expected
+    // test marker. Never use another plan for the second-call check.
+    require(sv_path(root+"/groups.json",8388608)==plan["raw"] &&
+        sv_path(root+"/used.json",4096)==msg_marker(plan,"selftest"),"groups: different self-test record");
+    let marker=sv_path(root+"/used.json",4096);
+    let saved=msg_dir(root,pin);
+    require(saved["used"] && saved["groups"]==names,"groups: use record or split differs");
+    if !review {
+        let second=attempt msg_take(root,pin,"again");
+        controls=controls+msg_accept_no(second,"final sample already used");
+        let replace1=attempt msg_save(root,input,7);
+        controls=controls+msg_accept_no(replace1,"new folder required");
+        require(controls==6 && sv_path(root+"/used.json",4096)==marker &&
+            sv_path(root+"/groups.json",8388608)==plan["raw"],"groups: damaged after refusal");
+    }
+    return {"format":"bled.measure-group-test/1","sha256":pin,"use_sha256":fingerprint(marker),
+        "counts":plan["counts"],"recorded":true,"refused":controls,"review":review,
+        "private_input":false,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn msg_self_command(args) {
+    require(size(args)==4 && has(["--files","--check-files"],args[2]),"measure selftest --files NEW_DIR | --check-files DIR");
+    print(dump(msg_self(args[3],args[2]=="--check-files")));return 0;
+}

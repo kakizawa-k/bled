@@ -1,0 +1,90 @@
+// Deterministic in-memory namespace. No guest path reaches a host primitive.
+// Paths have one virtual root. Relative names start there; "/" is its label.
+fn tv_path(name) {
+    require(kind(name)=="str" && size(name)>0 && size(name)<=1024 && !has(name,"\0") && isutf8(name),"invalid virtual path");
+    let parts=[];
+    for part in split(replace(name,"\\","/"),"/") {
+        if part=="" || part=="." { continue; }
+        require(part!=".." && !has(part,":"),"virtual path cannot contain a parent or drive");
+        push(parts,part);
+    }
+    require(size(parts)<=64,"virtual path too deep");return "/"+join(parts,"/");
+}
+fn tv_parent(p) {
+    if p=="/" { return "/"; }
+    let parts=split(p,"/");pop(parts);if size(parts)==1 { return "/"; }
+    return join(parts,"/");
+}
+fn tv_kind(env,p) {
+    if has(env["dirs"],p) { return "directory"; }
+    if has(env["files"],p) { return "file"; }
+    return "unknown";
+}
+fn tv_add(env,p,value,initial) {
+    require(tv_kind(env,p)=="unknown","virtual output already exists");
+    let parent=tv_parent(p);let dirs=env["dirs"];
+    if initial && !has(dirs,parent) { tv_add(env,parent,null,true); }
+    require(has(dirs,parent),"missing virtual directory");
+    require(size(dirs)+size(env["files"])<4096,"virtual directory entry limit");
+    push(dirs[parent],split(p,"/")[-1]);
+    if value==null { put(dirs,p,[]); }
+    else {
+        require(kind(value)=="str","virtual input must be a byte string");
+        let total=env["volume"]+size(value);require(total<=8388608,"virtual files exceed 8 MiB");
+        put(env,"volume",total);put(env["files"],p,value);
+    }
+    if !initial { push(env["created"],p); }
+    return null;
+}
+fn tv_environment(files,fuel) {
+    require(kind(files)=="map","expected a virtual file map");
+    let env={"dirs":{"/":[]},"files":{},"created":[],"volume":0,"stdout":buffer(0),"stderr":buffer(0),
+             "fuel":fuel,"steps":0,"peak":0,"hosts":{}};
+    for name in sorted(keys(files)) {
+        let value=files[name];
+        if kind(value)=="map" && keys(value)==["hex"] && kind(value["hex"])=="str" { value=unhex(value["hex"]); }
+        require(kind(value)=="str","expected a UTF-8 string or hex object");tv_add(env,tv_path(name),value,true);
+    }
+    return env;
+}
+fn tv_part(env,p,property) {
+    if property=="kind" { return tv_kind(env,p); }
+    if property=="length" { if !has(env["files"],p) { return -1; }return size(env["files"][p]); }
+    if property=="parent" { return tv_parent(p); }
+    if property=="absolute" { return p; }
+    let name=split(p,"/")[-1];
+    if property=="name" { return name; }
+    require(property=="stem","unknown virtual path property");let pieces=split(name,".");
+    if size(pieces)==1 || (size(pieces)==2 && pieces[0]=="") { return name; }
+    pop(pieces);return join(pieces,".");
+}
+fn tv_io(env,op,a,b) {
+    if op=="warn" || op=="print" {
+        let dest=env["stdout"];if op=="warn" { dest=env["stderr"]; }
+        let s=text(a);require(size(dest)+size(s)<1048576,"virtual output exceeds 1 MiB");append(dest,s);append(dest,"\n");return null;
+    }
+    require(has(["read","write","exists","dir","mkdir","directory_entries","pathpart"],op),"unsupported virtual primitive");
+    let p=tv_path(a);
+    if op=="read" { require(has(env["files"],p),"virtual input unavailable");return env["files"][p]; }
+    if op=="write" { return tv_add(env,p,bytes(b),false); }
+    if op=="exists" { return tv_kind(env,p)!="unknown"; }
+    if op=="dir" { return has(env["dirs"],p); }
+    if op=="mkdir" { return tv_add(env,p,null,false); }
+    if op=="pathpart" { return tv_part(env,p,b); }
+    require(has(env["dirs"],p),"virtual directory unavailable");return sorted(env["dirs"][p]);
+}
+fn tv_content(data) {
+    if isutf8(data) { return data; }
+    return {"hex":hex(data)};
+}
+fn tv_output(env,rc) {
+    require(rc==null || kind(rc)=="int","BTO1 main must return null or an integer");
+    if rc==null { rc=0; }
+    let out={};let dirs=[];
+    for p in env["created"] {
+        if has(env["dirs"],p) { push(dirs,p); }
+        else { put(out,p,tv_content(env["files"][p])); }
+    }
+    return {"exit":rc,"stdout":tv_content(bytes(env["stdout"])),"stderr":tv_content(bytes(env["stderr"])),
+        "files":out,"directories":dirs,"virtual":true,"steps":env["steps"],"depth":env["peak"],"hosts":env["hosts"]};
+}

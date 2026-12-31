@@ -1,0 +1,371 @@
+// Exact numeric and boolean conditions from the development comparisons.
+// Each path is relative to the value of one successful suite.
+fn gth_rules() {
+    return {
+        "compiler":{"original":3,"linked":2,"outputs":9,"refusals":4,"materials input_refusals":9,
+            "materials bootstrap_controls":4,"materials adapter_controls":7,"materials refused":12,"value_keys keys":14,"value_keys members":110,
+            "value_keys aliases":1,"value_keys named_primitives":3,"value_keys recovered":true,
+            "signed valid":9,"signed invalid":6,"signed deferred":3,"signed depth":2,
+            "integer_pairs pairs":169,"integer_pairs arithmetic":12,"integer_pairs owners":true,
+            "spans comments":128,"spans names":63,"spans quoted":94,"spans controls":32,"spans bounds":6,"spans precedence":true,
+            "tokens matched":8,"tokens refused":11,"offsets matches":2,"offsets first":43,"offsets lengths":16,
+            "bytecode short":39,"bytecode targets":11,"bytecode conflicts":2,
+            "flow accepted":10,"flow refused":15,"flow maximum":8192,
+            "nested cycles":25,"nested invariants":25,"nested invalidated":5,"nested limited":1,
+            "nested equal":16,"nested short":16,
+            "nested compact":8,"nested moves_refused":64,"nested wide":8,
+            "nested selected":25,"nested cost":25,"nested emitted":50,"nested excluded":16,"nested omitted":2,
+            "stream modules":2,"stream blocked":8,"stream refused":48,"stream formulas":1152,
+            "release layouts":6,"release blocked":18,"release refused":108,"release tags":65536,"release modules":2,
+            "residues selected":35,"residues emitted":70,"residues checked":350,"residues excluded":8,"residues restarts":70,
+            "ranks caller selected":3,"ranks caller ignored":8,"ranks caller sites":6,"ranks caller fallback":6,
+            "ranks selected":12,"ranks emitted":24,"ranks refused":24,"ranks edges":46,"ranks bounds":2,"ranks invalid":9,"ranks layouts":2,"ranks altered":2,
+            "scans vectors":48,"scans guarded":8,"scans limited":2,
+            "scans selected":24,"scans emitted":48,"scans excluded":20,"scans changed":24,
+            "entry selected":12,"entry skipped":12,"entry linked":12,"entry back":12,
+            "freeze selected":6,"freeze emitted":12,"freeze excluded":12,"freeze branches":12,"freeze targets":2,
+            "vm_frames cuts":27,"vm_frames frames":4,"vm_frames faults":2,
+            "emitter frames":72,"emitter blocked":16,"emitter branches":10,"emitter forms":80,"emitter registers":10,
+            "file_read profiles":3,"file_read rejected":9,"file_read unchanged":9,"file_read adapted":1,
+            "writes32 selected":20,"writes32 stored":80,"writes32 reserved":40,
+            "writes32 ordinary":40,"writes32 excluded":9,"writes32 charged":80,
+            "value_pairs equal":34,"value_pairs different":366,"value_pairs octets":256,"value_pairs ascii":128,
+            "map_remove wrapped":33,"map_remove sets":7,"map_remove reinserted":109,
+            "map_remove removed":109,"map_remove misses":109,
+            "hosts bindings":48,"hosts collisions":7,"hosts continued":9,"hosts misses":48,"hosts changed":144,
+            "handles capacity":16,"handles linked":16,"handles refused":3,
+            "initialization registered":48,"initialization arity":48,"initialization missing":48,
+            "initialization patched":5,"initialization helpers":3,"initialization fallback":9,
+            "word_guards ticks":2,"word_guards messages":6,"word_guards disabled":12,
+            "word_guards changed":14,"word_guards refused":16,"word_guards branches":2,
+            "private_columns selected":6,"private_columns writes":24,"private_columns reads":12,
+            "private_columns denied":26,"private_columns ordinary":24,"private_columns bounded":24,
+            "private_columns complete":12,
+            "net_ranges chosen":6,"net_ranges linked":12,"net_ranges saved":12,"net_ranges fallback":12,
+            "net_ranges denied":26,"net_ranges stale":2,"net_ranges leaves":2,
+            "net_totals selected":10,"net_totals base":714,"net_totals scalar":20,"net_totals vector":20,
+            "net_totals fallback":20,"net_totals disabled":20,"net_totals excluded":18,"net_totals masks":24,
+            "list_totals selected":16,"list_totals cost":292,"list_totals scalar":32,"list_totals vector":32,
+            "list_totals pairs":52,"list_totals space":32,"list_totals excluded":24,
+            "word_totals selected":16,"word_totals cost":379,"word_totals scalar":32,"word_totals vector":32,
+            "word_totals mixed":32,"word_totals space":32,"word_totals excluded":22,
+            "words selected":8,"words packed":16,"words plain":16,"words types":32,
+            "words order":16,"words cost":32,"words excluded":12,"words maxima":8,"words reversed":4,
+            "scanned selected":8,"scanned plain":16,"scanned packed":16,"scanned excluded":9,
+            "scanned limits":8,"scanned order":4,"scanned special":8,
+            "validated selected":4,"validated emitted":8,"validated compared":4,"validated special":4,
+            "validated rejected":7,"validated misses":4,
+            "residue promoted":3,"residue stayed":4,"residue emitted":14,"residue orders":6,"residue unchanged":19,
+            "quotient small":74,"quotient large":27,"quotient skipped":59,"quotient values":957,
+            "quotient multiples":6,"quotient pairs":8,"quotient ignored":14,
+            "affine picked":4,"affine emitted":8,"affine edges":32,"affine limits":24,
+            "affine fallback":24,"affine ignored":16,
+            "bounded picked":16,"bounded emitted":32,"bounded edges":128,"bounded limits":96,
+            "bounded divisors":6,"bounded chains":6,"bounded skipped":14,"bounded transitions":18,"bounded registers":1,
+            "straight selected":30,"straight emitted":60,"straight stops":150,"straight branches":180,
+            "straight limits":30,"straight omitted":24,"straight staged":3,"straight split":6,
+            "prefix selected":30,"prefix emitted":60,"prefix denied":28,"prefix hints":4,"prefix skipped":8,
+            "prefix narrow":8,"prefix layouts":2,"prefix edges":36,
+            "columns selected":30,"columns single":60,"columns vector":60,"columns excluded":16,"columns limits":8,"columns bounds":36,
+            "buffer reserved":8,"buffer unchanged":8,"buffer restarts":8,"buffer excluded":4,
+            "packed selected":8,"packed emitted":16,"packed excluded":16,"packed lanes":8,
+            "walks selected":6,"walks excluded":16,"walks emitted":12,"walks linked":2,
+            "division divisors":60,"division powers":15,"division emitted":240,"division rejected":14,
+            "lookups selected":22,"lookups emitted":44,"lookups excluded":48,"lookups fields":704,"lookups paths":10,
+            "histograms selected":11,"histograms emitted":22,"histograms excluded":30,"histograms fields":352,
+            "writes push":6,"writes append":6,"writes emitted":24,"writes excluded":20,"writes ticks":12,
+            "reductions selected":4,"reductions emitted":8,"reductions rejected":12,"reductions ticks":62,
+            "arrays selected":10,"arrays emitted":20,"arrays rejected":15,"arrays oversized":2,
+            "runtime_objects targets":2,"runtime_objects sections":16,"runtime_objects refused":14,
+            "runtime_objects lengths":256,"runtime_objects incomplete":3,
+            "pairs selected":180,"pairs lowered":360,"pairs excluded":366,"pairs shortened":180,
+            "access emitted":12,"access guards":50,"access changed":50,"access excluded":14,
+            "expressions selected":8,"expressions rejected":8,"expressions generated":16,"expressions periodic":2,
+            "choices selected":7,"choices generated":14,"choices targets":14,"choices blocked":12,"choices retained":8,
+            "choice_calls selected":8,"choice_calls generated":16,"choice_calls saved":4,
+            "choice_calls two":5,"choice_calls rejected":6,"choice_calls costs":16,
+            "selectors selected":6,"selectors rejected":12,"selectors special":6,"selectors emitted":12,
+            "native_loops selected":16,"native_loops intervals":11,"native_loops scalar":5,
+            "native_loops equal":8,"native_loops changing":2,
+            "native_loops rejected":14,"native_loops emitted":32,
+            "window cases":32,
+            "intervals selected":11,"intervals fallback":12,"intervals depth":2,"intervals limits":6,
+            "intervals bounds":5,"intervals prefix":11100,
+            "calls called":7,"calls fallback":7,"calls limits":11,"calls depth":2,
+            "window operators":14,
+            "window errors":4,
+            "window limits":11,
+            "window refused":4,
+            "receipts tests":5,
+            "receipts assertions":387,
+            "receipts provider_preserved":true,
+            "receipts provider_control":true,
+            "word_text valid":264,
+            "word_text invalid":576,
+            "word_text lengths":3,
+            "references keys":8,
+            "references updates":256,
+            "references distinct":256},
+        "rows":{"comparisons":120,"controls checked":168,"controls refused":51,"external_executions":0},
+        "amounts":{"comparisons":24,"controls checked":72,"controls refused":36,"external_executions":0},
+        "scalar":{"comparisons":412,"controls checked":596,"controls refused":72,"controls transport checked":15,"controls transport refused":23,"external_executions":0},
+        "markup":{"comparisons":52,"controls checked":70,"controls refused":51,"external_executions":0},
+        "predicates":{"comparisons":64,"controls checked":152,"controls refused":220,"external_executions":0},
+        "devices":{"profiles":22,"observations":136,"refused":44,"controls checked":28,"controls refused":28,"external_executions":0},
+        "reference":{"profiles":82,"cases":164,"values":768,"refused":164,"controls checked":18,"controls refused":18,"external_executions":0},
+        "vendor":{"programs":6,"crlf":6,"external_executions":0},
+        "drift":{"detected":6,"refused":2,"baseline_differences":0},
+        "environment":{"win64 refused":14,"linux64 refused":14,"win64 compiler_readers":0,"linux64 compiler_readers":0,"values_read":false},
+        "records":{"records":13,"refused":109,"target_cases":56,"external_executions":0},
+        "migration":{"refused":9,"helpers refused":13,"helpers files":2,"helpers executed_scripts":false,"summary python_files":386,"summary package_markers":18,"summary complete":false},
+        "origins":{"direct":15,"positive":2,"local_controls":7},
+        "ports":{"positive":5,"invalid_pairs":4,"refused":21,"connected":false,
+            "loopback files":3,
+            "loopback source_controls":6,
+            "loopback configurations":12,
+            "loopback overrides_refused":18,
+            "loopback listening":false,
+            "loopback connected":false,
+            "loopback legacy_required":false,
+            "reservation win64 imports":8,
+            "reservation linux64 imports":3,
+            "reservation win64 compiler_imports":0,
+            "reservation linux64 compiler_imports":0,
+            "reservation win64 pinned":19,
+            "reservation linux64 pinned":19,
+            "reservation win64 sites":44,
+            "reservation linux64 sites":38,
+            "reservation win64 refused":29,
+            "reservation linux64 refused":29,
+            "reservation sockets_opened":0},
+        "whole":{"refused":8,"library matched":59,"library negative_controls":3},
+        "published":{"profiles":82,"values":768,"refused":12,"external_runs":0},
+        "data":{
+            "pg_model actions":5,"pg_model consent_changes":35,"pg_model denied_changes":5,"pg_model database_executed":false,
+            "evidence members":10,"evidence record_refusals":28,"evidence decision_refusals":13,"evidence executed":false,
+            "llm_pack refusals":25,"llm_pack no_path_reads":true,"llm_pack limit":8388608,
+            "pg_index methods":24,"pg_index refusals":74,"pg_index legacy_executed":false,
+            "pg_records receipts":8,"pg_records field_refusals":224,"pg_records log_refusals":42,"pg_records database_executed":false,
+            "trial invalid_paths":5,"trial operator_refusals":2,"trial record_refusals":29,"trial external_execution":false,
+            "llm cases":11,"llm refusals":23,"llm model_executed":false,
+            "simulation decisions":14,"simulation examples":8,"simulation bad_scenario":1,
+            "security allowed":23,"security denied":178,"security approved":false,
+            "security independently_verified":false,"security model_executed":false,"security authenticated_user":false,
+            "security python_required":false,"security binding_controls refused":85,"security binding_controls slots":35,
+            "security binding_controls typed_changes":32,"security executed_calls":38,"security business_audits":15,
+            "security session_controls":45,"security proposal_controls":68,"security document_controls":36,
+            "security literal_round_trips":6,"security replay_denied":11,"security reasons intent":29,
+            "security reasons changed_grant":2,"security reasons revoked":4,"security reasons unregistered":1,
+            "security reasons role":7,"security reasons hold":1,"security reasons expired":5,
+            "security reasons identity":6,"security reasons policy":3,"security reasons envelope":13,
+            "security reasons invalid_json":12,"security reasons spent":11,"security reasons input_size":1,
+            "security reasons limit":8,"security reasons shape":27,"security reasons target":8,
+            "security reasons arguments":5,"security reasons argument_type":8,"security reasons operation":7,
+            "security reasons budget":1,"security reasons session":6,"security reasons approval":9,
+            "security reasons conflict":1,"security reasons unavailable":2,"security reasons envelope_size":1,
+            "security reasons allow":23,
+            "convert conditions":2,"convert cases":7,"convert graph_nodes":7,"convert wasm":28,"convert bad_fields":16,"convert unsupported":25,"convert differences":3,"convert assertions":7,"convert budget":true,
+            "net single_pairs":5,"net refusals":2,"sas logs_rejected":11,"sas observations_rejected":11},
+        "coverage":{"guard_controls":12,"counts adapted":151,"counts partial":46,"counts pending":22,"independently_verified":false,"approved":false,"methods":219,"files":26,"refusals":8,"unsigned_controls":6,"executed_original_tests":false},
+        "local":{
+            "contracts sql_executed":false,"contracts authenticated_user":false,"contracts approved":false,
+            "contracts notes expressions":14,"contracts notes eligible":26,"contracts notes role_denied":2,
+            "contracts notes unknown_denied":14,"contracts tickets expressions":38,"contracts tickets eligible":105,
+            "contracts tickets role_denied":9,"contracts tickets unknown_denied":38,"contracts bind rejected":15,
+            "contracts bind bindings":4,"contracts bind snapshot":true,"contracts bind isolated":true,
+            "contracts order rejected":11,"contracts order accepted":10,"contracts order alternatives":3,
+            "contracts order latest_value":true,"contracts audit rejected":17,"contracts audit missing_audit":1,
+            "contracts audit paired":2,"contracts audit at_limit":2048,
+            "destinations collisions":10,"destinations ordinary":6,"destinations combinations":4,"destinations claims_refused":3,
+            "destinations contents_read":false,"destinations generated":false,"destinations approved":false,
+            "build_checks files":11,
+            "build_checks missing":11,
+            "build_checks changed":12,
+            "build_checks extra":1,
+            "build_checks messages":50,
+            "build_checks key_read":false,
+            "build_checks signed":false,
+            "build_checks signature_checked":false,
+            "build_checks approved":false,
+            "live":false,"owners refused_snapshots":8,"owners invalid_markers":4,"owners signals":0,"owners pid_marker_preserved":true,"signed":false,"guard bindings":4,"guard refusals":3,"figures reordered":4,"figures paired":true,"figures refusals":3},
+        "repro":{"operations":23,"escaped":16,"continued":4,"sample":50,"rejections":3,"egress contradiction_refused":true,"egress omitted_equals_empty":true},
+        "platform":{"exit_records":24,"environment win64 compiler_readers":0,"environment linux64 compiler_readers":0,"environment win64 refused":14,"environment linux64 refused":14,"refusals":10,"elf images":4,"elf rejections":16},
+        "evidence":{"prior_states":5,"predicate_rejections":11,"net_rejections":9},
+        "routes":{"bundles":8,"dispatches":32,"invalid":12,"tampered":4},
+        "mock":{"requests":74,"rejections_or_limits":23,"modules matched":2,"modules refused":7,
+            "notes_session operations":6,"notes_session requests":13,
+            "notes_session calls":36,"notes_session changes":3,
+            "notes_session controls":9,"notes_session unchanged_initial":true,
+            "notes_session mock":true,"notes_session database_connected":false,
+            "notes_session sql_executed":false,"notes_session external_delivery":false,
+            "notes_session python_required":false,"notes_session approved":false,
+            "notes_session independently_verified":false,
+            "tickets_session operations":14,
+            "tickets_session requests":43,
+            "tickets_session calls":132,
+            "tickets_session changes":9,
+            "tickets_session controls":14,
+            "tickets_session refusals":16,
+            "tickets_session unchanged_initial":true,
+            "tickets_session tenants":2,
+            "tickets_session mock":true,
+            "tickets_session http_bytes":true,
+            "tickets_session network":false,
+            "tickets_session database_connected":false,
+            "tickets_session sql_executed":false,
+            "tickets_session python_required":false,
+            "tickets_session approved":false,
+            "tickets_session independently_verified":false},
+        "diagnostics":{"rules":132,"refusals":16,"translation matched":1,"translation different":1,"translation refused":3},
+        "changes":{"cases":31,"refused":28},
+        "bytes":{"vectors":44},
+        "examples":{"operations":20,"paths":150,"cases":74,"calls":194,
+            "unsigned bytes":120,"unsigned members_refused":21,"unsigned binding_refused":4,
+            "unsigned shape_refused":5,"unsigned invalid_versions":7,"unsigned floor_refused":true,
+            "unsigned refused":38,"unsigned signed":false,"unsigned signature_checked":false,"unsigned approved":false},
+        "wasm":{"cases":29104,"selection cases":11,"selection rejections":14,
+            "fixture functions":6,"fixture cases":26,
+            "fixture refused":14,"fixture instructions":19598,
+            "fixture reads":256,"fixture writes":256,
+            "fixture stack_peak":6,"fixture fixture_bytes":1085,
+            "fixture external_runs":0,"fixture native_wasm_executed":false,
+            "fixture fixed_input":true,"fixture approved":false,
+            "fixture independently_verified":false,"fixture python_required":false,
+            "shipping subtotals":74,"shipping orders":142,"shipping fees":142,"shipping tests":5,"shipping runs":18,"shipping rejected":7,"shipping altered_fee_blocked":true,"shipping input_wasm_executed":false,"shipping external_tools":false,
+            "shipping changes changed_constants":2,
+            "shipping changes one_yen":true,
+            "shipping changes duplicate_refused":true,
+            "shipping changes changed_project_blocked":true,
+            "shipping changes input_preserved":true},
+        "archive":{"refusals":4,"starter refused":44,"starter targets":2,"distribution detected":61,"distribution coverage_refused":18,"distribution files":20,"receipt refused":10,"receipt process_refusals":20,"receipt executed":false,
+            "inventory archives":5,
+            "inventory files_refused":14,
+            "inventory changes_refused":6,
+            "inventory structure_refused":3,
+            "inventory full_profile_required":true,
+            "inventory extracted":false,
+            "inventory executed":false},
+        "tests":{"public_inputs public_inputs":5,"public_inputs length_refusals":4,"public_inputs input_refused":true,
+            "public_inputs signatures_replayed":false,"public_inputs signed":false,"public_inputs approved":false,
+            "changed failed":1,"preflight accepted":67,"preflight refused":97,"preflight children":0,"preflight host_writes":0,"comparison_logs refused":20,"build_controls":19,
+            "window_shape_refused":3,"value_functions":181,"manuals files":2,"manuals checks":12,"manuals refused":36,"manuals guide_checks":4,"manuals guide_refused":12,"manuals examples_executed":false}};
+}
+fn gth_one(name,value) {
+    let rules=get(gth_rules(),name,{});let count=0;
+    for path in keys(rules) {
+        let seen=value;
+        for key in words(path) {
+            require(kind(seen)=="map" && has(seen,key),"checks: missing "+name+" "+path);
+            seen=seen[key];
+        }
+        let expected=rules[path];
+        require(kind(seen)==kind(expected) && seen==expected,"checks: mismatch "+name+" "+path);
+        count=count+1;
+    }
+    return count;
+}
+fn gth_alter(value,path,change) {
+    let data=clone(value);let keys1=words(path);let pos=data;let i=0;
+    while i+1<size(keys1) { pos=pos[keys1[i]];i=i+1; }
+    let key=keys1[i];let x=pos[key];
+    if change=="remove" { del(pos,key); }
+    else if change=="type" { put(pos,key,text(x)); }
+    else { put(pos,key,if kind(x)=="bool" { !x } else { x+1 }); }
+    return data;
+}
+fn gth_variants() { return ["remove","type","value"]; }
+fn gth_inspect(raw) {
+    let all=dcl_tests(raw);let results=all["results"];let rules=gth_rules();let total=0;let refused=0;
+    for name in sorted(keys(rules)) {
+        let value=results[name]["value"];total=total+gth_one(name,value);
+        for path in sorted(keys(rules[name])) {
+            for change in gth_variants() {
+                let altered=gth_alter(value,path,change);
+                let probe=attempt gth_one(name,altered);
+                require(!probe["ok"] && has(probe["error"],name+" "+path),"checks: alteration accepted "+name+" "+path);
+                refused=refused+1;
+            }
+        }
+        require(gth_one(name,value)==size(rules[name]),"checks: changed original");
+    }
+    require(size(rules)==32 && total==728 && refused==2184 && all["suites"]==35,"checks: inventory");
+    return {"format":"bled.test-conditions/1","suites":35,"with_fields":32,"fields":total,"refused":refused,
+        "rules_sha256":fingerprint(dump(rules)),"tests_sha256":fingerprint(raw),"replayed":false,
+        "approved":false,"python_required":false,"independently_verified":false};
+}
+fn gth_command(args) {
+    require(size(args)>=3,"dev thresholds ALL.json [--out FILE | --compare FILE]");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let raw=sv_path(scan_local(args[2]),8388608);
+    stable_report(gth_inspect(raw),opts);return 0;
+}
+// Compare counts in the English and Japanese guides with the live suites.
+// This reads fixed documentation paths and does not execute examples.
+fn gdc_lines(ja,preflight) {
+    let rules=gth_rules();let total=0;
+    for key in keys(rules) { total=total+size(rules[key]); }
+    let n=size(dk_names());let changes=total*size(gth_variants());
+    let good=preflight["accepted"];let bad=preflight["refused"];
+    if ja { return [
+        ["コンパイラーの試験などを加えた",size(rules),"組"],
+        [text(size(rules))+"組",total,"項目をBledの実行時にも照合"],
+        ["thresholds all.json` は",n,"組が全部成功した結果"],
+        ["項目の欠落を1か所ずつ変更した",changes,"件を拒否"],
+        ["仮想ファイルを与えて、受理",good,"件と拒否"],
+        ["件と拒否",bad,"件を検査します。終了理由"]
+    ]; }
+    return [
+        ["numeric and boolean expectations from ",size(rules)," suites"],
+        ["Bled enforces ",total," numeric and boolean expectations"],
+        ["thresholds all.json` requires a complete successful ",n,"-suite report"],
+        ["It also checks ",changes," single-field changes"],
+        ["virtual filesystem per case. It checks ",good," valid commands"],
+        ["valid commands and ",bad," refusals"]
+    ];
+}
+fn gdc_one(raw,row) {
+    let prefix=row[0];let item=prefix+text(row[1])+row[2];let pos=find(raw,prefix,0);
+    require(pos>=0 && find(raw,item,0)==pos && find(raw,prefix,pos+size(prefix))<0,
+        "manual counts: missing, changed or repeated statement");
+    return true;
+}
+fn gdc_check(raw,rows) {
+    let refused=0;
+    for row in rows {
+        gdc_one(raw,row);
+        let item=row[0]+text(row[1])+row[2];
+        for alt in ["",row[0]+text(row[1]+1)+row[2],item+" "+item] {
+            let bad=attempt gdc_one(replace(raw,item,alt),row);
+            require(!bad["ok"] && has(bad["error"],"manual counts:"),"manual counts: accepted drift");
+            refused=refused+1;
+        }
+    }
+    return refused;
+}
+fn gdc_suite(root,preflight) {
+    let folder=if dir(root+"/native/src") { root+"/native/docs" } else { root+"/docs" };
+    let refused=0;let checks=0;let docs=0;let guide_checks=0;let guide_refused=0;
+    for lang in ["en","ja"] {
+        let ja=lang=="ja";let name=if ja { "development.ja.md" } else { "development.md" };
+        let raw=sv_path(folder+"/"+name,1048576);let rows=gdc_lines(ja,preflight);
+        refused=refused+gdc_check(raw,rows);checks=checks+size(rows);docs=docs+1;
+        // Test the displayed instructions as well as the checked-in manuals.
+        let guide=dkh_report(lang,"test","any");
+        require(!guide["executed"],"manual counts: ran a command");
+        let labels=if ja {
+            [["判定値",rows[1][1],"件と変更した記録"],["変更した記録",rows[3][1],"件を検査します。"]]
+        } else {
+            [["Check ",rows[1][1]," expected values"],["and ",rows[3][1]," altered records."]]
+        };
+        for entry in guide["examples"] {
+            if entry["command"]=="bled-dev run dev thresholds all.json" {
+                guide_refused=guide_refused+gdc_check(entry["what"],labels);
+                guide_checks=guide_checks+size(labels);
+            }
+        }
+    }
+    require(checks==12 && refused==36 && docs==2,"manual counts: incomplete test");
+    require(guide_checks==4 && guide_refused==12,"manual counts: incomplete guide");
+    return {"files":docs,"checks":checks,"refused":refused,"guide_checks":guide_checks,
+        "guide_refused":guide_refused,"examples_executed":false};
+}

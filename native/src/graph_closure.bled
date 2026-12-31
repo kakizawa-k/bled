@@ -1,0 +1,67 @@
+// Depth-first postorder of the distinct prerequisites of one selected root.
+// Vertices still on the stack map to their frame number. Finished vertices
+// have position -1. An edge to a live vertex is a concrete cycle witness.
+fn graph_closure_one(g,root,budget) {
+    let rows=g["requires"];let flags=g["flags"];let seen={};let closed=[];
+    let stack=[[g["nodes"][root],0]];let cycle=[];let edges=0;let label=0;
+    while size(stack)>0 {
+        let top=stack[-1];let v=top[0];let i=top[1];
+        if !has(seen,v) {
+            require(budget[0]>0,"graph: closure vertex budget");
+            put(budget,0,budget[0]-1);put(seen,v,size(stack)-1);
+            label=label|flags[number(v)];
+            let n=size(rows[v]);edges=edges+n;
+            require(budget[1]>=n,"graph: closure edge budget");put(budget,1,budget[1]-n);
+        }
+        if i<size(rows[v]) {
+            put(top,1,i+1);let w=rows[v][i];
+            if !has(seen,w) { push(stack,[w,0]); }
+            else if seen[w]>=0 && size(cycle)==0 {
+                let j=seen[w];
+                while j<size(stack) { push(cycle,number(stack[j][0]));j=j+1; }
+                push(cycle,number(w));
+            }
+            continue;
+        }
+        pop(stack);put(seen,v,-1);push(closed,number(v));
+    }
+    require(size(closed)==size(seen) && closed[-1]==root,"graph: closure incomplete");
+    let ok=size(cycle)==0;
+    return {"root":root,"flags":label,"count":size(closed),"edges":edges,"cycle":cycle,
+        "order":if ok { closed } else { [] },"unordered":if ok { [] } else { closed }};
+}
+fn graph_closures(g,roots) {
+    let total=size(g["nodes"]);
+    require(kind(roots)=="list" && size(roots)>0 && size(roots)<=32768,"graph: expected 1 to 32768 roots");
+    let last=-1;
+    for r in roots {
+        require(kind(r)=="int" && r>last && r<total,"graph: invalid or unordered roots");last=r;
+    }
+    let results=[];let budget=[524288,2097152];let blocked=0;
+    for r in roots {
+        let part=graph_closure_one(g,r,budget);
+        if size(part["cycle"])>0 { blocked=blocked+1; }
+        push(results,part);
+    }
+    return {"format":"bled.graph.closures/1","vertices":total,"edges":g["edges"],"roots":size(results),
+        "visited":524288-budget[0],"scanned":2097152-budget[1],"cyclic_roots":blocked,"results":results};
+}
+fn closure_command(args,opts) {
+    let one=has(opts,"--closure");let many=has(opts,"--closures");
+    require(one!=many,"graph: choose one closure mode");
+    for key in keys(opts) {
+        require(has(["--closure","--closures","--out","--compare"],key),"graph: unexpected closure option");
+    }
+    require(!has(opts,"--out") || !has(opts,"--compare"),"graph: choose output or comparison");
+    let g=numbered_graph(loadjson(args[2]),false);
+    let roots=if one { [bl_int(opts["--closure"],size(g["nodes"])-1,"graph: ")] } else { loadjson(opts["--closures"]) };
+    let report=graph_closures(g,roots);let raw=dump(report)+"\n";
+    require(size(raw)<=16777216,"graph: closure report limit");
+    if has(opts,"--out") {
+        let path=opts["--out"];require(!exists(path) && back(path,".json"),"graph: expected new JSON file");
+        write(path,raw);
+    } else if has(opts,"--compare") {
+        require(sv_path(opts["--compare"],16777216)==raw,"graph: different closure report");
+    } else { print(dump(report)); }
+    return 0;
+}

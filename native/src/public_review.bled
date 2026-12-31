@@ -1,0 +1,37 @@
+// Data-only review of a 184-byte public BSL1 record. Adapt the order
+// of Bled runtime/seal_asm.py::host_check and seal/seal.py::verify_py
+// (08be9c29). The public key and the minimum version are separate inputs.
+// A match never constitutes approval. There is no bypass or signing mode.
+fn pr_status(code,what,signature,project,build) {
+    print(dump({"format":"bled.public.review/1","code":code,"reason":what,"matches":code==0,
+        "signature_valid":signature,"project_compared":project,"build_compared":build,
+        "approved":false,"trusted_key_checked":false,"store_checked":false}));return code;
+}
+fn pr_binding(raw,p) {
+    let expected=ps_make(p,slice(raw,4,12),slice(raw,12,20));
+    if slice(raw,20,84)!=slice(expected,20,84) { return 33; }
+    if raw!=expected { return 36; }
+    return 0;
+}
+fn pr_review(args) {
+    require(size(args)>=4,"seal review PROJECT RECORD --public FILE --minimum N [--build DIR]");
+    let opts=cli_options(slice(args,4,size(args)),{"--public":"one","--minimum":"one","--build":"maybe"});
+    let minimum=ps_u64(opts["--minimum"]);let raw=ps_read(args[3],4096);
+    if size(raw)!=184 || !front(raw,"BSL1") { return pr_status(31,"record",false,false,false); }
+    let key=ps_read(opts["--public"],4096);let payload=slice(raw,0,120);
+    if size(key)!=32 || !pe_verify(key,payload,slice(raw,120,184)) {
+        return pr_status(34,"signature",false,false,false);
+    }
+    let version=slice(raw,4,12);let floor=slice(raw,12,20);
+    if !ps_ge(version,floor) || !ps_ge(version,minimum) { return pr_status(35,"version",true,false,false); }
+    let folder=st_input(args[2]);let p=compile_folder(folder);
+    let binding=pr_binding(payload,p);
+    if binding==33 { return pr_status(33,"bundle_or_library",true,true,false); }
+    if binding!=0 { return pr_status(36,"expressions_or_count",true,true,false); }
+    if has(opts,"--build") {
+        let output=scan_local(opts["--build"]);let data=st_generate(folder,p,false);
+        let checked=attempt st_check(output,data,true);
+        if !checked["ok"] { return pr_status(36,"build",true,true,true); }
+    }
+    return pr_status(0,"public_data_match",true,true,has(opts,"--build"));
+}

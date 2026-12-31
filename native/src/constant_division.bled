@@ -1,0 +1,144 @@
+// Divide an untagged small integer by a positive compile-time constant.
+// For a non-power of two d let b=floor(log2 d) and S=2^(63+b).
+// m=ceil(S/d) is a positive signed word. For |x|<=2^61,
+// |x|*d < S, so the approximation error is less than 1/d.
+// floor(x*m/S) equals trunc(x/d) for x>=0. For x<0 it is exactly
+// one less, even at an exact multiple, since d cannot divide S.
+// The recurrence constructs m without an unsigned or double-width
+// source-language intermediate. Return 0 in the multiplier field
+// for the distinct power-of-two case.
+fn cd_ratio(k) {
+    require(k>0 && k<=2147483647,"division: divisor range");
+    let b=0;let n=k;while n>=2 { b=b+1;n=n>>1; }
+    if (k&(k-1))==0 { return [0,b]; }
+    let half=4611686018427387904;
+    let q=half/k;let r=half%k;let turns=b+1;
+    while turns {
+        q=q+q;r=r+r;
+        if r>=k { q=q+1;r=r-k; }
+        turns=turns-1;
+    }
+    require(r>0 && q>=half && q<9223372036854775807,"division: multiplier");
+    return [q+1,b-1];
+}
+// RAX contains the dividend and will carry the result. The scalar
+// emitter keeps its counter in RCX, the list emitter its base in R9.
+// Use only the other register and RDX as scratch. No extra frame.
+fn cd_emit(code,op,k,scalar) {
+    if (op!="/" && op!="%") || k<=0 || k>2147483647 { return false; }
+    if k==1 {
+        if op=="%" { append(code,unhex("31c0")); }
+        return true;
+    }
+    let pair=cd_ratio(k);let shift=pair[1];
+    if !pair[0] {
+        // Add a bias of d-1 only to negative values before shifting.
+        append(code,unhex("489948c1ea")+pack(64-shift,1)+unhex("4801d0"));
+        if op=="%" { append(code,unhex("25")+pack(k-1,4)+unhex("4829d0")); }
+        else { append(code,unhex("48c1f8")+pack(shift,1)); }
+        return true;
+    }
+    append(code,unhex(if scalar { "4989c148b8" } else { "4889c148b8" })+pack(pair[0],8));
+    append(code,unhex(if scalar { "49f7e94c89c8" } else { "48f7e94889c8" }));
+    append(code,unhex("48c1e83f"));
+    if shift { append(code,unhex("48c1fa")+pack(shift,1)); }
+    append(code,unhex("4801d0"));
+    if op=="%" {
+        append(code,unhex("4869c0")+pack(-k,4)+unhex(if scalar { "4c01c8" } else { "4801c8" }));
+    }
+    return true;
+}
+
+// Exact expected multipliers were evaluated with independent, unbounded
+// integer division. Check adjacent powers of two and the largest divisor.
+fn cd_self() {
+    let out=0;let divisors=0;let rejected=0;let powers=0;
+    for test1 in [
+        [1,0,0],
+        [2,0,1],
+        [3,6148914691236517206,0],
+        [4,0,2],
+        [5,7378697629483820647,1],
+        [6,6148914691236517206,1],
+        [7,5270498306774157605,1],
+        [8,0,3],
+        [9,8198552921648689608,2],
+        [10,7378697629483820647,2],
+        [15,4919131752989213765,2],
+        [16,0,4],
+        [17,8680820740569200761,3],
+        [23,6416258808246800563,3],
+        [27,5465701947765793072,3],
+        [31,4760450083537948805,3],
+        [32,0,5],
+        [33,8943875914525843208,4],
+        [62,4760450083537948805,4],
+        [63,4684887383799251205,4],
+        [64,0,6],
+        [65,9081474005518548488,5],
+        [77,7666179355307865607,5],
+        [101,5844512973848570810,5],
+        [127,4647998506761461825,5],
+        [128,0,7],
+        [129,9151873028817141888,6],
+        [251,4703552273774547026,6],
+        [255,4629771061636907073,6],
+        [256,0,8],
+        [257,9187483429707480961,7],
+        [503,4694201275218335203,7],
+        [1000,4722366482869645214,8],
+        [1023,4616194020400435205,8],
+        [1024,0,10],
+        [1025,9214373625111502856,9],
+        [4095,4612812193279262725,10],
+        [4096,0,12],
+        [4097,9221120786662719481,11],
+        [10001,7555030869504481894,12],
+        [65521,4612741791237271924,14],
+        [65535,4611756388245323777,14],
+        [65536,0,16],
+        [65537,9223231301513871361,15],
+        [99991,6045173163657875083,15],
+        [524287,4611694814537187361,17],
+        [1048577,9223363240770142201,19],
+        [8388608,0,23],
+        [32000011,4835701616186086135,23],
+        [134217727,4611686052787126529,25],
+        [268435457,9223372002495037568,27],
+        [536870911,4611686027017322513,27],
+        [536870912,0,29],
+        [536870913,9223372019674906656,28],
+        [1000000007,4951760122479200243,28],
+        [1073741823,4611686022722355205,28],
+        [1073741824,0,30],
+        [1073741825,9223372028264841224,29],
+        [2147483646,4611686022722355205,29],
+        [2147483647,4611686020574871554,29]
+    ] {
+        let k=test1[0];let pair=cd_ratio(k);
+        require(pair==[test1[1],test1[2]],"division: coefficient");
+        if pair[0]==0 { powers=powers+1; }
+        divisors=divisors+1;
+        for scalar in [false,true] {
+            for op in ["/","%"] {
+                let code=buffer(0);
+                require(cd_emit(code,op,k,scalar) && size(code)<=42,"division: missing code");
+                if k==1 { require(size(code)==(if op=="/" { 0 } else { 2 }),"division: unit"); }
+                else if !pair[0] { require(slice(bytes(code),0,2)==unhex("4899"),"division: bias"); }
+                else {
+                    require(unpack(bytes(code),5,8)==pair[0] &&
+                        slice(bytes(code),0,3)==unhex(if scalar { "4989c1" } else { "4889c1" }),"division: register");
+                }
+                out=out+1;
+            }
+        }
+    }
+    for item in [["%",0],["/",0],["%", -1],["/", -7],["*",3],["/",2147483648],["%",2147483648]] {
+        for scalar in [false,true] {
+            let code=buffer(0);
+            require(!cd_emit(code,item[0],item[1],scalar) && !size(code),"division: unsupported");
+            rejected=rejected+1;
+        }
+    }
+    return {"divisors":divisors,"powers":powers,"emitted":out,"rejected":rejected};
+}

@@ -1,0 +1,46 @@
+// A single external BLEX stays a comparison input. This compiler executes
+// only the image emitted from the complete checked project in this session.
+// Never treat a signed store or its metadata as an editable project.
+fn rc_source(path) {
+    let folder=st_input(path);
+    if dir(folder) {
+        for file in files(folder) {
+            require(!has(["store.pack.json","bundle.bin","seal.bin","store.json"],lower(file)),
+                "run: expected editable source, use seal review for public records");
+        }
+    }
+    return folder;
+}
+fn rc_binary(args) {
+    let src=scan_local(args[1]);let name=pathpart(src,"name");
+    let suffix=if back(name,".mouth.blex") { ".mouth.blex" } else { ".blex" };
+    let id=slice(name,0,size(name)-size(suffix));
+    let spec=rn_spec();put(spec,"--project","one");put(spec,"--lib","maybe");
+    let opts=cli_options(slice(args,2,size(args)),spec);
+    let root=rc_source(opts["--project"]);let project=compile_folder(root);
+    let entries=index_by(project["entries"],"id");
+    require(has(entries,id),"run: unknown operation file");
+    let e=entries[id];let lib=project["library"];
+    require(sv_path(src,82936)==e["raw"],"run: operation differs from checked re-emission");
+    let folder=pathpart(src,"parent");
+    let numbers=folder+"/"+id+".exprno.json";let names=folder+"/lib.names.json";
+    if exists(numbers) { require(iu_equal(op_json(numbers),e["numbers"]),"run: expression numbers differ"); }
+    if exists(names) { require(iu_equal(op_json(names),lib["names"]),"run: library names differ"); }
+    if has(opts,"--lib") {
+        let target=opts["--lib"];
+        require(sv_path(target,82936)==lib["binary"],"run: library differs from checked re-emission");
+        if exists(target+".names.json") {
+            require(iu_equal(op_json(target+".names.json"),lib["names"]),"run: external library names differ");
+        }
+        if back(target,".blex") {
+            let table=slice(target,0,size(target)-5)+".names.json";
+            if exists(table) { require(iu_equal(op_json(table),lib["names"]),"run: adjacent library names differ"); }
+        }
+        del(opts,"--lib");
+    }
+    del(opts,"--project");
+    require(has(opts,"--input") || has(opts,"--request"),"run: explicit request required for a binary comparison");
+    let data=rn_files(opts);let response=run_ready(project,opts,false,id,data);
+    put(response[1],"matched_binary",true);put(response[1],"approved",false);
+    print(dump(response[1]));return response[0];
+}

@@ -1,0 +1,83 @@
+// Check our arithmetic console's actual data references against its ELF
+// load table. Track only the four public programs generated here.
+fn ela_access(raw,base1,rows,limit) {
+    require(size(rows)>0,"elf check: missing frame references");
+    let high=0;
+    for row in rows {
+        let offset=unpack(raw,base1+row[0],4);
+        require(offset==4*row[1] && offset+4<=limit,"elf check: frame displacement");
+        if offset+4>high { high=offset+4; }
+    }
+    return high;
+}
+fn ela_confirm(raw,meta) {
+    let length=meta["words"]*4;let start=4096;let table=120;
+    let slot=unpack(raw,table+8,8);let capacity=unpack(raw,table+40,8);
+    let body=start+meta["entry"];let first=meta["console"];let next=meta["object"];
+    let used=first["chars"]+first["decimals"]*10;
+    require(used>0 && first["decimals"]==meta["outputs"]+2 && capacity>=length+used,
+        "elf check: output outside reserved data");
+    pf_layout_check(raw,meta["words"]);
+    require(meta["imports"]==[] && !meta["external"] && meta["target"]=="linux64",
+        "elf check: unexpected import");
+    let trace=[];
+    for item in meta["refs"] {
+        let pos=start+item[0];let key=item[1];push(trace,key);
+        let target=pos+4+unpack(raw,pos,4);
+        require(key=="output" || key=="frame","elf check: unexpected external reference");
+        let addr=if key=="frame" { slot } else { slot+length };
+        require(target==addr && pos+4<=body && addr>=slot && addr<slot+capacity,"elf check: data reference");
+    }
+    require(trace==["frame","frame","output","output","output"],"elf check: data reference trace");
+    let calls=[];
+    for row in first["syscalls"] {
+        let addr=start+row[0];let code=if row[1]=="write" { 1 } else { 231 };
+        require(addr+7<=body && sliceat(raw,addr,7)==unhex("b8")+pack(code,4)+unhex("0f05"),
+            "elf check: system operation");
+        push(calls,row[1]);
+    }
+    require(calls==["write","exit_group"],"elf check: system operation names");
+    let a=ela_access(raw,start,first["slots"],length);let b=ela_access(raw,body,next["slots"],length);
+    return {"console_end":a,"arithmetic_end":b,"frame":length,"reserved":capacity,"output_bound":used,
+        "slots":size(first["slots"])+size(next["slots"]),"data_refs":size(trace),"operations":calls};
+}
+fn ela_trial(source) {
+    let obj=xa_project(source,"sum","linux64");let info=obj[0];let image=obj[1]["module.o"];
+    let object={"slots":[]};let console={"syscalls":[],"chars":0,"slots":[]};
+    let a=xa_machine_log(xa_plan(source,"sum"),"linux64",object);
+    require(sliceat(image,64,xe_object_check(image,info["symbol"]))==a["body"],"elf check: traced arithmetic changed");
+    let plan=xl_console_log(a["body"],info,1000000,console);
+    require(plan==xl_console(a["body"],info,1000000),"elf check: traced console changed");
+    let layout=xe_program(plan,info["words"]);let raw=layout["image"];
+    let meta={"entry":plan["offset"],"refs":plan["outside"],"console":console,"object":object,"words":info["words"],
+        "outputs":info["outputs"],"imports":layout["imports"],"target":layout["target"],"external":info["external_calls"]};
+    let stats=ela_confirm(raw,meta);let controls=0;
+    for pos in [4096+plan["outside"][0][0],4096+console["slots"][0][0],4096+plan["offset"]+object["slots"][0][0],
+        4096+console["syscalls"][0][0],4096+console["syscalls"][1][0]] {
+        let modified=attempt ela_confirm(dk_mutate(raw,pos),meta);
+        require(!modified["ok"] && has(modified["error"],"elf check:"),"elf check: altered bytes");controls=controls+1;
+    }
+    let short=clone(meta);put(short["console"],"chars",257);
+    let imports=clone(meta);put(imports,"imports",["WriteFile"]);
+    let label=clone(meta);put(label,"refs",[[plan["outside"][0][0],"ExitProcess"]]);
+    for m in [short,imports,label] {
+        let refused=attempt ela_confirm(raw,m);
+        require(!refused["ok"] && has(refused["error"],"elf check:"),"elf check: altered metadata");controls=controls+1;
+    }
+    require(controls==8 && stats==ela_confirm(raw,meta),"elf check: controls");
+    put(stats,"sha256",fingerprint(raw));put(stats,"refused",controls);
+    return stats;
+}
+fn ela_report() {
+    let rows=[];let slots=0;let refused=0;
+    for expr in ["a+b","a-b","a*b","if a { b } else { a }"] {
+        let source="library 23\nexport sum 2 1\nfn sum(a,b) -> 1\n    return "+expr+";\nend\n";
+        let row=ela_trial(source);push(rows,row);slots=slots+row["slots"];refused=refused+row["refused"];
+    }
+    return {"format":"bled.console-elf/1","images":rows,"references":slots,"refused":refused,"imports":0,
+        "data_refs":20,"executed":false,"signed":false,"server":false,"approved":false,"python_required":false};
+}
+fn ela_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    stable_report(ela_report(),opts);return 0;
+}

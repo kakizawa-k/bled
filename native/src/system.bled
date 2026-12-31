@@ -1,0 +1,87 @@
+// Compile a Bled tool or an offline mock service without a platform DLL.
+// The fixed OS interface is isolated from application and value symbols.
+fn sy_values(sysv,path) { return sy_profile_values(sysv,path,false); }
+fn sy_profile_values(sysv,path,opt) {
+    let stage=wv_inputs();let count=0;let texts={};
+    if path==null {
+        for name in words("calls decimal errors files maps numbers primitives storage strings") {
+            let src=asset("word_"+name);tool_add(stage,"values/src/"+name+".bled",src,{});count=count+1;
+            if opt { put(texts,name,src); }
+        }
+        if opt { vp_enable(stage,texts); }
+    } else {
+        let from=wx_stage(path);stage=from[0];count=from[1];
+    }
+    let unit=sy_words(stage,count,sysv);
+    if path==null { put(unit,"integrated_frame",true); }
+    return unit;
+}
+fn sy_words(stage,count,sysv) {
+    let unit=wx_compile(stage,sysv,true);put(unit,"source_files",count);return unit;
+}
+fn sy_render(program,mode,ops,sysv,unit) {
+    let core=mode=="tool" && get(unit,"integrated_frame",false);
+    let system1=null;
+    if core && has(unit,"sealed_system") { system1=unit["sealed_system"]; }
+    else if core && sysv {
+        system1=sy_checked_os(true,sy_os_table(true),asset("sys_common"),asset("sys_linux64"),false,false,false,true);
+    } else if core { system1=oa_system(); }
+    else { system1=sy_generate(sysv); }
+    return sy_assemble(program,mode,ops,sysv,unit,system1);
+}
+fn sy_assemble(program,mode,ops,sysv,unit,system1) {
+    return sy_finish(sy_link_program(program),mode,ops,sysv,unit,system1);
+}
+// A release may use the same verified program for both targets. No target
+// addresses or executable buffers are kept between calls.
+fn sy_link_program(program) {
+    return sy_link_bytes(program,bytes(bto_program(program)));
+}
+fn sy_link_bytes(program,source) {
+    let initial=ti_load(source);
+    let raw=ti_link(initial);let im=ti_load(raw);
+    require(ti_link(im)==raw && ti_reach(initial,"main")==ti_reach(im,"main"),"compile: inconsistent reachable program");
+    let pool=slice(raw,16,im["functions"][0]["offset"]-12);
+    return {"image":im,"program":program,"pool":pool,"before_link":size(initial["functions"])};
+}
+fn sy_finish(linked,mode,ops,sysv,unit,system1) {
+    let im=merge({},linked["image"]);let pool=linked["pool"];
+    put(im,"byte_ops",fp_select(linked["program"],unit));
+    if mode=="tool" && get(unit,"integrated_frame",false) && !system1["driver"] && !system1["dbtest"] {
+        put(im,"integer_loops",true);
+    }
+    let build=if sysv { sy_elf(im,pool,unit,system1) } else { sy_pe(im,pool,unit,system1) };
+    let metadata=build[1];put(metadata,"mode",mode);put(metadata,"operations",ops);
+    put(metadata,"before_link",linked["before_link"]);
+    let files1=zip_licenses();
+    put(files1,"project.json",dump(metadata)+"\n");
+    put(files1,zip_exec_name(sysv),build[0]);
+    return [files1,metadata];
+}
+fn sy_select(mode,args,sysv) {
+    let dir1=null;let rest=args;
+    if size(rest)>=3 && rest[-2]=="--values" {
+        dir1=scan_local(rest[-1]);rest=slice(rest,0,-2);
+    }
+    require(size(rest)>0,"compile: expected source");
+    let program=null;let ops=0;
+    if mode=="tool" { program=native_inputs(rest); }
+    else {
+        require(mode=="mock" && size(rest)==1,"compile TARGET mock PROJECT");
+        let project=compile_folder(rest[0]);ops=size(project["entries"]);program=mock_program(project)[1];
+    }
+    return sy_render(program,mode,ops,sysv,bo_values(sysv,dir1,mode=="tool"));
+}
+fn sy_command(args) {
+    require(size(args)>=6 && has(["win64","linux64"],args[1]) && has(["tool","mock"],args[2]) &&
+        has(["--out","--compare"],args[-2]),
+        "compile win64|linux64 tool SOURCES... | tool --source-dir DIR | mock PROJECT [--values DIR] --out NEW_DIR | --compare DIR");
+    let compare=args[-2]=="--compare";let dest=scan_local(args[-1]);
+    require(size(dest)>0 && (compare || !exists(dest)),"compile: expected new output folder");
+    let result=sy_select(args[2],slice(args,3,-2),args[1]=="linux64");let products=result[0];let info=result[1];
+    if !compare {
+        mkdir(dest);for name in sorted(keys(products)) { write(dest+"/"+name,products[name]); }
+    }
+    native_compare(products,dest);put(info,"compared",compare);put(info,"matched",true);
+    print(dump(info));return 0;
+}

@@ -1,0 +1,213 @@
+// Individual-operation commands for the original Bled CLI paths in
+// bled/cli.py (08be9c29). They share the service compiler's validations.
+// Only fresh output directories are accepted. Never execute a generator.
+fn op_json(path) {
+    require(back(path,".json"),"expected JSON file");
+    return sv_json(path,33554432);
+}
+fn op_inputs() {
+    return {"cs":json(asset("contract"),"contract schema"),"fs":json(asset("flow"),"flow schema"),
+        "common":json(asset("common"),"common")};
+}
+fn op_check(args) {
+    let contract1=args[0]=="contract";
+    if contract1 && size(args)>3 && args[1]=="check" {
+        if args[3]=="--lang" { return lng_check(args); }
+        return cr_check(args);
+    }
+    require(size(args)==(if contract1 { 3 } else { 4 }) && args[1]=="check",
+        "contract check CONTRACT.json | flow check CONTRACT.json FLOW.json");
+    let spec=op_inputs();let c=sp_input(args[2],"contract");let info={};
+    if contract1 {
+        cr_validate(spec,c);
+    } else {
+        let f=sp_input(args[3],"flow");
+        unit_validate(c,f,spec["common"],spec["cs"],spec["fs"],null);
+        put(info,"procedures",size(f["procs"]));
+    }
+    print(dump(merge(info,{"format":"bled.operation.check/1","kind":args[0],"id":c["id"],"rev":c["rev"],
+        "expressions":size(c["exprs"]),"valid":true,"approved":false})));return 0;
+}
+fn op_prepare(c,f,id,lib,spec) {
+    let common=spec["common"];
+    let n=unit_validate(c,f,common,spec["cs"],spec["fs"],id);
+    return unit_emit(c,f,n,lib,common);
+}
+fn op_numbers(item) {
+    // json.dumps(default_exprno(c)) retains the declaration order.
+    let rows=[];
+    for expr in item["contract"]["exprs"] {
+        let key=expr["key"];push(rows,quote(key)+": "+text(item["numbers"][key]));
+    }
+    return "{"+join(rows,", ")+"}";
+}
+fn op_files(items,lib) {
+    let result={"lib.names.json":st_json(lib["names"])};let mids={};let routes={};
+    let length=size(result["lib.names.json"]);
+    for item in items {
+        let name=bl_ident(item["id"],"emit: ");let raw=item["raw"];let input=item["contract"]["trigger"];
+        let mid=text(item["image"]["mid"]);let route=input["method"]+" "+input["path"];
+        require(!has(mids,mid) && !has(routes,route),"emit: duplicate operation number or route");
+        put(mids,mid,true);put(routes,route,true);
+        let expression=op_numbers(item);require(json(expression,"exprno")==item["numbers"],"emit: number round trip");
+        length=length+size(raw)+size(expression);require(length<=33554432,"emit: output limit 32 MiB");
+        put(result,name+".mouth.blex",raw);put(result,name+".exprno.json",expression);
+    }
+    require(size(result)==size(items)*2+1 && size(items)>0,"emit: unexpected file count");return result;
+}
+fn op_validate_files(dir1,data,strict) {
+    require(pathpart(dir1,"kind")=="directory","emit: expected local directory");
+    if strict { require(files(dir1)==sorted(keys(data)),"emit: output names differ"); }
+    for name in sorted(keys(data)) {
+        let path=dir1+"/"+name;
+        require(pathpart(path,"kind")=="file" && pathpart(path,"length")==size(data[name]),
+            "emit: missing, linked or different size "+name);
+        compare_blob(path,data[name]);
+    }
+}
+fn op_emit(args) {
+    let compat=size(args)==6 && args[1]=="--all" && args[3]=="--out" && args[5]=="--legacy-output";
+    if compat { args=slice(args,0,5); }
+    require((size(args)==3 || size(args)==5) && (size(args)==3 || has(["--compare","--out"],args[3])),
+        "emit CONTRACT.json FLOW.json | emit --all DIR [--out NEW_DIR [--legacy-output] | --compare DIR]");
+    let make=size(args)==3 || args[3]=="--out";let out=scan_local(get(args,4,"mouth_out"));
+    let reuse=compat && pathpart(out,"kind")=="directory";
+    if reuse { require(files(out)==[],"emit: empty output directory required"); }
+    else if make { require(!exists(out) && pathpart(out,"kind")=="unknown","emit: output exists"); }
+    let items=[];let spec=op_inputs();let lib=library();
+    if args[1]=="--all" {
+        let root=scan_local(args[2]);
+        if back(root,".bled") && pathpart(root,"kind")=="file" {
+            let p=compile_folder(root);items=p["entries"];
+        } else {
+            require(pathpart(root,"kind")=="directory","emit: expected directory or service");
+            for name in units(root) {
+                let base1=root+"/"+name;
+                require(pathpart(base1+".flow.json","kind")=="file","emit: no "+name+".flow.json next to "+(if compat { "it" } else { "the contract" }));
+                let row=op_prepare(op_json(base1+".contract.json"),op_json(base1+".flow.json"),name,lib,spec);
+                if exists(base1+".exprno.json") {
+                    require(op_json(base1+".exprno.json")==row["numbers"],"S40 expression number mismatch: "+name);
+                }
+                push(items,row);
+            }
+        }
+    } else { push(items,op_prepare(sp_input(args[1],"contract"),sp_input(args[2],"flow"),null,lib,spec)); }
+    let data=op_files(items,lib);
+    if make {
+        if reuse {
+            require(scan_local(out)==out && pathpart(out,"kind")=="directory" && files(out)==[],
+                "emit: output changed during compilation");
+        } else { mkdir(out); }
+        for name in sorted(keys(data)) { write(out+"/"+name,data[name]); }
+    }
+    op_validate_files(out,data,true);
+    if compat { print("emitted "+text(size(items))+" mouth(s)");return 0; }
+    print(dump({"format":"bled.emit/1","operations":size(items),"files":size(data),"created":make,
+        "verified":true,"approved":false,"ids":column(items,"id")}));return 0;
+}
+fn op_conform_names(given,lib) {
+    require(given==lib["names"],"conform: library names differ");
+}
+fn op_conform(args) {
+    require(size(args)>=4,"conform CONTRACT.json FLOW.json MOUTH.blex --names NAMES.json --exprno NUMBERS.json");
+    let opts=cli_options(slice(args,4,size(args)),{"--names":"one","--exprno":"one","--verbose":"flag",
+        "--diagnose":"flag","--lang":"maybe"});
+    let advice=has(opts,"--diagnose");let lang=cli_language(opts);
+    require(advice || !has(opts,"--lang"),"conform: use --lang with --diagnose");
+    let spec=op_inputs();let c=sp_input(args[1],"contract");let f=sp_input(args[2],"flow");let lib=library();
+    let row=null;
+    if advice {
+        let trial=attempt op_prepare(c,f,null,lib,spec);
+        if !trial["ok"] {
+            if front(trial["error"],"F20 unknown expression ") { print(coa_expression(lang));return 1; }
+            fail(trial["error"]);
+        }
+        row=trial["value"];
+    } else { row=op_prepare(c,f,null,lib,spec); }
+    let nums=row["numbers"];
+    op_conform_names(op_json(opts["--names"]),lib);
+    require(iu_equal(sp_numbers(sp_input(opts["--exprno"],"numbers")),nums),"S40 expression number mismatch: "+row["id"]);
+    require(back(args[3],".blex"),"conform: expected .blex");
+    let raw=sv_path(args[3],82936);let image1=verify_image(raw,lib);
+    let scores=null;
+    if advice {
+        scores=walk_probe(c,f,image1,lib,spec["common"],nums);
+        if has(scores,"difference") {
+            print(coa_message(scores["difference"],lang,has(opts,"--verbose")));return 1;
+        }
+    } else { scores=walk_compare(c,f,image1,lib,spec["common"],nums); }
+    require(raw==row["raw"],"conform: binary differs from re-emission");
+    let separate=pp_compare(c,f,image1,lib,spec["common"],nums);
+    let report={"format":"bled.conform/1","id":row["id"],"paths":separate["paths"],
+        "expanded_paths":scores["paths"],"procedure_count":size(separate["procedures"]),
+        "re_emitted":true,"approved":false,"sha256":fingerprint(raw)};
+    if has(opts,"--verbose") {
+        put(report,"coverage",scores);put(report,"local_paths",separate);put(report,"image",summary(image1));
+    }
+    print(dump(report));return 0;
+}
+// Check the complete flat layout, including expressions, name table,
+// compiled bodies, shared library, and all five service figures. We never
+// reuse an earlier decision or write STORE.json.
+fn op_claim(claims,c) {
+    if kind(c)=="map" && kind(get(c,"id",null))=="str" {
+        require(!has(claims,c["id"]),"chain: not one-to-one: duplicate contract id");
+        put(claims,c["id"],true);
+    }
+}
+fn op_library_match(bytes1,lib) {
+    require(bytes1==lib["binary"],"chain: library differs from the one built from this package's source");
+}
+fn op_chain(args) {
+    require(size(args)>=3 && args[1]=="build","chain build SOURCE_DIR [--emitted DIR] [--figures DIR] [--lib FILE] --out NEW_DIR | --compare DIR");
+    let spec={"--emitted":"maybe","--figures":"maybe","--lib":"maybe","--out":"maybe","--compare":"maybe",
+        "--since":"maybe","--verbose":"flag"};
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    if !has(opts,"--out") && !has(opts,"--compare") { put(opts,"--out","store"); }
+    let make=has(opts,"--out");
+    require(make!=has(opts,"--compare"),"chain: choose --out or --compare");
+    let out=scan_local(get(opts,"--compare",get(opts,"--out","")));
+    if make { require(!exists(out) && pathpart(out,"kind")=="unknown","chain: output exists"); }
+    let root=scan_local(args[2]);let supplied=scan_local(get(opts,"--emitted",root));
+    let diagrams=scan_local(get(opts,"--figures",root+"/figures"));
+    require(pathpart(root,"kind")=="directory" && pathpart(supplied,"kind")=="directory","chain: linked or missing directory");
+    require(pathpart(diagrams,"kind")=="directory","chain: whole figures absent: missing or linked figure directory");
+    let figs={};let world=sv_path(diagrams+"/world.json",33554432);
+    put(figs,"world",json(world,"world"));
+    for k in ["org","relation","correlation","dependency"] { put(figs,k,op_json(diagrams+"/"+k+".json")); }
+    let docs={};let names=units(root);let claims={};
+    for name in names {
+        let base1=root+"/"+name;let no=op_json(supplied+"/"+name+".exprno.json");
+        require(kind(no)=="map","chain: expression number map expected");
+        if exists(base1+".exprno.json") {
+            require(op_json(base1+".exprno.json")==no,"chain: conflicting expression numbers");
+        }
+        let c=op_json(base1+".contract.json");
+        op_claim(claims,c);
+        put(docs,name,{"contract":c,"flow":op_json(base1+".flow.json"),"numbers":no});
+    }
+    let p=compile_source(root,{"units":docs,"figures":figs});put(p,"world_bytes",world);
+    let lib=p["library"];
+    if has(opts,"--lib") { op_library_match(sv_path(opts["--lib"],82936),lib); }
+    let data=op_files(p["entries"],lib);
+    for name in files(supplied) {
+        if back(name,".mouth.blex") || back(name,".exprno.json") {
+            require(has(data,name),"chain: orphan emitted file "+name);
+        }
+    }
+    op_validate_files(supplied,data,root!=supplied);
+    let full=st_generate(root,p,false);
+    let report={"format":"bled.chain.build/1","created":make,"operations":size(names),
+        "compared_emitted":size(data),"files_checked":size(full),"external_lib_compared":has(opts,"--lib"),
+        "approved":false,"signed":false,"checker_run":false,"reused":0};
+    if has(opts,"--since") { put(report,"since",cd_compare(opts["--since"],full["store.pack.json"])); }
+    if has(opts,"--verbose") {
+        let audit=[];for e in p["entries"] {
+            push(audit,{"id":e["id"],"paths":e["paths"]["paths"],"sha256":fingerprint(e["raw"])});
+        }
+        put(report,"detail",audit);
+    }
+    if make { st_write(out,full); }
+    st_check(out,full,true);
+    print(dump(report));return 0;
+}

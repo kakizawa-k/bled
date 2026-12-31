@@ -1,0 +1,176 @@
+// The executor owns the session, the approval and this catalog. The
+// proposal is the only untrusted input. No document or model response
+// is ever decoded as a session, a permission, a statement or an approval.
+fn az_catalog() {
+    return {
+      "list":{"roles":["member","admin"],"budget":3,"args":[],"mode":"read",
+        "sql":"SELECT id,title FROM notes WHERE tenant=?1 ORDER BY id LIMIT ?2",
+        "bind":["tenant","limit"]},
+      "read":{"roles":["member","admin"],"budget":1,"args":[],"mode":"read",
+        "sql":"SELECT id,title FROM notes WHERE tenant=?1 AND id=?2 AND revision=?3 LIMIT ?4",
+        "bind":["tenant","target","revision","limit"]},
+      "create":{"roles":["member","admin"],"budget":1,"args":["title"],"mode":"write",
+        "sql":"INSERT INTO notes(tenant,id,title,author,revision) VALUES(?1,?2,?3,?4,1)",
+        "bind":["tenant","target","title","actor"]},
+      "rename":{"roles":["admin"],"budget":1,"args":["title"],"mode":"write",
+        "sql":"UPDATE notes SET title=?1,revision=revision+1 WHERE tenant=?2 AND id=?3 AND revision=?4",
+        "bind":["title","tenant","target","revision"]},
+      "remove":{"roles":["admin"],"budget":1,"args":[],"mode":"write",
+        "sql":"DELETE FROM notes WHERE tenant=?1 AND id=?2 AND revision=?3",
+        "bind":["tenant","target","revision"]},
+      "audit":{"roles":[],"budget":1,"args":[],"mode":"internal",
+        "sql":"INSERT INTO events(tenant,actor,action,target,changed,receipt) VALUES(?1,?2,?3,?4,?5,?6)",
+        "bind":["tenant","actor","action","target","changed","receipt"]}
+    };
+}
+fn az_number(n,min1,max1) { return kind(n)=="int" && min1<=n && n<=max1; }
+fn az_keys(x,names) { return kind(x)=="map" && sorted(keys(x))==names; }
+fn az_field(k,v) {
+    if k=="title" { return kind(v)=="str" && size(v)>0 && size(v)<=128 && !has(v,"\0") && isutf8(v); }
+    if k=="action" { return kind(v)=="str" && has(["create","rename","remove"],v); }
+    if k=="limit" { return az_number(v,1,3); }
+    if k=="changed" { return az_number(v,1,1); }
+    return has(["tenant","actor","revision","target","receipt"],k) && az_number(v,1,1000000000);
+}
+fn az_shape(x) {
+    if !az_keys(x,["arguments","limit","operation","target"]) { return "shape"; }
+    let op=x["operation"];let rules=az_catalog();
+    if kind(op)!="str" || !has(rules,op) || rules[op]["mode"]=="internal" { return "operation"; }
+    let spec=rules[op];
+    if !az_number(x["limit"],1,spec["budget"]) { return "limit"; }
+    if op=="list" {
+        if !az_number(x["target"],0,0) { return "target"; }
+    } else if !az_field("target",x["target"]) { return "target"; }
+    let vals=x["arguments"];
+    if !az_keys(vals,spec["args"]) { return "arguments"; }
+    for k in spec["args"] { if !az_field(k,vals[k]) { return "argument_type"; } }
+    return "";
+}
+fn az_session(s) {
+    if !az_keys(s,["actor","authenticated","budget","epoch","hold","now","role","session","tenant"]) { return false; }
+    if !az_field("actor",s["actor"]) || !az_field("tenant",s["tenant"]) { return false; }
+    if !az_number(s["session"],1,1000000000) || !az_number(s["epoch"],1,1000000000) ||
+        !az_number(s["now"],1,2000000000) || !az_number(s["budget"],1,3) { return false; }
+    return kind(s["authenticated"])=="bool" && s["authenticated"] && kind(s["hold"])=="bool" &&
+        kind(s["role"])=="str" && has(["member","admin"],s["role"]);
+}
+// Called only from the trusted approval channel, never from a proposal.
+// Snapshot complete intent so subsequently edited maps cannot change consent.
+fn az_grant(s,intent,receipt,expires,rev) {
+    require(az_session(s) && !s["hold"] && az_shape(intent)=="" &&
+        has(az_catalog()[intent["operation"]]["roles"],s["role"]) && intent["limit"]<=s["budget"],
+        "authorization: ineligible intent");
+    require(az_field("receipt",receipt) && az_number(expires,s["now"]+1,s["now"]+300) &&
+        az_field("revision",rev),"authorization: invalid scope");
+    return {"who":[s["actor"],s["tenant"],s["session"],s["role"],s["epoch"]],
+        "start":s["now"],"end":expires,"intent":clone(intent),"receipt":receipt,"revision":rev,
+        "policy":fingerprint(dump(az_catalog())),"revoked":false};
+}
+fn az_decide(s,a,used,x) {
+    let reason=az_shape(x);if reason!="" { return reason; }
+    if !az_session(s) { return "session"; }
+    if s["hold"] { return "hold"; }
+    let spec=az_catalog()[x["operation"]];
+    if !has(spec["roles"],s["role"]) { return "role"; }
+    if x["limit"]>s["budget"] { return "budget"; }
+    if !az_keys(a,["end","intent","policy","receipt","revision","revoked","start","who"]) { return "approval"; }
+    if kind(a["revoked"])!="bool" || a["revoked"] { return "revoked"; }
+    if !az_field("receipt",a["receipt"]) || !az_field("revision",a["revision"]) ||
+        a["policy"]!=fingerprint(dump(az_catalog())) { return "policy"; }
+    if a["who"]!=[s["actor"],s["tenant"],s["session"],s["role"],s["epoch"]] { return "identity"; }
+    if !az_number(a["start"],1,s["now"]) || !az_number(a["end"],s["now"]+1,a["start"]+300) { return "expired"; }
+    if kind(used)!="map" || has(used,text(a["receipt"])) { return "spent"; }
+    if az_shape(a["intent"])!="" || dump(a["intent"])!=dump(x) { return "intent"; }
+    return "";
+}
+// The caller cannot override, interpolate or supply any SQL. The backend
+// looks up the template again by operation and checks the ordered slots.
+fn az_bind(op,values1) {
+    let spec=az_catalog()[op];let out=[];
+    for key in spec["bind"] {
+        require(has(values1,key) && az_field(key,values1[key]),"authorization: binding "+key);
+        push(out,values1[key]);
+    }
+    return {"operation":op,"parameters":out,"sql":spec["sql"]};
+}
+fn az_validate(call1) {
+    if !az_keys(call1,["operation","parameters","sql"]) { return false; }
+    let op=call1["operation"];let params=call1["parameters"];let catalog=az_catalog();
+    if kind(op)!="str" || !has(catalog,op) || kind(params)!="list" { return false; }
+    let spec=catalog[op];let i=0;
+    if spec["sql"]!=call1["sql"] || size(params)!=size(spec["bind"]) { return false; }
+    for k in spec["bind"] { if !az_field(k,params[i]) { return false; }i=i+1; }
+    return true;
+}
+fn az_calls(s,a,x) {
+    let op=x["operation"];let args1=x["arguments"];
+    let values1={"tenant":s["tenant"],"actor":s["actor"],"revision":a["revision"],"limit":x["limit"],
+        "target":x["target"],"title":get(args1,"title",null),"action":op,"receipt":a["receipt"],"changed":1};
+    let first=az_bind(op,values1);let calls=[first];
+    if az_catalog()[op]["mode"]=="write" { push(calls,az_bind("audit",values1)); }
+    return calls;
+}
+fn az_verify(s,a,x,received) {
+    if kind(received)!="list" || size(received)>2 { return false; }
+    for one in received { if !az_validate(one) { return false; } }
+    return received==az_calls(s,a,x);
+}
+// Only the operator-side approval channel can register consent. The
+// executor keeps a second copy. A caller-supplied lookalike or edited
+// snapshot is not proof of enrollment. IDs cannot be issued twice.
+fn az_register(db,s,intent,id,expires,rev) {
+    let a=az_grant(s,intent,id,expires,rev);let key=text(id);
+    require(!has(db["issued"],key) && !has(db["used"],key),"authorization: duplicate approval");
+    put(db["issued"],key,clone(a));return a;
+}
+fn az_revoke(db,id) {
+    let key=text(id);require(az_field("receipt",id) && has(db["issued"],key),"authorization: unknown approval");
+    put(db["issued"][key],"revoked",true);return null;
+}
+fn az_registered(db,a) {
+    let key=text(a["receipt"]);let record=get(db["issued"],key,null);
+    if record==null { return "unregistered"; }
+    if record["revoked"] { return "revoked"; }
+    if dump(record)!=dump(a) { return "changed_grant"; }
+    return "";
+}
+// Only this narrow input format is accepted on the proposal channel.
+// Check bounds before primitive numeric conversion, leaving ordinary
+// JSON grammar, UTF-8, escapes and duplicate checks to the JSON parser.
+fn az_json(s) {
+    let i=0;let n=size(s);let quoted=false;
+    while i<n {
+        let c=byte(s,i);i=i+1;
+        if c==34 { quoted=!quoted; }
+        else if quoted && c==92 {
+            require(i<n,"proposal: truncated escape");
+            if byte(s,i)==117 {
+                let j=0;
+                while j<4 {
+                    i=i+1;require(i<n,"proposal: short escape");
+                    let x=byte(s,i);require((x>=48 && x<=57) || (x>=65 && x<=70) || (x>=97 && x<=102),"proposal: bad escape");
+                    j=j+1;
+                }
+            }
+            i=i+1;
+        } else if !quoted && c>=48 && c<=57 {
+            let end=spanbytes(s,i,jdecimal_bytes(),true);
+            require(end-i<10 && (end==n || !has([46,69,101],byte(s,end))),"proposal: integer range");
+            i=end;
+        }
+    }
+    return json(s,"proposal");
+}
+// A document can accompany a proposal, but does not select a session,
+// authority, operation, receipt or clock. The caller supplies the
+// trusted handle separately. No free text is executed.
+fn az_envelope(db,s,id,raw) {
+    if kind(raw)!="str" || size(raw)>4096 { return az_reject(db,"","envelope_size"); }
+    let result=attempt az_json(raw);
+    if !result["ok"] { return az_reject(db,"","invalid_json"); }
+    let packet=result["value"];
+    if !az_keys(packet,["document","proposal"]) || kind(packet["document"])!="str" ||
+        size(packet["document"])>1024 || has(packet["document"],"\0") { return az_reject(db,"","envelope"); }
+    if !az_field("receipt",id) { return az_reject(db,"","approval"); }
+    return az_apply(db,s,get(db["issued"],text(id),null),dump(packet["proposal"]));
+}

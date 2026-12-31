@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Bled</title>
+<style>
+:root{color-scheme:light;--paper:#f5f5f1;--ink:#1e2526;--muted:#586260;--line:#d6d9d4;--red:#c42b16;--ok:#137053;--mono:"Cascadia Mono",Consolas,"SFMono-Regular",ui-monospace,monospace;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:var(--paper);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body,h1,h2,p,dl,dd,pre{margin:0}button,input{color:inherit;font:inherit}button,summary{cursor:pointer}button{border:0;background:none;padding:0}button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #4489cd;outline-offset:3px}
+body{min-width:275px}.wrap{width:min(1084px,90vw);margin:auto}
+header,.identity,.switch,.headline,.slab-head,.commands,.meta,.row,.stat,.tools,.progress,.signature{display:flex;align-items:center}
+header,.headline,.slab-head,.commands,.row,.stat,.progress,.signature{justify-content:space-between;gap:12px}
+header{height:78px;border-bottom:1px solid var(--line)}
+.identity{gap:10px;line-height:1}.identity svg{width:27px;height:29px;color:var(--red)}.identity b{font-family:var(--mono);font-weight:700;font-size:26px;letter-spacing:-1.5px}.identity span{margin-left:10px;padding-left:20px;border-left:1px solid #b9bfbd;font:13px var(--mono);color:var(--muted)}
+.switch{border:1px solid var(--line);padding:3px;border-radius:7px;font:600 12px/1.2 var(--mono);gap:3px}.switch button{min-width:37px;min-height:28px;border-radius:4px;padding:6px 9px;color:var(--muted)}.switch button[aria-pressed="true"]{background:var(--ink);color:white}.switch button:not([aria-pressed="true"]):hover{background:#e4e6e3;color:var(--ink)}
+.headline{margin:48px 0 26px;align-items:flex-end}.title{min-width:0}.eyebrow,dt,.tag{font:600 12px/1.4 var(--mono);letter-spacing:.06em;color:var(--muted)}.eyebrow{color:var(--red);margin-bottom:10px}
+h1{font:600 clamp(32px,4.1vw,48px)/1.12 var(--mono);letter-spacing:-.045em;overflow-wrap:anywhere}h1::after{content:"()";color:#858f8c;font-weight:400}
+.signature{gap:10px;color:var(--muted);font:14px var(--mono);flex:none;padding-bottom:4px}.signature i{font-style:normal;font-size:21px;color:var(--red)}
+main{background:white;border:1px solid #ced3ce;box-shadow:0 3px 9px #2a363c05;border-radius:12px;overflow:hidden}
+.columns{display:grid;grid-template-columns:1fr 1fr}.slab{min-width:0;padding:28px 34px 32px;display:flex;flex-direction:column}.slab+.slab{border-left:1px solid var(--line);background:#fafbf9}
+.slab-head{min-height:37px;margin-bottom:23px}h2{font-size:20px;font-weight:650;letter-spacing:-.02em}
+.tag{font-size:11px;border:1px solid var(--line);padding:4px 8px;border-radius:4px}
+.row{min-height:68px;font:15px var(--mono)}.row>span{overflow-wrap:anywhere;min-width:0;max-width:48%;line-height:1.24}
+input{width:min(53%,220px);min-width:0;font:500 21px var(--mono);text-align:right;border:1px solid #c2cac7;background:#fff;border-radius:6px;padding:10px 13px;box-shadow:0 2px 3px #36424507 inset}
+input:hover{border-color:#899691}input[aria-invalid="true"]{border-color:var(--red);background:#fff5f2}
+.output .row{border-bottom:1px solid var(--line);gap:6px}.output .row>span{color:#4a5552;max-width:45%}
+output{font:600 clamp(22px,2vw,27px)/1.15 var(--mono);letter-spacing:-.035em;overflow-wrap:anywhere;text-align:right}
+#fields,#answers{margin-bottom:24px}.commands,.stat{margin-top:auto;min-height:46px}
+.commands{justify-content:flex-start;gap:24px}.run{display:flex;align-items:center;justify-content:space-between;gap:30px;background:var(--red);color:#fff;font-weight:600;font-size:15px;padding:0 18px;min-height:46px;border-radius:6px;min-width:153px;transition:background .14s}.run:hover{background:#9f210e}.run:active{transform:translateY(1px)}.run:disabled{opacity:.5;cursor:default}
+.reset{padding:9px 2px;color:#505b58;font-size:14px;font-weight:500}.reset:hover{color:var(--red);text-decoration:underline}
+.stat{font-size:14px}.state{display:flex;align-items:baseline;gap:9px;font-weight:600}.state::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+[data-state=ok] .state{color:var(--ok)}[data-state=error] .state{color:var(--red)}[data-state=dirty] .state{color:#805104}
+#stop{color:var(--muted);font:13px var(--mono);white-space:nowrap}
+.meter{padding:19px 34px;background:#fbfcfa;border-top:1px solid var(--line)}.progress{font-size:13px;font-weight:500;gap:24px}.track{height:6px;border-radius:4px;flex:1;overflow:hidden;background:#e5e9e5}.track i{display:block;height:100%;background:var(--ok);transition:width .25s ease-out;width:0}.meter[data-failed="true"] i{background:var(--red)}
+#counter{font:13px var(--mono);color:var(--muted)}#used{color:var(--ink)}
+.hint{color:var(--muted);font-size:13px;margin:18px 0 29px;line-height:1.7}.empty{font-size:14px;color:var(--muted)}
+details{color:var(--muted);border-top:1px solid var(--line);padding:15px 0;font-size:13px}summary{width:fit-content}summary:hover{color:var(--ink)}details+details{margin-bottom:48px}dl{display:grid;grid-template-columns:max-content auto;gap:8px 14px;padding:22px 0 10px}dd{font:13px/1.5 var(--mono);overflow-wrap:anywhere}
+pre{font:12px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;max-height:44vh;overflow:auto;color:var(--ink);background:white;border:1px solid var(--line);padding:20px;margin:16px 0}
+noscript{display:block;color:var(--red)}
+@media(max-width:880px){.slab{padding:22px}.meter{padding:16px 22px}.row{font-size:14px}.row>span{max-width:42%}input{padding:10px 8px;font-size:18px}output{font-size:21px}}
+@media(max-width:720px){.wrap{width:min(92%,540px)}header{height:61px}.identity{gap:7px}.identity b{font-size:23px}.identity span{font-size:11px;padding-left:12px;margin-left:5px}.identity svg{width:22px}.headline{margin:29px 0 20px;align-items:flex-start;flex-direction:column;gap:8px}.eyebrow{margin-bottom:5px}.signature{font-size:12px;padding:0;gap:7px}.signature i{font-size:16px}.columns{display:block}.slab{padding:20px}.slab+.slab{border:0;border-top:1px solid var(--line)}.slab-head{margin-bottom:9px;min-height:34px}h2{font-size:18px}.row{min-height:53px}.output .row{min-height:46px}input{font-size:18px;padding:8px}#fields,#answers{margin-bottom:15px}.run{min-height:43px;min-width:139px;gap:19px}.stat{min-height:26px}.meter{padding:14px 20px}.progress{gap:12px;flex-wrap:wrap}.track{order:3;flex:1 0 100%}.hint{margin-top:14px}dl{grid-template-columns:1fr}dd{margin-bottom:8px}}
+@media(max-width:345px){.identity span{display:none}.commands{gap:15px}.slab{padding:15px}.row{font-size:13px}input{width:60%;font-size:16px}output{font-size:18px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body><div class="wrap">
+<header>
+<div class="identity"><svg viewBox="0 0 28 30" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h16a8 8 0 0 1 5 14 8 8 0 0 1-5 14H1zm7 6v5h9a2.5 2.5 0 0 0 0-5zm0 11v5h9a2.5 2.5 0 0 0 0-5z"/></svg><b>Bled</b><span>WebAssembly</span></div>
+<div class="switch" role="group" aria-label="Language"><button type="button" id="ja" lang="ja" aria-pressed="true">日本語</button><button type="button" id="en" lang="en" aria-pressed="false">EN</button></div>
+</header>
+<div class="headline"><div class="title"><p class="eyebrow">BLED / WASM32</p><h1 id="name">…</h1></div>
+<div class="signature"><span id="sigleft"></span><i aria-hidden="true">→</i><span id="sigright"></span></div></div>
+<noscript>このファイルの実行には JavaScript と WebAssembly が必要です。 This file requires JavaScript and WebAssembly.</noscript>
+<main>
+<div class="columns">
+<form class="slab" id="form" autocomplete="off" novalidate>
+<div class="slab-head"><h2 data-t="input"></h2><span class="tag">U32</span></div>
+<div id="fields"></div>
+<div class="commands"><button class="run" id="run" type="submit" disabled><span data-t="run"></span><svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12M9 3l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><button class="reset" id="reset" type="button" data-t="reset"></button></div>
+</form>
+<section class="slab output" aria-live="polite" aria-atomic="true" id="output">
+<div class="slab-head"><h2 data-t="output"></h2><div class="switch" role="group" aria-label="Radix"><button id="dec" aria-pressed="true">DEC</button><button id="hex" aria-pressed="false">HEX</button></div></div>
+<div id="answers"></div>
+<div class="stat"><span class="state" id="status"></span><span id="stop"></span></div>
+</section></div>
+<div class="meter" id="meter"><div class="progress"><span data-t="count"></span><div class="track" aria-hidden="true"><i id="bar"></i></div><span id="counter"><b id="used">—</b> / <span id="budget"></span></span></div></div>
+</main>
+<p class="hint" data-t="hint" id="hint"></p>
+<details><summary data-t="detail"></summary><dl><dt>Export</dt><dd id="symbol"></dd><dt>Wasm</dt><dd id="bytes"></dd><dt>SHA-256</dt><dd id="digest"></dd><dt>Source SHA-256</dt><dd id="source"></dd><dt>JSON</dt><dd id="json"></dd></dl></details>
+<details><summary data-t="notices"></summary><pre tabindex="0">@@NOTICES@@</pre></details>
+</div>
+<script>
+'use strict';
+const spec=@@META@@;
+const encoded="@@MODULE@@";
+const dict={
+ ja:{input:'入力',output:'計算結果',run:'計算する',reset:'初期値に戻す',count:'消費した命令数',detail:'実行情報と JSON',notices:'ライセンスと変更表示',
+ hint:'0 から 4,294,967,295 までの整数を半角で入力してください。桁あふれ時は下位32ビットだけが残ります。処理はこの端末内で完結します。',
+ ok:'正常終了',dirty:'入力が変わりました',invalid:'指定範囲の整数を入力してください。先頭の余分な0は省きます。',unavailable:'このブラウザーでは実行できません',abort:'処理を中断しました',
+ 101:'命令数の上限に達しました',106:'0 で割る演算がありました',120:'上限の設定を確認してください',nil:'引数はありません',none:'戻り値はありません'},
+ en:{input:'Inputs',output:'Results',run:'Run',reset:'Reset inputs',count:'Instructions used',detail:'Module details and JSON',notices:'Licenses and notices',
+ hint:'Enter whole numbers from 0 to 4,294,967,295. Arithmetic wraps at 32 bits. All computation runs locally on this device.',
+ ok:'Completed',dirty:'Inputs changed',invalid:'Use an integer in range without leading zeros',unavailable:'This browser could not load the module',abort:'Execution stopped',
+ 101:'Instruction limit reached',106:'Division by zero',120:'Invalid instruction limit',nil:'This function takes no arguments',none:'This function has no return values'}
+};
+const el=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('en-US');
+const fields=[],answers=[];
+let go=null,lang='ja',radix=10,state='unavailable',last=null;
+function line(parent,name,id,isField){
+ const row=document.createElement(isField?'label':'div');
+ row.className='row';
+ const caption=document.createElement('span');caption.textContent=name;
+ const value=document.createElement(isField?'input':'output');value.id=id;
+ if(isField){value.type='text';value.inputMode='numeric';value.autocomplete='off';value.spellcheck=false;value.setAttribute('aria-describedby','hint')}
+ else value.setAttribute('aria-label',name);
+ row.append(caption,value);parent.append(row);return value;
+}
+function empty(parent,k){const p=document.createElement('p');p.className='empty';p.dataset.t=k;el(parent).append(p)}
+for(let i=0;i<spec.inputs;i++)fields.push(line(el('fields'),spec.parameter_names[i],'v'+i,true));
+for(let i=0;i<spec.outputs;i++)answers.push(line(el('answers'),spec.result_names[i],'a'+i,false));
+if(!fields.length)empty('fields','nil');
+if(!answers.length)empty('answers','none');
+el('name').textContent=spec.function;document.title=spec.function+' · Bled';
+el('sigleft').textContent=spec.inputs+' × u32';el('sigright').textContent=spec.outputs+' × u32';
+el('budget').textContent=fmt(spec.fuel);
+el('symbol').textContent=spec.symbol;el('bytes').textContent=fmt(spec.object_bytes)+' bytes';
+el('digest').textContent=spec.object_sha256;el('source').textContent=spec.source_sha256;
+function draw(){
+ for(let i=0;i<answers.length;i++){
+  const n=last?.values[i];
+  answers[i].textContent=n===undefined?'—':radix===16?'0x'+n.toString(16).toUpperCase().padStart(8,'0'):String(n);
+ }
+ el('status').textContent=dict[lang][state]||dict[lang].abort;
+ el('stop').textContent=last?'stop '+last.stop:'';
+ el('output').dataset.state=state==='ok'?'ok':state==='dirty'?'dirty':'error';
+ el('meter').dataset.failed=String(!!last?.stop);
+ el('used').textContent=last?fmt(last.fuel_used):'—';
+ el('bar').style.width=(last&&spec.fuel?100*last.fuel_used/spec.fuel:0)+'%';
+ el('bar').style.minWidth=last?.fuel_used?'3px':'0';
+ el('json').textContent=last?JSON.stringify(last):'—';
+ for(const k of ['hex','dec'])el(k).setAttribute('aria-pressed',String((k==='hex')===(radix===16)));
+}
+function language(k){
+ lang=k;document.documentElement.lang=k;
+ for(const e of document.querySelectorAll('[data-t]'))e.textContent=dict[k][e.dataset.t];
+ for(const l of ['ja','en'])el(l).setAttribute('aria-pressed',String(k===l));
+ draw();
+}
+function compute(){
+ last=null;
+ if(!go){state='unavailable';draw();return}
+ let first=null;
+ for(const field of fields){
+  const valid=/^(0|[1-9][0-9]{0,9})$/.test(field.value)&&Number(field.value)<=4294967295;
+  field.setAttribute('aria-invalid',String(!valid));
+  if(!valid&&!first)first=field;
+ }
+ if(first){state='invalid';first.focus();draw();return}
+ try{
+  const [stop,fuel_used,...values]=go(spec.fuel,...fields.map(f=>Number(f.value))).map(x=>x>>>0);
+  last={values:stop?[]:values,stop,fuel_used};
+  state=stop?String(stop):'ok';
+ }catch{state='abort'}
+ draw();
+}
+function reset(){
+ fields.forEach((f,i)=>{f.value=String(spec.example[i]);f.removeAttribute('aria-invalid')});
+ compute();
+}
+el('form').addEventListener('submit',e=>{e.preventDefault();compute()});
+el('form').addEventListener('input',e=>{e.target.removeAttribute('aria-invalid');state=go?'dirty':'unavailable';last=null;draw()});
+el('reset').onclick=reset;
+el('dec').onclick=()=>{radix=10;draw()};
+el('hex').onclick=()=>{radix=16;draw()};
+el('ja').onclick=()=>language('ja');
+el('en').onclick=()=>language('en');
+language('ja');
+async function start(){
+ try{
+  const raw=new Uint8Array(encoded.length/2);
+  for(let j=0;j<raw.length;j++)raw[j]=parseInt(encoded.slice(j*2,j*2+2),16);
+  const {instance}=await WebAssembly.instantiate(raw,{});
+  go=instance.exports[spec.symbol];
+  el('run').disabled=false;
+ }catch{go=null}
+ reset();
+}
+start();
+</script>
+</body>
+</html>

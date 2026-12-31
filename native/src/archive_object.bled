@@ -1,0 +1,78 @@
+// Restrict release metadata handling to the layouts built by Bled.
+// MSVC release builds can retain a CodeView S_OBJNAME record containing
+// an absolute build directory. Shorten just that label within the existing
+// frame. Preserve section positions, other symbols and all relocations.
+fn ar_debug(raw,at,n) {
+    require(at>=56 && n>=21 && at+n<=size(raw),"archive: debug range");
+    require(unpack(raw,at,4)==4 && unpack(raw,at+4,4)==241,"archive: unknown CodeView record");
+    let len=unpack(raw,at+8,4);
+    require(len>=9 && len<=n-12 && n-len-12<=3,"archive: debug subsection size");
+    let next=at+12;let finish=next+len;
+    let obj=null;let build=false;
+    while next<finish {
+        require(next+4<=finish,"archive: debug record header");
+        let end=next+2+unpack(raw,next,2);let type1=unpack(raw,next+2,2);
+        require(end>=next+4 && end<=finish,"archive: debug record size");
+        if type1==4353 {
+            require(obj==null && end>=next+10 && end-next<=4110 && raw[end-1]=="\0","archive: invalid object label");
+            obj=[next+8,end];
+        } else {
+            require(type1==4412 && !build && end>=next+27,"archive: unexpected debug information, use a release library");
+            build=true;
+        }
+        next=end;
+    }
+    require(obj!=null && build && slice(raw,finish,at+n)==zeros(at+n-finish),"archive: unsupported debug records");
+    let label="entry.obj\0";let span=obj[1]-obj[0];
+    require(span>=size(label),"archive: object label too short");
+    return slice(raw,at,obj[0])+label+zeros(span-size(label))+slice(raw,obj[1],at+n);
+}
+fn ar_coff(raw,adapter) {
+    require(size(raw)>=64,"archive: truncated COFF object");
+    let ext=front(raw,unhex("0000ffff02006486"));
+    let count=0;let base=0;let table=0;
+    if ext {
+        require(matchat(raw,12,unhex("c7a1bad1eebaa94baf20faf66aa4dcb8")) && slice(raw,28,44)==zeros(16),"archive: bad BigObj header");
+        count=unpack(raw,44,4);base=56;table=unpack(raw,48,4);
+    } else {
+        require(unpack(raw,0,2)==34404 && unpack(raw,16,2)==0,"archive: expected AMD64 COFF");
+        count=unpack(raw,2,2);base=20;table=unpack(raw,8,4);
+    }
+    let limit=base+40*count;
+    require(count>0 && count<=32768 && table>limit && table+4<=size(raw),"archive: section table");
+    let regions=[];let debug=null;let off=base;
+    while off<limit {
+        let section=slice(raw,off,off+8);let n=unpack(raw,off+16,4);
+        let at=unpack(raw,off+20,4);let fix=unpack(raw,off+24,4);let k=unpack(raw,off+32,2);
+        require(unpack(raw,off+28,4)==0 && unpack(raw,off+34,2)==0,"archive: line table");
+        if at>0 && n>0 {
+            require(at>=limit && at+n<=table,"archive: section range");push(regions,[at,at+n]);
+        }
+        if k>0 {
+            require(fix>=limit && fix+10*k<=table,"archive: relocation range");push(regions,[fix,fix+10*k]);
+        }
+        if front(section,".debug") {
+            require(section==".debug$S" && debug==null && adapter && k==0 && at>=limit &&
+                (unpack(raw,off+36,4)&536870912)==0,"archive: unsupported debug section");
+            debug=[at,n];
+        }
+        off=off+40;
+    }
+    if debug==null { return raw; }
+    let at=debug[0];let n=debug[1];let overlaps=0;
+    for region in regions {
+        if region[0]<at+n && region[1]>at { overlaps=overlaps+1; }
+    }
+    require(overlaps==1,"archive: overlapping debug section");
+    let result=slice(raw,0,at)+ar_debug(raw,at,n)+slice(raw,at+n,size(raw));
+    require(size(result)==size(raw),"archive: object size changed");
+    return result;
+}
+fn ar_object(raw,linux1,adapter) {
+    if linux1 {
+        require(size(raw)>=64 && front(raw,unhex("7f454c46020101")) && unpack(raw,16,2)==1 &&
+            unpack(raw,18,2)==62 && unpack(raw,20,4)==1 && unpack(raw,52,2)==64,"archive: expected x86-64 ELF object");
+        return raw;
+    }
+    return ar_coff(raw,adapter);
+}

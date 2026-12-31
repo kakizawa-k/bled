@@ -1,0 +1,342 @@
+// This private fast path is bound to the parsed, verified lookup function,
+// never to an application's function name. An edit to any slot, guard or
+// loop statement disables the specialization. The scalar body stays live.
+fn lr_shape(f) {
+    return f["name"]=="vx_lookup" && f["arity"]==4 && f["slots"]==45 &&
+        size(f["body"])==53 && fingerprint(dump(f["body"]))==
+        "b1b4130586eeb81918ebc010187ff5bd4fdfeb81fc6006d622b87ac2735b52dc";
+}
+fn lr_prefix(s) {
+    if !get(s,"lookup_scan",false) || !get(s,"fixed_state",false) || s["outgoing"]!=64 ||
+        s["slots"]!=45 { return false; }
+    lr_emit(s);return true;
+}
+fn lr_emit(s) {
+    let code=s["code"];let skip=[];let stop=[];
+    // The pinned function checked the frame, stack, slot types, class count,
+    // per-iteration cost and all bounds for the nonnegative recurrence.
+    // Slots: stack 5, top 6, base 8, recurrence slot 13, index 15, sum 17,
+    // end 20, span 21, a,b,m 22..24, v 25, advance 26, cost 27, subtract 28,
+    // remaining 34, last digit 36. Do not expose any scratch to the caller.
+    wx_local(s,"488b8424",26);wx_part(s,unhex("4885c0"));push(skip,wx_branch(code,"0f84"));
+    wx_local(s,"488b8424",13);wx_local(s,"483b8424",8);push(skip,wx_branch(code,"0f8c"));
+    wx_local(s,"488b8424",20);wx_local(s,"482b8424",15);
+    wx_part(s,unhex("4883f804"));push(skip,wx_branch(code,"0f8c"));
+    wx_local(s,"488b8424",34);wx_local(s,"483b8424",27);push(skip,wx_branch(code,"0f8c"));
+    // The checked span is exactly the area initialized by sys_fill after
+    // the top of the operand stack. No handles or pointers can escape.
+    wx_local(s,"488b8424",21);wx_part(s,unhex("48ffc8483dff0f0000"));
+    push(skip,wx_branch(code,"0f87"));wx_part(s,unhex("48ffc0"));
+    wx_local(s,"488b9424",6);wx_part(s,unhex("4881faffffff01"));push(skip,wx_branch(code,"0f87"));
+    wf_arg(s,0,["var",5]);
+    wx_part(s,unhex(if s["sysv"] { "488d34d500000000488d14c50000000031c9e8" }
+        else { "48c1e2034c8d04c5000000004531c9e8" }));
+    push(s["refs"],[size(code),".lookup-span",0]);wx_part(s,zeros(4));
+    // R11 is the read-only span. All subsequent code is call-free. Only
+    // volatile registers are used. 0..55 in the outgoing area are private.
+    wx_part(s,unhex("4989c3"));
+    wx_local(s,"488b8424",34);wx_part(s,unhex("31d2"));wx_local(s,"48f7b424",27);
+    wx_local(s,"4c8b9424",20);wx_local(s,"4c2b9424",15);
+    // R10 = min(end-index, remaining/cost).
+    wx_part(s,unhex("4939c24c0f47d04c89542430"));
+    // floor((2^64-1)/m) gives a quotient at most one too small.
+    wx_part(s,unhex("48c7c0ffffffff31d2"));wx_local(s,"48f7b424",24);
+    wx_part(s,unhex("488944242048b8ffffffffffffff7f31d2"));
+    // ceil(2^63/span) gives exact floor(v/span) for v < 2^31,
+    // because v*span < 2^63. This includes span == 1.
+    wx_local(s,"48f7b424",21);wx_part(s,unhex("48ffc04889442428"));
+    wx_local(s,"4c8b8424",25);wx_local(s,"4c8b8c24",17);wx_part(s,unhex("49c1e102"));
+    // With f(x)=(a*x+b)%m, f(f(x))=(A*x+B)%m, A=a*a%m,
+    // B=(a+1)*b%m. Both numerators fit in signed 63 bits. The second
+    // lane uses the same initial state as the first, so its remainder
+    // can be computed independently. Commit in the original order.
+    wx_local(s,"488b8424",22);wx_part(s,unhex("480fafc031d2"));wx_local(s,"48f7b424",24);
+    wx_part(s,unhex("48891424"));wx_local(s,"488b8424",22);wx_part(s,unhex("48ffc0"));
+    wx_local(s,"480faf8424",23);wx_part(s,unhex("31d2"));wx_local(s,"48f7b424",24);
+    wx_part(s,unhex("4889542408"));
+    let next=size(code);let addback=[];let subback=[];
+    for lane in [0,1] {
+        wx_part(s,unhex("4c89c0"));
+        if !lane {
+            wx_local(s,"480faf8424",22);wx_local(s,"48038424",23);
+        } else { wx_part(s,unhex("480faf04244803442408")); }
+        // RCX holds the next state. The high half of a 128-bit product
+        // yields the quotient or one less. Correct the remainder once.
+        wx_part(s,unhex("4889c148f7642420"));wx_local(s,"480faf9424",24);
+        wx_part(s,unhex("4829d14889c8"));wx_local(s,"482b8424",24);wx_part(s,unhex("480f43c8"));
+        // RDX holds the class, independently checked before the read.
+        wx_part(s,unhex("4889c848f7642428480facd03f"));wx_local(s,"480faf8424",21);
+        wx_part(s,unhex("4889ca4829c2"));wx_local(s,"483b9424",21);push(stop,wx_branch(code,"0f83"));
+        wx_part(s,unhex("498b04d3a801"));push(stop,wx_branch(code,"0f84"));
+        wx_part(s,unhex("a802"));push(stop,wx_branch(code,"0f84"));
+        // Signed overflow at scale four is precisely a failure of vx_fits.
+        // Undo the current operation on overflow before exiting to scalar.
+        wx_part(s,unhex("4883e0fc"));wx_local(s,"4883bc24",28);wx_part(s,zeros(1));
+        let plus=wx_branch(code,"0f84");wx_part(s,unhex("4929c1"));push(addback,wx_branch(code,"0f80"));
+        let done=wx_branch(code,"e9");wx_label(code,plus);wx_part(s,unhex("4901c1"));
+        push(subback,wx_branch(code,"0f80"));wx_label(code,done);
+        wx_local(s,"48899424",36);wx_local(s,"48898c24",25);
+        wx_part(s,unhex("49ffca"));push(stop,wx_branch(code,"0f84"));
+    }
+    wx_part(s,unhex("4989c8"));dx_fix(code,wx_branch(code,"e9"),next);
+    wf_patch(s,addback);wx_part(s,unhex("4901c1"));push(stop,wx_branch(code,"e9"));
+    wf_patch(s,subback);wx_part(s,unhex("4929c1"));
+    wf_patch(s,stop);wx_part(s,unhex("4531db488b4c24304c29d1"));
+    wx_local(s,"48018c24",15);wx_local(s,"480faf8c24",27);wx_local(s,"48298c24",34);
+    wx_part(s,unhex("49c1f902"));wx_local(s,"4c898c24",17);
+    wf_patch(s,skip);
+}
+fn lr_span(unit,ref,sysv) {
+    require(get(unit,"pair_entry",-1)>=0 && get(unit,"histogram_entry",-1)>=0 &&
+        size(ref)==3 && ref[1]==".lookup-span" && ref[2]==0 && kind(ref[0])=="int",
+        "compile: lookup metadata");
+    let s=wx_state(sysv);put(s,"high",45);lr_emit(s);
+    let start=ref[0]-s["refs"][0][0];let raw=bytes(s["code"]);
+    require(start>=0 && start<=size(unit["text"])-size(raw) && matchat(unit["text"],start,raw),
+        "compile: lookup read");
+    return true;
+}
+
+// Side-effect-free word operands. A value reference to a string may
+// invoke the runtime. Never move an actual invocation across a call.
+fn wf_constant(e) {
+    if e[0]!="value" { return null; }
+    let v=e[1];
+    if kind(v)=="bool" { return flag1w(v); }
+    if kind(v)=="int" { return v; }
+    return null;
+}
+fn wf_simple(e) { return e[0]=="var" || wf_constant(e)!=null; }
+fn wf_arg(s,dst,e) {
+    if e[0]=="var" { wx_local(s,s["regs"][dst][0],e[1]);return null; }
+    let n=wf_constant(e);
+    require(n!=null,"word object: expected simple argument");
+    let r=s["wf_regs"][dst];
+    if n>=0 && n<4294967296 { wx_part(s,r[0]+pack(n,4)); }
+    else { wx_part(s,r[1]+pack(n,8)); }
+}
+fn wf_setup(s) {
+    // Direct immediate loads into the integer argument registers.
+    let reg=[["b9","48b9"],["ba","48ba"],["41b8","49b8"],["41b9","49b9"]];
+    if s["sysv"] { reg=[["bf","48bf"],["be","48be"],reg[1],reg[0],reg[2],reg[3]]; }
+    let enc=[];for pair in reg { push(enc,[unhex(pair[0]),unhex(pair[1])]); }
+    put(s,"wf_regs",enc);
+    let transfer=["4889c1","4889c2","4989c0","4989c1"];
+    if s["sysv"] { transfer=["4889c7","4889c6",transfer[1],transfer[0],transfer[2],transfer[3]]; }
+    let moves=[];for op in transfer { push(moves,unhex(op)); }
+    put(s,"wf_move",moves);
+    put(s,"wf_memory",{"+":"48038424","-":"482b8424","&":"48238424","|":"480b8424","^":"48338424"});
+    put(s,"wf_imm",{"+":[unhex("4883c0"),unhex("4805")],"-":[unhex("4883e8"),unhex("482d")],
+        "&":[unhex("4883e0"),unhex("4825")],"|":[unhex("4883c8"),unhex("480d")],
+        "^":[unhex("4883f0"),unhex("4835")],"*":[unhex("486bc0"),unhex("4869c0")]});
+    put(s,"wf_cc",{"==":["0f85","0f84"],"!=":["0f84","0f85"],"<":["0f8d","0f8c"],
+        "<=":["0f8f","0f8e"],">":["0f8e","0f8f"],">=":["0f8c","0f8d"]});
+}
+// A suffix of pure operands needs no temporaries. All earlier arguments
+// are evaluated in the original order using the existing frame slots.
+fn wf_call(s,items,k) {
+    let n=size(items);let take=n;
+    if n<=size(s["regs"]) {
+        while take>0 && wf_simple(items[take-1]) { take=take-1; }
+    }
+    let i=0;let saved=take;
+    if take>0 && n<=size(s["regs"]) { saved=take-1; }
+    while i<saved {
+        wx_expr(s,items[i],k+i);wx_local(s,"48898424",k+i);i=i+1;
+    }
+    if i<take {
+        wx_expr(s,items[i],k+i);wx_part(s,s["wf_move"][i]);i=i+1;
+    }
+    wx_arguments(s,k,saved);
+    while i<n { wf_arg(s,i,items[i]);i=i+1; }
+}
+fn wf_small(n) { return n!=null && n>=-2147483648 && n<=2147483647; }
+// Select an immediate only when extension to a word preserves every bit.
+fn wf_right(s,e,k) {
+    if e[0]=="var" { wx_local(s,"488b9424",e[1]);return null; }
+    let n=wf_constant(e);
+    if n==null {
+        wx_local(s,"48898424",k);wx_expr(s,e,k+1);wx_part(s,unhex("4889c2"));
+        wx_local(s,"488b8424",k);return null;
+    }
+    if n>=0 && n<4294967296 { wx_part(s,unhex("ba")+pack(n,4)); }
+    else { wx_part(s,unhex("48ba")+pack(n,8)); }
+}
+fn wf_compare(s,e,k) {
+    let n=wf_constant(e);
+    if n==0 { wx_part(s,unhex("4885c0"));return null; }
+    if wf_small(n) {
+        if n>=-128 && n<=127 { wx_part(s,unhex("4883f8")+pack(n,1)); }
+        else { wx_part(s,unhex("483d")+pack(n,4)); }
+        return null;
+    }
+    if e[0]=="var" { wx_local(s,"483b8424",e[1]);return null; }
+    wf_right(s,e,k);wx_part(s,unhex("4839d0"));
+}
+fn wf_op(s,op,e,k) {
+    if has(s["cmp"],op) {
+        wf_compare(s,e,k);wx_part(s,unhex("0f"+s["cmp"][op]+"c00fb6c0"));return null;
+    }
+    if e[0]=="var" && has(s["wf_memory"],op) {
+        wx_local(s,s["wf_memory"][op],e[1]);return null;
+    }
+    let n=wf_constant(e);
+    if wf_small(n) {
+        if has(s["wf_imm"],op) {
+            let spec=s["wf_imm"][op];
+            if n>=-128 && n<=127 { wx_part(s,spec[0]+pack(n,1)); }
+            else { wx_part(s,spec[1]+pack(n,4)); }
+            return null;
+        }
+        if (op=="<<" || op==">>") && n>=0 && n<64 {
+            if n>0 { wx_part(s,unhex(if op=="<<" { "48c1e0" } else { "48c1e8" })+pack(n,1)); }
+            return null;
+        }
+    }
+    // Large shifts, zero divisors and MIN / -1 still reach the checked
+    // general implementation. Preserve its exact exception behavior.
+    wf_right(s,e,k);wx_binary(s,op);
+}
+fn wf_patch(s,refs) { for v in refs { wx_label(s["code"],v); } }
+// Emit branches directly from the comparison. want is true to jump if
+// the condition holds and false to jump if it is false. Every path
+// evaluates the same prefix of operands as the original expression.
+fn wf_jump(s,e,k,want,refs) {
+    let op=e[1];let tag=e[0];
+    if tag=="unary" && op=="!" { return wf_jump(s,e[2],k,!want,refs); }
+    if tag=="op" && (op=="&&" || op=="||") {
+        let chain=(op=="||")==want;
+        if chain {
+            wf_jump(s,e[2],k,want,refs);wf_jump(s,e[3],k,want,refs);
+        } else {
+            let skip=[];wf_jump(s,e[2],k,!want,skip);
+            wf_jump(s,e[3],k,want,refs);wf_patch(s,skip);
+        }
+        return null;
+    }
+    let branch=if want { "0f85" } else { "0f84" };
+    if tag=="op" && has(s["wf_cc"],op) {
+        wx_expr(s,e[2],k);wf_compare(s,e[3],k);
+        branch=s["wf_cc"][op][flag1w(want)];
+    } else { wx_expr(s,e,k);wx_part(s,unhex("4885c0")); }
+    push(refs,wx_branch(s["code"],branch));
+}
+
+// Only the integrated word runtime has the fixed 128-slot private state
+// area. A dynamic or invalid index always uses the original checking call.
+// Emit a single rip-relative instruction and a typed relocation. No pointer
+// enters the value namespace. Even a constant store still evaluates its
+// entire right-hand side in the original order.
+fn ws_access(s,op,args,k) {
+    if !get(s,"fixed_state",false) || (op!="sys_state" && op!="sys_set") { return false; }
+    let write1=op=="sys_set";
+    if size(args)!=if write1 { 2 } else { 1 } { return false; }
+    let n=wf_constant(args[0]);
+    if n==null || n<0 || n>=128 { return false; }
+    if write1 { wx_expr(s,args[1],k); }
+    ws_fixed(s,n,write1);
+    return true;
+}
+fn ws_fixed(s,n,write1) {
+    require(get(s,"fixed_state",false) && kind(n)=="int" && n>=0 && n<128,"word object: invalid state access");
+    wx_part(s,unhex(if write1 { "488905" } else { "488b05" }));
+    push(s["refs"],[size(s["code"]),if write1 { ".slot-write" } else { ".slot-read" },n]);
+    wx_part(s,zeros(4));
+    if write1 { wx_part(s,unhex("31c0")); }
+}
+// Enabled only for the pinned embedded value library. A literal message
+// is immutable and comes from the validated word table. Resolve it only
+// on the error branch. The entire predicate is still evaluated, once.
+fn wg_inline(s,name,items,k) {
+    if !get(s,"value_guards",false) || !get(s,"fixed_state",false) { return false; }
+    if name=="v_must" && size(items)==2 && items[1][0]=="value" && kind(items[1][1])=="str" {
+        let ok=[];wf_jump(s,items[0],k,true,ok);
+        wf_call(s,[items[1]],k);wx_call(s,"vd_literal");wf_patch(s,ok);
+        wx_part(s,unhex("31c0"));return true;
+    }
+    if name=="vt_tick" && size(items)==0 {
+        // Keep the original helper, including the exact frame and
+        // diagnostic, when the next instruction would exceed the limit.
+        let code=s["code"];ws_fixed(s,7,false);wx_part(s,unhex("4885c0"));
+        let spend=wx_branch(code,"0f85");wx_call(s,"vt_tick");
+        let done=wx_branch(code,"e9");wx_label(code,spend);
+        wx_part(s,unhex("48ffc8"));ws_fixed(s,7,true);wx_label(code,done);
+        return true;
+    }
+    return false;
+}
+fn ws_target(raw,ref,base) {
+    let off=ref[0];let write1=ref[1]==".slot-write";let slot=ref[2];
+    require(kind(slot)=="int" && slot>=0 && slot<128 && (write1 || ref[1]==".slot-read") &&
+        off>=3 && off+4<=size(raw) && unpack(raw,off,4)==0 &&
+        matchat(raw,off-3,unhex(if write1 { "488905" } else { "488b05" })) &&
+        (!write1 || (off+6<=size(raw) && matchat(raw,off+4,unhex("31c0")))),
+        "compile: invalid private state reference");
+    return base+128+8*slot;
+}
+
+// Only the pinned, embedded v_drop can use this read-only prefix scan.
+// A nonzero bit shared by all eight tags proves no child is a heap
+// reference. A nil or mixed group can conservatively stop the scan.
+// Every other item, including the partial tail, uses the ordinary loop.
+fn wd_slots(item) {
+    if item[0]!="while" || size(item[2])!=2 { return null; }
+    let test=item[1];let body=item[2];let first=body[0];
+    if test[0]!="op" || test[1]!="<" || test[2][0]!="var" || test[3][0]!="var" ||
+        first[0]!="set" || first[2][0]!="call" || first[2][1]!="v_defer" || size(first[2][2])!=2 { return null; }
+    let index=test[2][1];let count=test[3][1];let head=first[1];let read1=first[2][2][0];
+    if read1[0]!="host" || read1[1]!="sys_get" || size(read1[2])!=2 || read1[2][0][0]!="var" { return null; }
+    let h=read1[2][0][1];let seen={};
+    for v in [index,count,head,h] {
+        if kind(v)!="int" || v<0 || v>=440 || has(seen,text(v)) { return null; }
+        put(seen,text(v),1);
+    }
+    if read1[2][1]!=["op","+",["value",4],["var",index]] || first[2][2][1]!=["var",head] ||
+        body[1]!=["set",index,["op","+",["var",index],["value",1]]] { return null; }
+    return [index,count,h];
+}
+fn wd_args(sysv) {
+    // Offset 32 skips the four header words. The only access mode is read.
+    return unhex(if sysv { "be20000000488d14c50000000031c9e8" } else { "ba200000004c8d04c5000000004531c9e8" });
+}
+fn wd_tail() {
+    // RAX is a checked span, RCX an element index, RDX a multiple of 8.
+    // No calls or pointer stores are made while the span is live.
+    let code=buffer(0);append(code,unhex("488b5424284883e2f831c9"));
+    let group=size(code);
+    append(code,unhex("4c8b14c84c8b5cc8084c2354c8104c235cc8184c2354c8204c235cc8284c2354c8304c235cc838"));
+    append(code,unhex("4d21da41f6c203"));let stop=wx_branch(code,"0f84");
+    append(code,unhex("4883c1084839d1"));dx_fix(code,wx_branch(code,"0f82"),group);
+    wx_label(code,stop);append(code,unhex("31c0"));return bytes(code);
+}
+fn wd_prefix(s,item) {
+    if !get(s,"release_scan",false) || !get(s,"fixed_state",false) || s["outgoing"]!=64 { return false; }
+    let slots=wd_slots(item);if slots==null { return false; }
+    wd_emit(s,slots);return true;
+}
+fn wd_emit(s,slots) {
+    let code=s["code"];let skip=[];
+    wx_local(s,"488b8424",slots[0]);wx_part(s,unhex("4885c0"));push(skip,wx_branch(code,"0f85"));
+    wx_local(s,"488b8424",slots[1]);wx_part(s,unhex("4883f808"));push(skip,wx_branch(code,"0f82"));
+    wx_part(s,unhex("483d00002000"));push(skip,wx_branch(code,"0f87"));
+    // Preserve the validated count beyond the four home slots.
+    wx_part(s,unhex("4889442428"));wf_arg(s,0,["var",slots[2]]);
+    wx_part(s,wd_args(s["sysv"]));push(s["refs"],[size(code),".drop-span",0,slots]);
+    wx_part(s,zeros(4)+wd_tail());wx_local(s,"48898c24",slots[0]);wf_patch(s,skip);
+}
+// Bind the private read only after checking the whole machine sequence:
+// count guards, read-only argument, group loads, branches and final store.
+fn wd_span(unit,ref,sysv) {
+    require(get(unit,"pair_entry",-1)>=0 && size(ref)==4 && ref[1]==".drop-span" && ref[2]==0 &&
+        kind(ref[0])=="int" && kind(ref[3])=="list" && size(ref[3])==3,"compile: release metadata");
+    let seen={};
+    for v in ref[3] {
+        require(kind(v)=="int" && v>=0 && v<440 && !has(seen,text(v)),"compile: release slots");
+        put(seen,text(v),1);
+    }
+    let expected=wx_state(sysv);put(expected,"high",0);wd_emit(expected,ref[3]);
+    let start=ref[0]-expected["refs"][0][0];let raw=bytes(expected["code"]);
+    require(start>=0 && start<=size(unit["text"])-size(raw) && matchat(unit["text"],start,raw),
+        "compile: invalid release span");
+    return true;
+}

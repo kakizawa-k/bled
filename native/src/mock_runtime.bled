@@ -1,0 +1,36 @@
+// Read only the data embedded at compile time. There is deliberately no
+// loader for candidate directories, unsigned stores or external BLEX files.
+// The digest detects stale or damaged data. It is not an approval signature.
+fn mock_restore(data,expected) {
+    require(size(data)<=2097152 && fingerprint(data)==expected,"mock payload differs from its build");
+    let x=json(data,"compiled mock");
+    let meta=x["manifest"];
+    require(meta["format"]=="bled-candidate/1" && meta["approved"]==false,"expected unsigned mock manifest");
+    let libraw=unhex(x["library"]);let decoded=verify_image(libraw,null);
+    require(fingerprint(libraw)==meta["library"],"mock library differs");
+    let names=[];
+    for root in decoded["roots"] {
+        if root==0 { continue; }
+        let v=decoded["ins"][root][1];
+        push(names,["",v&255,v>>8]);
+    }
+    let lib={"parsed":decoded,"L":size(decoded["data"]),"names":names};
+    let entries=[];let seen={};let mids={};
+    for unit in x["units"] {
+        let raw=unhex(unit["raw"]);let img=verify_image(raw,lib);let id=unit["id"];
+        let mid=text(img["mid"]);let spec=meta["operations"][id];let t=unit["contract"]["trigger"];
+        require(!has(seen,id) && !has(mids,mid),"duplicate mock operation");
+        require(size(raw)==spec["bytes"] && fingerprint(raw)==spec["sha256"],"mock operation differs");
+        require(spec["route"]==t["method"]+" "+t["path"],"mock trigger differs");
+        put(seen,id,true);put(mids,mid,true);
+        let used={};
+        for e in unit["contract"]["exprs"] { put(used,e["key"],true); }
+        require(sorted(keys(unit["numbers"]))==sorted(keys(used)),"mock statement keys differ");
+        put(unit,"raw",raw);put(unit,"image",img);push(entries,unit);
+    }
+    require(size(entries)>0 && size(entries)==size(meta["operations"]),"mock operation count");
+    let bundle=make_bundle(entries,x["common"]);
+    require(fingerprint(bundle["binary"])==meta["bundle"] && bundle["allow"]==meta["allow_offset"] &&
+            size(bundle["routes"])==meta["routes"],"mock routes or statement table differ");
+    return {"entries":entries,"bundle":bundle,"library":lib,"manifest":meta};
+}

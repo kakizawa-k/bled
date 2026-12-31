@@ -1,0 +1,194 @@
+// Recompute lookup, XML and host observations. Captures are JSON data.
+// Rebuilding a target source never invokes a host interpreter or a GPU.
+fn mqu_sources() {
+    return {"variable":["cmake"],"attribute":["hcl","nix"],"nodes":["xpath","xquery"],"first-text":["xslt"],
+        "position":["glsl"],"pixel":["hlsl"],"invocations":["wgsl"],"margin":["css"],"cell":["html"],
+        "bounded-predicate":["alloy"]};
+}
+fn mqu_vector(k) { return k=="position" || k=="pixel"; }
+fn mqu_lookup(k) { return k=="variable" || k=="attribute"; }
+fn mqu_xml(k) { return k=="nodes" || k=="first-text"; }
+fn mqu_dest(k) {
+    if mqu_lookup(k) { return ["ruby","php","perl"]; }
+    if mqu_xml(k) { return ["ruby","php","python","javascript"]; }
+    return ["python","javascript"];
+}
+fn mqu_emit(k,a,t) {
+    let p=[k,a];
+    if mqu_lookup(k) { return ["config-scripts",xt_config_scripts_emit(p,t)]; }
+    if mqu_xml(k) {
+        require(sorted(keys(a))==["child","field","n","op","root"] && xt_xml_name(a["root"]) &&
+            xt_xml_name(a["child"]) && xt_xml_name(a["field"]) && has([">",">="],a["op"]),
+            "markup: invalid selector");
+        obs_int(a["n"],0,999999999);
+        if t=="ruby" || t=="php" { return ["xml-dynamic",xt_xml_dynamic_emit(p,t)]; }
+        return ["xml-scripts",xt_xml_scripts_emit(p,t)];
+    }
+    if mqu_vector(k) || k=="invocations" {
+        if k=="invocations" {
+            require(sorted(keys(a))==["n"],"markup: workgroup settings");obs_int(a["n"],1,256);
+        } else { require(sorted(keys(a))==["real"],"markup: vector settings"); }
+        return ["shader-scripts",xt_shader_scripts_emit(p,t)];
+    }
+    if k=="bounded-predicate" {
+        require(sorted(keys(a))==["n","op"] && has([">",">="],a["op"]),"markup: predicate settings");
+        obs_int(a["n"],0,15);
+    } else if k=="cell" {
+        require(sorted(keys(a))==["span","text"] && kind(a["text"])=="str","markup: cell settings");
+        obs_int(a["span"],1,1000);
+    } else {
+        require(sorted(keys(a))==["class","n"] && kind(a["class"])=="str" && gr_good(a["class"]),"markup: margin settings");
+        obs_int(a["n"],0,2147483647);
+    }
+    return ["host-scripts",xt_host_scripts_emit(p,t)];
+}
+fn mqu_capture(k,t,raw,values) {
+    require(kind(raw)=="str" && size(raw)<=1048576,"markup: capture length");
+    let got=json(raw,"markup capture");
+    require(kind(got)=="list" && size(got)==size(values),"markup: wrong response count");
+    let i=0;
+    for row in got {
+        let expected=values[i];i=i+1;
+        if mqu_vector(k) {
+            require(kind(row)=="list" && size(row)==size(expected),"markup: vector count");
+            let j=0;
+            for vector in row {
+                require(kind(vector)=="list" && size(vector)==4,"markup: vector width");
+                let d=0;
+                for value in vector {
+                    require(kind(value)=="float" || (t=="javascript" && kind(value)=="int"),
+                        "markup: expected a numeric component");
+                    let v=if kind(value)=="int" { decimal(text(value)) } else { value };
+                    require(v==expected[j][d],"markup: changed component");d=d+1;
+                }
+                j=j+1;
+            }
+        } else {
+            require(iu_equal(row,expected),"markup: result or type differs");
+        }
+    }
+}
+fn mqu_request(item) {
+    require(kind(item)=="map" && (sorted(keys(item))==["inputs","kind","settings","target"] ||
+        sorted(keys(item))==["inputs","kind","settings","stream","target"]),"markup: request shape");
+    let k=item["kind"];let a=item["settings"];let t=item["target"];let xs=item["inputs"];
+    require(has(mqu_sources(),k) && has(mqu_dest(k),t) && kind(a)=="map","markup: unsupported target");
+    let lookup=mqu_lookup(k);let p=mqu_emit(k,a,t);
+    require(kind(p[1])=="str" && size(p[1])>0 && size(p[1])<=(if mqu_xml(k) { 8192 } else { 4096 }),
+        "markup: unsupported settings");
+    require(kind(xs)=="list" && size(xs)<=(if lookup { 128 } else { 4096 }),"markup: input count");
+    let wire=rk_ascii(rk_wire(xs,!lookup));require(size(wire)<=(if lookup { 32768 } else { 131072 }),"markup: input size");
+    let out=[];let total=0;let expanded=0;
+    for data in xs {
+        if lookup || mqu_xml(k) { require(kind(data)=="str","markup: expected string"); }
+        if k=="margin" {
+            require(kind(data)=="map" && kind(data["classes"])=="list","markup: expected class names");
+            for name in data["classes"] { require(kind(name)=="str","markup: class must be text"); }
+            obs_int(data["base"],-2147483648,2147483647);
+            if get(data,"inline",null)!=null { obs_int(data["inline"],-2147483648,2147483647); }
+        }
+        if mqu_vector(k) { expanded=expanded+obs_int(data,0,256);require(expanded<=65536,"markup: expansion limit"); }
+        let y=obs_execute([k,a],data);total=total+size(dump(y))+1;
+        require(total<1048576,"markup: output limit");push(out,y);
+    }
+    if has(item,"stream") { mqu_capture(k,t,item["stream"],out); }
+    return {"target":t,"kind":k,"family":p[0],"source_sha256":fingerprint(p[1]),
+        "inputs":wire,"values":out,"stream_checked":has(item,"stream")};
+}
+fn mqu_controls() {
+    let settings={"root":"batch","child":"entry","field":"units","op":">=","n":9};
+    let docs=["<batch xmlns:x='urn:other'><entry units='8'>below</entry><entry units='  009 '> A&amp;<b>B</b><![CDATA[<]]> </entry>"+
+        "<entry units='10'/><entry units='11'> A&amp;B&lt; </entry><x:entry units='99'>other</x:entry>"+
+        "<entry x:units='99'>other</entry><group><entry units='99'>nested</entry></group></batch>",
+        "<batch xmlns='urn:other'><entry units='99'>other</entry></batch>","<wrong><entry units='99'/></wrong>",
+        "<batch><entry units='9'/><entry units='10'>second</entry></batch>",
+        "<batch><entry units='-9'>negative</entry><entry>missing</entry></batch>",
+        "<batch><entry units='+9'> <text>B</text> <b>C</b> </entry><entry units='9000000000000000000000'> </entry></batch>"];
+    let expected=[[" A&B< ",""," A&B< "],[],[],["","second"],[],[" B C "," "]];
+    let yes=0;let refused=0;
+    for k in ["nodes","first-text"] {
+        let values=if k=="nodes" { expected } else { [" A&B< ","","","",""," B C "] };
+        for t in mqu_dest(k) {
+            let item={"kind":k,"settings":settings,"target":t,"inputs":docs,"stream":dump(values)};
+            require(mqu_request(item)["stream_checked"],"markup: XML comparison");yes=yes+size(docs);
+            let strict=merge(clone(settings),{"op":">"});
+            for patch in [{"settings":strict},{"inputs":["<!DOCTYPE batch><batch/>"],"stream":if k=="nodes" { "[[]]" } else { "[\"\"]" }},
+                {"inputs":["<batch><entry units='9.0'/></batch>"]},{"stream":"[1,1,1,1,1,1]"}] {
+                let bad=attempt mqu_request(merge(clone(item),patch));
+                require(!bad["ok"],"markup: changed selector accepted");refused=refused+1;
+            }
+        }
+    }
+    for k in ["variable","attribute"] {
+        let values=[null,if k=="variable" { "0" } else { 0 },null];
+        for t in mqu_dest(k) {
+            let item={"kind":k,"settings":{"key":"part","n":0},"target":t,"inputs":["Part","part","名前"],"stream":dump(values)};
+            require(mqu_request(item)["stream_checked"],"markup: lookup comparison");yes=yes+3;
+            put(item,"stream",if k=="variable" { "[null,0,null]" } else { "[null,\"0\",null]" });
+            let bad=attempt mqu_request(item);require(!bad["ok"],"markup: changed key type accepted");refused=refused+1;
+        }
+    }
+    for t in ["python","javascript"] {
+        let vectors=if t=="python" { "[[],[[8.5,0.0,0.0,1.0]]]" } else { "[[],[[8.5,0,0,1]]]" };
+        let item={"kind":"pixel","settings":{"real":decimal("8.5")},"inputs":[0,1],"target":t,"stream":vectors};
+        require(mqu_request(item)["stream_checked"],"markup: vector comparison");yes=yes+2;
+        for change in [{"stream":"[[],[[8.5,0.0,false,1.0]]]"},{"stream":"[[],[[8.5,0.0,0.0]]]"},
+            {"settings":{"real":decimal("8.1")}},{"inputs":[0,257]},{"inputs":[true,1]},
+            {"stream":"[[],[[8.5,0.0,0.0,0.0]]]"}] {
+            let bad=attempt mqu_request(merge(clone(item),change));require(!bad["ok"],"markup: invalid pixel");refused=refused+1;
+        }
+    }
+    let bad=attempt mqu_capture("pixel","python","[[[8.5,0,0,1]]]",[[[decimal("8.5"),decimal("0.0"),decimal("0.0"),decimal("1.0")]]]);
+    require(!bad["ok"],"markup: target type lost");refused=refused+1;
+    require(yes==70 && refused==51,"markup: controls");return {"checked":yes,"refused":refused};
+}
+fn mqu_report(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let info=lv2_inputs(dir1)["layer2-results.json"];let ix=index_by(info["cases"],"id");
+    let pattern=rq_input(dir1,"pattern-evidence");let items={};let sources=mqu_sources();
+    for rec in pattern {
+        if has(sources,rec["kind"]) && has(mqu_dest(rec["kind"]),rec["target"]) {
+            let id=rec["kind"]+"/"+rec["target"];require(!has(items,id),"markup: duplicate case");put(items,id,rec);
+        }
+    }
+    let output=[];let count=0;
+    for k in sorted(keys(sources)) {
+        let form=info["observations"][k];let xs=form["inputs"];let plans=ix[sources[k][0]]["plans"];
+        for name in sources[k] {
+            require(ix[name]["kind"]==k && iu_equal(ix[name]["plans"],plans),"markup: input plans differ");
+        }
+        for t in mqu_dest(k) {
+            let record=items[k+"/"+t];lc_record(record["runtime"]);
+            require(record["inputs_sha256"]==fingerprint(dump(xs)) && size(record["values"])==2 &&
+                size(record["outputs"])==2,"markup: historical input");
+            let rows=[];
+            for i in [0,1] {
+                let r=mqu_request({"kind":k,"target":t,"inputs":xs,"settings":plans[i]});
+                require(iu_equal(r["values"],form["expected"][i]) && iu_equal(r["values"],record["values"][i]) &&
+                    r["family"]==record["family"] && r["source_sha256"]==record["outputs"][i],
+                    "markup: historical comparison differs "+k+"/"+t);
+                push(rows,r["values"]);count=count+1;
+            }
+            require(!iu_equal(rows[0],rows[1]),"markup: no changed observation");
+            push(output,{"kind":k,"sources":sources[k],"target":t,"observations":rows,"artifacts":record["outputs"],
+                "runtime_record":record["runtime"],"family":record["family"]});
+        }
+    }
+    require(count==52 && size(items)==26 && size(output)==26,"markup: incomplete comparisons");
+    return {"comparisons":count,"records":output};
+}
+fn mqu_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let report={"format":"bled.markup-comparison/1","python_required":false,"external_executions":0,
+        "approved":false,"independently_verified":false};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"markup: choose one input");
+        put(report,"result",mqu_request(sv_json(opts["--input"],1048576)));
+    } else {
+        put(report,"controls",mqu_controls());
+        if !has(opts,"--self") { merge(report,mqu_report(scan_local(get(opts,"--root",".")))); }
+        else { require(!has(opts,"--root"),"markup: self does not use a project"); }
+    }
+    put(report,"passed",true);stable_report(report,opts);return 0;
+}

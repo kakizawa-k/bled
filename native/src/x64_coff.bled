@@ -1,0 +1,26 @@
+// Check the COFF machine and section header fields as in pkg/binfmt/pe.blood
+// lines 17-38 and 135-144, anomalyco/blood at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly. MIT, see licenses/Blood-MIT.txt.
+// This is a relocatable object with one public definition. No PE optional
+// header, entry point, imports, assembler, raw-code input or linker directives.
+fn xa_coff_check(data,symbol) {
+    require(size(data)>=88 && unpack(data,0,2)==34404 && unpack(data,2,2)==1 && unpack(data,16,2)==0,"object: expected AMD64 COFF");
+    let end=unpack(data,8,4);let length=unpack(data,36,4);
+    require(unpack(data,4,4)==0 && unpack(data,12,4)==1 && unpack(data,18,2)==0 &&
+        slice(data,20,28)==".text"+zeros(3) && slice(data,28,36)==zeros(8),"object: unexpected header");
+    require(length>0 && end==64+length && end+22<=size(data) && unpack(data,40,4)==64 &&
+        slice(data,44,56)==zeros(12) && unpack(data,56,4)==1615855648 && slice(data,60,64)==zeros(4),
+        "object: expected read-only code without relocations");
+    require(sliceat(data,end,4)==zeros(4) && unpack(data,end+4,4)==4 && unpack(data,end+8,4)==0 &&
+        unpack(data,end+12,2)==1 && unpack(data,end+14,2)==32 && unpack(data,end+16,2)==2,
+        "object: unexpected symbol definition");
+    require(unpack(data,end+18,4)==size(data)-end-18 && slice(data,end+22,size(data))==symbol+"\0","object: symbol string table");
+    return length;
+}
+fn xa_coff(body,symbol) {
+    let header=fits(34404,2)+fits(1,2)+zeros(4)+fits(64+size(body),4)+fits(1,4)+zeros(4);
+    let section=".text"+zeros(11)+fits(size(body),4)+fits(64,4)+zeros(12)+fits(1615855648,4);
+    let entry=zeros(4)+fits(4,4)+zeros(4)+fits(1,2)+fits(32,2)+fits(2,2);
+    let raw=header+section+zeros(4)+body+entry+fits(size(symbol)+5,4)+symbol+"\0";
+    require(xa_coff_check(raw,symbol)==size(body),"object: COFF size");return raw;
+}

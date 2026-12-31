@@ -1,0 +1,149 @@
+// Cross-field checks for executable BLEX HTTP contracts. Refuse unsupported
+// draft or identity profiles here instead of silently lowering them to login.
+fn column(xs,key) {
+    let vals=[];
+    for x in xs { push(vals,x[key]); }
+    return vals;
+}
+fn common_refs(c,common,section) {
+    let refs=merge({},c[section]);
+    for k in keys(common[section]) { put(refs,"c."+k,common[section][k]); }
+    return refs;
+}
+fn intersection(a,b) {
+    let xs=[];
+    for x in a { if has(b,x) && !has(xs,x) { push(xs,x); } }
+    return xs;
+}
+fn except_keys(a,b) {
+    let xs=[];
+    for x in a { if !has(b,x) { push(xs,x); } }
+    return xs;
+}
+fn input_fields(c) {
+    let fields={};let paths=[];
+    let body=c["input"]["body"];
+    require(body["media"]!="none" || (!body["required"] && body["max_bytes"]==0),"S25 unexpected body");
+    for field in c["input"]["fields"] {
+        let k=field["in"]+"."+field["name"];
+        require(!has(fields,k),"S03 duplicate input "+k);
+        require(field["in"]!="job" && (field["type"]=="list")==has(field,"items"),"S02 input type "+k);
+        if field["in"]=="path" { push(paths,field["name"]); }
+        if field["in"]=="body" { require(body["media"]!="none","S25 body field without body"); }
+        put(fields,k,field);
+    }
+    require(sorted(paths)==sorted(parse_route(c["trigger"]["path"])["params"]),"S02 route and fields disagree");
+    require(c["limits"]["req_bytes"]>=body["max_bytes"] && !has(c["limits"],"stream_ms"),"S25 request limits");
+    return fields;
+}
+fn check_identity(c,common) {
+    let gs=c["gates"];
+    require(size(gs)>0 && gs[0]["kind"]=="login","S04 BLEX HTTP requires login first");
+    let bykey=index_by(gs,"key");
+    let authz=[];let roles=[];
+    for g in gs {
+        let k=g["key"];
+        require(g["change"]!="unknown","F04 unknown gate change "+k);
+        if k!=gs[0]["key"] { require(g["kind"]=="role","S04 unsupported identity or gate "+k); }
+        if get(common["gate_kinds"][g["kind"]],"authz",false) { push(authz,k); }
+        if g["kind"]=="role" { roles=roles+g["roles"]; }
+    }
+    return {"bykey":bykey,"authz":authz,"roles":unique(roles)};
+}
+fn check_refs(e,ctx,tag) {
+    let refs=ctx["ex"];
+    let required={};
+    for edge1 in e["after"]+e["after_any"] {
+        let r=edge1["expr"];
+        require(r!=e["key"],"S09 self dependency "+tag);
+        require(has(refs,r),"S06 missing dependency "+tag+"/"+r);
+        let other=refs[r];
+        require(!has(edge1,"col") || has(other["cols"],edge1["col"]),"S07 dependency column "+tag);
+        require(front(r,"c.") || other["tx"]==e["tx"],"S30 cross-transaction dependency "+tag);
+        put(required,r,get(required,r,false) || get(edge1,"rows",false) || has(edge1,"col"));
+    }
+    index_by(e["args"],"name");
+    for arg in e["args"] {
+        let src=arg["src"];
+        if has(src,"expr") {
+            let k=src["expr"];
+            require(has(refs,k),"S06 unknown argument expression "+tag);
+            let dep=refs[k];
+            require(!has(src,"arg") || has(column(dep["args"],"name"),src["arg"]),"S07 argument source "+tag);
+            require(!has(src,"col") || has(dep["cols"],src["col"]),"S07 argument column "+tag);
+            require(has(required,k) && (!has(src,"col") || required[k]),"S08 undeclared argument dependency "+tag);
+        }
+        require(!has(src,"input") || has(ctx["fields"],src["input"]),"S10 unknown input "+tag);
+        require(!has(src,"mouth") || arg["use"]!="key" || e["rw"]=="r","S11 unchecked key "+tag);
+        require(src!={"const":chr(1)+"N"},"S34 null literal "+tag);
+    }
+}
+fn check_across(e,ctx) {
+    let tag=ctx["c"]["id"]+"/"+e["key"];
+    require(e["tx"]==1,"S30 HTTP transaction "+tag);
+    require(size(e["cols"])==size(e["col_types"]),"S07 column types "+tag);
+    check_refs(e,ctx,tag);
+    let authz=ctx["authz"];
+    let common=ctx["common"];let tables=common["tables"];
+    let login=common["gate_kinds"]["login"];
+    require(has(login["scopes"],e["scope"]),"S12 scope "+tag);
+    require(subset(e["enforces"],authz),"S32 unknown gate "+tag);
+    let rw=e["rw"];let writes=e["writes"];
+    let needs=e["audit_need"];let emits=e["audit_emit"];
+    if rw=="w" {
+        require(ctx["c"]["kind"]=="write" && size(except_keys(writes,[tables["audit"]]))>0,"S14 missing business write "+tag);
+        require(size(get(e,"roles",[]))>0,"S35 missing role "+tag);
+        require(subset(authz,e["enforces"]),"S32 unenforced gate "+tag);
+        let roles=null;
+        for k in e["enforces"] {
+            let g=ctx["bykey"][k];
+            if g["kind"]=="role" {
+                if roles==null { roles=g["roles"]; }
+                else { roles=intersection(roles,g["roles"]); }
+            }
+        }
+        require(roles==null || sorted(e["roles"])==sorted(roles),"S36 write roles "+tag);
+        require(e["scope"]!="shared" || get(login,"may_write_shared",false),"S12 shared write "+tag);
+        require(size(e["guards"])>0 || has(["tenant_user","fleet_ids"],e["scope"]) || size(authz)>0,"S17 missing guard "+tag);
+        let business=except_keys(writes,tables["unaudited"]+[tables["audit"]]);
+        require(size(needs)>0 || size(business)==0 || has(writes,tables["jobs"]),"S18 unaudited write "+tag);
+    } else if rw=="a" {
+        require(writes==[tables["audit"]],"S14 audit table "+tag);
+        require(size(emits)>0 && size(needs)==0 && size(e["after"]+e["after_any"])>0,"S18 incomplete audit "+tag);
+    } else { require(size(needs)+size(emits)==0,"S18 read audit "+tag); }
+    require((rw=="w" || !has(e["guards"],"any_member")) && !has(e["guards"],"system"),"S17 invalid guard "+tag);
+    require(subset(needs,ctx["emitted"]) && subset(emits,ctx["c"]["audits"]),"S18 missing audit source "+tag);
+    require((rw=="w" && size(emits)>0)==has(e,"audit_col"),"S18 audit column declaration "+tag);
+    require(!has(e,"audit_col") || has(e["cols"],e["audit_col"]),"S18 audit column "+tag);
+    check_sql(e,ctx);
+}
+fn contract_ctx(c,common) {
+    let id=c["id"];
+    require(has(["read","write"],c["kind"]) && c["trigger"]["type"]=="http" && front(id,"op_"),"S01 unsupported HTTP profile "+id);
+    require(size(c["unknown"])==0,"F01 unfinished contract "+id);
+    require(c["block"]!="unassigned","F03 unassigned block "+id);
+    require(size(c["exprs"])==0 || kind(c["expr_base"])=="int","S40 missing expression base "+id);
+    let ctx=check_identity(c,common);
+    put(ctx,"fields",input_fields(c));put(ctx,"c",c);put(ctx,"common",common);
+    put(ctx,"texts",common_refs(c,common,"texts"));put(ctx,"audits",common_refs(c,common,"audits"));
+    let ex=index_by(c["exprs"],"key");let emitted=[];
+    for e in common["exprs"] {
+        put(ex,"c."+e["key"],e);
+        for a in get(e,"audit_emit",[]) { push(emitted,"c."+a); }
+    }
+    let graph={};let slots={};
+    for e in c["exprs"] {
+        let slot1=text(e["slot"]);
+        require(!has(slots,slot1),"S03 duplicate slot "+slot1);put(slots,slot1,true);
+        emitted=emitted+e["audit_emit"];
+        put(graph,e["key"],column(e["after"]+e["after_any"],"expr"));
+    }
+    put(ctx,"ex",ex);put(ctx,"emitted",emitted);
+    require(subset(keys(c["audits"]),emitted),"S18 unused audit "+id);
+    for e in c["exprs"] { check_across(e,ctx); }
+    acyclic(graph,"S09");
+    put(ctx,"branches",index_by(c["branches"],"key"));
+    check_branches(ctx);
+    check_edges(ctx);
+    return ctx;
+}

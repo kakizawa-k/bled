@@ -1,0 +1,952 @@
+// Bounded target writers, ported from Bled bled/ingest at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Bled source. No external language engine or build-time code generator needed.
+
+// scalar_build.py, line 13
+fn xt_scalar_build_operands(kind, args) {
+    let n = get(args, "n", null);
+    let parts1 = get({"bounded-predicate": [-(16), 15], "invocations": [1, 256]}, kind, [0, 2147483647]);
+    let lo = parts1[0];
+    let hi = parts1[1];
+    if (kind(n) != "int" || !((lo <= n && n <= hi))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*"}, kind) {
+        return (if sorted(keys(args)) == ["n"] { [{"subtract": "-", "counter": "+", "invocations": "*"}[kind], n] } else { null });
+    }
+    let operator = get(args, "op", null);
+    if !has([">", ">="], operator) {
+        return null;
+    }
+    if kind == "bounded-predicate" {
+        return (if sorted(keys(args)) == ["n", "op"] { [operator, n] } else { null });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    let yes = args["yes"];
+    let no = args["no"];
+    if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+        (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+        return null;
+    }
+    return [operator, n, yes, no];
+}
+
+// scalar_build.py, line 33
+fn xt_scalar_build_bash(kind, operands) {
+    let yes = null;
+    let no = null;
+    let calculate = null;
+    let parts1 = {"subtract": [-1073741824, 1073741824], "counter": [-1073741824, 1073741824], "fee": [0, 2147483647], "bounded-predicate": [-16, 15], "invocations": [0, 256]}[kind];
+    let lo = parts1[0];
+    let hi = parts1[1];
+    let operator = operands[0];
+    let n = operands[1];
+    let fees = slice(operands, 2, size(operands));
+    let validate = join(["#!/usr/bin/env bash\nif [[ $# -ne 1 || ! $1 =~ ^([+-]?)([0-9]{1,10})$ ]]; then exit 2; fi\namount=$(( 10#${BASH_REMATCH[2]} ))\nif [[ ${BASH_REMATCH[1]} == \"-\" ]]; then amount=$(( -amount )); fi\nif (( amount < ",
+        text(lo), " || amount > ", text(hi), " )); then exit 2; fi\n"], "");
+    if kind == "bounded-predicate" {
+        return (validate + join(["if (( amount ", text(operator), " ", text(n),
+            " )); then\n  printf '%s\\n' BLED_BOOLEAN=true\nelse\n  printf '%s\\n' BLED_BOOLEAN=false\nfi\n"], ""));
+    }
+    if kind == "fee" {
+        yes = fees[0];
+        no = fees[1];
+        calculate = join(["if (( amount ", text(operator), " ", text(n), " )); then\n  result=", text(yes), "\nelse\n  result=",
+            text(no), "\nfi\n"], "");
+    } else {
+        calculate = join(["result=$(( amount ", text(operator), " ", text(n), " ))\n"], "");
+    }
+    return ((validate + calculate) + "printf \"BLED_INTEGER=%d\\n\" \"$result\"\n");
+}
+
+// scalar_build.py, line 54
+fn xt_scalar_build_cmake(kind, operands) {
+    let yes = null;
+    let no = null;
+    let calculate = null;
+    let parts1 = {"subtract": [-1073741824, 1073741824], "counter": [-1073741824, 1073741824], "fee": [0, 2147483647], "bounded-predicate": [-16, 15], "invocations": [0, 256]}[kind];
+    let lo = parts1[0];
+    let hi = parts1[1];
+    let operator = operands[0];
+    let n = operands[1];
+    let fees = slice(operands, 2, size(operands));
+    let validate = join(["cmake_minimum_required(VERSION 3.12)\nif(NOT DEFINED amount OR NOT \"${amount}\" MATCHES \"^[+-]?[0-9]+$\" OR \"${amount}\" MATCHES \"[^+0-9-]\")\n  message(FATAL_ERROR \"Expected -Damount=<signed decimal>\")\nendif()\nstring(REGEX REPLACE \"^[+-]\" \"\" digits \"${amount}\")\nstring(LENGTH \"${digits}\" input_length)\nif(input_length GREATER 10)\n  message(FATAL_ERROR \"Expected at most ten decimal digits\")\nendif()\nstring(REGEX REPLACE \"^0+\" \"\" magnitude \"${digits}\")\nif(magnitude STREQUAL \"\")\n  set(magnitude 0)\nendif()\nif(\"${amount}\" MATCHES \"^-\" AND NOT magnitude STREQUAL \"0\")\n  set(value \"-${magnitude}\")\nelse()\n  set(value \"${magnitude}\")\nendif()\nif(value LESS ",
+        text(lo), " OR value GREATER ", text(hi),
+        ")\n  message(FATAL_ERROR \"Amount is outside the observation domain\")\nendif()\n"], "");
+    let comparison = (if operator == ">=" { "GREATER_EQUAL" } else { "GREATER" });
+    if kind == "bounded-predicate" {
+        return (validate + join(["if(value ", text(comparison), " ", text(n),
+            ")\n  message(STATUS \"BLED_BOOLEAN=true\")\nelse()\n  message(STATUS \"BLED_BOOLEAN=false\")\nendif()\n"], ""));
+    }
+    if kind == "fee" {
+        yes = fees[0];
+        no = fees[1];
+        calculate = join(["if(value ", text(comparison), " ", text(n), ")\n  set(result ", text(yes), ")\nelse()\n  set(result ",
+            text(no), ")\nendif()\n"], "");
+    } else {
+        calculate = join(["math(EXPR result \"${value} ", text(operator), " ", text(n), "\")\n"], "");
+    }
+    return ((validate + calculate) + "message(STATUS \"BLED_INTEGER=${result}\")\n");
+}
+
+// scalar_build.py, line 85
+fn xt_scalar_build_emit(plan, target) {
+    // Emit a decimal-input script with distinct integer and Boolean output records.
+    if (!has(["bash", "cmake"], target) ||
+        !has(["subtract", "counter", "fee", "bounded-predicate", "invocations"], plan[0])) {
+        return null;
+    }
+    let operands = xt_scalar_build_operands(plan[0], plan[1]);
+    if operands == null {
+        return null;
+    }
+    return (if target == "bash" { xt_scalar_build_bash(plan[0], operands) } else { xt_scalar_build_cmake(plan[0], operands) });
+}
+
+// scalar_compiled.py, line 23
+fn xt_scalar_compiled_body(kind, args, target) {
+    let constant = null;
+    let expression = null;
+    let fields = null;
+    let op = null;
+    let yes = null;
+    let no = null;
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        constant = (if has(["current", "derivative"], kind) { join([text(n), ".0"], "") } else { text(n) });
+        expression = join(["x ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind]),
+            " ", text(constant)], "");
+    } else {
+        fields = (if kind == "bounded-predicate" { ["n", "op"] } else { ["n", "no", "op", "yes"] });
+        op = get(args, "op", null);
+        if (sorted(keys(args)) != fields || !has([">", ">="], op)) {
+            return null;
+        }
+        expression = join(["x ", text(op), " ", text(n)], "");
+        if (kind == "bounded-predicate" && n > 15) {
+            return null;
+        }
+        if kind == "fee" {
+            yes = args["yes"];
+            no = args["no"];
+            if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+                (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+                return null;
+            }
+            if target == "go" {
+                return join(["if ", text(expression), " {\n\t\treturn ", text(yes), "\n\t}\n\treturn ", text(no)], "");
+            }
+            if target == "rust" {
+                return join(["if ", text(expression), " { ", text(yes), " } else { ", text(no), " }"], "");
+            }
+            expression = join([text(expression), " ? ", text(yes), " : ", text(no)], "");
+        }
+    }
+    if target == "rust" {
+        return expression;
+    }
+    return (join(["return ", text(expression)], "") + (if has(["c", "cpp"], target) { ";" } else { "" }));
+}
+
+// scalar_compiled.py, line 55
+fn xt_scalar_compiled_emit(plan, target) {
+    // Return one standalone function definition, or None for an unsupported profile.
+    if (!has(["c", "cpp", "go", "rust"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let body = xt_scalar_compiled_body(plan[0], plan[1], target);
+    if body == null {
+        return null;
+    }
+    let parts1 = {"c": ["int64_t", "double"], "cpp": ["std::int64_t", "double"], "rust": ["i64", "f64"], "go": ["int64", "float64"]}[target];
+    let integer_type = parts1[0];
+    let real_type = parts1[1];
+    let operand = (if has(["current", "derivative"], plan[0]) { real_type } else { integer_type });
+    let boolean = plan[0] == "bounded-predicate";
+    let result = (if boolean { "bool" } else { operand });
+    if target == "rust" {
+        return join(["pub fn observe(x: ", text(operand), ") -> ", text(result), " {\n    ", text(body), "\n}\n"], "");
+    }
+    if target == "go" {
+        return join(["package observation\n\nfunc Observe(x ", text(operand), ") ", text(result), " {\n\t", text(body),
+            "\n}\n"], "");
+    }
+    let includes = (if target == "cpp" { "#include <cstdint>\n" } else { "#include <stdint.h>\n" });
+    if (target == "c" && boolean) {
+        includes = includes + "#include <stdbool.h>\n";
+    }
+    return join([text(includes), "\n", text(result), " observe(", text(operand), " x) {\n    ", text(body), "\n}\n"], "");
+}
+
+// scalar_dynamic.py, line 14
+fn xt_scalar_dynamic_expression(plan, target) {
+    let constant = null;
+    let value = null;
+    let kind = plan[0];
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    let operand = (if target == "ruby" { "x" } else { "$x" });
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        constant = (if has(["current", "derivative"], kind) { join([text(n), ".0"], "") } else { text(n) });
+        value = join([text(operand), " ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind]),
+            " ", text(constant)], "");
+        if (has(["current", "derivative"], kind) && target == "perl") {
+            return join(["unpack('d', pack('d', ", text(value), "))"], "");
+        }
+        return value;
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    let compare = join([text(operand), " ", text(op), " ", text(n)], "");
+    if kind == "bounded-predicate" {
+        if (sorted(keys(args)) != ["n", "op"] || n > 15) {
+            return null;
+        }
+        if target == "perl" {
+            return join([text(compare), " ? JSON::PP::true : JSON::PP::false"], "");
+        }
+        return compare;
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    let yes = args["yes"];
+    let no = args["no"];
+    if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+        (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+        return null;
+    }
+    return join([text(compare), " ? ", text(yes), " : ", text(no)], "");
+}
+
+// scalar_dynamic.py, line 49
+fn xt_scalar_dynamic_emit(plan, target) {
+    // Return one standalone target function, or None if unsupported.
+    let operand = null;
+    let result = null;
+    if (!has(["perl", "php", "ruby"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let value = xt_scalar_dynamic_expression(plan, target);
+    if value == null {
+        return null;
+    }
+    let boolean = plan[0] == "bounded-predicate";
+    if target == "ruby" {
+        return join(["def observe(x)\n  ", text(value), "\nend\n"], "");
+    }
+    if target == "php" {
+        operand = (if has(["current", "derivative"], plan[0]) { "float" } else { "int" });
+        result = (if boolean { "bool" } else { operand });
+        return join(["<?php\ndeclare(strict_types=1);\n\nfunction observe(", text(operand), " $x): ", text(result),
+            " {\n    return ", text(value), ";\n}\n"], "");
+    }
+    let imports = "use strict;\nuse warnings;\n";
+    if boolean {
+        imports = imports + "use JSON::PP ();\n";
+    }
+    return (imports + join(["\nsub observe {\n    my ($x) = @_;\n    return ", text(value), ";\n}\n\n1;\n"], ""));
+}
+
+// scalar_fortran_csharp.py, line 10
+fn xt_scalar_fortran_csharp_operand(plan) {
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, plan[0]) {
+        if (sorted(keys(args)) != ["n"] || (plan[0] == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        return [{"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[plan[0]], n];
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    if plan[0] == "bounded-predicate" {
+        return (if (sorted(keys(args)) == ["n", "op"] && n <= 15) { [op, n] } else { null });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    if ((kind(args["yes"]) != "int" || !((0 <= args["yes"] && args["yes"] < 2147483648))) ||
+        (kind(args["no"]) != "int" || !((0 <= args["no"] && args["no"] < 2147483648)))) {
+        return null;
+    }
+    return [op, n];
+}
+
+// scalar_fortran_csharp.py, line 32
+fn xt_scalar_fortran_csharp_fortran(plan, operator, threshold) {
+    let yes = null;
+    let no = null;
+    let statement = null;
+    if has({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}, plan[0]) {
+        return xt_domain_export_scalar(plan[0], threshold, "fortran");
+    }
+    let expression = join(["x ", text(operator), " ", text(threshold), "_int64"], "");
+    let dtype = (if plan[0] == "bounded-predicate" { "logical" } else { "integer(int64)" });
+    if plan[0] == "fee" {
+        yes = plan[1]["yes"];
+        no = plan[1]["no"];
+        statement = join(["    if (", text(expression), ") then\n      y = ", text(yes), "_int64\n    else\n      y = ", text(no),
+            "_int64\n    end if\n"], "");
+    } else {
+        statement = join(["    y = ", text(expression), "\n"], "");
+    }
+    return ((join(["module observation\n  use iso_fortran_env, only: int64\n  implicit none\ncontains\n  pure ",
+        text(dtype), " function observe(x) result(y)\n    integer(int64), intent(in) :: x\n"], "") + statement) + "  end function\nend module\n");
+}
+
+// scalar_fortran_csharp.py, line 50
+fn xt_scalar_fortran_csharp_csharp(plan, operator, threshold) {
+    let operand = (if has(["current", "derivative"], plan[0]) { "double" } else { "long" });
+    let result = (if plan[0] == "bounded-predicate" { "bool" } else { operand });
+    let constant = (if has(["current", "derivative"], plan[0]) { join([text(threshold), ".0"], "") } else { join([text(threshold), "L"], "") });
+    let expression = join(["x ", text(operator), " ", text(constant)], "");
+    if plan[0] == "fee" {
+        expression = expression + join([" ? ", text(plan[1]["yes"]), "L : ", text(plan[1]["no"]), "L"], "");
+    }
+    return join(["public static class Observation\n{\n    public static ", text(result), " Observe(", text(operand),
+        " x)\n    {\n        return ", text(expression), ";\n    }\n}\n"], "");
+}
+
+// scalar_fortran_csharp.py, line 64
+fn xt_scalar_fortran_csharp_emit(plan, target) {
+    // Render one standalone typed observation function.
+    if (!has(["fortran", "csharp"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let operands = xt_scalar_fortran_csharp_operand(plan);
+    if operands == null {
+        return null;
+    }
+    return (if target == "fortran" { xt_scalar_fortran_csharp_fortran(plan, operands[0], operands[1]) } else { xt_scalar_fortran_csharp_csharp(plan, operands[0], operands[1]) });
+}
+
+// scalar_hdl.py, line 15
+fn xt_scalar_hdl_signed(value, vhdl) {
+    return (if vhdl { join(["to_signed(", text(value), ", 64)"], "") } else { join(["64'sd", text(value)], "") });
+}
+
+fn xt_scalar_hdl_expression(plan, vhdl) {
+    let value = null;
+    let kind = plan[0];
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        value = join(["amount ", text({"subtract": "-", "counter": "+", "invocations": "*"}[kind]), " ",
+            text(xt_scalar_hdl_signed(n, vhdl))], "");
+        return (if (vhdl && kind == "invocations") { join(["resize(", text(value), ", 64)"], "") } else { value });
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    let comparison = join(["amount ", text(op), " ", text(xt_scalar_hdl_signed(n, vhdl))], "");
+    if kind == "bounded-predicate" {
+        if (sorted(keys(args)) != ["n", "op"] || n > 15) {
+            return null;
+        }
+        return (if vhdl { join(["'1' when ", text(comparison), " else '0'"], "") } else { comparison });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    let yes = args["yes"];
+    let no = args["no"];
+    if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+        (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+        return null;
+    }
+    if vhdl {
+        return join([text(xt_scalar_hdl_signed(yes, vhdl)), " when ", text(comparison), " else ",
+            text(xt_scalar_hdl_signed(no, vhdl))], "");
+    }
+    return join([text(comparison), " ? ", text(xt_scalar_hdl_signed(yes, vhdl)), " : ",
+        text(xt_scalar_hdl_signed(no, vhdl))], "");
+}
+
+// scalar_hdl.py, line 49
+fn xt_scalar_hdl_emit(plan, target) {
+    // Return a combinational module or None for an unsupported plan.
+    let result = null;
+    if (!has(["verilog", "systemverilog", "vhdl"], target) ||
+        !has(["subtract", "counter", "invocations", "fee", "bounded-predicate"], plan[0])) {
+        return null;
+    }
+    let vhdl = target == "vhdl";
+    let boolean = plan[0] == "bounded-predicate";
+    let expression = xt_scalar_hdl_expression(plan, vhdl);
+    if expression == null {
+        return null;
+    }
+    if vhdl {
+        result = (if boolean { "std_logic" } else { "signed(63 downto 0)" });
+        return join(["library ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\n\nentity bled_scalar is\n  port (amount : in signed(63 downto 0); result : out ",
+            text(result), ");\nend entity;\n\narchitecture rtl of bled_scalar is\nbegin\n  result <= ",
+            text(expression), ";\nend architecture;\n"], "");
+    }
+    let signal = (if target == "systemverilog" { "logic" } else { "wire" });
+    result = (if boolean { signal } else { join([text(signal), " signed [63:0]"], "") });
+    return join(["module bled_scalar(input ", text(signal), " signed [63:0] amount, output ", text(result),
+        " result);\n  assign result = ", text(expression), ";\nendmodule\n"], "");
+}
+
+// scalar_jvm.py, line 13
+fn xt_scalar_jvm_expression(plan, target) {
+    let constant = null;
+    let kind = plan[0];
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        constant = (if has(["current", "derivative"], kind) { join([text(n), ".0"], "") } else { join([text(n), "L"], "") });
+        return join(["x ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind]),
+            " ", text(constant)], "");
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    let condition = join(["x ", text(op), " ", text(n), "L"], "");
+    if kind == "bounded-predicate" {
+        return (if (sorted(keys(args)) == ["n", "op"] && n <= 15) { condition } else { null });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    let yes = args["yes"];
+    let no = args["no"];
+    if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+        (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+        return null;
+    }
+    if target == "java" {
+        return join([text(condition), " ? ", text(yes), "L : ", text(no), "L"], "");
+    }
+    return join(["if (", text(condition), ") ", text(yes), "L else ", text(no), "L"], "");
+}
+
+// scalar_jvm.py, line 40
+fn xt_scalar_jvm_emit(plan, target) {
+    // Return the target class or object for a supported scalar observation.
+    if (!has(["java", "kotlin", "scala"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let expression = xt_scalar_jvm_expression(plan, target);
+    if expression == null {
+        return null;
+    }
+    let real = has(["current", "derivative"], plan[0]);
+    let boolean = plan[0] == "bounded-predicate";
+    let operand = (if real { "Double" } else { "Long" });
+    let result = (if boolean { "Boolean" } else { operand });
+    if target == "java" {
+        return join(["public final class Observation {\n    public static ", text(lower(result)), " observe(",
+            text(lower(operand)), " x) {\n        return ", text(expression), ";\n    }\n}\n"], "");
+    }
+    if target == "kotlin" {
+        return join(["object Observation {\n    @JvmStatic\n    fun observe(x: ", text(operand), "): ", text(result), " = ",
+            text(expression), "\n}\n"], "");
+    }
+    return join(["object Observation {\n  def observe(x: ", text(operand), "): ", text(result), " = ", text(expression),
+        "\n}\n"], "");
+}
+
+// scalar_machine.py, line 23
+fn xt_scalar_machine_arithmetic(target, instruction, n) {
+    if target == "x86" {
+        return join([text(instruction), " eax, ", text(n), "\n"], "");
+    }
+    if target == "arm" {
+        return join(["movz w1, #", text((n & 65535)), "\nmovk w1, #", text((n >> 16)), ", lsl #16\n", text(instruction),
+            " w0, w0, w1\n"], "");
+    }
+    let high = ((n + 2048) >> 12);
+    let low = (n - (high << 12));
+    return join(["lui t0, ", text(high), "\naddi t0, t0, ", text(low), "\n", text(instruction), " a0, a0, t0\n"], "");
+}
+
+// scalar_machine.py, line 35
+fn xt_scalar_machine_fees(target, yes, no) {
+    let delta = (yes - no);
+    if target == "x86" {
+        return join(["imul eax, eax, ", text(delta), "\nadd eax, ", text(no), "\n"], "");
+    }
+    if target == "arm" {
+        return join(["mov w1, #", text(delta), "\nmov w2, #", text(no), "\nmadd w0, w0, w1, w2\n"], "");
+    }
+    return join(["sub a0, zero, a0\nandi a0, a0, ", text(delta), "\naddi a0, a0, ", text(no), "\n"], "");
+}
+
+// scalar_machine.py, line 45
+fn xt_scalar_machine_invocations(target, n) {
+    if target == "x86" {
+        return join(["imul eax, eax, ", text(n), "\n"], "");
+    }
+    if target == "arm" {
+        return join(["mov w1, #", text(n), "\nmul w0, w0, w1\n"], "");
+    }
+    if n == 1 {
+        return "addi a0, a0, 0\n";
+    }
+    let instructions = ["addi t0, a0, 0"];
+    for bit in xt_bit_tail(n) {
+        push(instructions, "slli a0, a0, 1");
+        if bit == "1" {
+            push(instructions, "add a0, a0, t0");
+        }
+    }
+    return (join(instructions, "\n") + "\n");
+}
+
+// scalar_machine.py, line 62
+fn xt_scalar_machine_emit(plan, target) {
+    // Emit one bounded integer observation, or return None if unsupported.
+    let yes = null;
+    let no = null;
+    let comparison = null;
+    let kind = plan[0];
+    let args = plan[1];
+    if (!has(["arm", "riscv", "x86"], target) ||
+        !has({"subtract": [-1073741824, 1073741824], "counter": [-1073741824, 1073741824], "fee": [0, 2147483647], "bounded-predicate": [-16, 15], "invocations": [0, 256]}, kind)) {
+        return null;
+    }
+    let n = get(args, "n", null);
+    if kind(n) != "int" {
+        return null;
+    }
+    if has(["subtract", "counter"], kind) {
+        if (sorted(keys(args)) == ["n"] && (0 <= n && n < 1073741824)) {
+            return xt_scalar_machine_arithmetic(target, (if kind == "subtract" { "sub" } else { "add" }), n);
+        }
+    } else if kind == "invocations" {
+        if (sorted(keys(args)) == ["n"] && (1 <= n && n <= 15)) {
+            return xt_scalar_machine_invocations(target, n);
+        }
+    } else if kind == "bounded-predicate" {
+        if (sorted(keys(args)) == ["n", "op"] && (0 <= n && n <= 15)) {
+            return xt_predicate_machine_emit(["predicate", args], target);
+        }
+    } else if sorted(keys(args)) == ["n", "no", "op", "yes"] {
+        yes = args["yes"];
+        no = args["no"];
+        if ((kind(yes) == "int" && (0 <= yes && yes <= 2047)) && (kind(no) == "int" && (0 <= no && no <= 2047))) {
+            comparison = xt_predicate_machine_emit(["predicate", {"op": args["op"], "n": n}], target);
+            if comparison != null {
+                return (comparison + xt_scalar_machine_fees(target, yes, no));
+            }
+        }
+    }
+    return null;
+}
+
+// scalar_modelica.py, line 8
+fn xt_scalar_modelica_emit(plan, target) {
+    let expression = null;
+    let fields = null;
+    let yes = null;
+    let no = null;
+    let kind = plan[0];
+    let args = plan[1];
+    if (target != "modelica" ||
+        !has(["predicate", "bounded-predicate", "fee", "subtract", "counter", "invocations"], kind)) {
+        return null;
+    }
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        expression = join(["x ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind]),
+            " ", text(n)], "");
+    } else {
+        fields = (if kind == "fee" { ["n", "no", "op", "yes"] } else { ["n", "op"] });
+        if (sorted(keys(args)) != fields || !has([">", ">="], args["op"]) ||
+            (kind == "bounded-predicate" && n > 15)) {
+            return null;
+        }
+        expression = join(["x ", text(args["op"]), " ", text(n)], "");
+        if kind == "fee" {
+            yes = args["yes"];
+            no = args["no"];
+            if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+                (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+                return null;
+            }
+            expression = join(["if ", text(expression), " then ", text(yes), " else ", text(no)], "");
+        }
+    }
+    let result = (if has(["predicate", "bounded-predicate"], kind) { "Boolean" } else { "Integer" });
+    return join(["pure function BledObserve\n  input Integer x;\n  output ", text(result), " y;\nalgorithm\n  y := ",
+        text(expression), ";\nend BledObserve;\n"], "");
+}
+
+// scalar_queries.py, line 8
+fn xt_scalar_queries_emit(plan, target) {
+    // Bind input as :x, $x, or one number per input line, respectively.
+    let operator = null;
+    let constant = null;
+    let expression = null;
+    let fields = null;
+    let yes = null;
+    let no = null;
+    let kind = plan[0];
+    let args = plan[1];
+    if !(((has(["xpath", "awk"], target) &&
+        has({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}, kind)) ||
+        (has(["sql", "xpath", "awk"], target) && has(["bounded-predicate", "fee", "invocations"], kind)))) {
+        return null;
+    }
+    let n = get(args, "n", null);
+    let parts1 = get({"bounded-predicate": [-(16), 15], "invocations": [1, 256]}, kind, [0, 2147483647]);
+    let lo = parts1[0];
+    let hi = parts1[1];
+    if (kind(n) != "int" || !((lo <= n && n <= hi))) {
+        return null;
+    }
+    let x = {"sql": ":x", "xpath": "$x", "awk": "($1 + 0)"}[target];
+    if (has({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}, kind) ||
+        kind == "invocations") {
+        if sorted(keys(args)) != ["n"] {
+            return null;
+        }
+        operator = get({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}, kind, "*");
+        constant = (if has(["current", "derivative"], kind) { join([text(n), ".0"], "") } else { text(n) });
+        expression = join([text(x), " ", text(operator), " ", text(constant)], "");
+    } else {
+        fields = (if kind == "fee" { ["n", "no", "op", "yes"] } else { ["n", "op"] });
+        operator = get(args, "op", null);
+        if (sorted(keys(args)) != fields || !has([">", ">="], operator)) {
+            return null;
+        }
+        expression = join([text(x), " ", text(operator), " ", text(n)], "");
+        if kind == "fee" {
+            yes = args["yes"];
+            no = args["no"];
+            if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+                (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+                return null;
+            }
+            if target == "sql" {
+                expression = join(["CASE WHEN ", text(expression), " THEN ", text(yes), " ELSE ", text(no), " END"], "");
+            } else if target == "xpath" {
+                expression = join([text(no), " + number(", text(expression), ") * (", text((yes - no)), ")"], "");
+            } else {
+                expression = join(["(", text(expression), ") ? ", text(yes), " : ", text(no)], "");
+            }
+        }
+    }
+    if target == "sql" {
+        return join(["SELECT ", text(expression), ";\n"], "");
+    }
+    if target == "xpath" {
+        return join([text(expression), "\n"], "");
+    }
+    if kind == "bounded-predicate" {
+        return join(["{ print ((", text(expression), ") ? \"true\" : \"false\") }\n"], "");
+    }
+    return join(["{ printf \"%.17g\\n\", (", text(expression), ") }\n"], "");
+}
+
+// scalar_science.py, line 14
+fn xt_scalar_science_expression(plan) {
+    let constant = null;
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, plan[0]) {
+        if (sorted(keys(args)) != ["n"] || (plan[0] == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        constant = (if has(["current", "derivative"], plan[0]) { join([text(n), ".0"], "") } else { text(n) });
+        return join(["x ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[plan[0]]),
+            " ", text(constant)], "");
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    if plan[0] == "bounded-predicate" {
+        return (if (sorted(keys(args)) == ["n", "op"] && n <= 15) { join(["x ", text(op), " ", text(n)], "") } else { null });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    if ((kind(args["yes"]) != "int" || !((0 <= args["yes"] && args["yes"] < 2147483648))) ||
+        (kind(args["no"]) != "int" || !((0 <= args["no"] && args["no"] < 2147483648)))) {
+        return null;
+    }
+    return join(["x ", text(op), " ", text(n)], "");
+}
+
+// scalar_science.py, line 36
+fn xt_scalar_science_emit(plan, target) {
+    // Render one native function, preserving the bounded operation and result type.
+    let yes = null;
+    let no = null;
+    let value = null;
+    let operand = null;
+    let body = null;
+    if (!has(["r", "julia", "matlab"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let expression = xt_scalar_science_expression(plan);
+    if expression == null {
+        return null;
+    }
+    let fee = plan[0] == "fee";
+    if fee {
+        yes = plan[1]["yes"];
+        no = plan[1]["no"];
+    }
+    if target == "r" {
+        value = (if fee { join(["if (", text(expression), ") ", text(yes), " else ", text(no)], "") } else { expression });
+        return join(["observe <- function(x) {\n  ", text(value), "\n}\n"], "");
+    }
+    if target == "julia" {
+        operand = (if has(["current", "derivative"], plan[0]) { "Float64" } else { "Int64" });
+        value = (if fee { join([text(expression), " ? Int64(", text(yes), ") : Int64(", text(no), ")"], "") } else { expression });
+        return join(["observe(x::", text(operand), ") = ", text(value), "\n"], "");
+    }
+    if fee {
+        body = join(["  if ", text(expression), "\n    value = ", text(yes), ";\n  else\n    value = ", text(no),
+            ";\n  end\n"], "");
+    } else {
+        body = join(["  value = ", text(expression), ";\n"], "");
+    }
+    return (("function value = observe(x)\n" + body) + "end\n");
+}
+
+// scalar_st.py, line 10
+fn xt_scalar_st_emit(plan, target) {
+    // Produce a LINT-to-LINT or LINT-to-BOOL function for the scalar ABI.
+    let operation = null;
+    let body = null;
+    let kind = plan[0];
+    let args = plan[1];
+    if (target != "st" || !has(["bounded-predicate", "counter", "fee", "invocations", "subtract"], kind)) {
+        return null;
+    }
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        operation = {"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind];
+    } else {
+        operation = get(args, "op", null);
+        if !has([">", ">="], operation) {
+            return null;
+        }
+        if (kind == "bounded-predicate" && (sorted(keys(args)) != ["n", "op"] || n > 15)) {
+            return null;
+        }
+        if kind == "fee" {
+            if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+                return null;
+            }
+            if ((kind(args["yes"]) != "int" || !((0 <= args["yes"] && args["yes"] < 2147483648))) ||
+                (kind(args["no"]) != "int" || !((0 <= args["no"] && args["no"] < 2147483648)))) {
+                return null;
+            }
+        }
+    }
+    let expression = join(["x ", text(operation), " LINT#", text(n)], "");
+    let dtype = (if kind == "bounded-predicate" { "BOOL" } else { "LINT" });
+    if kind == "fee" {
+        body = join(["  IF ", text(expression), " THEN\n    BledObserve := LINT#", text(args["yes"]),
+            ";\n  ELSE\n    BledObserve := LINT#", text(args["no"]), ";\n  END_IF;\n"], "");
+    } else {
+        body = join(["  BledObserve := ", text(expression), ";\n"], "");
+    }
+    return join(["FUNCTION BledObserve : ", text(dtype), "\nVAR_INPUT\n  x : LINT;\nEND_VAR\n", text(body),
+        "END_FUNCTION\n"], "");
+}
+
+// scalar_swift_ts.py, line 14
+fn xt_scalar_swift_ts_expression(plan) {
+    let value = null;
+    let kind = plan[0];
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        value = (if has(["current", "derivative"], kind) { join([text(n), ".0"], "") } else { text(n) });
+        return join(["x ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind]),
+            " ", text(value)], "");
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    let comparison = join(["x ", text(op), " ", text(n)], "");
+    if kind == "bounded-predicate" {
+        return (if (sorted(keys(args)) == ["n", "op"] && n <= 15) { comparison } else { null });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    let yes = args["yes"];
+    let no = args["no"];
+    if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+        (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+        return null;
+    }
+    return join([text(comparison), " ? ", text(yes), " : ", text(no)], "");
+}
+
+// scalar_swift_ts.py, line 39
+fn xt_scalar_swift_ts_emit(plan, target) {
+    // Return the target function for the seven bounded scalar profiles.
+    let dtype = null;
+    let result = null;
+    if (!has(["swift", "typescript"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let expression = xt_scalar_swift_ts_expression(plan);
+    if expression == null {
+        return null;
+    }
+    let boolean = plan[0] == "bounded-predicate";
+    if target == "swift" {
+        dtype = (if has(["current", "derivative"], plan[0]) { "Double" } else { "Int64" });
+        result = (if boolean { "Bool" } else { dtype });
+        return join(["public func observe(_ x: ", text(dtype), ") -> ", text(result), " {\n    return ", text(expression),
+            "\n}\n"], "");
+    }
+    result = (if boolean { "boolean" } else { "number" });
+    return join(["export function observe(x: number): ", text(result), " {\n    return ", text(expression), ";\n}\n"], "");
+}
+
+// scalar_windows.py, line 14
+fn xt_scalar_windows_expression(plan, target, operand) {
+    let kind = plan[0];
+    let args = plan[1];
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648))) {
+        return null;
+    }
+    if has({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}, kind) {
+        if (sorted(keys(args)) != ["n"] || (kind == "invocations" && !((1 <= n && n <= 256)))) {
+            return null;
+        }
+        if has(["current", "derivative"], kind) {
+            if target == "tsql" {
+                return join([text(operand), " * CONVERT(float(53), ", text(n), ")"], "");
+            }
+            return join(["Value.Multiply(", text(operand), ", ", text(n), ".0, Precision.Double)"], "");
+        }
+        return join([text(operand), " ",
+            text({"subtract": "-", "counter": "+", "invocations": "*", "current": "*", "derivative": "*"}[kind]),
+            " ", text(n)], "");
+    }
+    let op = get(args, "op", null);
+    if !has([">", ">="], op) {
+        return null;
+    }
+    let comparison = join([text(operand), " ", text(op), " ", text(n)], "");
+    if kind == "bounded-predicate" {
+        if (sorted(keys(args)) != ["n", "op"] || n > 15) {
+            return null;
+        }
+        return (if target == "tsql" { join(["CASE WHEN ", text(comparison), " THEN 1 ELSE 0 END"], "") } else { comparison });
+    }
+    if sorted(keys(args)) != ["n", "no", "op", "yes"] {
+        return null;
+    }
+    let yes = args["yes"];
+    let no = args["no"];
+    if ((kind(yes) != "int" || !((0 <= yes && yes < 2147483648))) ||
+        (kind(no) != "int" || !((0 <= no && no < 2147483648)))) {
+        return null;
+    }
+    if target == "tsql" {
+        return join(["CASE WHEN ", text(comparison), " THEN ", text(yes), " ELSE ", text(no), " END"], "");
+    }
+    return join(["if ", text(comparison), " then ", text(yes), " else ", text(no)], "");
+}
+
+// scalar_windows.py, line 46
+fn xt_scalar_windows_emit(plan, target) {
+    // Return a native query or function using one independently bound amount.
+    let dtype = null;
+    if (!has(["tsql", "powerquery"], target) ||
+        !has(["bounded-predicate", "counter", "current", "derivative", "fee", "invocations", "subtract"], plan[0])) {
+        return null;
+    }
+    let expression = xt_scalar_windows_expression(plan, target, (if target == "tsql" { "@amount" } else { "x" }));
+    if expression == null {
+        return null;
+    }
+    let real = has(["current", "derivative"], plan[0]);
+    let boolean = plan[0] == "bounded-predicate";
+    if target == "tsql" {
+        dtype = (if real { "float(53)" } else { (if boolean { "bit" } else { "bigint" }) });
+        return join(["SELECT CONVERT(", text(dtype), ", ", text(expression), ") AS observed;\n"], "");
+    }
+    dtype = (if boolean { "logical" } else { "number" });
+    let conversion = (if real { "Double.From" } else { "Int64.From" });
+    let result = (if boolean { expression } else { join([text(conversion), "(", text(expression), ")"], "") });
+    let binding = join([text(conversion), "(amount)"], "");
+    if !(real) {
+        binding = join(["if Number.IsNaN(amount) or Number.RoundDown(amount) <> amount then error \"expected an integral amount\" else ",
+            text(binding)], "");
+    }
+    return join(["(amount as number) as ", text(dtype), " =>\n    let x = ", text(binding), "\n    in ", text(result),
+        "\n"], "");
+}

@@ -1,0 +1,36 @@
+// The original result is evidence. It never supplies the generated logic.
+// Compilation does not start a COBOL program, a browser or a native app.
+fn cbd_pack(plan,raw,ref,source,variant) {
+    let verified=cbv_report(plan,raw,ref);let receipt=verified[0];let rows=verified[2];
+    require(receipt["matched"],"convert: original results differ, inspect with convert run");
+    let ctx=cbv_check(plan);let wasm=cbw_build(plan,ctx);let checked=cbw_verify(plan,ctx,wasm,rows);
+    let native=cbn_project(plan,ctx,raw,ref);let data=native[0];
+    put(data,"plan.json",cbs_json(plan));put(data,"normalized.cob",cbs_cobol(plan));
+    put(data,"inputs.txt",raw);put(data,"reference.txt",ref);put(data,"results.txt",verified[1]);
+    put(data,"traces.json",dump(rows)+"\n");put(data,"calculation.wasm",wasm["wasm"]);put(data,"calculation.blx4",wasm["unit"]);
+    let web=cbh_add(data,plan,source,wasm,verified,variant,raw,ref);
+    let hashes={};let total=0;
+    for k in sorted(keys(data)) {
+        require(size(data[k])<=33554432,"convert: file limit");
+        put(hashes,k,fingerprint(data[k]));total=total+size(data[k]);
+    }
+    let meta={"format":"bled.integer-bundle/1","name":plan["name"],"run":receipt,"wasm":checked,"tool":native[1],
+        "web":web,"members":hashes,"python_required":false,"approved":false,"independently_verified":false,
+        "browser_executed":false,"reference_executed":false};
+    put(data,"bundle.json",dump(meta)+"\n");
+    require(total+size(data["bundle.json"])<=134217728,"convert: output budget");
+    return [data,meta];
+}
+fn cbd_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--source":"maybe","--variant":"maybe","--inputs":"maybe","--against":"maybe","--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--inputs") && has(opts,"--against"),"convert build PLAN.json --inputs FILE --against FILE [--source FILE.cob] [--variant SECOND.json] --out DIR | --compare DIR");
+    let dest=dk_dest(opts);let paths=[args[2],opts["--inputs"],opts["--against"]];let sources=[];let original=null;let variant=null;
+    if has(opts,"--source") { original=size(paths);push(paths,opts["--source"]); }
+    if has(opts,"--variant") { variant=size(paths);push(paths,opts["--variant"]); }
+    for p in paths { push(sources,sv_path(p,65536)); }
+    let payload=cbd_pack(json(sources[0],"convert: plan"),sources[1],sources[2],
+        if original==null { null } else { sources[original] },if variant==null { null } else { sources[variant] });
+    let i=0;for p in paths { require(sv_path(p,65536)==sources[i],"convert: input changed");i=i+1; }
+    dk_store(payload[0],dest,has(opts,"--compare"));print(dump(payload[1]));return 0;
+}
+

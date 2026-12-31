@@ -1,0 +1,156 @@
+// Read SQL as data only. Lexical contract checks do not replace the DB guard.
+fn wordbyte(c) { return az(c) || digit(c); }
+fn sql_tokens(lines) {
+    let s=join(lines,"\n");let n=size(s);let i=0;let t=[];let bare=buffer(0);
+    while i<n {
+        let begin=i;let c=s[i];
+        i=i+1;
+        if space(byte(c,0)) { append(bare,c);continue; }
+        if matchat(s,begin,"--") {
+            while i<n && s[i]!="\n" { i=i+1; }
+            append(bare," ");continue;
+        }
+        if matchat(s,begin,"/*") {
+            let depth=1;i=i+1;
+            while i<n && depth>0 {
+                if matchat(s,i,"/*") { depth=depth+1;i=i+2; }
+                else if matchat(s,i,"*/") { depth=depth-1;i=i+2; }
+                else { i=i+1; }
+            }
+            require(depth==0,"S15 unterminated SQL comment");
+            append(bare," ");continue;
+        }
+        let escaped=(c=="e" || c=="E") && i<n && s[i]=="'";
+        if escaped || c=="'" || c=="\"" {
+            if escaped { c="'";i=i+1; }
+            let done=false;
+            while i<n {
+                let b=s[i];i=i+1;
+                if escaped && b=="\\" && i<n { i=i+1;continue; }
+                if b==c {
+                    if i<n && s[i]==b { i=i+1;continue; }
+                    done=true;break;
+                }
+            }
+            require(done,"S15 unterminated SQL quote");
+            if c=="'" { push(t,slice(s,begin,i));append(bare,"''"); }
+            else {
+                let id=lower(slice(s,begin+1,i-1));
+                require(sql_identifier(id),"S15 unsupported quoted SQL name");
+                push(t,id);append(bare,id);
+            }
+            continue;
+        }
+        if c=="$" && i<n && !digit(byte(s,i)) {
+            let j=i;
+            while j<n && wordbyte(byte(s,j)) { j=j+1; }
+            if j<n && s[j]=="$" {
+                let tag=slice(s,begin,j+1);let end=find(s,tag,j+1);
+                require(end!=-1,"S15 unterminated dollar quote");
+                i=end+size(tag);push(t,"''");append(bare,"''");continue;
+            }
+        }
+        if wordbyte(byte(c,0)) || c=="$" {
+            while i<n && wordbyte(byte(s,i)) { i=i+1; }
+        } else if matchat(s,begin,"->>") { i=begin+3; }
+        let token=lower(slice(s,begin,i));
+        push(t,token);append(bare,token);
+    }
+    if size(t)>0 && t[-1]==";" { pop(t); }
+    return {"tokens":t,"bare":lower(bytes(bare))};
+}
+fn column_name(xs) {
+    let n=size(xs);
+    if n>=3 && xs[-2]=="as" && sql_identifier(xs[-1]) { return xs[-1]; }
+    if (n==1 || (n==3 && xs[1]=="." && sql_identifier(xs[0]))) && sql_identifier(xs[-1]) { return xs[-1]; }
+    fail("S38 computed column requires an explicit alias");
+}
+fn selected_names(tokens) {
+    let depth=0;let found=false;let cols=[];let item=[];
+    let stops=words("from where group order limit having union except intersect offset for window");
+    let prev="";
+    for w in tokens {
+        if depth==0 && prev!="." {
+            if !found && w=="select" { found=true;prev=w;continue; }
+            if found {
+                if prev=="select" && (w=="distinct" || w=="all") { prev=w;continue; }
+                if has(stops,w) { break; }
+                if w=="," { push(cols,column_name(item));item=[];prev=w;continue; }
+            }
+        }
+        if w=="(" { depth=depth+1; }
+        if w==")" { depth=depth-1; }
+        if found { push(item,w); }
+        prev=w;
+    }
+    if !found { return null; }
+    push(cols,column_name(item));return cols;
+}
+fn sql_roles(t,i,want,tag) {
+    require(get(t,i+1,"")=="(" && get(t,i+2,"")=="array" && get(t,i+3,"")=="[","S37 role list "+tag);
+    let j=i+4;let roles=[];
+    while j<size(t) && t[j]!="]" {
+        if t[j]!="," {
+            require(front(t[j],"'") && back(t[j],"'"),"S37 role string "+tag);
+            push(roles,slice(t[j],1,-1));
+        }
+        j=j+1;
+    }
+    require(j<size(t) && sorted(roles)==sorted(want),"S37 SQL and contract roles disagree "+tag);
+}
+fn check_sql(e,ctx) {
+    let tag=ctx["c"]["id"]+"/"+e["key"];
+    let fields=sql_tokens(e["sql"]);let t=fields["tokens"];let bare=fields["bare"];
+    let forbidden=words("do perform loop raise exception declare create alter drop execute call begin commit rollback grant revoke truncate copy listen notify prepare set_config pg_advisory_lock pg_sleep");
+    require(size(t)>0 && has(words("with select insert update delete merge"),t[0]),"S15 SQL head "+tag);
+    let tables=e["reads"]+e["writes"];
+    let used=[];let write=false;let gates=[];let quoted=[];
+    let depth=0;let i=0;
+    while i<size(t) {
+        let w=t[i];let prev="";if i>0 { prev=t[i-1]; }
+        let next=get(t,i+1,"");let b=get(t,i+2,"");let d=get(t,i+3,"");let z=get(t,i+4,"");let last=get(t,i+5,"");
+        if w=="(" { depth=depth+1; }
+        if w==")" { depth=depth-1; }
+        require(depth>=0 && w!=";" && (prev=="." || !has(forbidden,w)),"S15 invalid SQL token "+tag);
+        if front(w,"'") { push(quoted,lower(w)); }
+        if next=="." && sql_identifier(w) && sql_identifier(b) {
+            let table=w+"."+b;push(used,table);
+            let before=prev;
+            if before=="only" && i>1 { before=t[i-2]; }
+            let target=before=="into" || before=="update" || (before=="from" && i>1 && t[i-2]=="delete");
+            if has(["app","bled","public"],w) && (target || (d!="(" && has(["from","join"],before))) {
+                require(has(tables,table),"S16 undeclared table "+tag+"/"+table);
+                if target { require(has(e["writes"],table),"S16 undeclared write "+tag+"/"+table); }
+            }
+        }
+        if ((w=="insert" || w=="merge") && next=="into") || (w=="delete" && next=="from") || (w=="update" && next!="" && next!=")" && prev!="for") { write=true; }
+        if w=="$1" && next=="->>" && nonempty_set(b,"0123456789") {
+            require(number(b)<size(e["args"]),"S16 bad parameter index "+tag);
+        }
+        if w=="bled" && next=="." && b=="gate_ok" {
+            require(d=="(" && last==")" && front(z,"'") && back(z,"'"),"S32 invalid gate "+tag);
+            push(gates,slice(z,1,-1));
+        }
+        if w=="has_role" && next=="(" { sql_roles(t,i,ctx["roles"],tag); }
+        i=i+1;
+    }
+    require(depth==0,"S15 unmatched SQL parentheses "+tag);
+    for table in tables { require(has(used,lower(table)),"S16 missing table "+tag+"/"+table); }
+    for marker in get(ctx["common"]["scope_markers"],e["scope"],[]) {
+        require(has(bare,lower(marker)),"S13 missing scope marker "+tag);
+    }
+    require((e["scope"]=="none")== (size(tables)==0),"S13 invalid scope "+tag);
+    if e["rw"]=="r" {
+        require(!write && size(e["writes"])==0,"S14 read expression writes "+tag);
+        let names=selected_names(t);
+        require(names==null || names==e["cols"],"S38 projected column list "+tag);
+    } else { require(write,"S14 missing write "+tag); }
+    require(sorted(unique(gates))==sorted(e["enforces"]),"S32 SQL and declared gates differ "+tag);
+    for g in e["guards"] {
+        if front(g,"bled.") { require(has(bare,g+"("),"S17 missing guard "+g+" "+tag); }
+    }
+    for key in e["audit_emit"] {
+        let audit=ctx["c"]["audits"][key];
+        for part in ["action","category"] { require(has(quoted,"'"+lower(audit[part])+"'"),"S18 audit "+part+" "+tag); }
+    }
+}

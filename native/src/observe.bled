@@ -1,0 +1,147 @@
+// Bounded observations. Match the entire parsed form before extracting values.
+// Plans are local data only. The input never supplies a host function or code.
+fn obs_tokens(tree,out) {
+    let value=tree[2];
+    if kind(value)=="list" { for node in value { obs_tokens(node,out); } }
+    else if gr_ws(value,0)<size(value) { push(out,value); }
+}
+fn obs_parts(lang,tree,forms) {
+    let form=forms[lang];let template1=form[1];let tokens=[];let args={};
+    // The concrete token boundaries of these Bled grammars differ from the
+    // legacy tree visitors. Keep the same complete surface constraints.
+    if lang=="make" {
+        require(tree[0]=="start" && size(tree[2])==2 && tree[2][1][0]=="recipe","make requires a recipe");
+        tree=tree[2][0];
+    }
+    if lang=="sparql" { template1=replace(template1,"urn:amount","urn : amount"); }
+    if lang=="wgsl" { template1=replace(template1,"@ compute","@compute"); }
+    if lang=="html" { template1="<table> <tr> <td colspan = \" ?span \" > ?text </td> </tr> </table>"; }
+    obs_tokens(tree,tokens);
+    let pattern=words(template1);let i=0;
+    require(size(pattern)==size(tokens),lang+" outside the complete observation form");
+    for part in pattern {
+        let token=tokens[i];i=i+1;
+        if !front(part,"?") || has(["?o","?a"],part) {
+            require(token==part,lang+" observation expected "+part+" at token "+text(i));continue;
+        }
+        let key=slice(part,1,size(part));let val=token;
+        if has(["n","digits","scale","fieldno","printno","feed","span","yes","no"],key) {
+            val=bl_int(token,999999999,lang+" ");
+        } else if key=="real" {
+            let halves=split(token,".");require(size(halves)==2,"shader decimal");
+            for half in halves { obs_digits(half,4); }
+            val=decimal(token);
+        } else if key=="op" {
+            require(token==">=" || token==">","unsupported observation comparison");
+        } else if key=="shellop" {
+            require(has(["-ge","-gt"],token),"unknown comparison flag");
+            key="op";val={"-ge":">=","-gt":">"}[token];
+        } else if key=="wire" {
+            require(has(["d","alt"],token),"undeclared input wire");
+        } else { require(gr_good(token),"simple identifier required"); }
+        require(!has(args,key),"duplicate observation argument "+key);put(args,key,val);
+    }
+    let what=form[0];
+    if what=="add32" {
+        let bound={"x86":2147483647,"arm":4095,"riscv":2047};
+        obs_int(args["n"],0,bound[lang]);put(args,"source",{"x86":"eax","arm":"w1","riscv":"a1"}[lang]);
+    }
+    if what=="decimal-fit" { obs_int(args["digits"],1,18);obs_int(args["scale"],1,args["digits"]); }
+    if what=="rounded" { obs_int(args["digits"],1,9);obs_int(args["scale"],1,6); }
+    if what=="awk" { require(args["fieldno"]>0 && args["printno"]>0,"positive field numbers required"); }
+    return [what,args];
+}
+fn obs_py(tree) {
+    let steps=tree["main"]["steps"];
+    require(size(steps)==2 && tree["procs"]==[],"expected two flow statements");
+    let assignment=steps[1];let v=assignment["v"];let name=steps[0]["to"];
+    require(steps[0]=={"op":"in","field":"amount","to":name},"input must read amount");
+    require(assignment=={"op":"set","to":"free","v":v} && kind(v)=="list" && size(v)==4 &&
+            v[0]=="cmp" && has([">=",">"],v[1]) && v[2]==["l",name] && v[3][0]=="c" &&
+            size(v[3])==2 && kind(v[3][1])=="int","expected a threshold comparison");
+    return ["predicate",{"op":v[1],"n":v[3][1]}];
+}
+fn obs_xslt(tree,forms) {
+    let ns="{http://www.w3.org/1999/XSL/Transform}";
+    require(tree[0]==ns+"stylesheet" && size(tree[2])==2 && tree[2][0]==["attribute","version","1.0"],"expected XSLT 1.0");
+    let tpl=tree[2][1];
+    require(tpl[0]==ns+"template" && size(tpl[2])==2 && tpl[2][0]==["attribute","match","/"],"expected root template");
+    let v=tpl[2][1];
+    if v[0]=="table" {
+        let span=v[2][0][2][0][2][0][2];
+        require(v==["table",null,[["tr",null,[["td",null,[["attribute","colspan",span],["text",null,"Total"]]]]]]],"unsupported XSLT table");
+        let value=bl_int(span,9,"colspan ");require(value>0,"invalid colspan");return ["cell",{"span":value,"text":"Total"}];
+    }
+    let path=v[2][0][2][0];
+    require(v==[ns+"value-of",null,[["xpath","select",[path]]]],"expected one XPath selection");
+    return ["first-text",obs_parts("xpath",path,forms)[1]];
+}
+fn obs_ladder(tree) {
+    let ns="{http://www.plcopen.org/xml/tc6_0201}";
+    require(tree[0]==ns+"LD" && size(tree[2])==3,"expected a three-part ladder rung");
+    let ids={};let refs={};let names={};
+    for elem in tree[2] {
+        require(front(elem[0],ns),"wrong ladder namespace");
+        let role=slice(elem[0],size(ns),size(elem[0]));let seen={};
+        require(has(["leftPowerRail","contact","coil"],role) && !has(ids,role),"expected one rail, contact and coil");
+        for f in elem[2] {
+            let k=f[0];let value=f[2];
+            require(!has(seen,k),"duplicate rung field");put(seen,k,true);
+            if k=="attribute" && f[1]=="localId" { put(ids,role,value); }
+            else if k==ns+"position" { continue; }
+            else if k==ns+"connectionPointOut" && role!="coil" {
+                require((role=="contact" && !size(value)) || (role=="leftPowerRail" && size(value)==1 &&
+                    value[0][0]=="attribute" && value[0][1]=="formalParameter" && value[0][2]!=""),"invalid output pin");
+            } else if k==ns+"connectionPointIn" && role!="leftPowerRail" {
+                let ref=value[0][2][0][2];require(value==[[ns+"connection",null,[["attribute","refLocalId",ref]]]],"expected incoming connection");
+                put(refs,role,ref);
+            } else if k==ns+"variable" && role!="leftPowerRail" {
+                let name=value[0][2];require(value==[["text",null,name]] && kind(name)=="str","invalid rung name");put(names,role,name);
+            } else { fail("unsupported rung property"); }
+        }
+        require(has(ids,role) && (role!="leftPowerRail" || has(seen,ns+"connectionPointOut")),"missing rung id or pin");
+    }
+    require(size(unique([ids["leftPowerRail"],ids["contact"],ids["coil"]]))==3 &&
+        refs=={"contact":ids["leftPowerRail"],"coil":ids["contact"]} && size(names)==2,"invalid rail/contact/coil wiring");
+    return ["rung",names];
+}
+fn obs_plan(unit,forms) {
+    let lang=unit["language"];let tree=unit["tree"];
+    if unit["backend"]=="bled-pattern" { return pat_plan(tree); }
+    if lang=="python" { return obs_py(tree); }
+    if lang=="xslt" { return obs_xslt(tree,forms); }
+    if lang=="ladder" { return obs_ladder(tree); }
+    return obs_parts(lang,tree,forms);
+}
+
+fn obs_request(profiles,forms,lang,source,inputs) {
+    let unit=ingest_unit(profiles,lang,source);let plan=obs_plan(unit,forms);
+    require(kind(inputs)=="list" && size(inputs)<=2048,"expected up to 2048 observation inputs");
+    let values=[];let cost=0;
+    for data in inputs {
+        let observed=obs_execute(plan,data);
+        cost=cost+size(dump(observed));require(cost<=1048576,"observation result size");
+        push(values,observed);
+    }
+    return {"language":lang,"kind":plan[0],"args":plan[1],"values":values};
+}
+fn obs_command(args) {
+    let forms=json(asset("observations"),"observation forms");
+    let profiles=ingest_profiles();
+    let budget=0;let out=[];
+    if size(args)==3 && args[1]=="--batch" {
+        let file=read(args[2]);require(size(file)<=2097152,"observation batch limit");
+        let rows=json(file,args[2]);require(kind(rows)=="list" && size(rows)<=256,"expected up to 256 observation cases");
+        for row in rows {
+            let record=obs_request(profiles,forms,row["language"],row["source"],row["inputs"]);
+            budget=budget+size(dump(record));require(budget<=4194304,"observation result limit");push(out,record);
+        }
+        print(dump(out));return 0;
+    }
+    require(size(args)==3 || (size(args)==5 && args[3]=="--inputs"),"observe LANGUAGE SOURCE [--inputs VALUES.json] | --batch REQUESTS.json");
+    let inputs=[];
+    if size(args)==5 {
+        let file=read(args[4]);require(size(file)<=1048576,"observation input size");inputs=json(file,args[4]);
+    }
+    print(dump(obs_request(profiles,forms,args[1],read(args[2]),inputs)));return 0;
+}

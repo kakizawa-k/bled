@@ -1,0 +1,208 @@
+// BLEX 3 interpreter for verified images in a closed mock environment.
+// The VM owns a bounded byte region. Shared library data is read-only.
+// No file, network, native library or SQL operation is reachable from BLEX.
+fn vm_alu(op1,x,y) {
+    if op1==12 { return u32(x+y); }
+    if op1==13 { return u32(x-y); }
+    if op1==14 {
+        let cross=(x>>16)*(y&65535)+(y>>16)*(x&65535);
+        return u32((x&65535)*(y&65535)+(cross<<16));
+    }
+    if op1==15 { return x/y; }
+    if op1==16 { return x%y; }
+    if op1==17 { return x&y; }
+    if op1==18 { return x|y; }
+    if op1==19 { return x^y; }
+    if op1==20 { return u32(x<<(y&31)); }
+    if op1==21 { return x>>(y&31); }
+    if op1==22 { return ror(x,y&31); }
+    if op1==23 { return flag(x==y); }
+    if op1==24 { return flag(x<y); }
+    fail("VM arithmetic opcode");
+}
+fn vm_locals() {
+    return [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+}
+fn vm_copy(mem,dst,src,n) {
+    // BLEX CPY copies forward: when the ranges overlap it repeats the prefix.
+    if dst>src && dst<src+n {
+        let done=dst-src;
+        copybytes(mem,dst,mem,src,done);
+        while done<n {
+            let amount=small(done,n-done);
+            copybytes(mem,dst+done,mem,dst,amount);
+            done=done+amount;
+        }
+    } else { copybytes(mem,dst,mem,src,n); }
+}
+fn vm_run(p,lib,req,db,fuel,trace) {
+    return vm_advance(p,lib,req,db,fuel,trace,null);
+}
+// The in-memory cursor belongs only to the caller. Ordinary requests
+// always start at zero. The same interpreter runs each bounded slice.
+fn vm_advance(p,lib,req,db,fuel,trace,cursor) {
+    require(kind(fuel)=="int" && fuel>=0 && fuel<=30000000,"fuel outside 0 .. 30000000");
+    let region=p["region"];let mem=buffer(region);let base1=p["L"];
+    if base1>0 { copybytes(mem,0,lib["data"],0,base1); }
+    copybytes(mem,base1,p["data"],0,size(p["data"]));
+    let st=[];let empty=vm_locals();let locs=slice(empty,0,32);let frames=[];let trace_rows=[];let trace_size=0;
+    let out_count=0;let ip=0;let ins=p["ins"];let left=fuel;let cols=null;
+    let stop=101;let status=0;let body="";
+    if cursor!=null && has(cursor,"state") {
+        let z=cursor["state"];
+        copybytes(mem,0,z["memory"],0,region);
+        st=z["stack"];locs=z["locals"];trace_rows=z["calls"];trace_size=z["trace_size"];
+        cols=z["cols"];out_count=z["outputs"];ip=z["ip"];
+        if z["shared"] { ins=lib["ins"]; }
+        for frame in z["frames"] {
+            let code1=if frame[0] { lib["ins"] } else { p["ins"] };
+            push(frames,[code1,frame[1],frame[2],frame[3],frame[4]]);
+        }
+        del(cursor,"state");
+    }
+    while left>0 {
+        left=left-1;
+        let row=ins[ip];let code=row[0];let a=row[1];
+        // These single-step operations account for most instruction fetches.
+        // Charge the same unit before each one, including a resumed frame.
+        if code==1 { ip=a;continue; }
+        ip=ip+1;
+        if code==10 { push(st,locs[a]);continue; }
+        if code==6 { push(st,a);continue; }
+        if code==11 { put(locs,a,pop(st));continue; }
+        if code==2 || code==3 {
+            let v=pop(st);
+            if (v==0)==(code==2) { ip=a; }
+            continue;
+        }
+        if code>=12 && code<=24 {
+            let y=pop(st);let x=st[-1];
+            if code==12 { put(st,-1,(x+y)&4294967295); }
+            else if code==23 { put(st,-1,if x==y { 1 } else { 0 }); }
+            else if code==24 { put(st,-1,if x<y { 1 } else { 0 }); }
+            else if code==13 { put(st,-1,(x-y)&4294967295); }
+            else {
+                if (code==15 || code==16) && y==0 { stop=106;break; }
+                put(st,-1,vm_alu(code,x,y));
+            }
+            continue;
+        }
+        if code>=40 {
+            if code==40 { continue; }
+            if code==41 || code==43 {
+                if size(frames)>=64 { stop=110;break; }
+                let target=a;let next=ins;
+                if code==43 { target=lib["roots"][a+1];next=lib["ins"]; }
+                let sig=next[target][1];let ni=sig&255;let offset=size(st)-ni;
+                // Only checked words cross a frame boundary. Preserve the
+                // caller's stack prefix and pass arguments in source order.
+                let inputs=[];
+                if ni==1 { inputs=[pop(st)]; }
+                else if ni==2 { let second=pop(st);inputs=[pop(st),second]; }
+                else if ni>2 { inputs=slice(st,offset,size(st));st=slice(st,0,offset); }
+                push(frames,[ins,ip,locs,st,out_count]);
+                ins=next;ip=target;locs=slice(empty,0,32);st=inputs;out_count=sig>>8;continue;
+            }
+            if code==42 {
+                let outputs=if size(st)==out_count { st } else { slice(st,size(st)-out_count,size(st)) };let prior=pop(frames);
+                ins=prior[0];ip=prior[1];locs=prior[2];st=prior[3];out_count=prior[4];
+                if size(outputs)==1 { push(st,outputs[0]); }
+                else if size(outputs)>1 { for v in outputs { push(st,v); } }
+                continue;
+            }
+        }
+        if code==25 { put(st,-1,flag(st[-1]==0));continue; }
+        if code==26 || code==27 {
+            let addr=st[-1]+a;let width=1;
+            if code==27 { width=4; }
+            if addr+width>region { stop=102;break; }
+            put(st,-1,unpack(mem,addr,width));continue;
+        }
+        if code==28 || code==29 {
+            let value=pop(st);let addr=pop(st)+a;
+            let width=1;if code==29 { width=4; }
+            if addr+width>region { stop=102;break; }
+            if addr<base1 { stop=111;break; }
+            copybytes(mem,addr,pack(value,width),0,width);continue;
+        }
+        if code==30 || code==33 {
+            let capacity=pop(st);let dest=pop(st);
+            if dest+capacity>region { stop=102;break; }
+            let s=null;
+            if code==30 { s=get(req,text(a),null); }
+            else { let index=pop(st);if cols!=null { s=get(cols,index,null); } }
+            if s==null { push(st,4294967295); }
+            else if size(s)>capacity { push(st,4294967294); }
+            else {
+                if size(s)>0 && dest<base1 { stop=111;break; }
+                copybytes(mem,dest,s,0,size(s));push(st,size(s));
+            }
+            continue;
+        }
+        if code==31 || code==38 || code==32 {
+            let count=pop(st);let args=pop(st);let no=a;
+            if code==32 { no=pop(st); }
+            let key=text(no);
+            if !has(p["stmts"],key) { stop=103;break; }
+            if p["stmts"][key]!=count { stop=104;break; }
+            if args+8*count>region { stop=102;break; }
+            let values=[];let i=0;
+            while i<count {
+                let pos=args+i*8;
+                let at=unpack(mem,pos,4);let len=unpack(mem,pos+4,4);
+                if at+len>region { stop=102;break; }
+                if trace {
+                    trace_size=trace_size+len;
+                    require(trace_size<=8388608,"mock trace exceeds 8 MiB");
+                    push(values,hex(sliceat(mem,at,len)));
+                }
+                i=i+1;
+            }
+            if i!=count { break; }
+            require(size(trace_rows)<65536,"mock call limit");
+            push(trace_rows,[no,values]);
+            let result=get(db,key,[0,[]]);
+            cols=result[1];push(st,result[0]);continue;
+        }
+        if code==34 || code==35 {
+            let n=pop(st);let src=pop(st);let dst=pop(st);
+            if src+n>region || dst+n>region { stop=102;break; }
+            if code==35 { push(st,flag(sliceat(mem,dst,n)==sliceat(mem,src,n))); }
+            else {
+                if n>0 && dst<base1 { stop=111;break; }
+                vm_copy(mem,dst,src,n);
+            }
+            continue;
+        }
+        if code==36 || code==37 { push(st,0);continue; }
+        if code==39 { stop=-1;break; }
+        if code==4 || code==5 {
+            let data="";
+            if code==4 {
+                let n=pop(st);let addr=pop(st);
+                if addr+n>region { stop=102;break; }
+                data=sliceat(mem,addr,n);
+            } else {
+                if cols==null || size(cols)<=1 || cols[1]==null { stop=108;break; }
+                data=cols[1];
+            }
+            let sta=pop(st);
+            if sta<100 || sta>599 { stop=107;break; }
+            status=sta;body=data;stop=0;break;
+        }
+        if code==7 { pop(st);continue; }
+        if code==8 { push(st,st[-1]);continue; }
+        if code==9 { let tmp=st[-1];put(st,-1,st[-2]);put(st,-2,tmp);continue; }
+        stop=105;break;
+    }
+    if cursor!=null && left==0 && stop==101 {
+        let saved=[];
+        for frame in frames { push(saved,[frame[0]==lib["ins"],frame[1],frame[2],frame[3],frame[4]]); }
+        put(cursor,"state",{"shared":ins==lib["ins"],"ip":ip,"memory":sliceat(mem,0,region),"locals":locs,
+            "stack":st,"frames":saved,"calls":trace_rows,"trace_size":trace_size,"outputs":out_count,"cols":cols});
+    }
+    let response={"stop":stop,"status":status,"fuel_used":fuel-left,"calls":trace_rows};
+    if isutf8(body) { put(response,"body",body); }
+    else { put(response,"body_hex",hex(body)); }
+    return response;
+}

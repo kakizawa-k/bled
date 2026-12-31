@@ -1,0 +1,129 @@
+// Construct the route table and DB allow-list from the source contracts.
+// Keep the binary layout compatible with the original unsigned bundle.
+fn wire_path(pattern) {
+    let parts=[];
+    for part in split(pattern,"/") {
+        if front(part,"{") && back(part,"}") { push(parts,chr(1)); }
+        else { push(parts,part); }
+    }
+    return join(parts,"/");
+}
+fn path_overlap(a,b) {
+    let x=split(lower(a),"/");let y=split(lower(b),"/");
+    if size(x)!=size(y) { return false; }
+    let i=0;
+    while i<size(x) {
+        if x[i]!=chr(1) && y[i]!=chr(1) && x[i]!=y[i] { return false; }
+        i=i+1;
+    }
+    return true;
+}
+fn wire_hit(pattern,path) {
+    let parts=split(pattern,"/");let vals=split(path,"/");
+    if size(parts)!=size(vals) { return false; }
+    let i=0;
+    for part in parts {
+        if part==chr(1) { if size(vals[i])==0 { return false; } }
+        else if vals[i]!=part { return false; }
+        i=i+1;
+    }
+    return true;
+}
+fn method_number(name) {
+    let lookup={"GET":1,"POST":2,"DELETE":3,"PUT":4,"PATCH":5};
+    return get(lookup,upper(name),0);
+}
+fn route_rows(entries) {
+    let groups={};let methods={};let rows=[];let any=4294967295;
+    for item in entries {
+        let t=item["contract"]["trigger"];
+        let method=method_number(t["method"]);require(method!=0,"route method");
+        let path=wire_path(t["path"]);let key=text(method);
+        if !has(methods,key) { put(methods,key,[]); }
+        for prior in methods[key] { require(!path_overlap(path,prior),"overlapping route "+t["method"]+" "+t["path"]); }
+        push(methods[key],path);
+        if !has(groups,path) { put(groups,path,{}); }
+        put(groups[path],key,item["id"]);
+    }
+    for flags in [0,4] {
+        for path in sorted(keys(groups)) {
+            if has(path,chr(1))!=(flags==4) { continue; }
+            let by=groups[path];
+            if size(by)>1 {
+                for k in sorted(keys(by)) { push(rows,[number(k),path,by[k],flags]); }
+            }
+            push(rows,[any,path,by[keys(by)[0]],flags]);
+        }
+    }
+    push(rows,[any,"/",entries[0]["id"],2]);
+    return rows;
+}
+fn dispatch(rows,method,path) {
+    let n=method_number(method);let clean=split(path,"?")[0];
+    for row in rows {
+        if row[0]!=n && row[0]!=4294967295 { continue; }
+        if row[3]==4 && wire_hit(row[1],clean) { return row[2]; }
+        if row[3]==2 && front(clean,row[1]) { return row[2]; }
+        if row[3]==0 && row[1]==clean { return row[2]; }
+    }
+    fail("no matching BLEX route");
+}
+fn allow_bytes(item,common) {
+    let by={};let ids=[];let buf=buffer(0);
+    for e in common["exprs"] {
+        let n=e["no"];put(by,text(n),size(e["args"]));push(ids,n);
+    }
+    for e in item["contract"]["exprs"] {
+        let n=item["numbers"][e["key"]];
+        require(!has(by,text(n)),"S40 reserved or duplicate expression number");
+        put(by,text(n),size(e["args"]));push(ids,n);
+    }
+    let p=item["image"];
+    require(p["stmts"]==by,"BLEX statement declarations disagree with the contract");
+    let mid=unpack(sha256(item["id"]),0,4);
+    require(mid==p["mid"],"BLEX id mismatch");
+    for n in sorted(ids) { append(buf,pack(mid,4)+pack(n,2)+pack(by[text(n)],2)); }
+    return bytes(buf);
+}
+fn make_bundle(entries,common) {
+    let ids=[];let lookup={};
+    for op1 in entries {
+        let mid=op1["image"]["mid"];push(ids,mid);put(lookup,text(mid),op1);
+    }
+    let ordered=[];
+    for mid in sorted(ids) { push(ordered,lookup[text(mid)]); }
+    entries=ordered;
+    let rows=route_rows(entries);
+    let buf=buffer(32*(size(rows)+1));let paths=[];let offsets={};
+    let byname=index_by(entries,"id");
+    for row in rows { push(paths,size(buf));append(buf,row[1]); }
+    append(buf,zeros(aligned(size(buf),8)-size(buf)));
+    for operation in entries {
+        let id=operation["id"];
+        put(offsets,id,size(buf));
+        append(buf,byname[id]["raw"]);append(buf,zeros(aligned(size(buf),8)-size(buf)));
+    }
+    let i=0;
+    for row in rows {
+        let item=byname[row[2]];
+        let header=pack(row[0],4)+pack(size(row[1]),4)+pack(paths[i],4)+pack(size(item["raw"]),4)
+            +pack(offsets[row[2]],4)+pack(item["image"]["mid"],4)+pack(row[3],4);
+        copybytes(buf,i*32,header,0,28);i=i+1;
+    }
+    let allow=size(buf);
+    for item in entries {
+        append(buf,allow_bytes(item,common));
+        let req=item["contract"]["trigger"];
+        let wire=wire_path(req["path"]);
+        for arg in ["1","x","a.b","%2F","日本語","a b",".."] {
+            require(dispatch(rows,req["method"],replace(wire,chr(1),arg))==item["id"],"unreachable route "+item["id"]);
+        }
+    }
+    append(buf,zeros(8));
+    return {"binary":bytes(buf),"allow":allow,"routes":rows,"offsets":offsets};
+}
+fn manifest(project) {
+    let b=project["bundle"];
+    return {"format":"bled-candidate/1","approved":false,"figures":fingerprint(dump(project["figures"])),"operations":project["index"],
+        "library":fingerprint(project["library"]["binary"]),"bundle":fingerprint(b["binary"]),"allow_offset":b["allow"],"routes":size(b["routes"])};
+}

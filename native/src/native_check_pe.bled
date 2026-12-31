@@ -1,0 +1,125 @@
+// The private PE32+ layout emitted by Bled. Coordinates in the file and
+// coordinates in the loaded image are kept separate throughout the reader.
+fn nv_pe_sections(raw) {
+    let names=[".rdata",".data",".text",".pdata"];
+    let flags=[1073741888,3221225536,1610612768,1073741888];
+    let access=["r","rw","rx","r"];
+    let rows=[];let at=328;let offset=512;let va=4096;let i=0;
+    for name in names {
+        require(nv_at(raw,at,8)==name+zeros(8-size(name)) && nv_u(raw,at+36)==flags[i],
+            "inspect native: unexpected PE section "+text(i));
+        let n=nv_u(raw,at+8);let length=nv_u(raw,at+16);
+        require(n>0 && nv_u(raw,at+12)==va && nv_u(raw,at+20)==offset &&
+            length==nv_align(n,512) && offset+length<=size(raw),"inspect native: invalid PE section "+name);
+        nv_zero(raw,at+24,at+36);nv_zero(raw,offset+n,offset+length);
+        push(rows,{"name":name,"file_offset":offset,"address":va,"bytes":n,"stored":length,"access":access[i]});
+        va=va+nv_align(n,4096);offset=offset+length;at=at+40;i=i+1;
+    }
+    require(offset==size(raw) && nv_u(raw,144)==va,"inspect native: PE totals");
+    nv_zero(raw,at,512);
+    return rows;
+}
+fn nv_pe_imports(raw,section,marker,driver) {
+    let expected=words("HeapAlloc HeapReAlloc HeapFree ExitProcess WriteFile MultiByteToWideChar WideCharToMultiByte "+
+        "GetStdHandle GetProcessHeap GetCommandLineW LocalFree GetFileAttributesExW CreateDirectoryW GetFullPathNameW "+
+        "FindFirstFileW GetLastError FindNextFileW FindClose CreateFileW GetFileType GetFileInformationByHandle ReadFile "+
+        "CloseHandle GlobalMemoryStatusEx CommandLineToArgvW");
+    if driver {
+        let extra=words("AssignProcessToJobObject CreateJobObjectW CreatePipe CreateProcessW DeleteProcThreadAttributeList GetEnvironmentVariableW "+
+            "GetExitCodeProcess GetTickCount64 InitializeProcThreadAttributeList MoveFileExW PeekNamedPipe ReplaceFileW ResumeThread SetHandleInformation "+
+            "SetInformationJobObject SetLastError TerminateJobObject TerminateProcess UpdateProcThreadAttribute WaitForSingleObject");
+        expected=slice(expected,0,-1)+extra+["CommandLineToArgvW"];
+        expected=expected+words("WSAStartup WSACleanup WSAGetLastError socket setsockopt bind getsockname closesocket");
+    }
+    let begin=section["file_offset"];let base=section["address"];let end=begin+section["bytes"];let delta=base-begin;
+    let libraries=["KERNEL32.dll","SHELL32.dll"];let shell=size(expected)-1;
+    if driver { push(libraries,"WS2_32.dll");shell=shell-8; }
+    let compact= !driver && nv_u(raw,212)==40;
+    if compact {
+        libraries=["KERNEL32.dll"];
+        require(expected[10]=="LocalFree" && expected[-1]=="CommandLineToArgvW","inspect native: PE tool profile");
+        expected=slice(expected,0,10)+slice(expected,11,-1);shell=size(expected);
+    }
+    let header=if driver { 80 } else { if compact { 40 } else { 64 } };
+    let width=(size(expected)+size(libraries))*8;let lut=base+header;let iat=lut+width;let dll=iat+width;
+    let at=dll;let libs=[];let i=0;
+    nv_zero(raw,begin+20*size(libraries),begin+header);
+    for lib in libraries {
+        let off=if i==0 { 0 } else { 8*(shell+2*i-1) };
+        nv_expect(raw,begin+i*20,4,[lut+off,0,0,at,iat+off]);
+        let s=nv_name(raw,at-delta,end);require(s==lib,"inspect native: unexpected PE library");
+        push(libs,s);at=at+size(s)+1;
+        i=i+1;
+    }
+    at=nv_align(at,2);let observed=[];let pos=0;
+    for name in expected {
+        require(nv_val(raw,lut-delta+pos,8)==at && nv_val(raw,iat-delta+pos,8)==at &&
+            nv_val(raw,at-delta,2)==0,"inspect native: PE import name offset");
+        let actual=nv_name(raw,at-delta+2,end);
+        require(name==actual,"inspect native: unexpected PE import "+text(size(observed)));
+        push(observed,actual);
+        let p=at+3+size(actual);at=nv_align(p,2);nv_zero(raw,p-delta,at-delta);
+        pos=pos+8;
+        if size(observed)==shell || size(observed)==shell+1 || size(observed)==size(expected) {
+            nv_zero(raw,lut+pos-delta,lut+pos+8-delta);nv_zero(raw,iat+pos-delta,iat+pos+8-delta);pos=pos+8;
+        }
+    }
+    require(pos==width && nv_align(at,8)+8==marker && marker+12-delta<end,"inspect native: PE import totals");
+    nv_zero(raw,at-delta,marker-8-delta);
+    require(nv_at(raw,marker-8-delta,8)==unhex("0104010004420000"),"inspect native: PE entry unwind");
+    nv_expect(raw,marker-delta,4,[base,12,0]);
+    return {"libraries":libs,"imports":observed,"iat":iat,"width":width};
+}
+fn nv_pe_frames(raw,rows,marker) {
+    let c=rows[2];let readonly=rows[0];
+    let lo=c["address"];let hi=lo+c["bytes"];let p=rows[3]["file_offset"];
+    let count=rows[3]["bytes"]/12;
+    require(count>=3 && count<=65536 && rows[3]["bytes"]==count*12,"inspect native: PE frame count");
+    let prev=lo;let i=0;let unwind_end=0;
+    while i<count {
+        let a=nv_u(raw,p);let b=nv_u(raw,p+4);let v=nv_u(raw,p+8);
+        require(a>=prev && b>a && b<=hi && v%4==0 &&
+            (v==marker-8 || (v>=marker+12 && v+8<=readonly["address"]+readonly["bytes"])),
+            "inspect native: PE procedure data "+text(i));
+        let at=v-readonly["address"]+readonly["file_offset"];
+        require(byte(raw,at)==1 && byte(raw,at+3)==0 &&
+            has([1,2],byte(raw,at+2)),"inspect native: PE unwind format");
+        if v+8>unwind_end { unwind_end=v+8; }
+        prev=b;p=p+12;i=i+1;
+    }
+    // The emitter appends fixed-size unwind blocks to the end of .rdata.
+    // Every block is referenced by at least one generated procedure.
+    require(unwind_end==readonly["address"]+readonly["bytes"],"inspect native: PE unwind data end");
+    require(prev==hi,"inspect native: PE final frame");
+    return count;
+}
+fn nv_pe(raw) { return nv_pe_for(raw,false); }
+fn nv_pe_for(raw,driver) {
+    nv_zero(raw,2,60);nv_expect(raw,60,4,[64,17744]);
+    let machine=nv_val(raw,68,2);
+    require(nv_coff(machine),"inspect native: unknown COFF machine");
+    require(machine==34404,"inspect native: only AMD64 COFF accepted");
+    nv_expect(raw,70,2,[4,0,0,0,0,0,0,240,34,523,14]);
+    let page=nv_u(raw,120);let align1=nv_u(raw,124);
+    require(nv_pow2(page) && nv_pow2(align1) && page==4096 && align1==512,
+        "inspect native: PE section or file alignment");
+    let rows=nv_pe_sections(raw);
+    let ro=rows[0];let state=rows[1];let code=rows[2];let pdata=rows[3];
+    require(state["bytes"]==4096,"inspect native: PE data size");
+    nv_zero(raw,state["file_offset"],state["file_offset"]+4096);
+    nv_expect(raw,92,4,[code["stored"],ro["stored"]+4096+pdata["stored"],0,code["address"],code["address"]]);
+    nv_expect(raw,112,8,[5368709120]);
+    nv_expect(raw,128,4,[6,0,6,0]);
+    nv_expect(raw,148,4,[512,0]);nv_expect(raw,156,2,[3,33120]);
+    nv_expect(raw,160,8,[16777216,4096,1048576,4096]);nv_expect(raw,192,4,[0,16]);
+    let marker=nv_u(raw,240);
+    let directory_size=if driver { 80 } else { if nv_u(raw,212)==40 { 40 } else { 60 } };
+    nv_expect(raw,200,4,[0,0,4096,directory_size,0,0,pdata["address"],pdata["bytes"],0,0,marker,12]);
+    nv_zero(raw,248,296);nv_zero(raw,304,328);
+    let refs=nv_pe_imports(raw,ro,marker,driver);
+    nv_expect(raw,296,4,[refs["iat"],refs["width"]]);
+    let frames=nv_pe_frames(raw,rows,marker);
+    return {"target":"win64","container":"PE32+","entry":code["address"],"sections":rows,
+        "libraries":refs["libraries"],"imports":refs["imports"],"unwind_records":frames,"interpreter":null,
+        "text":code["bytes"],"writable_executable":false};
+}

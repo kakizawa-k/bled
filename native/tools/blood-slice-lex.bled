@@ -1,0 +1,81 @@
+// Strict Blood fragment lexer for byte-slice studies. Literal values are
+// decoded before emission. Fixed upstream operator precedence as in the
+// byte study and compiler/syntax/parse/expr/grammar.blood.
+fn bs_prec() {
+    return {"||":1,"&&":2,"is":3,"==":4,"!=":4,">":5,"<":5,">=":5,"<=":5,
+            "|":6,"^":7,"&":8,"<<":9,">>":9,"+":10,"-":10,"*":11,"/":11,"%":11};
+}
+fn bs_char(raw,i) {
+    require(i<size(raw),"unfinished-byte-literal");let c=byte(raw,i);i=i+1;
+    if c!=92 { require(c>=32 && c<127 && c!=39,"byte-literal-range");return [c,i]; }
+    require(i<size(raw),"unfinished-byte-escape");
+    let esc={"n":10,"r":13,"t":9,"0":0,"\\":92,"'":39,"\"":34};let ch=raw[i];i=i+1;
+    if ch=="x" {
+        require(i+2<=size(raw),"short-byte-escape");
+        let hi=hex_value(byte(raw,i));let lo=hex_value(byte(raw,i+1));
+        require(hi<16 && lo<16,"byte-escape");return [hi*16+lo,i+2];
+    }
+    require(has(esc,ch),"unsupported-escape");return [esc[ch],i];
+}
+fn bs_lex(raw) {
+    let tokens=[];let lines=[];let i=0;let n=size(raw);let prec=bs_prec();
+    let pairs=words("|| && == != >= <= << >> .. += -= *= /= %= &= |= ^= =>");
+    while i<n {
+        let c=byte(raw,i);
+        if space(c) { i=i+1;continue; }
+        if matchat(raw,i,"//") {
+            while i<n && byte(raw,i)!=10 && byte(raw,i)!=13 { i=i+1; }continue;
+        }
+        require(size(tokens)<2048,"token-limit");push(lines,1);
+        if c==39 {
+            let part=bs_char(raw,i+1);i=part[1];
+            require(i<n && byte(raw,i)==39,"byte-literal");
+            push(tokens,"#u8:"+text(part[0]));i=i+1;continue;
+        }
+        if c==34 || matchat(raw,i,"b\"") {
+            let prefix=if c==34 { "@" } else { "$" };
+            i=i+1;if c!=34 { i=i+1; }let value=buffer(0);
+            while i<n && byte(raw,i)!=34 {
+                let pair=bs_char(raw,i);i=pair[1];append(value,pack(pair[0],1));
+            }
+            require(i<n && size(value)<=256,"byte-string");
+            if prefix=="@" { utf8(bytes(value)); }
+            push(tokens,prefix+hex(bytes(value)));i=i+1;continue;
+        }
+        if digit(c) {
+            let radix=10;
+            if matchat(raw,i,"0x") { radix=16;i=i+2; }
+            let start=i;let v=0;
+            while i<n && hex_value(byte(raw,i))<radix {
+                v=v*radix+hex_value(byte(raw,i));i=i+1;require(v<=2147483647,"literal-width");
+            }
+            require(i>start,"missing-number");let ty="int";
+            if matchat(raw,i,"i32") { i=i+3;ty="i32"; }
+            else if matchat(raw,i,"u8") { i=i+2;ty="u8";require(v<=255,"byte-overflow"); }
+            else if matchat(raw,i,"u64") { ty="u64";i=i+3; }
+            require(i==n || !gr_ident(byte(raw,i)),"other-number");
+            push(tokens,"#"+ty+":"+text(v));continue;
+        }
+        if az(c) {
+            let start=i;i=i+1;while i<n && gr_ident(byte(raw,i)) { i=i+1; }
+            require(i-start<192,"name-limit");push(tokens,slice(raw,start,i));continue;
+        }
+        if i+1<n && has(pairs,sliceat(raw,i,2)) { push(tokens,sliceat(raw,i,2));i=i+2;continue; }
+        require(has("(){}[].<>!|^&+-*;/%:,=",raw[i]),"other-syntax");
+        push(tokens,raw[i]);i=i+1;
+    }
+    push(lines,1);return {"tokens":tokens,"file":"slice","i":0,"lines":lines,"prec":prec,"scope":[{}],"serial":0,"ref":{}};
+}
+fn bs_id(s) {
+    let t=take(s);require(az(byte(t,0)) && !has(["true","false","if","else","for","in","let","while","return","break","continue"],t),"identifier");
+    return t;
+}
+fn bs_fresh(s) { let n=s["serial"];put(s,"serial",n+1);return "v"+text(n); }
+fn bs_define(s,key,ty) {
+    let scope=s["scope"][-1];require(!has(scope,key),"duplicate-local");
+    let item=[ty,bs_fresh(s)];put(scope,key,item);return item[1];
+}
+fn bs_resolve(s,key) {
+    let k=size(s["scope"]);while k>0 { k=k-1;let row=s["scope"][k];if has(row,key) { return row[key]; } }
+    fail("external-name");
+}

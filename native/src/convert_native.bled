@@ -1,0 +1,111 @@
+// Lower a checked integer plan to an ordinary Bled tool. The executable
+// takes arguments only. Test inputs and answers live in a separate module.
+fn cbn_atom(x,names) {
+    if kind(x)=="int" { return text(x); }
+    return names[x];
+}
+fn cbn_expr(v,names) {
+    if kind(v)!="list" { return cbn_atom(v,names); }
+    let op=v[1];if op=="=" { op="=="; }else if op=="<>" { op="!="; }
+    return cbn_atom(v[0],names)+" "+op+" "+cbn_atom(v[2],names);
+}
+fn cbn_block(body,names,digits,indent,lines) {
+    for op in body {
+        if op["op"]=="if" {
+            push(lines,indent+"if "+cbn_expr(op["test"],names)+" {");
+            cbn_block(op["then"],names,digits,indent+"    ",lines);
+            if op["else"] {
+                push(lines,indent+"} else {");
+                cbn_block(op["else"],names,digits,indent+"    ",lines);
+            }
+            push(lines,indent+"}");
+        } else {
+            let k=op["to"];
+            push(lines,indent+names[k]+"=flow_store("+cbn_expr(op["value"],names)+","+text(cbv_limit(digits[k]))+");");
+        }
+    }
+}
+fn cbn_source(plan,ctx) {
+    let names={};let digits=ctx["digits"];
+    let lines=[
+        "// Generated from bled.integer-flow/1. Input is fixed-width unsigned decimal.",
+        "fn flow_input(raw,n) {",
+        "    require(kind(raw)==\"str\" && size(raw)==n,\"input_width\");",
+        "    let i=0;let value=0;",
+        "    while i<n {",
+        "        let c=byte(raw,i);require(c>=48 && c<=57,\"input_digit\");",
+        "        value=value*10+c-48;i=i+1;",
+        "    }",
+        "    return value;",
+        "}"
+    ];
+    if ctx["steps"] { push(lines,"fn flow_store(x,m) { if x<0 { return (0-x)%m; }return x%m; }"); }
+    lines=lines+[
+        "fn flow_print(x,n) {",
+        "    let s=text(x);return slice(\"00000000\",0,n-size(s))+s;",
+        "}",
+        "fn calculate(row) {",
+        "    require(size(row)=="+text(size(plan["inputs"]))+",\"input_columns\");"
+    ];
+    for f in plan["fields"] {
+        let k=f["name"];let local="v"+text(size(names));put(names,k,local);
+        let index=at_index(plan["inputs"],k);let value="0";
+        if index>=0 { value="flow_input(row["+text(index)+"],"+text(f["digits"])+")"; }
+        push(lines,"    let "+local+"="+value+"; // "+k);
+    }
+    cbn_block(plan["body"],names,digits,"    ",lines);
+    let parts=[];
+    for k in plan["outputs"] { push(parts,"flow_print("+names[k]+","+text(digits[k])+")"); }
+    push(lines,"    return "+join(parts,"+\":\"+")+";");
+    return join(lines+[
+        "}",
+        "fn main(args) {",
+        "    if size(args)==2 && args[0]==\"--batch\" {",
+        "        require(size(args[1])<=16384,\"batch_limit\");",
+        "        let rows=split(args[1],\",\");require(size(rows)<=256,\"batch_size\");",
+        "        let out=[];for row in rows { push(out,calculate(split(row,\":\"))); }",
+        "        for line in out { print(line); }",
+        "    } else { print(calculate(args)); }",
+        "    return 0;",
+        "}",""
+    ],"\n");
+}
+fn cbn_tests(raw,reference) {
+    let inputs=cbv_lines(raw,"input");let expect=cbv_lines(reference,"reference");
+    require(size(inputs)==size(expect),"convert: reference length");
+    let lines=[];let n=0;
+    for line in inputs {
+        if (n%8)==0 { push(lines,"fn test_group_"+text(n/8)+"() {"); }
+        push(lines,"    require(calculate("+dump(split(line," ")) +")=="+quote(expect[n])+",\"row "+text(n+1)+"\");");
+        n=n+1;
+        if (n%8)==0 || n==size(inputs) { push(lines,"}"); }
+    }
+    return join(lines,"\n")+"\n";
+}
+fn cbn_project(plan,ctx,raw,reference) {
+    let config={"format":"bled.tool-project/1","sources":["main.bled"],"tests":["records.bled"]};
+    let files1={"bled.json":dump(config)+"\n","src/main.bled":cbn_source(plan,ctx),"tests/records.bled":cbn_tests(raw,reference)};
+    let project=tp_plan(config,files1);let tests=project["report"];
+    require(tests["tests_passed"] && tests["executed"]==tests["discovered"] && tests["assertions"]==size(cbv_lines(raw,"input")),
+        "convert: generated tool tests failed");
+    let batch=replace(join(cbv_lines(raw,"input"),",")," ",":");
+    let app=tpr_eval(project,["--batch",batch],{},1000000);
+    let response=app["result"];
+    require(app["passed"] && response["stdout"]==replace(reference,"\r\n","\n") && response["stderr"]=="" &&
+        response["files"]=={} && response["directories"]==[],"convert: generated command output");
+    let report=ptx_report(project);put(report,"production_functions",size(project["program"]));put(report,"mode","build");
+    let products=tp_outputs(project,report);
+    let data={};let hashes={};
+    for k in keys(files1) { put(data,"project/"+k,files1[k]); }
+    for k in keys(products) { put(data,"dist/"+k,products[k]); }
+    for target in ["win64","linux64"] {
+        let result=zip_read_verified(products[target+".zip"]);let contents=result[1];
+        let meta=json(contents["project.json"],"convert: executable metadata");
+        let digest=ptx_binary(contents,result[0],meta,target,size(project["program"]));
+        put(hashes,target,digest);
+        for key in keys(contents) { put(data,target+"/"+key,contents[key]); }
+    }
+    return [data,{"programs":hashes,"test_groups":tests["executed"],"assertions":tests["assertions"],
+        "test_steps":tests["steps"],"virtual_steps":response["steps"],"virtual_output_sha256":fingerprint(response["stdout"]),
+        "native_executed":false}];
+}

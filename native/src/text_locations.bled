@@ -1,0 +1,100 @@
+// Scalar and UTF-16 boundaries for local source review. Offsets address
+// the original bytes. A leading UTF-8 BOM is outside the line contents.
+fn ul_scalar(data,i,width) {
+    let cp=byte(data,i)&(127>>width);let j=1;
+    while j<width { cp=(cp<<6)|(byte(data,i+j)&63);j=j+1; }
+    return cp;
+}
+fn ul_tag(cp) {
+    if cp==9 || cp==10 || cp==13 || cp==32 { return null; }
+    if uc_isolate(cp) { return "bidi-isolate"; }
+    if cp>=8234 && cp<=8238 { return "bidi-format"; }
+    if cp==8204 || cp==8205 { return "joiner"; }
+    if cp==65279 { return "internal-bom"; }
+    if uc_filler(cp) { return "filler"; }
+    if uc_hidden(cp) { return "control-or-hidden"; }
+    if uc_word_space(cp) { return "space"; }
+    return null;
+}
+fn ul_value(cp) {
+    let digits="0123456789ABCDEF";let s="";
+    while cp>0 || size(s)<4 { s=digits[cp&15]+s;cp=cp>>4; }
+    return "U+"+s;
+}
+fn ul_position(index,line,column,u,cp,width,tag) {
+    return {"byte":index,"line":line,"column":column,"row":line-1,"utf16":u,
+        "codepoint":if cp<0 { null } else { ul_value(cp) },"bytes":width,"kind":tag};
+}
+fn ul_number(s,min1) {
+    require(kind(s)=="str" && size(s)>=1 && size(s)<=7,"text locate: expected an integer");
+    let v=number(s);
+    require(kind(v)=="int" && v>=min1 && v<=1048577 && text(v)==s,"text locate: invalid position");
+    return v;
+}
+fn ul_query(opts) {
+    let b=has(opts,"--byte");let h=has(opts,"--line") || has(opts,"--column");
+    let u=has(opts,"--row") || has(opts,"--utf16");
+    if b && !h && !u { return ["byte",ul_number(opts["--byte"],0),0]; }
+    if h && !u && !b && has(opts,"--line") && has(opts,"--column") {
+        return ["line",ul_number(opts["--line"],1),ul_number(opts["--column"],1)];
+    }
+    if u && !h && !b && has(opts,"--row") && has(opts,"--utf16") {
+        return ["utf16",ul_number(opts["--row"],0)+1,ul_number(opts["--utf16"],0)];
+    }
+    fail("text locate: choose --byte N, --line N --column N or --row N --utf16 N");
+}
+fn ul_scan(file,query) { return ul_data(file,src8_read(file),query); }
+fn ul_data(file,data,query) {
+    if !isutf8(data) { src8_error(file,data); }
+    let bom=src8_bom(data,0);let i=if bom { 3 } else { 0 };let n=size(data);
+    let line=1;let column=1;let u=0;let found=0;let counts={};let items=[];
+    let mode="";let a=0;let b=0;
+    if query!=null { mode=query[0];a=query[1];b=query[2]; }
+    while true {
+        let end=i==n;let cp=-1;let width=0;let eol=false;
+        if !end {
+            cp=byte(data,i);width=1;
+            if cp>=128 {
+                width=src8_width(data,i,n);require(width>=2,"text: invalid scalar width");
+                cp=ul_scalar(data,i,width);
+            }
+            eol=cp==10 || cp==13;
+            if cp==13 && i+1<n && byte(data,i+1)==10 { width=2; }
+        }
+        if query!=null {
+            if (mode=="byte" && i==a) || (line==a && ((mode=="line" && column==b) || (mode=="utf16" && u==b))) {
+                let tag=if end { "end" } else { if eol { "line-break" } else { ul_tag(cp) } };
+                return {"format":"bled.text-position/1","bom":bom,"source_bytes":n,
+                    "position":ul_position(i,line,column,u,cp,width,tag),"modified":false};
+            }
+            if (mode=="byte" && i>a) || (mode!="byte" && line>a) { break; }
+        } else if !end && (cp<32 || cp>=127) {
+            let tag=ul_tag(cp);
+            if tag!=null {
+                found=found+1;put(counts,tag,get(counts,tag,0)+1);
+                if size(items)<256 { push(items,ul_position(i,line,column,u,cp,width,tag)); }
+            }
+        }
+        if end { break; }
+        i=i+width;
+        if eol { line=line+1;column=1;u=0; }
+        else { column=column+1;u=u+(if cp>65535 { 2 } else { 1 }); }
+    }
+    require(query==null,"text locate: outside the file or not at a character boundary");
+    return {"format":"bled.text-review/1","bom":bom,"source_bytes":n,"source_sha256":fingerprint(data),
+        "counts":counts,"findings":found,"examples":items,"truncated":found>size(items),"modified":false,
+        "approved":false};
+}
+fn ul_command(args) {
+    require(size(args)>=3 && !front(args[2],"--"),"text locate | review FILE");
+    let review=args[1]=="review";let opts=null;let query=null;
+    if review {
+        opts=cli_options(slice(args,3,size(args)),{"--strict":"flag","--out":"maybe","--compare":"maybe"});
+    } else {
+        opts=cli_options(slice(args,3,size(args)),{"--byte":"maybe","--line":"maybe","--column":"maybe",
+            "--row":"maybe","--utf16":"maybe","--out":"maybe","--compare":"maybe"});
+        query=ul_query(opts);
+    }
+    let report=ul_scan(args[2],query);stable_report(report,opts);
+    return if review && has(opts,"--strict") && report["findings"]>0 { 3 } else { 0 };
+}

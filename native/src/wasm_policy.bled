@@ -1,0 +1,70 @@
+// Offline checks adapted from bled/wasm_entry/seams.py. The result
+// describes a request. This tool cannot grant access or launch work.
+fn wp_reserved(port) {
+    for prefix in words("bled_simd. bled_gpu. bled_tensor.") { if front(port,prefix) { return true; } }
+    return false;
+}
+fn wp_validate(input) {
+    require(kind(input)=="map" && subset(keys(input),words("declared granted allow_extensions threads memory_bytes max_threads max_bytes")),"policy: invalid object");
+    let names=input["declared"];let granted=input["granted"];let ext=get(input,"allow_extensions",false);
+    require(kind(ext)=="bool","policy: expected boolean");
+    let grants={};
+    for list1 in [names,granted] {
+        require(kind(list1)=="list" && size(list1)<=512,"policy: port list");
+        for port in list1 {
+            require(kind(port)=="str" && size(port)>0 && size(port)<=256 && !has(port,"\0"),"policy: invalid port");
+        }
+    }
+    for port in granted { put(grants,port,true); }
+    let result={"ok":true,"code":"ok","index":null,"launch_stop":null,"enabled":false,"executed":false};let i=0;
+    for port in names {
+        if !ext && wp_reserved(port) { put(result,"code","import.ext_disabled"); }
+        else if !has(grants,port) { put(result,"code","port.denied"); }
+        if result["code"]!="ok" { put(result,"ok",false);put(result,"index",i);break; }
+        i=i+1;
+    }
+    if has(input,"threads") || has(input,"memory_bytes") || has(input,"max_threads") || has(input,"max_bytes") {
+        let t=input["threads"];let bytes1=input["memory_bytes"];let mt=get(input,"max_threads",16777216);let mb=get(input,"max_bytes",1073741824);
+        for field in [t,bytes1,mt,mb] { require(kind(field)=="int","policy: expected integer"); }
+        require(mt>0 && mb>=0,"policy: invalid bounds");
+        let good=t>0 && t<=mt && bytes1>=0 && bytes1<=mb;
+        put(result,"launch_stop",if good { 0 } else { 102 });
+        if !good && result["ok"] { put(result,"code","launch.bounds");put(result,"ok",false); }
+    }
+    return result;
+}
+fn wp_command(args) {
+    require(size(args)==3,"wasm policy POLICIES.json");
+    let input=loadjson(args[2]);let rows=[];let code=0;
+    require(kind(input)=="list" && size(input)>0 && size(input)<=2048,"policy: expected 1..2048 requests");
+    for request in input {
+        let r=wp_validate(request);push(rows,r);
+        if !r["ok"] { code=1; }
+    }
+    print(dump(rows));return code;
+}
+fn wp_add() {
+    let pre=unhex("0061736d0100000001070160027f7f017f030201000503010001");
+    return pre+unhex("0707010361646400000a09010700200020016a0b");
+}
+fn wp_selftest(args) {
+    require(size(args)==2,"wasm selftest");
+    // Four public add cases from bled/wasm_entry/_selftest_data.py.
+    let add=[[2,3,5],[2147483647,1,2147483648],[4294967295,1,0],[123456,654321,777777]];
+    let floor=[[10,5,5],[1,10,0],[0,0,0],[4294967295,15,4294967280]];
+    let digests={};let n=0;
+    for spec in [[wp_add(),"add",add],[wa_example(),"sub_floor",floor]] {
+        let m=wa_open(spec[0]);let packed=wa_pack(m);let back1=wa_open(packed);
+        require(back1==m && wa_pack(back1)==packed,"Wasm round trip");
+        let idx=back1["exports"][spec[1]];let lib=bl_compile(wa_library(back1,idx),["wasm_entry"]);
+        let model={"ops":back1["functions"][idx],"slots":2};
+        for row in spec[2] {
+            let x=[row[0],row[1]];let actual=rv_test_one(lib,"wasm_entry",x,100000);
+            require(wa_checked(model,x,actual)["values"]==[row[2]] && actual["stop"]==0,"Wasm arithmetic selftest");
+            n=n+1;
+        }
+        put(digests,spec[1],fingerprint(packed));
+    }
+    require(!wp_validate({"declared":["bled_gpu.example"],"granted":["bled_gpu.example"]})["ok"],"Wasm extension policy");
+    print(dump({"selftest":"pass","profile":"pure-i32","inputs":n,"units":digests,"native_launch":false,"imports":false}));return 0;
+}

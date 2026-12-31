@@ -1,0 +1,101 @@
+// Offline rendering of the Bled guard's existing rule and expression tables.
+// Adapted from bled/guard/gen_checks.py. Never execute the text in this tool.
+fn gd_skip(s,i) {
+    while i<size(s) && space(byte(s,i)) { i=i+1; }return i;
+}
+fn gd_trim(s) {
+    let i=gd_skip(s,0);let j=size(s);
+    while j>i && space(byte(s,j-1)) { j=j-1; }
+    return slice(s,i,j);
+}
+fn gd_gate_call(sql,c,e) {
+    let id=c["id"];let out=buffer(0);let from=0;let seen=[];
+    let plain=lower(sql);
+    while from<size(sql) {
+        let p=find(plain,"gate_ok",from);if p<0 { break; }
+        let open=gd_skip(sql,p+7);
+        if !matchat(sql,open,"(") { append(out,slice(sql,from,p+7));from=p+7;continue; }
+        require(slice(sql,p,p+7)=="gate_ok","guard gate must use its canonical spelling");
+        let left=gd_skip(sql,open+1);
+        require(matchat(sql,left,"'"),"guard gate argument must be a literal");
+        let right=find(sql,"'",left+1);
+        require(right>left+1,"guard gate argument is missing");
+        let end=gd_skip(sql,right+1);
+        require(matchat(sql,end,")"),"guard gate call is incomplete");
+        let key=slice(sql,left+1,right);
+        require(has(e["enforces"],key),"guard gate is not declared by the expression");
+        append(out,slice(sql,from,p)+"gate_ok('"+id+"/"+key+"')");
+        push(seen,key);from=end+1;
+    }
+    require(sorted(unique(seen))==sorted(e["enforces"]),"guard expects all enforced gates");
+    append(out,slice(sql,from,size(sql)));return bytes(out);
+}
+fn gd_wrap(c,e) {
+    let sql=gd_gate_call(gd_trim(join(e["sql"],"\n")),c,e);
+    if e["rw"]=="w" || e["rw"]=="a" {
+        return "with w as ("+replace(sql,"$1->>5::jsonb","($1->>5)::jsonb")+" returning 1) select count(*) as n from w";
+    }
+    let tokens=sql_tokens(e["sql"])["tokens"];
+    if size(tokens)>=5 && slice(tokens,0,3)==["select","bled","."] &&
+        has(["has_role","gate_ok"],tokens[3]) && tokens[4]=="(" { return sql; }
+    return "select coalesce(jsonb_agg(to_jsonb(q)), '[]'::jsonb)::text as items from ("+sql+") q";
+}
+fn gd_single(v) {
+    require(kind(v)=="str" && !has(v,chr(0)),"expected SQL text");
+    return "'"+replace(v,"'","''")+"'";
+}
+fn gd_quote(v) {
+    require(kind(v)=="str" && !has(v,chr(0)),"invalid SQL body");
+    let word="q";
+    while has(v,"$"+word+"$") { word=word+"q";require(size(word)<=62,"SQL dollar-quote delimiter limit"); }
+    return "$"+word+"$"+v+"$"+word+"$";
+}
+fn gd_strings(a) {
+    if size(a)==0 { return "'{}'::text[]"; }
+    let out=[];for s in a { push(out,gd_single(s)); }return "ARRAY["+join(out,", ")+"]::text[]";
+}
+fn gd_ints(a) {
+    let items=[];for n in a { require(kind(n)=="int","expected statement number");push(items,text(n)); }
+    return "'{"+join(items,",")+"}'::int[]";
+}
+fn gd_json(v) { return gd_single(dump(v))+"::jsonb"; }
+fn gd_gate_fn(roles) {
+    if size(roles)==0 { return "CREATE OR REPLACE FUNCTION bled.gate_ok(p_gate text) RETURNS boolean LANGUAGE sql STABLE AS $$\n  SELECT false $$;"; }
+    let parts=[];
+    for k in sorted(keys(roles)) {
+        let clause=" WHEN "+gd_single(k)+" THEN bled.has_role("+gd_strings(roles[k])+")";
+        require(!has(clause,"$$"),"unsupported role text delimiter");push(parts,clause);
+    }
+    return "CREATE OR REPLACE FUNCTION bled.gate_ok(p_gate text) RETURNS boolean LANGUAGE sql STABLE AS $$\n  SELECT CASE p_gate"+
+        join(parts,"")+" ELSE false END $$;";
+}
+fn gd_row_text(id,r) {
+    let ak=if r["akinds"]==null { "NULL" } else { gd_json(r["akinds"]) };
+    let em=if r["emit"]==null { "NULL" } else { gd_single(r["emit"]) };
+    let values=[id,gd_single(r["kind"]),gd_ints(r["req"]),gd_ints(r["rr"]),text(r["mx"]),
+        gd_json(r["binds"]),ak,"NULL",em,gd_strings(r["aud"]),"NULL",text(r["keep_a"]),text(r["keep_c"]),
+        text(r["max_rows"]),gd_quote(r["idem"]),gd_strings(r["roles"]),gd_json(r["req_eq"]),gd_json(r["req_any"])];
+    return "("+join(values,", ")+")";
+}
+fn gd_render(x) {
+    let out=["-- Rules (bled.x_expr), expressions (bled.exprs, numbers >= 1000) and the role gate (bled.gate_ok) generated from the contracts by bled.guard gen-checks. Do not edit; change the contract.",
+        "\\set ON_ERROR_STOP on",
+        "CREATE OR REPLACE FUNCTION bled.has_role(p_roles text[]) RETURNS boolean LANGUAGE sql STABLE AS $$\n  SELECT coalesce((SELECT a.role = ANY (p_roles) FROM bled.actor() a), false) $$;",
+        gd_gate_fn(x["roles"]),
+        "REVOKE ALL ON FUNCTION bled.has_role(text[]), bled.gate_ok(text) FROM PUBLIC; GRANT EXECUTE ON FUNCTION bled.has_role(text[]), bled.gate_ok(text) TO bled_exec;",
+        "SET ROLE bled_owner;","DELETE FROM bled.x_expr WHERE query_no >= 1000;"];
+    let ids=[];for key in keys(x["rows"]) { push(ids,number(key)); }
+    let exprs=[];let rows=[];
+    for n in sorted(ids) {
+        let key=text(n);let e=x["exprs"][key];
+        push(exprs,"("+key+", "+gd_single(e["kind"])+", "+gd_quote(e["sql"])+", "+gd_quote(e["descr"])+")");
+        push(rows,gd_row_text(key,x["rows"][key]));
+    }
+    if size(exprs)>0 {
+        push(out,"DELETE FROM bled.exprs WHERE query_no >= 1000;");
+        push(out,"INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES\n"+join(exprs,",\n")+";");
+        push(out,"INSERT INTO bled.x_expr (query_no, kind, req, rr, mx, binds, akinds, ac, emit, aud, sac, keep_a, keep_c, max_rows, idem, roles, req_eq, req_any) VALUES");
+        push(out,join(rows,",\n")+";");
+    }
+    push(out,"RESET ROLE;");return join(out,"\n")+"\n";
+}

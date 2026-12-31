@@ -1,0 +1,114 @@
+// Compatibility exercise for the nine set and ownership conditions in
+// tests/test_seal_figures.py at 08be9c29. A missing diagnostic only affects
+// this local matrix. No build or production check has an option to skip it.
+fn fgx_rules() {
+    return words("R1_op_listed R1_op_has_contract R2_table_used R2_link_used R3_party_used R4_task_used R4_no_cycle_off R1_block_used R2_own_write");
+}
+// Validate the shape of the four diagrams first, without using the stored
+// world as an oracle. Synthesize cell expectations for this shape pass only.
+fn fgx_form(figs,form) {
+    let spec={};let parents={};let graph={};let roots=0;
+    for name in keys(form["figures"]) {
+        put(spec,name,{});
+        for el in figs[name]["elements"] {
+            let typ=el["type"];let fields={};
+            for key in keys(el["fields"]) { put(fields,key,figure_value(el["fields"][key])); }
+            element_put(spec,name,typ,el["keys"],fields);
+            if name=="org" && typ=="block" {
+                let parent=fields["parent"];let id=el["id"];
+                if parent==null { roots=roots+1;put(graph,id,[]); }
+                else { put(parents,parent,true);put(graph,id,[parent]); }
+            }
+        }
+    }
+    check_figures({"form":form,"expected":spec,"parents":parents},figs);
+    require(size(graph)==0 || roots==1,"E24 block roots");acyclic(graph,"E13");
+    return true;
+}
+fn fgx_connections(cs,figs,state) {
+    let parties=fgd_list(figs,"correlation","party");let sent={};
+    let tasks=fgd_list(figs,"dependency","task");let limits=fgd_list(figs,"dependency","limits")["limits"];
+    let timers=fgd_list(figs,"dependency","timer");let visible={};let todo=[];
+    let contracts=index_by(cs,"id");
+    for c in cs {
+        for g in c["egress"] {
+            let name=g["dest"];put(sent,name,true);
+            if !has(parties,name) { fgd_record(state,"R3_dest_listed",name); }
+        }
+        for queue in c["enqueues"] {
+            let id=queue["job"];push(todo,id);
+            // The pinned Notes input has one terminal job, no chained contract.
+            require(!has(contracts,id),"figure matrix: unexpected job chain");
+            if !has(tasks,id) { fgd_record(state,"R4_job_listed",id); }
+            if limits["max_chain_len"]!=null && limits["max_chain_len"]<1 { fgd_record(state,"R4_limit",id); }
+        }
+    }
+    for id in keys(parties) { if !has(sent,id) { fgd_record(state,"R3_party_used",id); } }
+    for id in keys(timers) {
+        let calls=timers[id]["calls"];if calls!=null { todo=todo+calls; }
+    }
+    while size(todo)>0 {
+        let id=pop(todo);
+        if has(visible,id) { continue; }
+        put(visible,id,true);
+        if has(tasks,id) && tasks[id]["calls"]!=null { todo=todo+tasks[id]["calls"]; }
+    }
+    for id in keys(tasks) { if !has(visible,id) { fgd_record(state,"R4_task_used",id); } }
+    if limits["no_cycle"]!=true { fgd_record(state,"R4_no_cycle_off","limits"); }
+}
+fn fgx_conditions(cs,figs,form,rules) {
+    let shape=attempt fgx_form(figs,form);
+    if !shape["ok"] {
+        let code=split(shape["error"]," ")[0];
+        require(front(code,"E") && size(code)==3,"figure matrix: unexpected shape error "+code);
+        return [code];
+    }
+    let state={"rules":rules,"findings":{},"uses":{},"writes":{},"reads":{}};
+    fgd_details(cs,figs,state);fgx_connections(cs,figs,state);
+    let hits=[];for key in keys(state["findings"]) { push(hits,state["findings"][key]["code"]); }
+    return sorted(unique(hits));
+}
+fn fgx_score(records,omit) {
+    let ids=[];let n=0;
+    for row in records {
+        let ok=true;
+        for code in row["codes"] { if code!=omit { ok=false; } }
+        if ok { push(ids,n); }n=n+1;
+    }
+    return ids;
+}
+fn fgx_matrix(root) {
+    let project=compile_folder(sample_path(root,"notes")["source"]);
+    let cs=column(project["entries"],"contract");let world=project["figures"]["world"];
+    let figs=pv_except(project["figures"],["world"]);let form=json(asset("whole"),"whole form");
+    let before=fingerprint(dump(figs));let rows=fgm_plan(figs);let rules=fgh_rows("en");
+    require(size(cs)==6 && fg_check(cs,world,figs) && fgx_conditions(cs,figs,form,rules)==[],"figure matrix: baseline");
+    let records=[];let seen={};let rejects=0;let labels=fgx_rules();
+    for row in rows {
+        let g=fgm_edit(figs,row);let sha=fingerprint(dump(g));
+        require(!has(seen,sha),"figure matrix: duplicate change");put(seen,sha,true);
+        let codes=fgx_conditions(cs,g,form,rules);
+        if size(codes)==1 && has(labels,codes[0]) {
+            let result=attempt fg_check(cs,world,g);
+            require(!result["ok"],"figure matrix: production check accepted a witness");rejects=rejects+1;
+        }
+        push(records,{"change":row,"codes":codes,"sha256":sha});
+    }
+    let base=fgx_score(records,"");let counts={};let witnesses={};let total=0;
+    require(size(records)==79 && size(base)<=5 && size(labels)==9,"figure matrix: wrong trial count");
+    for code in labels {
+        let ids=fgx_score(records,code);let extra=[];
+        for n in ids { if !has(base,n) { push(extra,n); } }
+        require(size(extra)>0 && size(ids)==size(base)+size(extra),"figure matrix: missing witness "+code);
+        put(counts,code,size(ids));put(witnesses,code,extra);total=total+size(extra);
+    }
+    require(total==rejects && fingerprint(dump(figs))==before && fg_check(cs,world,figs),
+        "figure matrix: original changed or witness lost");
+    return {"format":"bled.figure-matrix/1","passed":true,"tried":size(records),"baseline":base,"rules":size(labels),
+        "omitted_acceptances":counts,"witnesses":witnesses,"production_refused":rejects,"cases":records,
+        "approved":false,"signed":false,"python_required":false,"independently_verified":false};
+}
+fn fgx_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--compare":"maybe","--out":"maybe"});
+    let result=fgx_matrix(scan_local(get(opts,"--root",".")));stable_report(result,opts);return 0;
+}

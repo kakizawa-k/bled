@@ -1,0 +1,924 @@
+{
+  "format": "bled.faults/1",
+  "changes": [
+    {
+      "case": "EX3-01",
+      "label": "06 start: test 'already in_progress' turned into !=",
+      "id": "op_0000000c06",
+      "stage": "conform",
+      "part": "flow",
+      "action": "replace",
+      "path": [
+        "main",
+        "steps",
+        8,
+        "cond",
+        1
+      ],
+      "before": "==",
+      "after": "!="
+    },
+    {
+      "case": "EX3-02",
+      "label": "06 start: the state check (!= open -> 409) removed",
+      "id": "op_0000000c06",
+      "stage": "conform",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        9
+      ],
+      "before": {
+        "op": "if",
+        "cond": [
+          "cmp",
+          "!=",
+          [
+            "l",
+            "st"
+          ],
+          [
+            "c",
+            "open"
+          ]
+        ],
+        "then": [
+          {
+            "op": "fail",
+            "branch": "conflict",
+            "msg": [
+              "text"
+            ],
+            "det": [
+              "c",
+              null
+            ]
+          }
+        ],
+        "else": []
+      }
+    },
+    {
+      "case": "EX3-03",
+      "label": "07 close: the source state 'in_progress' changed to 'closed' in the check",
+      "id": "op_0000000c07",
+      "stage": "conform",
+      "part": "flow",
+      "action": "replace",
+      "path": [
+        "main",
+        "steps",
+        9,
+        "cond",
+        3
+      ],
+      "before": [
+        "c",
+        "in_progress"
+      ],
+      "after": [
+        "c",
+        "closed"
+      ]
+    },
+    {
+      "case": "EX3-04",
+      "label": "08 reopen: the no-op state 'open' changed to 'closed'",
+      "id": "op_0000000c08",
+      "stage": "conform",
+      "part": "flow",
+      "action": "replace",
+      "path": [
+        "main",
+        "steps",
+        8,
+        "cond",
+        3
+      ],
+      "before": [
+        "c",
+        "open"
+      ],
+      "after": [
+        "c",
+        "closed"
+      ]
+    },
+    {
+      "case": "EX3-05",
+      "label": "11 delete: 'closed only' condition turned into ==",
+      "id": "op_0000000c0b",
+      "stage": "conform",
+      "part": "flow",
+      "action": "replace",
+      "path": [
+        "main",
+        "steps",
+        8,
+        "cond",
+        1
+      ],
+      "before": "!=",
+      "after": "=="
+    },
+    {
+      "case": "EX3-06",
+      "label": "09 reply: the closed-conflict check removed",
+      "id": "op_0000000c09",
+      "stage": "conform",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        7
+      ],
+      "before": {
+        "op": "if",
+        "cond": [
+          "cmp",
+          "==",
+          [
+            "l",
+            "st"
+          ],
+          [
+            "c",
+            "closed"
+          ]
+        ],
+        "then": [
+          {
+            "op": "fail",
+            "branch": "conflict",
+            "msg": [
+              "text"
+            ],
+            "det": [
+              "c",
+              null
+            ]
+          }
+        ],
+        "else": []
+      }
+    },
+    {
+      "case": "EX3-07",
+      "label": "06 start: the no-op success (ok_none) ends on the writing branch 'ok'",
+      "id": "op_0000000c06",
+      "stage": "flow",
+      "part": "flow",
+      "action": "replace",
+      "path": [
+        "main",
+        "steps",
+        8,
+        "then",
+        0,
+        "branch"
+      ],
+      "before": "ok_none",
+      "after": "ok"
+    },
+    {
+      "case": "EX3-08",
+      "label": "02 list all: the role gate step removed from the flow",
+      "id": "op_0000000c02",
+      "stage": "flow",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        1
+      ],
+      "before": {
+        "op": "gate",
+        "gate": "g2"
+      }
+    },
+    {
+      "case": "EX3-09",
+      "label": "11 delete: the authz step removed from the flow",
+      "id": "op_0000000c0b",
+      "stage": "flow",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        0
+      ],
+      "before": {
+        "op": "authz",
+        "expr": "authz_facts",
+        "gates": [
+          "g2"
+        ]
+      }
+    },
+    {
+      "case": "EX3-10",
+      "label": "08 reopen: the admin-only gate widened to agent+admin in the contract",
+      "id": "op_0000000c08",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "gates",
+        1,
+        "roles"
+      ],
+      "before": [
+        "admin"
+      ],
+      "after": [
+        "agent",
+        "admin"
+      ]
+    },
+    {
+      "case": "EX3-11",
+      "label": "11 delete: the role check removed from the delete SQL",
+      "id": "op_0000000c0b",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        3,
+        "sql"
+      ],
+      "before": [
+        "delete from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and status = 'closed' and bled.gate_ok('g2')"
+      ],
+      "after": [
+        "delete from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1 and status = 'closed'"
+      ]
+    },
+    {
+      "case": "EX3-12",
+      "label": "05 assign: the expression no longer enforces the role gate",
+      "id": "op_0000000c05",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        1,
+        "enforces"
+      ],
+      "before": [
+        "g2"
+      ],
+      "after": []
+    },
+    {
+      "case": "EX3-13",
+      "label": "12 stats: the authz SQL asks for another role",
+      "id": "op_0000000c0c",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        0,
+        "sql"
+      ],
+      "before": [
+        "select bled.has_role(array['agent', 'admin'])::text as g2"
+      ],
+      "after": [
+        "select bled.has_role(array['requester'])::text as g2"
+      ]
+    },
+    {
+      "case": "EX3-14",
+      "label": "02 list all: calls an expression the contract does not declare",
+      "id": "op_0000000c02",
+      "stage": "flow",
+      "part": "flow",
+      "action": "replace",
+      "path": [
+        "main",
+        "steps",
+        3,
+        "v",
+        1
+      ],
+      "before": "list_all",
+      "after": "list_everything"
+    },
+    {
+      "case": "EX3-15",
+      "label": "11 delete: ticket deleted before its messages (order swapped)",
+      "id": "op_0000000c0b",
+      "stage": "flow",
+      "part": "flow",
+      "action": "swap",
+      "path": [
+        "main",
+        "steps",
+        9
+      ],
+      "before": [
+        {
+          "op": "set",
+          "to": "m",
+          "v": [
+            "write",
+            "delete_messages",
+            [
+              [
+                "ga",
+                [
+                  "l",
+                  "user"
+                ],
+                "tenant_id"
+              ],
+              [
+                "l",
+                "tid"
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "set",
+          "to": "r",
+          "v": [
+            "write",
+            "delete_ticket",
+            [
+              [
+                "ga",
+                [
+                  "l",
+                  "user"
+                ],
+                "tenant_id"
+              ],
+              [
+                "l",
+                "tid"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case": "EX3-16",
+      "label": "03 create: first message written before the ticket",
+      "id": "op_0000000c03",
+      "stage": "flow",
+      "part": "flow",
+      "action": "swap",
+      "path": [
+        "main",
+        "steps",
+        5
+      ],
+      "before": [
+        {
+          "op": "set",
+          "to": "r",
+          "v": [
+            "write",
+            "insert_ticket",
+            [
+              [
+                "ga",
+                [
+                  "l",
+                  "user"
+                ],
+                "tenant_id"
+              ],
+              [
+                "l",
+                "priority"
+              ],
+              [
+                "l",
+                "title"
+              ],
+              [
+                "ga",
+                [
+                  "l",
+                  "user"
+                ],
+                "user_id"
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "set",
+          "to": "m",
+          "v": [
+            "write",
+            "insert_first_message",
+            [
+              [
+                "ga",
+                [
+                  "l",
+                  "user"
+                ],
+                "tenant_id"
+              ],
+              [
+                "gi",
+                [
+                  "l",
+                  "body"
+                ],
+                [
+                  "c",
+                  "text"
+                ]
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "case": "EX3-17",
+      "label": "07 close: the audit call removed",
+      "id": "op_0000000c07",
+      "stage": "flow",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        11
+      ],
+      "before": {
+        "op": "do",
+        "v": [
+          "audit",
+          "audit_close",
+          [
+            [
+              "c",
+              "success"
+            ],
+            [
+              "c",
+              "ticket"
+            ],
+            [
+              "l",
+              "tid"
+            ],
+            [
+              "dict",
+              [
+                [
+                  [
+                    "c",
+                    "rowcount"
+                  ],
+                  [
+                    "ga",
+                    [
+                      "l",
+                      "r"
+                    ],
+                    "rowcount"
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "case": "EX3-18",
+      "label": "11 delete: the second write (delete_messages) removed from the flow",
+      "id": "op_0000000c0b",
+      "stage": "flow",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        9
+      ],
+      "before": {
+        "op": "set",
+        "to": "m",
+        "v": [
+          "write",
+          "delete_messages",
+          [
+            [
+              "ga",
+              [
+                "l",
+                "user"
+              ],
+              "tenant_id"
+            ],
+            [
+              "l",
+              "tid"
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "case": "EX3-19",
+      "label": "05 assign: the input check step removed",
+      "id": "op_0000000c05",
+      "stage": "flow",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        5
+      ],
+      "before": {
+        "op": "check",
+        "branches": [
+          "input_path",
+          "input_query"
+        ]
+      }
+    },
+    {
+      "case": "EX3-20",
+      "label": "03 create: the priority input step removed",
+      "id": "op_0000000c03",
+      "stage": "flow",
+      "part": "flow",
+      "action": "remove",
+      "path": [
+        "main",
+        "steps",
+        1
+      ],
+      "before": {
+        "op": "in",
+        "field": "query.priority",
+        "to": "priority"
+      }
+    },
+    {
+      "case": "EX3-21",
+      "label": "11 delete: the audit expression no longer emits the audit",
+      "id": "op_0000000c0b",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        4,
+        "audit_emit"
+      ],
+      "before": [
+        "ticket_deleted"
+      ],
+      "after": []
+    },
+    {
+      "case": "EX3-22",
+      "label": "07 close: branch 'conflict' removed from the contract",
+      "id": "op_0000000c07",
+      "stage": "flow",
+      "part": "contract",
+      "action": "remove",
+      "path": [
+        "branches",
+        4
+      ],
+      "before": {
+        "key": "conflict",
+        "by": "state",
+        "status": 409,
+        "code": "E_CONFLICT",
+        "text": "t_conflict",
+        "must": [
+          "c.ctx",
+          "authz_facts",
+          "get_status"
+        ],
+        "may": [],
+        "built": true,
+        "audit": null
+      }
+    },
+    {
+      "case": "EX3-23",
+      "label": "03 create: priority max 3 changed to 5 in the contract",
+      "id": "op_0000000c03",
+      "stage": "conform",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "input",
+        "fields",
+        0,
+        "max"
+      ],
+      "before": 3,
+      "after": 5
+    },
+    {
+      "case": "EX3-24",
+      "label": "03 create: priority min removed from the contract",
+      "id": "op_0000000c03",
+      "stage": "conform",
+      "part": "contract",
+      "action": "remove",
+      "path": [
+        "input",
+        "fields",
+        0,
+        "min"
+      ],
+      "before": 1
+    },
+    {
+      "case": "EX3-25",
+      "label": "03 create: title max_len 100 changed to 200",
+      "id": "op_0000000c03",
+      "stage": "conform",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "input",
+        "fields",
+        1,
+        "max_len"
+      ],
+      "before": 100,
+      "after": 200
+    },
+    {
+      "case": "EX3-26",
+      "label": "04 one ticket: 404 branch status changed to 200",
+      "id": "op_0000000c04",
+      "stage": "conform",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "branches",
+        2,
+        "status"
+      ],
+      "before": 404,
+      "after": 200
+    },
+    {
+      "case": "EX3-27",
+      "label": "06 start: 409 changed to 400",
+      "id": "op_0000000c06",
+      "stage": "conform",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "branches",
+        4,
+        "status"
+      ],
+      "before": 409,
+      "after": 400
+    },
+    {
+      "case": "EX3-28",
+      "label": "11 delete: delete_ticket loses its 'after' (order no longer fixed)",
+      "id": "op_0000000c0b",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        3,
+        "after"
+      ],
+      "before": [
+        {
+          "expr": "delete_messages",
+          "rows": false
+        }
+      ],
+      "after": []
+    },
+    {
+      "case": "EX3-29",
+      "label": "05 assign: set_assignee also declares a write to another table",
+      "id": "op_0000000c05",
+      "stage": "figures",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        1,
+        "writes"
+      ],
+      "before": [
+        "app.tickets"
+      ],
+      "after": [
+        "app.tickets",
+        "app.users"
+      ]
+    },
+    {
+      "case": "EX3-30",
+      "label": "09 reply: the audit table named as the ticket write target",
+      "id": "op_0000000c09",
+      "stage": "figures",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        2,
+        "writes"
+      ],
+      "before": [
+        "app.tickets"
+      ],
+      "after": [
+        "app.tickets",
+        "app.audit_log"
+      ]
+    },
+    {
+      "case": "EX3-31",
+      "label": "10 replies: the read declares a table the figure does not know",
+      "id": "op_0000000c0a",
+      "stage": "figures",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "exprs",
+        0,
+        "reads"
+      ],
+      "before": [
+        "app.ticket_messages",
+        "app.tickets"
+      ],
+      "after": [
+        "app.ticket_messages",
+        "app.tickets",
+        "app.secrets"
+      ]
+    },
+    {
+      "case": "EX3-32",
+      "label": "06 start: idempotency changed to none although the op can repeat",
+      "id": "op_0000000c06",
+      "stage": "contract",
+      "part": "contract",
+      "action": "replace",
+      "path": [
+        "idempotency"
+      ],
+      "before": {
+        "mode": "natural",
+        "repeat_branch": "ok_none"
+      },
+      "after": {
+        "mode": "none"
+      }
+    },
+    {
+      "case": "EX3-33",
+      "label": "figure: the link 'tickets writes the audit log' removed",
+      "id": "op_0000000c03",
+      "stage": "figures",
+      "part": "figures",
+      "action": "remove",
+      "path": [
+        "relation",
+        "elements",
+        3
+      ],
+      "before": {
+        "type": "link",
+        "id": "tickets->platform",
+        "keys": {
+          "from": "tickets",
+          "to": "platform"
+        },
+        "fields": {
+          "link_name": {
+            "src": "declared",
+            "v": "tickets write the audit log",
+            "rule": "sample"
+          },
+          "read_allowed": {
+            "src": "declared",
+            "v": false,
+            "rule": "sample"
+          },
+          "write_allowed": {
+            "src": "declared",
+            "v": true,
+            "rule": "sample"
+          }
+        }
+      }
+    },
+    {
+      "case": "EX3-34",
+      "label": "figure: table ticket_messages given to the block app (no link to it)",
+      "id": "op_0000000c03",
+      "stage": "figures",
+      "part": "figures",
+      "action": "replace",
+      "path": [
+        "relation",
+        "elements",
+        1,
+        "fields",
+        "owner_block",
+        "v"
+      ],
+      "before": "tickets",
+      "after": "app"
+    },
+    {
+      "case": "EX3-35",
+      "label": "figure: the operation DELETE /tickets/{id} removed from the org figure",
+      "id": "op_0000000c03",
+      "stage": "figures",
+      "part": "figures",
+      "action": "remove",
+      "path": [
+        "org",
+        "elements",
+        13
+      ],
+      "before": {
+        "type": "op",
+        "id": "DELETE /tickets/{id}",
+        "keys": {
+          "method": "DELETE",
+          "path": "/tickets/{id}"
+        },
+        "fields": {
+          "block": {
+            "src": "declared",
+            "v": "tickets",
+            "rule": "sample"
+          }
+        }
+      }
+    },
+    {
+      "case": "EX3-36",
+      "label": "figure: the operation's block is a non-leaf block (app)",
+      "id": "op_0000000c03",
+      "stage": "figures",
+      "part": "figures",
+      "action": "replace",
+      "path": [
+        "org",
+        "elements",
+        4,
+        "fields",
+        "block",
+        "v"
+      ],
+      "before": "tickets",
+      "after": "app"
+    },
+    {
+      "case": "EX3-37",
+      "label": "06 start, change one byte in the original BLEX at middle",
+      "id": "op_0000000c06",
+      "stage": "conform",
+      "part": "binary",
+      "action": "toggle",
+      "path": [
+        "middle"
+      ]
+    },
+    {
+      "case": "EX3-38",
+      "label": "06 start, change one byte in the original BLEX at -40",
+      "id": "op_0000000c06",
+      "stage": "conform",
+      "part": "binary",
+      "action": "toggle",
+      "path": [
+        -40
+      ]
+    }
+  ]
+}

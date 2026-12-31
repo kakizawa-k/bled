@@ -1,0 +1,154 @@
+// The value runtime uses a restricted Bled function body and 64-bit
+// words. All external operations have explicit arities. There are no
+// native code strings, user-defined imports or unchecked addresses.
+fn dx_abi() {
+    return words("Begin End Enter Abort Return Attempt Tick Const Load Store Drop Array Map At Binary Unary Host False And Or Bool Snapshot Next");
+}
+fn wv_imports() {
+    return {"sys_new":1,"sys_free":1,"sys_resize":2,"sys_len":1,
+        "sys_get":2,"sys_put":3,"sys_byte":2,"sys_store":3,
+        "sys_fill":4,"sys_move":5,"sys_find":5,"sys_compare":5,
+        "sys_state":1,"sys_set":2,"sys_die":1,"sys_emit":4,
+        "sys_number":3,"sys_double":2,"sys_math":3,"sys_cast":2,
+        "sys_open":2,"sys_create":4,"sys_dir":2,"sys_file":3,"sys_memory":1,
+        "sys_arg":1,"sys_count":0};
+}
+fn wv_public() {
+    return {"Begin":3,"End":0,"Enter":3,"Abort":0,"Return":0,"Attempt":0,"Tick":0,
+        "Const":1,"Load":1,"Store":1,"Drop":0,"Array":1,"Map":1,"At":0,"Binary":1,
+        "Unary":1,"Host":2,"False":0,"And":0,"Or":0,"Bool":0,"Snapshot":1,"Next":1};
+}
+fn wv_name(name) {
+    require(size(name)<=96 && size(name)>0,"values: identifier length");
+    let i=0;while i<size(name) {
+        let c=byte(name,i);require(az(c) || (i>0 && digit(c)),"values: invalid name");i=i+1;
+    }
+    return "w_fn_"+name;
+}
+fn wv_temp(st) {
+    let n=st["local"];put(st,"local",n+1);return "t"+text(n);
+}
+fn wv_op(op,l,r) {
+    if has(["<","<=",">",">="],op) { return "((W)(wi("+l+")"+op+"wi("+r+")))"; }
+    if op=="/" || op=="%" { return "wd("+l+","+r+","+text(flag1w(op=="%"))+")"; }
+    if op=="<<" || op==">>" { return "ws("+l+","+r+","+text(flag1w(op==">>"))+")"; }
+    require(has(["==","!=","+","-","*","&","|","^"],op),"values: invalid operator");
+    return "((W)("+l+op+r+"))";
+}
+fn flag1w(a) { if a { return 1; }return 0; }
+fn wv_expr(st,e) {
+    let out=st["out"];let tag=e[0];let a=e[1];
+    if tag=="value" {
+        if kind(a)=="bool" { return "UINT64_C("+text(flag1w(a))+")"; }
+        if kind(a)=="int" { return "UINT64_C("+text(a)+")"; }
+        require(kind(a)=="str" && size(a)<=3499,"values: expected word or short literal");
+        let literals=st["literals"];
+        if !has(literals,a) { put(literals,a,size(literals)); }
+        return "wc["+text(literals[a])+"]";
+    }
+    if tag=="var" { return "v"+text(a); }
+    if tag=="unary" {
+        let inner=wv_expr(st,e[2]);
+        require(has(["~","-","!"],a),"values: unknown unary operator");
+        if a=="-" { return "(UINT64_C(0)-"+inner+")"; }
+        return "((W)("+a+inner+"))";
+    }
+    if tag=="choice" {
+        let c=wv_expr(st,a);let n=wv_temp(st);
+        append(out,"W "+n+"; if("+c+"){\n");
+        let yes=wv_expr(st,e[2]);append(out,n+"="+yes+";\n}else{\n");
+        let no=wv_expr(st,e[3]);append(out,n+"="+no+";\n}\n");return n;
+    }
+    if tag=="op" {
+        let left=wv_expr(st,e[2]);
+        if a=="&&" || a=="||" {
+            let n=wv_temp(st);let inv=if a=="||" { "!" } else { "" };
+            append(out,"W "+n+"=!!("+left+"); if("+inv+n+"){\n");
+            let right=wv_expr(st,e[3]);append(out,n+"=!!("+right+");\n}\n");return n;
+        }
+        let right=wv_expr(st,e[3]);return wv_op(a,left,right);
+    }
+    require(tag=="call" || tag=="host","values: lists, maps, subscripts and attempt are outside the word subset");
+    let name=if tag=="call" { wv_name(a) } else { a };
+    let args=[];
+    for part in e[2] { push(args,wv_expr(st,part)); }
+    let n=wv_temp(st);
+    append(out,"W "+n+"="+name+"("+join(args,",")+");\n");return n;
+}
+fn wv_block(st,items) {
+    let out=st["out"];
+    for item in items {
+        let tag=item[0];
+        if tag=="break" || tag=="continue" { append(out,tag+";\n");continue; }
+        if tag=="set" || tag=="let" {
+            let v=wv_expr(st,item[2]);let lead=if tag=="let" { "W " } else { "" };
+            append(out,lead+"v"+text(item[1])+"="+v+";\n");continue;
+        }
+        if tag=="drop" || tag=="return" {
+            let x=wv_expr(st,item[1]);let p=if tag=="drop" { "(void)" } else { "return " };
+            append(out,p+"("+x+");\n");continue;
+        }
+        require(tag=="if" || tag=="while","values: use while to iterate over words");
+        if tag=="while" { append(out,"for(;;){\n"); }
+        let x=wv_expr(st,item[1]);
+        if tag=="while" { append(out,"if(!("+x+"))break;\n"); }
+        else { append(out,"if("+x+"){\n"); }
+        wv_block(st,item[2]);
+        if tag=="if" && size(item[3]) { append(out,"}else{\n");wv_block(st,item[3]); }
+        append(out,"}\n");
+    }
+}
+fn wv_header(f) {
+    let params=[];let i=0;
+    while i<f["arity"] { push(params,"W v"+text(i));i=i+1; }
+    let args=if size(params)>0 { join(params,",") } else { "void" };
+    return "static W "+wv_name(f["name"])+"("+args+")";
+}
+fn wv_inputs() {
+    let stage=tool_inputs(null);put(stage,"host",wv_imports());put(stage,"names",wv_imports());return stage;
+}
+fn wv_generate(paths) {
+    let stage=wv_inputs();
+    require(size(paths)>0 && size(paths)<=128,"values: expected up to 128 sources");
+    for path in paths { tool_add(stage,path,sv_path(path,8388608),{}); }
+    return wv_finish(stage);
+}
+fn wv_finish(stage) {
+    let funcs=tool_finish(stage);
+    let exports=wv_public();
+    require(keys(exports)==dx_abi(),"values: ABI mismatch");
+    for n in keys(exports) {
+        require(get(stage["names"],"api_"+n,-1)==exports[n],"values: missing or incorrect api_"+n);
+    }
+    let code=buffer(0);let literals={};let st={"out":code,"local":0,"literals":literals};
+    for f in funcs { append(code,wv_header(f)+";\n"); }
+    for f in funcs {
+        append(code,wv_header(f)+"{\n");put(st,"local",0);wv_block(st,f["body"]);append(code,"return 0;\n}\n");
+    }
+    let out=buffer(0);
+    append(out,"/* Generated from Bled word functions. */\nstatic W wc["+text(size(literals)+1)+"];\n");
+    append(out,"static void w_init_literals(void){\n");
+    for name in keys(literals) {
+        let quoted=replace(cppquote(name),"?","\\077");
+        append(out,"wc["+text(literals[name])+"]=w_imm("+quoted+","+text(size(name))+");\n");
+    }
+    append(out,"}\n");append(out,bytes(code));
+    return [bytes(out),size(funcs),size(literals)];
+}
+
+// Generate data for the C17 adapter. Compilation is a separate build step.
+// Only the caller's specified local sources are read.
+fn wv_command(args) {
+    require(size(args)==5 && has(["--out","--compare"],args[3]),"runtime values SOURCE_DIR --out NEW.inc | --compare FILE.inc");
+    let src=scan_local(args[2]);let dest=scan_local(args[4]);
+    let check=args[3]=="--compare";
+    require(pathpart(src,"kind")=="directory","values: expected source directory");
+    require(back(dest,".inc") && (check || !exists(dest)),"values: expected new .inc file");
+    let paths=tool_files(src);let data=wv_generate(paths);let raw=data[0];
+    require(size(raw)<=16777216,"values: output size");
+    if check { require(sv_path(dest,16777216)==raw,"values: different output"); }
+    else { write(dest,raw); }
+    print(dump({"format":"bled.values/1","functions":data[1],"literals":data[2],"files":size(paths),
+        "bytes":size(raw),"sha256":fingerprint(raw),"exports":size(wv_public()),"compiled":false,"compared":check}));
+    return 0;
+}

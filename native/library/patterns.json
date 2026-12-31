@@ -1,0 +1,1339 @@
+{
+  "abap": [
+    {
+      "after": "'.\n  total = total + posting-cents.\nENDLOOP.",
+      "args": {},
+      "before": "CLEAR total.\nLOOP AT postings INTO posting WHERE currency = '",
+      "field": "currency",
+      "kind": "currency-total",
+      "module": "collection_profiles",
+      "token": "currency"
+    }
+  ],
+  "alloy": [
+    {
+      "after": " <= amount }",
+      "args": {
+        "op": ">="
+      },
+      "before": "pred matches[amount: Int] { ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "alloy_scalar_input",
+      "token": "uint"
+    }
+  ],
+  "arm": [
+    {
+      "after": "",
+      "args": {},
+      "before": "sub w0, w1, #",
+      "field": "n",
+      "kind": "subtract",
+      "max": 4095,
+      "min": 0,
+      "module": "isa_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ", lsl #16\ncmp w1, w2\ncset w0, ge",
+      "args": {
+        "op": ">="
+      },
+      "before": "movz w2, #",
+      "field": "n",
+      "kind": "predicate",
+      "middle": "\nmovk w2, #",
+      "module": "isa_comparison_inputs",
+      "token": "arm"
+    },
+    {
+      "after": ", lsl #16\ncmp w1, w2\ncset w0, gt",
+      "args": {
+        "op": ">"
+      },
+      "before": "movz w2, #",
+      "field": "n",
+      "kind": "predicate",
+      "middle": "\nmovk w2, #",
+      "module": "isa_comparison_inputs",
+      "token": "arm"
+    }
+  ],
+  "awk": [
+    {
+      "after": ") { print \"true\"; } else { print \"false\"; }\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "{\n    if ($0 !~ /^[+-]?[0-9]+$/) exit 2;\n    amount = $0 + 0;\n    if (amount < -2147483648 || amount > 2147483647) exit 2;\n    if (amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "shell_predicate_inputs",
+      "token": "uint"
+    }
+  ],
+  "bash": [
+    {
+      "after": ")); then\n    printf '%s\\n' true\nelse\n    printf '%s\\n' false\nfi",
+      "args": {
+        "op": ">="
+      },
+      "before": "#!/usr/bin/env bash\nif [[ $# -ne 1 || ! $1 =~ ^([+-]?)([0-9]{1,10})$ ]]; then exit 2; fi\namount=$((10#${BASH_REMATCH[2]}))\nif [[ ${BASH_REMATCH[1]} == \"-\" ]]; then amount=$((-amount)); fi\nif ((amount < -2147483648 || amount > 2147483647)); then exit 2; fi\nif ((amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "shell_predicate_inputs",
+      "token": "uint"
+    }
+  ],
+  "c": [
+    {
+      "after": "; }",
+      "args": {
+        "op": ">="
+      },
+      "before": "#include <stdbool.h>\nstruct Inventory { signed int delta : 5; };\nbool matches(struct Inventory item) { return item.delta >= ",
+      "field": "n",
+      "kind": "bounded-predicate",
+      "max": 15,
+      "min": 0,
+      "module": "bitfield_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ") & 31u; }",
+      "args": {},
+      "before": "#include <stdint.h>\nuint32_t field(uint32_t word) { return (word >> ",
+      "field": "shift",
+      "kind": "register-field",
+      "max": 27,
+      "min": 0,
+      "module": "collection_profiles",
+      "token": "uint"
+    },
+    {
+      "after": "; }",
+      "allowed": {
+        "Enable": "Enable",
+        "Start": "Start"
+      },
+      "args": {
+        "coil": "Motor"
+      },
+      "before": "#include <stdbool.h>\nbool motor(bool Start, bool Enable) { return ",
+      "field": "contact",
+      "kind": "rung",
+      "module": "collection_profiles",
+      "token": "enum"
+    }
+  ],
+  "cmake": [
+    {
+      "after": ")\n  message(STATUS \"BLED_BOOLEAN=true\")\nelse()\n  message(STATUS \"BLED_BOOLEAN=false\")\nendif()",
+      "args": {
+        "op": ">="
+      },
+      "before": "cmake_minimum_required(VERSION 3.12)\nif(NOT DEFINED amount OR NOT \"${amount}\" MATCHES \"^[+-]?[0-9]+$\")\n  message(FATAL_ERROR \"Expected a signed decimal amount\")\nendif()\nif(amount LESS -2147483648 OR amount GREATER 2147483647)\n  message(FATAL_ERROR \"Amount outside signed int32\")\nendif()\nif(amount GREATER_EQUAL ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "shell_predicate_inputs",
+      "token": "uint"
+    }
+  ],
+  "cobol": [
+    {
+      "after": ".",
+      "args": {},
+      "before": "01 amount-cents USAGE BINARY-DOUBLE SIGNED.\n01 net-cents USAGE BINARY-DOUBLE SIGNED.\nCOMPUTE net-cents = amount-cents - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "cobol_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\n        display \"1\"\n    else\n        display \"0\"\n    end-if\n    goback.",
+      "args": {
+        "op": ">="
+      },
+      "before": "identification division.\nprogram-id. shipping-label.\ndata division.\nworking-storage section.\n01 order-amount pic 9(10).\nprocedure division.\n    accept order-amount\n    if order-amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "numeric_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\n        display \"1\"\n    else\n        display \"0\"\n    end-if\n    goback.",
+      "args": {
+        "op": ">"
+      },
+      "before": "identification division.\nprogram-id. shipping-label.\ndata division.\nworking-storage section.\n01 order-amount pic 9(10).\nprocedure division.\n    accept order-amount\n    if order-amount > ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "numeric_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": " / 100.",
+      "args": {},
+      "before": "COMPUTE posted-cents ROUNDED = amount-cents * ",
+      "field": "rate",
+      "kind": "posting-round",
+      "max": 100,
+      "min": 1,
+      "module": "collection_profiles",
+      "token": "uint"
+    }
+  ],
+  "cpp": [
+    {
+      "after": "; }",
+      "allowed": [
+        1,
+        3,
+        7,
+        15,
+        31,
+        63,
+        127,
+        255
+      ],
+      "args": {},
+      "before": "#include <cstdint>\nconstexpr std::uint32_t next_slot(std::uint32_t head) { return (head + 1u) & ",
+      "field": "mask",
+      "kind": "ring-next",
+      "module": "collection_profiles",
+      "token": "mask"
+    }
+  ],
+  "css": [
+    {
+      "after": "), 1); }",
+      "args": {
+        "op": ">="
+      },
+      "before": "aside { opacity: round(down, calc(var(--amount) / ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 1,
+      "module": "css_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "; } }\narticle {\n  position: relative;\n  z-index: var(--level);\n  animation-name: lower;\n  animation-fill-mode: forwards;\n  animation-composition: add;\n}",
+      "args": {},
+      "before": "@keyframes lower { to { z-index: -",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 1,
+      "module": "css_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "cuda": [
+    {
+      "after": ";\n    }\n}",
+      "args": {},
+      "before": "__global__ void scale(int *words) {\n    const unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i < static_cast<unsigned int>(words[0])) {\n        words[i + 2] = words[i + 2] - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 0,
+      "module": "gpu_inputs",
+      "token": "uint"
+    },
+    {
+      "after": " <= words[i + 2]) ? 1 : 0;\n    }\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "__global__ void scale(int *words) {\n    const unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i < static_cast<unsigned int>(words[0])) {\n        words[i + 2] = (",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "kernel_flag_inputs",
+      "token": "uint"
+    }
+  ],
+  "cypher": [
+    {
+      "after": " AS net",
+      "args": {},
+      "before": "RETURN $amount - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ") AS matched",
+      "args": {
+        "op": ">="
+      },
+      "before": "RETURN ($amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "dax": [
+    {
+      "after": ", TRUE(), FALSE())\n)\nORDER BY [case_index] ASC",
+      "args": {
+        "op": ">="
+      },
+      "before": "EVALUATE\nSELECTCOLUMNS(\n    'PredicateInputs',\n    \"case_index\", 'PredicateInputs'[CaseIndex],\n    \"matched\", IF('PredicateInputs'[Amount] >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "gcode": [
+    {
+      "after": " F120",
+      "args": {},
+      "before": "G91\nG1 X",
+      "field": "n",
+      "kind": "counter",
+      "max": 2147483647,
+      "min": 1,
+      "module": "gcode_increment",
+      "token": "uint"
+    },
+    {
+      "after": " F120",
+      "args": {},
+      "before": "G91\nG1 X-",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 1,
+      "module": "gcode_increment",
+      "token": "uint"
+    },
+    {
+      "after": " F120",
+      "args": {},
+      "before": "G91 G1 X",
+      "field": "n",
+      "kind": "counter",
+      "max": 2147483647,
+      "min": 1,
+      "module": "gcode_increment",
+      "token": "uint"
+    },
+    {
+      "after": " F120",
+      "args": {},
+      "before": "G91 G1 X-",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 1,
+      "module": "gcode_increment",
+      "token": "uint"
+    },
+    {
+      "after": " LE #<amount>]",
+      "args": {
+        "op": ">="
+      },
+      "before": "#<flag> = [",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "gcode_flag",
+      "token": "uint"
+    }
+  ],
+  "glsl": [
+    {
+      "after": " <= amount;\n    color = uvec4(uint(visible), 0u, 0u, 1u);\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "#version 450\nlayout(location = 0) flat in int amount;\nlayout(location = 0) out uvec4 color;\nvoid main() {\n    bool visible = ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "shader_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "hcl": [
+    {
+      "after": "\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "variable \"amount\" {\n  type = number\n  nullable = false\n  validation {\n    condition     = 0 <= var.amount && var.amount <= 2147483647 && floor(var.amount) == var.amount\n    error_message = \"Amount must be a nonnegative Int32.\"\n  }\n}\n\nlocals {\n  eligible = var.amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "config_predicate_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\n}",
+      "args": {
+        "op": ">"
+      },
+      "before": "variable \"amount\" {\n  type = number\n  nullable = false\n  validation {\n    condition     = 0 <= var.amount && var.amount <= 2147483647 && floor(var.amount) == var.amount\n    error_message = \"Amount must be a nonnegative Int32.\"\n  }\n}\n\nlocals {\n  eligible = var.amount > ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "config_predicate_inputs",
+      "token": "uint"
+    }
+  ],
+  "hlsl": [
+    {
+      "after": " <= sampleValue;\n    return uint4(visible ? 1u : 0u, 0u, 0u, 1u);\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "uint4 main(nointerpolation int sampleValue : TEXCOORD0) : SV_Target0 {\n    bool visible = ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "shader_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "html": [
+    {
+      "after": "px; }</style>\n<div class=\"fee\"></div>\n<div></div>",
+      "args": {
+        "class": "fee"
+      },
+      "before": "<!doctype html>\n<style>.fee { margin: ",
+      "field": "n",
+      "kind": "margin",
+      "max": 9,
+      "min": 1,
+      "module": "style_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\" step=\"1\" required></label>",
+      "args": {
+        "op": ">="
+      },
+      "before": "<!doctype html>\n<label>Amount <input type=\"number\" min=\"",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "html_number",
+      "token": "uint"
+    },
+    {
+      "after": "\"></ol>\n<script>\nfunction renderOrders(xml) {\n  if (xml.includes(\"<!DOCTYPE\")) throw new Error(\"expected XML without a DTD\");\n  const root = new DOMParser().parseFromString(xml, \"application/xml\").documentElement;\n  const list = document.getElementById(\"matches\");\n  list.replaceChildren();\n  if (root.namespaceURI !== null || root.localName !== \"orders\") return;\n  for (const item of root.children) {\n    if (item.namespaceURI !== null || item.localName !== \"order\") continue;\n    const amount = item.getAttribute(\"amount\");\n    if (amount !== null && BigInt(amount) >= BigInt(list.dataset.minimum)) {\n      const line = document.createElement(\"li\");\n      line.textContent = item.textContent;\n      list.appendChild(line);\n    }\n  }\n}\n</script>",
+      "args": {
+        "child": "order",
+        "field": "amount",
+        "op": ">=",
+        "root": "orders"
+      },
+      "before": "<!doctype html>\n<ol id=\"matches\" data-minimum=\"",
+      "field": "n",
+      "kind": "nodes",
+      "max": 9,
+      "min": 0,
+      "module": "html_query_inputs",
+      "token": "uint"
+    }
+  ],
+  "javascript": [
+    {
+      "after": ";\n    const circuit = new QuantumCircuit(count);\n    circuit.addMeasure(0, \"primary\", 0);\n    const inRange = index < count;\n    if (inRange) {\n        circuit.addMeasure(index, \"probe\", 0);\n    }\n    circuit.run();\n    return [circuit.getCregBit(\"primary\", 0), inRange ? circuit.getCregBit(\"probe\", 0) : \"out-of-range\"];\n}\n\nmodule.exports = measureRegister;",
+      "args": {},
+      "before": "const QuantumCircuit = require(\"quantum-circuit\");\n\nfunction measureRegister(index) {\n    const count = ",
+      "field": "n",
+      "kind": "quantum",
+      "max": 9,
+      "min": 1,
+      "module": "quantum_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\"); }",
+      "args": {},
+      "before": "function queryValues(entries) { return new URLSearchParams(entries).getAll(\"",
+      "field": "key",
+      "kind": "query-values",
+      "module": "collection_profiles",
+      "token": "identifier"
+    }
+  ],
+  "julia": [
+    {
+      "after": " ^ 2)",
+      "allowed": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "args": {},
+      "before": "curvature(x) = diff(diff(x)) ./ (",
+      "field": "n",
+      "kind": "grid-curvature",
+      "module": "collection_profiles",
+      "token": "choice"
+    }
+  ],
+  "ladder": [
+    {
+      "after": "</expression>\n          </inVariable>\n          <block localId=\"4\" typeName=\"GE\" width=\"70\" height=\"85\">\n            <position x=\"160\" y=\"12\"/>\n            <inputVariables>\n              <variable formalParameter=\"EN\"><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"1\"><position x=\"160\" y=\"25\"/><position x=\"13\" y=\"25\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN1\"><connectionPointIn><relPosition x=\"0\" y=\"43\"/><connection refLocalId=\"2\"><position x=\"160\" y=\"55\"/><position x=\"135\" y=\"55\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN2\"><connectionPointIn><relPosition x=\"0\" y=\"73\"/><connection refLocalId=\"3\"><position x=\"160\" y=\"85\"/><position x=\"135\" y=\"85\"/></connection></connectionPointIn></variable>\n            </inputVariables><inOutVariables/>\n            <outputVariables><variable formalParameter=\"ENO\"><connectionPointOut><relPosition x=\"70\" y=\"13\"/></connectionPointOut></variable><variable formalParameter=\"OUT\"><connectionPointOut><relPosition x=\"70\" y=\"43\"/></connectionPointOut></variable></outputVariables>\n          </block>\n          <coil localId=\"5\" width=\"30\" height=\"26\"><position x=\"270\" y=\"42\"/><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"4\" formalParameter=\"OUT\"><position x=\"270\" y=\"55\"/><position x=\"230\" y=\"55\"/></connection></connectionPointIn><connectionPointOut><relPosition x=\"30\" y=\"13\"/></connectionPointOut><variable>FreeFee</variable></coil>\n    </LD></body></pou></pous></types>\n  <instances><configurations/></instances>\n</project>",
+      "args": {
+        "op": ">="
+      },
+      "before": "<project xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n  <fileHeader companyName=\"Bled\" productName=\"Comparator\" productVersion=\"1\" creationDateTime=\"2020-01-01T00:00:00\"/>\n  <contentHeader name=\"Comparator\"><coordinateInfo><fbd><scaling x=\"1\" y=\"1\"/></fbd><ld><scaling x=\"1\" y=\"1\"/></ld><sfc><scaling x=\"1\" y=\"1\"/></sfc></coordinateInfo></contentHeader>\n  <types><dataTypes/><pous><pou name=\"FreeFee\" pouType=\"function\">\n    <interface><returnType><BOOL/></returnType><inputVars><variable name=\"Amount\"><type><DINT/></type></variable></inputVars></interface>\n    <body><LD>\n          <leftPowerRail localId=\"1\" width=\"3\" height=\"25\"><position x=\"10\" y=\"12\"/><connectionPointOut formalParameter=\"\"><relPosition x=\"3\" y=\"13\"/></connectionPointOut></leftPowerRail>\n          <inVariable localId=\"2\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"42\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>Amount</expression>\n          </inVariable>\n          <inVariable localId=\"3\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"72\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>DINT#",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "ladder_comparison",
+      "token": "uint"
+    },
+    {
+      "after": "</expression>\n          </inVariable>\n          <block localId=\"4\" typeName=\"GT\" width=\"70\" height=\"85\">\n            <position x=\"160\" y=\"12\"/>\n            <inputVariables>\n              <variable formalParameter=\"EN\"><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"1\"><position x=\"160\" y=\"25\"/><position x=\"13\" y=\"25\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN1\"><connectionPointIn><relPosition x=\"0\" y=\"43\"/><connection refLocalId=\"2\"><position x=\"160\" y=\"55\"/><position x=\"135\" y=\"55\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN2\"><connectionPointIn><relPosition x=\"0\" y=\"73\"/><connection refLocalId=\"3\"><position x=\"160\" y=\"85\"/><position x=\"135\" y=\"85\"/></connection></connectionPointIn></variable>\n            </inputVariables><inOutVariables/>\n            <outputVariables><variable formalParameter=\"ENO\"><connectionPointOut><relPosition x=\"70\" y=\"13\"/></connectionPointOut></variable><variable formalParameter=\"OUT\"><connectionPointOut><relPosition x=\"70\" y=\"43\"/></connectionPointOut></variable></outputVariables>\n          </block>\n          <coil localId=\"5\" width=\"30\" height=\"26\"><position x=\"270\" y=\"42\"/><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"4\" formalParameter=\"OUT\"><position x=\"270\" y=\"55\"/><position x=\"230\" y=\"55\"/></connection></connectionPointIn><connectionPointOut><relPosition x=\"30\" y=\"13\"/></connectionPointOut><variable>FreeFee</variable></coil>\n    </LD></body></pou></pous></types>\n  <instances><configurations/></instances>\n</project>",
+      "args": {
+        "op": ">"
+      },
+      "before": "<project xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n  <fileHeader companyName=\"Bled\" productName=\"Comparator\" productVersion=\"1\" creationDateTime=\"2020-01-01T00:00:00\"/>\n  <contentHeader name=\"Comparator\"><coordinateInfo><fbd><scaling x=\"1\" y=\"1\"/></fbd><ld><scaling x=\"1\" y=\"1\"/></ld><sfc><scaling x=\"1\" y=\"1\"/></sfc></coordinateInfo></contentHeader>\n  <types><dataTypes/><pous><pou name=\"FreeFee\" pouType=\"function\">\n    <interface><returnType><BOOL/></returnType><inputVars><variable name=\"Amount\"><type><DINT/></type></variable></inputVars></interface>\n    <body><LD>\n          <leftPowerRail localId=\"1\" width=\"3\" height=\"25\"><position x=\"10\" y=\"12\"/><connectionPointOut formalParameter=\"\"><relPosition x=\"3\" y=\"13\"/></connectionPointOut></leftPowerRail>\n          <inVariable localId=\"2\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"42\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>Amount</expression>\n          </inVariable>\n          <inVariable localId=\"3\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"72\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>DINT#",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "ladder_comparison",
+      "token": "uint"
+    },
+    {
+      "after": "</expression>\n          </inVariable>\n          <inVariable localId=\"3\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"72\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>Amount</expression>\n          </inVariable>\n          <block localId=\"4\" typeName=\"LE\" width=\"70\" height=\"85\">\n            <position x=\"160\" y=\"12\"/>\n            <inputVariables>\n              <variable formalParameter=\"EN\"><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"1\"><position x=\"160\" y=\"25\"/><position x=\"13\" y=\"25\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN1\"><connectionPointIn><relPosition x=\"0\" y=\"43\"/><connection refLocalId=\"2\"><position x=\"160\" y=\"55\"/><position x=\"135\" y=\"55\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN2\"><connectionPointIn><relPosition x=\"0\" y=\"73\"/><connection refLocalId=\"3\"><position x=\"160\" y=\"85\"/><position x=\"135\" y=\"85\"/></connection></connectionPointIn></variable>\n            </inputVariables><inOutVariables/>\n            <outputVariables><variable formalParameter=\"ENO\"><connectionPointOut><relPosition x=\"70\" y=\"13\"/></connectionPointOut></variable><variable formalParameter=\"OUT\"><connectionPointOut><relPosition x=\"70\" y=\"43\"/></connectionPointOut></variable></outputVariables>\n          </block>\n          <coil localId=\"5\" width=\"30\" height=\"26\"><position x=\"270\" y=\"42\"/><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"4\" formalParameter=\"OUT\"><position x=\"270\" y=\"55\"/><position x=\"230\" y=\"55\"/></connection></connectionPointIn><connectionPointOut><relPosition x=\"30\" y=\"13\"/></connectionPointOut><variable>FreeFee</variable></coil>\n    </LD></body></pou></pous></types>\n  <instances><configurations/></instances>\n</project>",
+      "args": {
+        "op": ">="
+      },
+      "before": "<project xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n  <fileHeader companyName=\"Bled\" productName=\"Comparator\" productVersion=\"1\" creationDateTime=\"2020-01-01T00:00:00\"/>\n  <contentHeader name=\"Comparator\"><coordinateInfo><fbd><scaling x=\"1\" y=\"1\"/></fbd><ld><scaling x=\"1\" y=\"1\"/></ld><sfc><scaling x=\"1\" y=\"1\"/></sfc></coordinateInfo></contentHeader>\n  <types><dataTypes/><pous><pou name=\"FreeFee\" pouType=\"function\">\n    <interface><returnType><BOOL/></returnType><inputVars><variable name=\"Amount\"><type><DINT/></type></variable></inputVars></interface>\n    <body><LD>\n          <leftPowerRail localId=\"1\" width=\"3\" height=\"25\"><position x=\"10\" y=\"12\"/><connectionPointOut formalParameter=\"\"><relPosition x=\"3\" y=\"13\"/></connectionPointOut></leftPowerRail>\n          <inVariable localId=\"2\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"42\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>DINT#",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "ladder_comparison",
+      "token": "uint"
+    },
+    {
+      "after": "</expression>\n          </inVariable>\n          <inVariable localId=\"3\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"72\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>Amount</expression>\n          </inVariable>\n          <block localId=\"4\" typeName=\"LT\" width=\"70\" height=\"85\">\n            <position x=\"160\" y=\"12\"/>\n            <inputVariables>\n              <variable formalParameter=\"EN\"><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"1\"><position x=\"160\" y=\"25\"/><position x=\"13\" y=\"25\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN1\"><connectionPointIn><relPosition x=\"0\" y=\"43\"/><connection refLocalId=\"2\"><position x=\"160\" y=\"55\"/><position x=\"135\" y=\"55\"/></connection></connectionPointIn></variable>\n              <variable formalParameter=\"IN2\"><connectionPointIn><relPosition x=\"0\" y=\"73\"/><connection refLocalId=\"3\"><position x=\"160\" y=\"85\"/><position x=\"135\" y=\"85\"/></connection></connectionPointIn></variable>\n            </inputVariables><inOutVariables/>\n            <outputVariables><variable formalParameter=\"ENO\"><connectionPointOut><relPosition x=\"70\" y=\"13\"/></connectionPointOut></variable><variable formalParameter=\"OUT\"><connectionPointOut><relPosition x=\"70\" y=\"43\"/></connectionPointOut></variable></outputVariables>\n          </block>\n          <coil localId=\"5\" width=\"30\" height=\"26\"><position x=\"270\" y=\"42\"/><connectionPointIn><relPosition x=\"0\" y=\"13\"/><connection refLocalId=\"4\" formalParameter=\"OUT\"><position x=\"270\" y=\"55\"/><position x=\"230\" y=\"55\"/></connection></connectionPointIn><connectionPointOut><relPosition x=\"30\" y=\"13\"/></connectionPointOut><variable>FreeFee</variable></coil>\n    </LD></body></pou></pous></types>\n  <instances><configurations/></instances>\n</project>",
+      "args": {
+        "op": ">"
+      },
+      "before": "<project xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n  <fileHeader companyName=\"Bled\" productName=\"Comparator\" productVersion=\"1\" creationDateTime=\"2020-01-01T00:00:00\"/>\n  <contentHeader name=\"Comparator\"><coordinateInfo><fbd><scaling x=\"1\" y=\"1\"/></fbd><ld><scaling x=\"1\" y=\"1\"/></ld><sfc><scaling x=\"1\" y=\"1\"/></sfc></coordinateInfo></contentHeader>\n  <types><dataTypes/><pous><pou name=\"FreeFee\" pouType=\"function\">\n    <interface><returnType><BOOL/></returnType><inputVars><variable name=\"Amount\"><type><DINT/></type></variable></inputVars></interface>\n    <body><LD>\n          <leftPowerRail localId=\"1\" width=\"3\" height=\"25\"><position x=\"10\" y=\"12\"/><connectionPointOut formalParameter=\"\"><relPosition x=\"3\" y=\"13\"/></connectionPointOut></leftPowerRail>\n          <inVariable localId=\"2\" height=\"26\" width=\"115\">\n            <position x=\"20\" y=\"42\"/>\n            <connectionPointOut><relPosition x=\"115\" y=\"13\"/></connectionPointOut>\n            <expression>DINT#",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "ladder_comparison",
+      "token": "uint"
+    }
+  ],
+  "latex": [
+    {
+      "after": "\\relax\n    \\typeout{BLED_BOOLEAN=false}\n  \\else\n    \\typeout{BLED_BOOLEAN=true}\n  \\fi\n}\n\\ReportEligibility\n\\end{document}",
+      "args": {
+        "op": ">="
+      },
+      "before": "\\documentclass{article}\n\\input{amount.tex}\n\\begin{document}\n\\newcommand{\\ReportEligibility}{%\n  \\ifnum\\BledAmount < ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "numeric_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\\relax\n    \\typeout{BLED_BOOLEAN=true}\n  \\else\n    \\typeout{BLED_BOOLEAN=false}\n  \\fi\n}\n\\ReportEligibility\n\\end{document}",
+      "args": {
+        "op": ">"
+      },
+      "before": "\\documentclass{article}\n\\input{amount.tex}\n\\begin{document}\n\\newcommand{\\ReportEligibility}{%\n  \\ifnum\\BledAmount > ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "numeric_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "lua": [
+    {
+      "after": " then\n            table.insert(ids, order.id)\n        end\n    end\n    table.sort(ids, string_before)\n    return setmetatable(ids, {__name = \"bled_sequence\"})\nend",
+      "args": {
+        "op": ">="
+      },
+      "before": "local function string_before(left, right)\n    local common = math.min(#left, #right)\n    for index = 1, common do\n        local a, b = left:byte(index), right:byte(index)\n        if a ~= b then return a < b end\n    end\n    return #left < #right\nend\nreturn function(orders)\n    local ids = {}\n    for _, order in ipairs(orders) do\n        local amount = order.amount\n        if math.type(amount) == \"integer\" and amount >= ",
+      "field": "n",
+      "kind": "graph-nodes",
+      "max": 2147483647,
+      "min": 0,
+      "module": "script_record_inputs",
+      "token": "uint"
+    }
+  ],
+  "make": [
+    {
+      "after": "\nresult := $(if $(filter $(amount_key),$(lastword $(sort $(amount_key) $(minimum_key)))),true,false)",
+      "args": {
+        "op": ">="
+      },
+      "before": "amount_digits := $(strip $(subst 9,9 ,$(subst 8,8 ,$(subst 7,7 ,$(subst 6,6 ,$(subst 5,5 ,$(subst 4,4 ,$(subst 3,3 ,$(subst 2,2 ,$(subst 1,1 ,$(subst 0,0 ,$(amount))))))))))))\nifneq ($(words $(amount)),1)\n$(error expected one amount)\nendif\nifneq ($(words $(amount_digits)),10)\n$(error expected ten decimal digits)\nendif\nifneq ($(filter-out 0 1 2 3 4 5 6 7 8 9,$(amount_digits)),)\n$(error invalid amount digit)\nendif\namount_key := q$(strip $(amount))\nifneq ($(lastword $(sort q2147483647 $(amount_key))),q2147483647)\n$(error amount exceeds Int32)\nendif\nminimum_key := q",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "config_predicate_inputs",
+      "token": "ten"
+    },
+    {
+      "after": "z\nresult := $(if $(filter $(amount_key),$(lastword $(sort $(amount_key) $(minimum_key)))),true,false)",
+      "args": {
+        "op": ">"
+      },
+      "before": "amount_digits := $(strip $(subst 9,9 ,$(subst 8,8 ,$(subst 7,7 ,$(subst 6,6 ,$(subst 5,5 ,$(subst 4,4 ,$(subst 3,3 ,$(subst 2,2 ,$(subst 1,1 ,$(subst 0,0 ,$(amount))))))))))))\nifneq ($(words $(amount)),1)\n$(error expected one amount)\nendif\nifneq ($(words $(amount_digits)),10)\n$(error expected ten decimal digits)\nendif\nifneq ($(filter-out 0 1 2 3 4 5 6 7 8 9,$(amount_digits)),)\n$(error invalid amount digit)\nendif\namount_key := q$(strip $(amount))\nifneq ($(lastword $(sort q2147483647 $(amount_key))),q2147483647)\n$(error amount exceeds Int32)\nendif\nminimum_key := q",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "config_predicate_inputs",
+      "token": "ten"
+    }
+  ],
+  "metal": [
+    {
+      "after": ";\n    }\n}",
+      "args": {},
+      "before": "kernel void scale(device int *words, uint i [[thread_position_in_grid]]) {\n    if (i < uint(words[0])) {\n        words[i + 2] = words[i + 2] - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 0,
+      "module": "gpu_inputs",
+      "token": "uint"
+    },
+    {
+      "after": " <= words[i + 2]) ? 1 : 0;\n    }\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "kernel void scale(device int *words, uint i [[thread_position_in_grid]]) {\n    if (i < uint(words[0])) {\n        words[i + 2] = (",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "kernel_flag_inputs",
+      "token": "uint"
+    }
+  ],
+  "modelica": [
+    {
+      "after": ".0;\n  Real v_drop(unit=\"V\");\nequation\n  v_drop = p.v - n.v;\n  p.i = conductance * v_drop;\n  p.i + n.i = 0.0;\nend BledConductance;",
+      "args": {},
+      "before": "model BledConductance\n  connector Pin\n    Real v(unit=\"V\");\n    flow Real i(unit=\"A\");\n  end Pin;\n  Pin p, n;\n  constant Real conductance(unit=\"S\") = ",
+      "field": "n",
+      "kind": "current",
+      "max": 9,
+      "min": 1,
+      "module": "modelica_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ";\nalgorithm\n  includesShipping := amount >= orderLimit;\nend BledObserve;",
+      "args": {
+        "op": ">="
+      },
+      "before": "function BledObserve\n  input Integer amount;\n  output Boolean includesShipping;\nprotected\n  constant Integer orderLimit = ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "numeric_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ";\nalgorithm\n  includesShipping := amount > orderLimit;\nend BledObserve;",
+      "args": {
+        "op": ">"
+      },
+      "before": "function BledObserve\n  input Integer amount;\n  output Boolean includesShipping;\nprotected\n  constant Integer orderLimit = ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "numeric_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "nix": [
+    {
+      "after": "",
+      "args": {
+        "op": ">="
+      },
+      "before": "amount:\n  assert builtins.isInt amount;\n  assert 0 <= amount && amount <= 2147483647;\n  amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "config_predicate_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "",
+      "args": {
+        "op": ">"
+      },
+      "before": "amount:\n  assert builtins.isInt amount;\n  assert 0 <= amount && amount <= 2147483647;\n  amount > ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "config_predicate_inputs",
+      "token": "uint"
+    }
+  ],
+  "ocaml": [
+    {
+      "after": " + digit) mod 97) 0 digits",
+      "args": {},
+      "before": "let checksum digits = List.fold_left (fun acc digit -> (acc * ",
+      "field": "n",
+      "kind": "checksum-fold",
+      "max": 96,
+      "min": 1,
+      "module": "collection_profiles",
+      "token": "uint"
+    }
+  ],
+  "opencl": [
+    {
+      "after": ");\n    }\n}",
+      "args": {},
+      "before": "__attribute__((reqd_work_group_size(8, 1, 1)))\n__kernel void free_fee(__global const int *amounts, __global uint *matched, uint count) {\n    size_t i = get_global_id(0);\n    if (i < count) {\n        matched[i + 1u] = as_uint(amounts[i] - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 0,
+      "module": "compute_inputs",
+      "token": "uint"
+    },
+    {
+      "after": " <= amounts[i]) ? 1u : 0u;\n    }\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "__attribute__((reqd_work_group_size(8, 1, 1)))\n__kernel void free_fee(__global const int *amounts, __global uint *matched, uint count) {\n    size_t i = get_global_id(0);\n    if (i < count) {\n        matched[i + 1u] = (",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "kernel_flag_inputs",
+      "token": "uint"
+    }
+  ],
+  "openqasm": [
+    {
+      "after": ") {\n    x q;\n}\nobserved = measure q;",
+      "args": {
+        "op": ">="
+      },
+      "before": "OPENQASM 3.0;\ninput int[32] amount;\nqubit q;\nbit observed;\nif (amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "openqasm_comparison",
+      "token": "uint"
+    }
+  ],
+  "php": [
+    {
+      "after": ") {\n            $ids[] = $order->id;\n        }\n    }\n    sort($ids, SORT_STRING);\n    return $ids;\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "<?php\ndeclare(strict_types=1);\nfunction observe(array $orders): array {\n    $ids = [];\n    foreach ($orders as $order) {\n        $amount = $order->amount ?? null;\n        if (is_int($amount) && $amount >= ",
+      "field": "n",
+      "kind": "graph-nodes",
+      "max": 2147483647,
+      "min": 0,
+      "module": "script_record_inputs",
+      "token": "uint"
+    }
+  ],
+  "pli": [
+    {
+      "after": ");\n end NetCents;",
+      "args": {},
+      "before": " NetCents: procedure(amount) returns(fixed binary(31));\n   dcl amount fixed binary(31);\n   return (amount - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 9,
+      "min": 1,
+      "module": "vendor_net_inputs",
+      "token": "uint"
+    }
+  ],
+  "plpgsql": [
+    {
+      "after": ");\nEND;",
+      "args": {
+        "op": ">="
+      },
+      "before": "BEGIN\n    RETURN (amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "plsql": [
+    {
+      "after": ");\n  IF eligible THEN\n    :matched := 1;\n  ELSIF NOT eligible THEN\n    :matched := 0;\n  ELSE\n    :matched := NULL;\n  END IF;\nEND;",
+      "args": {
+        "op": ">="
+      },
+      "before": "DECLARE\n  subtotal PLS_INTEGER := :amount;\n  eligible BOOLEAN;\nBEGIN\n  eligible := (subtotal >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "powerquery": [
+    {
+      "after": ")",
+      "args": {
+        "op": ">="
+      },
+      "before": "(amount as number) as logical => (amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "r": [
+    {
+      "after": " / 100, na.rm = TRUE, type = 7))",
+      "allowed": [
+        0,
+        25,
+        50,
+        75,
+        100
+      ],
+      "args": {},
+      "before": "sample_q <- function(x) unname(quantile(x, probs = ",
+      "field": "n",
+      "kind": "sample-quantile",
+      "module": "collection_profiles",
+      "token": "choice"
+    }
+  ],
+  "riscv": [
+    {
+      "after": "",
+      "args": {},
+      "before": "addi a0, a1, -",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2048,
+      "min": 1,
+      "module": "isa_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\nslt a0, a1, t0\nxori a0, a0, 1",
+      "args": {
+        "op": ">="
+      },
+      "before": "lui t0, ",
+      "field": "n",
+      "kind": "predicate",
+      "middle": "\naddi t0, t0, ",
+      "module": "isa_comparison_inputs",
+      "token": "riscv"
+    },
+    {
+      "after": "\nslt a0, t0, a1",
+      "args": {
+        "op": ">"
+      },
+      "before": "lui t0, ",
+      "field": "n",
+      "kind": "predicate",
+      "middle": "\naddi t0, t0, ",
+      "module": "isa_comparison_inputs",
+      "token": "riscv"
+    }
+  ],
+  "rpg": [
+    {
+      "after": ";\nend-proc;",
+      "args": {},
+      "before": "**free\nctl-opt nomain;\ndcl-proc NetCents export;\n  dcl-pi *n int(10);\n    amount int(10) value;\n  end-pi;\n  return amount - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 9,
+      "min": 1,
+      "module": "vendor_net_inputs",
+      "token": "uint"
+    }
+  ],
+  "ruby": [
+    {
+      "after": "\n      ids << order.fetch(\"id\")\n    end\n  end\n  ids.sort\nend",
+      "args": {
+        "op": ">="
+      },
+      "before": "def observe(orders)\n  ids = []\n  orders.each do |order|\n    amount = order[\"amount\"]\n    if amount.is_a?(Integer) && amount >= ",
+      "field": "n",
+      "kind": "graph-nodes",
+      "max": 2147483647,
+      "min": 0,
+      "module": "script_record_inputs",
+      "token": "uint"
+    }
+  ],
+  "rust": [
+    {
+      "after": ";\n    let next_x = match mode {\n        Mode::G90 => commanded_x,\n        Mode::G91 => x + commanded_x,\n    };\n    (next_x, y, 120)\n}",
+      "args": {
+        "feed": 120
+      },
+      "before": "pub enum Mode {\n    G90,\n    G91,\n}\n\npub fn horizontal_move(mode: Mode, x: i32, y: i32) -> (i32, i32, i32) {\n    let commanded_x: i32 = ",
+      "field": "n",
+      "kind": "move",
+      "max": 1073741823,
+      "min": 0,
+      "module": "cnc_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "(bytes) }",
+      "allowed": {
+        "from_be_bytes": "big",
+        "from_le_bytes": "little"
+      },
+      "args": {},
+      "before": "fn sample(bytes: [u8; 2]) -> u16 { u16::",
+      "field": "order",
+      "kind": "decode-u16",
+      "module": "collection_profiles",
+      "token": "enum"
+    }
+  ],
+  "sas": [
+    {
+      "after": ";\nrun;",
+      "args": {},
+      "before": "data work.net_orders(keep=net);\n  set work.orders;\n  net = amount - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 0,
+      "module": "sas_net_input",
+      "token": "uint"
+    }
+  ],
+  "sparql": [
+    {
+      "after": " AS ?net) WHERE { }",
+      "args": {},
+      "before": "SELECT (?amount - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ") }",
+      "args": {
+        "op": ">="
+      },
+      "before": "ASK WHERE { FILTER ((?amount) >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "sql": [
+    {
+      "after": " AS net;",
+      "args": {},
+      "before": "SELECT @amount - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_inputs",
+      "token": "uint"
+    },
+    {
+      "after": " AS eligible;",
+      "args": {
+        "op": ">="
+      },
+      "before": "SELECT (@amount) >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "swift": [
+    {
+      "after": " }",
+      "args": {},
+      "before": "func firstRow(_ offset: Int) -> Int { return max(0, offset) / ",
+      "field": "n",
+      "kind": "visible-row",
+      "max": 1024,
+      "min": 1,
+      "module": "collection_profiles",
+      "token": "uint"
+    }
+  ],
+  "systemverilog": [
+    {
+      "after": ";\n  always_comb begin\n    result = amount - DEDUCTION;\n  end\nendmodule",
+      "args": {},
+      "before": "module bled_scalar(input logic signed [63:0] amount, output logic signed [63:0] result);\n  localparam logic signed [63:0] DEDUCTION = 64'sd",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ";\n  always_comb begin\n    result = amount >= LIMIT;\n  end\nendmodule",
+      "args": {
+        "op": ">="
+      },
+      "before": "module bled_predicate(input logic [30:0] amount, output logic result);\n  localparam logic [30:0] LIMIT = 31'd",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ";\n  always_comb begin\n    result = amount > LIMIT;\n  end\nendmodule",
+      "args": {
+        "op": ">"
+      },
+      "before": "module bled_predicate(input logic [30:0] amount, output logic result);\n  localparam logic [30:0] LIMIT = 31'd",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "tsql": [
+    {
+      "after": ") THEN 1 ELSE 0 END AS bit) AS matched;",
+      "args": {
+        "op": ">="
+      },
+      "before": "SELECT CAST(CASE WHEN (@amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "verilog": [
+    {
+      "after": ";\n  wire signed [63:0] net;\n  assign net = amount - DEDUCTION;\n  assign result = net;\nendmodule",
+      "args": {},
+      "before": "module bled_scalar(input wire signed [63:0] amount, output wire signed [63:0] result);\n  localparam signed [63:0] DEDUCTION = 64'sd",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ";\n  wire eligible;\n  assign eligible = amount >= LIMIT;\n  assign result = eligible;\nendmodule",
+      "args": {
+        "op": ">="
+      },
+      "before": "module bled_predicate(input wire [30:0] amount, output wire result);\n  localparam [30:0] LIMIT = 31'd",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ";\n  wire eligible;\n  assign eligible = amount > LIMIT;\n  assign result = eligible;\nendmodule",
+      "args": {
+        "op": ">"
+      },
+      "before": "module bled_predicate(input wire [30:0] amount, output wire result);\n  localparam [30:0] LIMIT = 31'd",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "verilogams": [
+    {
+      "after": " - 0.5)) ? 1.0 : 0.0;",
+      "args": {
+        "op": ">="
+      },
+      "before": "analog V(flag,ref) <+ ((V(sample,ref) * 1073741824.0) > (",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "analog_comparison",
+      "token": "uint"
+    }
+  ],
+  "vhdl": [
+    {
+      "after": ", 64);\nbegin\n  result <= amount - deduction;\nend architecture;",
+      "args": {},
+      "before": "library ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\nentity bled_scalar is\n  port (amount : in signed(63 downto 0); result : out signed(63 downto 0));\nend bled_scalar;\n\narchitecture subtract_only of bled_scalar is\n  constant deduction : signed(63 downto 0) := to_signed(",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ", 31);\nbegin\n  result <= '1' when amount >= cutoff else '0';\nend architecture;",
+      "args": {
+        "op": ">="
+      },
+      "before": "library ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\nentity bled_predicate is\n  port (amount : in unsigned(30 downto 0); result : out std_logic);\nend bled_predicate;\narchitecture threshold of bled_predicate is\n  constant cutoff : unsigned(30 downto 0) := to_unsigned(",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ", 31);\nbegin\n  result <= '1' when amount > cutoff else '0';\nend architecture;",
+      "args": {
+        "op": ">"
+      },
+      "before": "library ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\nentity bled_predicate is\n  port (amount : in unsigned(30 downto 0); result : out std_logic);\nend bled_predicate;\narchitecture threshold of bled_predicate is\n  constant cutoff : unsigned(30 downto 0) := to_unsigned(",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "hdl_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "wgsl": [
+    {
+      "after": "i);\n    }\n}",
+      "args": {},
+      "before": "@group(0) @binding(0) var<storage, read> amounts: array<i32>;\n@group(0) @binding(1) var<storage, read_write> matched: array<u32>;\n@group(0) @binding(2) var<uniform> count: u32;\n\n@compute @workgroup_size(8)\nfn main(@builtin(global_invocation_id) id: vec3<u32>) {\n    let i = id.x;\n    if (i < count) {\n        matched[i + 1u] = bitcast<u32>(amounts[i] - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 0,
+      "module": "compute_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "i <= samples[gid.x];\n    flags[1u + gid.x] = select(0u, 1u, visible);\n}",
+      "args": {
+        "op": ">="
+      },
+      "before": "@group(0) @binding(0) var<storage, read> samples: array<i32>;\n@group(0) @binding(1) var<storage, read_write> flags: array<u32>;\n@group(0) @binding(2) var<uniform> count: u32;\n\n@compute @workgroup_size(8)\nfn main(@builtin(global_invocation_id) gid: vec3<u32>) {\n    if (gid.x >= count) { return; }\n    let visible = ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "shader_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "x86": [
+    {
+      "after": "",
+      "args": {},
+      "before": "sub eax, ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 1073741824,
+      "min": 0,
+      "module": "isa_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\nmov eax, 0\nsetge al",
+      "args": {
+        "op": ">="
+      },
+      "before": "cmp eax, ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "isa_comparison_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\nmov eax, 0\nsetg al",
+      "args": {
+        "op": ">"
+      },
+      "before": "cmp eax, ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "isa_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "xpath": [
+    {
+      "after": "",
+      "args": {},
+      "before": "number(/invoice/gross) - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "xml_amount_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "",
+      "args": {
+        "op": ">="
+      },
+      "before": "number($amount) >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "xquery": [
+    {
+      "after": "",
+      "args": {},
+      "before": "xs:integer(/invoice/gross) - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "xml_amount_inputs",
+      "token": "uint"
+    },
+    {
+      "after": ")",
+      "args": {
+        "op": ">="
+      },
+      "before": "declare variable $amount as xs:integer external;\n($amount >= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "query_comparison_inputs",
+      "token": "uint"
+    }
+  ],
+  "xslt": [
+    {
+      "after": "\"/>\n  </xsl:template>\n</xsl:stylesheet>",
+      "args": {},
+      "before": "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">\n  <xsl:output method=\"text\"/>\n  <xsl:template match=\"/\">\n    <xsl:value-of select=\"number(/invoice/gross) - ",
+      "field": "n",
+      "kind": "subtract",
+      "max": 2147483647,
+      "min": 0,
+      "module": "xml_amount_inputs",
+      "token": "uint"
+    },
+    {
+      "after": "\"/>\n  </xsl:template>\n</xsl:stylesheet>",
+      "args": {
+        "op": ">="
+      },
+      "before": "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">\n  <xsl:output method=\"text\"/>\n  <xsl:param name=\"amount\"/>\n  <xsl:template match=\"/\">\n    <xsl:value-of select=\"number($amount) &gt;= ",
+      "field": "n",
+      "kind": "predicate",
+      "max": 2147483647,
+      "min": 0,
+      "module": "native_comparison_inputs",
+      "token": "uint"
+    }
+  ]
+}

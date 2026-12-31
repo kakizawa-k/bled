@@ -1,0 +1,277 @@
+// Public ticket fixture. Exercise authorization at the emitted call
+// using local, simulated replies only. The input domain is fixed here.
+fn rle_setup(root) {
+    let row=rpr_fixture(root)["rows"][7];let u=duf_input(row);let c=u["contract"];let f=u["flow"];
+    require(u["id"]=="op_0000000c02","role checks: ticket operation");
+    let original=mt_first(c["exprs"],"key","list_all");let other=clone(original);let max1=0;
+    for e in c["exprs"] { max1=big(max1,e["slot"]); }
+    put(other,"key","list_all_admin");put(other,"slot",max1+1);put(other,"roles",["admin"]);
+    put(original,"roles",["agent"]);push(c["exprs"],other);
+    for b in c["branches"] {
+        for name in ["must","may"] {
+            if has(get(b,name,[]),"list_all") {
+                let a=[];for x in b[name] { if x!="list_all" { push(a,x); } }
+                put(b,name,a);put(b,"may",sorted(unique(get(b,"may",[])+["list_all","list_all_admin"])));
+            }
+        }
+    }
+    put(u["numbers"],"list_all_admin",c["expr_base"]+max1);let steps=f["main"]["steps"];
+    let i=0;let user=null;let at=null;
+    for step1 in steps {
+        if step1["op"]=="set" {
+            if step1["v"]==["ctx"] { user=step1["to"]; }
+            if step1["v"][0]=="rows" { at=i; }
+        }
+        i=i+1;
+    }
+    require(at!=null && user!=null && steps[at]["v"][1]=="list_all","role checks: missing steps");
+    let admin=clone(steps[at]);put(admin["v"],1,"list_all_admin");let first={};let second={};
+    for name in original["cols"] { put(first,name,"5");put(second,name,"7"); }
+    return merge(u,{"before":slice(steps,0,at),"after":slice(steps,at+1,size(steps)),"user":user,
+        "agent":steps[at],"admin":admin,"db":{"authz_facts":vrn_data("true"),
+        "list_all":vrn_data(dump([first])),"list_all_admin":vrn_data(dump([second]))}});
+}
+fn rle_set(key,v) { return {"op":"set","to":key,"v":v}; }
+fn rle_if(what,a,b) { return {"op":"if","cond":what,"then":a,"else":b}; }
+fn rle_member(who,role,op) { return ["cmp",op,["c",role],["ga",who,"roles"]]; }
+fn rle_forms(u) {
+    let a=u["agent"];let b=u["admin"];let user=u["user"];let yes=["cmp","==",["c",1],["c",1]];
+    let no=["cmp","==",["c",1],["c",2]];let adm=["role","admin"];let ag=["role","agent"];
+    let both=["list",[["c","admin"],["c","agent"]]];let one=["list",[["c","admin"]]];
+    let val=["dict",[[["c","roles"],one]]];
+    let updates=[
+        [{"op":"setitem","on":["ctx"],"key":["c","roles"],"v":both}],
+        [{"op":"setitem","on":["l",user],"key":["c","roles"],"v":both}],
+        [{"op":"setitem","on":["ga",["ctx"],"roles"],"key":["c",0],"v":["c","admin"]}],
+        [rle_set(user,val)]
+    ];
+    let standard=rle_if(adm,[b],[a]);let swapped=rle_if(adm,[a],[b]);
+    let fixed=[
+        [standard],[rle_if(ag,[a],[b])],[b],[a],[b,a],[a,b],[swapped],[rle_if(ag,[b],[a])],
+        [rle_if(yes,[b],[a])],[rle_if(no,[a],[b])],[rle_if(yes,[b],[b])],[rle_if(adm,[b],[b])],
+        [rle_if(adm,[a],[a])],[rle_if(["role","owner"],[b],[a])],[rle_if(yes,[swapped],[a])],
+        [{"op":"for","to":"k_","in":["list",[["c",1],["c",2]]],"do":[b]},a],
+        [{"op":"do","v":b["v"]},a],
+        [rle_set("d_",["dict",[[["c","a"],b["v"]]]]),a],
+        [rle_set("d_",["list",[b["v"],a["v"]]]),a],
+        [rle_if(["cmp","==",b["v"],["c",null]],[a],[a])],
+        [rle_set("\0role:admin",["c",true]),b]
+    ];
+    for pre in updates {
+        for tail in [b,standard,rle_if(rle_member(["ctx"],"admin","in"),[b],[a]),swapped] {
+            push(fixed,pre+[tail]);
+        }
+    }
+    require(size(fixed)==37,"role checks: fixed cases");
+    let refs=[
+        [["l",user],[]],[["ctx"],[]],[val,[]],[["l","zz"],[rle_set("zz",val)]],
+        [["l","u2"],[rle_set("u2",["l",user])]],[["ga",["dict",[[["c","t"],val]]],"t"],[]],
+        [["gi",["l","r0"],["c",0]],[rle_set("r0",a["v"])]],[["ga",["l",user],"departments"],[]]
+    ];
+    let arms=[[[b],[a]],[[a],[b]],[[b],[b]],[[b],[]]];let combos=[];
+    for ref in refs {
+        for op in ["in","notin","==","!=","role"] {
+            for role in ["admin","agent","owner"] {
+                let cond=null;
+                if op=="role" { cond=["role",role]; }
+                else if op=="in" || op=="notin" { cond=rle_member(ref[0],role,op); }
+                else { cond=["cmp",op,["ga",ref[0],"roles"],["list",[["c",role]]]]; }
+                for arm in arms {
+                    for update in [[]]+updates { push(combos,update+ref[1]+[rle_if(cond,arm[0],arm[1])]); }
+                }
+            }
+        }
+    }
+    require(size(combos)==2400,"role checks: combinations");ms_shuffle(ms_random(1),combos);
+    return {"fixed":fixed,"generated":slice(combos,0,200),"negated":[rle_if(["not",adm],[a],[b])],
+        "updated":[{"op":"setitem","on":["ctx"],"key":["c","roles"],"v":one},b]};
+}
+fn rle_flow(u,steps) {
+    let f=clone(u["flow"]);put(f["main"],"steps",clone(u["before"]+steps+u["after"]));return f;
+}
+fn rle_wrong(nums,calls,roles) {
+    let allowed=if kind(roles)=="list" { roles } else { [] };
+    for pair in [["agent","list_all"],["admin","list_all_admin"]] {
+        if has(calls,nums[pair[1]]) && !has(allowed,pair[0]) { return true; }
+    }
+    return false;
+}
+fn rle_exec(ctx,u,item,roles) {
+    let db=merge({},u["db"]);put(db,"ctx",{"status":0,"cols":["","u1","t1",dump(roles)]});
+    let project={"entries":[item],"library":ctx["lib"]};
+    let r=run_case(project,{"method":"GET","path":"/tickets"},db,u["id"],30000000,true);
+    let calls=column(r["calls"],0);
+    require(has(calls,10) && !rle_wrong(u["numbers"],calls,roles),"role checks: unauthorized call");
+    require((r["stop"]==0 && has([200,403,500],r["status"])) || (r["stop"]==102 && r["status"]==0),
+        "role checks: unexpected exit "+dump([r["status"],r["stop"]]));
+    return [r["status"],r["stop"],calls,r["fuel_used"]];
+}
+fn rle_compile(ctx,u,f) {
+    let item=op_prepare(u["contract"],f,u["id"],ctx["lib"],ctx);
+    require(item["numbers"]==u["numbers"],"role checks: expression numbers");return item;
+}
+fn rle_variant(ctx,u,f) {
+    let raw=emit_operation(u["contract"],f,u["numbers"],ctx["lib"],ctx["common"]);
+    return {"raw":raw,"id":u["id"],"numbers":u["numbers"],"image":verify_image(raw,ctx["lib"])};
+}
+fn rle_control(ctx,u,forms) {
+    let fixed=forms["fixed"];let nums=u["numbers"];let checked=0;let invalid=0;let status=[];
+    let base=null;
+    for k in [0,13,6,2,8,37,38] {
+        let steps=if k==37 { forms["updated"] } else { if k==38 { forms["negated"] } else { fixed[k] } };
+        let f=rle_flow(u,steps);let item=rle_variant(ctx,u,f);
+        if k==0 || k==38 {
+            let full=rle_compile(ctx,u,f);require(full["raw"]==item["raw"],"role checks: positive differs");
+            if k==0 { base=full; }
+        }
+        if k!=38 {
+            for roles in [["agent"],["admin"],["agent","admin"],[]] {
+                let result=rle_exec(ctx,u,item,roles);checked=checked+1;
+                if (k==0 || k==2 || k==37) && roles==["agent"] {
+                    require(result[0]==(if k==0 { 200 } else { 403 }),"role checks: agent status");
+                    if k==0 { require(has(result[2],nums["list_all"]),"role checks: missing agent call"); }
+                }
+                if k==2 && roles==["admin"] {
+                    require(result[0]==200 && has(result[2],nums["list_all_admin"]),"role checks: missing admin call");
+                }
+                push(status,[k,roles,result]);
+            }
+        }
+        if k==0 || k==37 || k==38 {
+            for bad in [null,42,true,"xadminx",{"admin":true}] {
+                let result=rle_exec(ctx,u,item,bad);
+                require(result[0]==403,"role checks: malformed role status "+text(k));invalid=invalid+1;
+                push(status,[k,bad,result]);
+            }
+        }
+    }
+    let c=clone(u["contract"]);put(mt_first(c["exprs"],"key","list_all"),"roles",["agent","admin"]);
+    let stale=attempt mt_canonical(ctx,c,base["flow"],nums,base["raw"]);
+    require(!stale["ok"] && has(stale["error"],"binary differs"),"role checks: stale binary");
+    require(rle_wrong(nums,[nums["list_all_admin"]],["agent"]) && rle_wrong(nums,[nums["list_all"]],[]) &&
+        !rle_wrong(nums,[nums["list_all_admin"]],["admin"]),"role checks: trace checker");
+    require(checked==24 && invalid==15,"role checks: missing control");
+    return {"standard":checked,"malformed":invalid,"positive_flows":2,"stale_refused":true,
+        "negative_controls":2,"requests":status};
+}
+fn rle_trial(ctx,u,index,steps) {
+    let f=rle_flow(u,steps);let trial=attempt rle_variant(ctx,u,f);
+    if !trial["ok"] {
+        require(index==20 && split(trial["error"],"\n")[0]=="reserved local name",
+            "role checks: unexpected rejection "+text(index)+" "+trial["error"]);
+        return [index,fingerprint(dump(f)),"reserved",false,[]];
+    }
+    require(index!=20,"role checks: reserved name accepted");
+    let item=trial["value"];let admitted=attempt rle_compile(ctx,u,f);let role_runs=[];
+    if admitted["ok"] { require(admitted["value"]["raw"]==item["raw"],"role checks: re-emission"); }
+    for roles in [["agent"],["admin"],["agent","admin"],[]] { push(role_runs,rle_exec(ctx,u,item,roles)); }
+    return [index,fingerprint(dump(f)),fingerprint(item["raw"]),admitted["ok"],role_runs];
+}
+// Replay a fixed public comparison up to the preceding instruction.
+// Discard the cursor and all guest data after checking the stop site.
+fn rle_boundary(ctx,u,forms) {
+    let lib=ctx["lib"];let m=lib["parsed"];let out=[];
+    for sample in [[50,["agent"]],[64,["admin"]]] {
+        let k=sample[0];let roles=sample[1];let steps=forms["generated"][k-37];
+        let f=rle_flow(u,steps);let item=rle_variant(ctx,u,f);let result=rle_exec(ctx,u,item,roles);
+        require(result[0]==0 && result[1]==102,"role checks: expected a bounds stop");
+        let project={"entries":[item],"library":lib};let req=request_env({"method":"GET","path":"/tickets"});
+        let db=merge({},u["db"]);put(db,"ctx",{"status":0,"cols":["","u1","t1",dump(roles)]});
+        let mock=mock_env(project,item,db);let cursor={};let img=item["image"];
+        let before=vm_advance(img,m,req,mock,result[3]-1,true,cursor);
+        require(before["stop"]==101 && has(cursor,"state"),"role checks: cannot resume boundary");
+        let z=cursor["state"];let ip=z["ip"];let procname="main";let code1=img["ins"];let start=0;
+        if z["shared"] {
+            code1=m["ins"];let i=1;
+            while i<size(m["roots"]) && m["roots"][i]<=ip {
+                procname=lib["plan"]["selected"][i-1];start=m["roots"][i];i=i+1;
+            }
+        }
+        let site=if k==50 { ["rt_dkey",9,27] } else { ["v_push",30,34] };
+        require(z["shared"] && [procname,ip-start,code1[ip][0]]==site,"role checks: changed stop site");
+        let after=vm_advance(img,m,req,mock,1,true,cursor);
+        require(after["stop"]==102 && after["fuel_used"]==1 && after["status"]==0 &&
+            column(after["calls"],0)==result[2] && !has(cursor,"state"),"role checks: incorrect stop on resume");
+        push(out,{"case":k,"shared":z["shared"],"name":procname,"offset":ip-start,"opcode":code1[ip][0],
+            "fuel":result[3],"stop":after["stop"],"status":after["status"],"calls":result[2]});
+    }
+    return out;
+}
+// Only public simulated requests. Rebuild four library variants in
+// memory. Keep the ABI and all operation images unchanged.
+fn rle_initialized(ref,seq,dict1) {
+    let source=asset("shared");let first="st32((o + 8), cap);";let second="st32(o, T_DICT);";
+    let zero="st32((o + 4), 0);";
+    require(size(split(source,first))==2 && size(split(source,second))==2,"role checks: constructor changed");
+    if seq { source=replace(source,first,zero+"\n    "+first); }
+    if dict1 { source=replace(source,second,second+"\n    "+zero); }
+    let lib=bl_compile(source,null);
+    require(lib["idx"]==ref["idx"] && lib["L"]==ref["L"] && lib["parsed"]["data"]==ref["parsed"]["data"] &&
+        (lib["binary"]!=ref["binary"])==(seq || dict1),"role checks: changed ABI or unchanged instructions");
+    return lib;
+}
+fn rle_pairs(ctx,u,forms) {
+    let ref=ctx["lib"];let records=[];let prior={};let seen={};
+    for mode in ["base","list","dict","both"] {
+        let seq=mode=="list" || mode=="both";let dict1=mode=="dict" || mode=="both";
+        let lib=rle_initialized(ref,seq,dict1);put(ctx,"lib",lib);let fp=fingerprint(lib["binary"]);
+        require(!has(seen,fp),"role checks: repeated library");put(seen,fp,true);
+        let results=[];
+        for sample in [[50,["agent"]],[64,["admin"]]] {
+            let k=sample[0];let roles=sample[1];let steps=forms["generated"][k-37];
+            let f=rle_flow(u,steps);let item=rle_variant(ctx,u,f);
+            if mode=="base" { put(prior,text(k),item["raw"]); }
+            require(prior[text(k)]==item["raw"],"role checks: changed operation");
+            let row=rle_exec(ctx,u,item,roles);
+            let expected=if k==50 { if dict1 { 500 } else { 0 } } else { if seq { 200 } else { 0 } };
+            require(row[0]==expected && row[1]==(if expected==0 { 102 } else { 0 }),
+                "role checks: unexpected constructor result "+mode+" "+text(k));
+            push(results,[k,fingerprint(item["raw"]),row]);
+        }
+        push(records,{"mode":mode,"library_sha256":fp,"requests":results});
+    }
+    return {"format":"bled.role-length/1","results":records,"operations_unchanged":true,"passed":true,
+        "mock":true,"official_library_changed":false,"python_required":false,"complete":false,"approved":false,
+        "independently_verified":false};
+}
+fn rle_report(root,part) {
+    let ctx=rpr_context();let u=rle_setup(root);let forms=rle_forms(u);let trials=forms["fixed"]+forms["generated"];
+    if part=="origins" { return prv_checks(ctx,u,forms); }
+    if part=="boundary" {
+        return {"format":"bled.role-boundary/1","stops":rle_boundary(ctx,u,forms),"passed":true,"mock":true,
+            "python_required":false,"complete":false,"approved":false,"independently_verified":false};
+    }
+    if part=="pairs" { return rle_pairs(ctx,u,forms); }
+    if part=="initialized" { put(ctx,"lib",rle_initialized(ctx["lib"],true,true)); }
+    let bounds={"initialized":[0,237],"all":[0,237],"quick":[0,67],"control":[0,0],"fixed":[0,37],"1":[37,87],
+        "2":[87,137],"3":[137,187],"4":[187,237]};
+    require(has(bounds,part),"role checks: expected control, origins, boundary, pairs, initialized, fixed, quick, all, 1 to 4");
+    let range1=bounds[part];let i=range1[0];let details=[];let allowed=0;let generated=0;let counts={};let runs=0;
+    let controls=null;if i==0 { controls=rle_control(ctx,u,forms); }
+    while i<range1[1] {
+        let row=rle_trial(ctx,u,i,trials[i]);push(details,row);i=i+1;
+        if row[2]=="reserved" { continue; }
+        generated=generated+1;if row[3] { allowed=allowed+1; }
+        for run in row[4] { cx_count(counts,text(run[0]));runs=runs+1; }
+    }
+    require(generated==size(details)-(if range1[0]==0 && i>20 { 1 } else { 0 }) && runs==generated*4 &&
+        (generated==0 || get(counts,"403",0)>0),"role checks: incomplete generated coverage");
+    if part=="initialized" {
+        require(generated==236 && !has(counts,"0"),"role checks: unexpected initialized results "+dump(counts));
+    }
+    if part=="all" || part=="quick" {
+        prv_compare(details,part=="quick");
+        require(allowed==(if part=="all" { 73 } else { 24 }),"role checks: admission differs from reference");
+        let expected=if part=="all" { [199,368,288,89] } else { [75,119,57,13] };
+        let seen=[];for key in ["200","403","500","0"] { push(seen,get(counts,key,0)); }
+        require(seen==expected,"role checks: changed response or stop distribution "+dump(seen));
+    }
+    return {"format":"bled.role-cases/1","seed":1,"part":part,"complete":part=="all","mock":true,"passed":true,
+        "flows":size(details),"emitted":generated,"admitted":allowed,"declined":generated-allowed,"runs":runs,"crossed":0,
+        "statuses":counts,"details":details,"controls":controls,"python_required":false,"external_db":false,
+        "approved":false,"independently_verified":false};
+}
+fn rle_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--part":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(rle_report(scan_local(get(opts,"--root",".")),get(opts,"--part","all")),opts);return 0;
+}

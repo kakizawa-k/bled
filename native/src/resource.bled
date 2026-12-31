@@ -1,0 +1,94 @@
+// A Bled compiler can rebuild itself with its existing texts or with an
+// explicit distribution root. Bootstrapping requires that root.
+// UTF-8 boundary handling adapted from Blood std/text/utf8.blood lines 22–46.
+// Copyright (c) 2026 Anomaly, MIT, see licenses/Blood-MIT.txt.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef.
+fn resource_paths() {
+    return {"blood_mit":"licenses/Blood-MIT.txt","native_notice":"licenses/NOTICE",
+        "sys_common":"src/system/common.bled","sys_win64":"src/system/win64.bled","sys_linux64":"src/system/linux64.bled",
+        "adapter_entry":"values/entry.c",
+        "adapter_system":"values/system.h",
+        "adapter_platform":"values/platform.h",
+        "adapter_single":"values/single.h",
+        "adapter_cmake":"values/single.cmake",
+        "word_calls":"values/src/calls.bled",
+        "word_decimal":"values/src/decimal.bled",
+        "word_errors":"values/src/errors.bled",
+        "word_files":"values/src/files.bled",
+        "word_maps":"values/src/maps.bled",
+        "word_numbers":"values/src/numbers.bled",
+        "word_primitives":"values/src/primitives.bled",
+        "word_storage":"values/src/storage.bled",
+        "word_strings":"values/src/strings.bled",
+        "host_header":"host/host.hpp","host_source":"host/host.cpp",
+        "bled_license":"licenses/LICENSE","bled_notice":"licenses/Bled-NOTICE",
+        "browser":"library/browser.html",
+        "patterns":"library/patterns.json","targets":"library/targets.json","rules":"library/rules.json","observations":"library/observations.json","surface":"library/surface.blg",
+        "fragments":"library/fragments.blg","shared":"library/shared.blib",
+        "rt_guard_authority":"src/guard_authority.bled","rt_guard_security":"src/guard_security.bled",
+        "rt_guard_tests":"src/guard_security_tests.bled","rt_guard_simulate":"src/guard_simulate.bled",
+        "rt_core":"src/core.bled","rt_json":"src/json.bled","rt_values":"src/observe_values.bled",
+        "rt_collections":"src/collections.bled","rt_xml":"src/xml_input.bled","rt_scalar":"src/wasm_scalar.bled",
+        "rt_blex":"src/blex.bled","rt_bundle":"src/bundle.bled",
+        "rt_cli":"src/cli.bled","rt_values_basic":"src/values.bled",
+        "rt_fingerprint":"src/fingerprint.bled","rt_mock_runtime":"src/mock_runtime.bled",
+        "rt_run":"src/run.bled","rt_http":"src/http_wire.bled",
+        "rt_spelling":"src/spelling.bled","rt_vm":"src/vm.bled",
+        "common":"schemas/common.json","contract":"schemas/contract.json",
+        "flow":"schemas/flow.json","whole":"schemas/whole.json"};
+}
+fn utf8_floor(data,at) {
+    if at>=size(data) { return size(data); }
+    require(at>=0,"negative UTF-8 position");
+    while at>0 && (byte(data,at)&192)==128 { at=at-1; }
+    return at;
+}
+// Keep the compiler profile in its own editable source. A Bled-only kit
+// cannot silently acquire optional C or C++ output templates on a rebuild.
+fn resource_adapter(key) { return front(key,"adapter_") || front(key,"host_"); }
+fn resource_manifest(data) {
+    let file="src/embedded.bled";
+    let tokens=tool_tokens(file,data[file],null)["tokens"];
+    require(size(tokens)>=3 && tokens[0]=="embed" && has(["assets","bled"],tokens[1]) && tokens[2]==";",
+        "dev: expected an embedded resource declaration");
+    return tokens;
+}
+fn resource_count(bled) {
+    let n=0;
+    for k in keys(resource_paths()) { if !bled || !resource_adapter(k) { n=n+1; } }
+    return n;
+}
+fn resource_fn(root,bled_only) {
+    let body=bo_package(root);let files1=resource_paths();let total=0;
+    for key in sorted(keys(files1)) {
+        if bled_only && resource_adapter(key) {
+            let error=["host","fail",[["value","C/C++ output requires the adapter-enabled compiler"]]];
+            push(body,["if",["op","==",["var",0],["value",key]],[["return",error]],[]]);
+            continue;
+        }
+        let data="";
+        if root==null { data=packaged_text(key); }
+        else if kind(root)=="map" {
+            // A core kit contains editable Bled and data files. Optional
+            // C/C++ exporters retain the trusted compiler's adapter texts.
+            let path=files1[key];
+            if has(root,path) { data=root[path]; }
+            else {
+                require(!bled_only && resource_adapter(key),"resource missing from core kit "+key);
+                data=packaged_text(key);
+            }
+        } else { data=read(root+"/"+files1[key]); }
+        utf8(data);data=replace(data,"\r\n","\n");total=total+size(data);
+        require(size(data)>0 && size(data)<=1048576 && total<=4194304,"resource size limit "+key);
+        let pieces=[];let i=0;
+        while i<size(data) {
+            let end=utf8_floor(data,i+2048);
+            require(end>i,"invalid UTF-8 chunk");push(pieces,["value",slice(data,i,end)]);i=end;
+        }
+        let result=["host","join",[["list",pieces],["value",""]]];
+        push(body,["if",["op","==",["var",0],["value",key]],[["return",result]],[]]);
+    }
+    push(body,["return",["host","fail",[["value","unknown embedded text"]]]]);
+    return {"name":"asset","arity":1,"slots":1,"body":body,
+        "calls":[["join",2,"embedded text"],["fail",1,"embedded text"]]};
+}

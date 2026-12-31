@@ -1,0 +1,58 @@
+// PE32+ linker for Bled tool programs. Reuse the Bled console writer's
+// alignment and section records. The literal table is data. No BTO1
+// instruction stream, C++ source, or command to an external tool is stored.
+fn dx_name() { return "BledValues-1.dll"; }
+fn dx_readonly(pool,u) {
+    let names=if u==null { dx_abi() } else { du_names() };
+    let host=if u==null { dx_name() } else { du_host(false) };
+    let prefix=if u==null { "BledV1" } else { "BledWord_" };
+    let n=(size(names)+1)*8;let lib=xp_pad(host+"\0",8);
+    let image=4096;let lut=image+40;let iat=lut+n;let dll=iat+n;
+    let hints="";let table="";let addrs={};
+    for name in names {
+        put(addrs,name,iat+size(table));
+        table=table+pack(dll+size(lib)+size(hints),8);
+        hints=hints+xp_pad(zeros(2)+prefix+name+"\0",2);
+    }
+    table=table+zeros(8);let desc=pack(lut,4)+zeros(8)+xp_pair(dll,iat)+zeros(20);
+    let head=xp_pad(desc+table+table+lib+hints,8);let info=image+size(head);
+    // Each non-leaf function starts with a four-byte reservation of
+    // 40 bytes. All functions share the same UWOP_ALLOC_SMALL description.
+    let uw=unhex("0104010004420000");
+    let reloc=info+size(uw);let before=head+uw+xp_pair(image,12)+zeros(4);
+    require(size(before)%4==0,"direct: read-only block alignment");
+    return {"bytes":before+pool,"pool":image+size(before),"iat":addrs,"iat_at":iat,"iat_n":n,
+            "unwind":info,"reloc":reloc};
+}
+fn dx_optional(code_at,code_size,ro,pdata_at,pdata_size,read_bytes) {
+    let main=pack(523,2)+pack(14,2)+xp_pair(code_size,read_bytes)+xp_pair(0,code_at)+pack(code_at,4)+pack(5368709120,8);
+    let total=xp_align(pdata_at+pdata_size,4096);
+    main=main+xp_pair(4096,512)+xp_pair(6,0)+xp_pair(6,0)+xp_pair(total,512)+pack(0,4)+pack(3,2)+pack(33120,2);
+    main=main+pack(16777216,8)+pack(4096,8)+pack(1048576,8)+pack(4096,8)+xp_pair(0,16);
+    let dirs=zeros(8)+xp_pair(4096,get(ro,"import_bytes",40))+zeros(8)+xp_pair(pdata_at,pdata_size)+zeros(8)+xp_pair(ro["reloc"],12);
+    dirs=dirs+zeros(48)+xp_pair(ro["iat_at"],ro["iat_n"])+zeros(24);
+    require(size(main)==112 && size(dirs)==128,"direct: optional header size");return main+dirs;
+}
+fn dx_pe(im,data,u) {
+    let pool=slice(data,16,im["functions"][0]["offset"]-12);
+    let ro=dx_readonly(du_ro(pool,u,false),u);let read_n=size(ro["bytes"]);
+    require(read_n<=8388608,"direct: literal table limit");
+    let code_at=xp_align(4096+read_n,4096);let built=du_section(im,ro,code_at,size(pool),u,false);
+    let code_n=size(built["code"]);let pdata_at=xp_align(code_at+code_n,4096);
+    let pdata_n=size(built["pdata"]);let tables=xp_pad(built["pdata"],512);
+    let text_raw=xp_pad(built["code"],512);let ro_raw=xp_pad(ro["bytes"],512);
+    let code_off=512+size(ro_raw);let tables_off=code_off+size(text_raw);
+    let extra=if u==null { 0 } else { u["functions"]+1 };
+    require(tables_off+size(tables)<=33554432 && pdata_n==(size(im["functions"])+1+extra)*12,"direct: PE size");
+    let head="MZ"+zeros(58)+pack(64,4)+"PE\0\0"+fits(34404,2)+pack(3,2)+zeros(12)+pack(240,2)+pack(34,2);
+    head=head+dx_optional(code_at,size(text_raw),ro,pdata_at,pdata_n,size(ro_raw)+size(tables));
+    head=head+xp_section(".rdata",read_n,4096,size(ro_raw),512,1073741888);
+    head=head+xp_section(".text",code_n,code_at,size(text_raw),code_off,1610612768);
+    head=head+xp_section(".pdata",pdata_n,pdata_at,size(tables),tables_off,1073741888);
+    require(size(head)==448,"direct: PE header size");
+    let raw=xp_pad(head,512)+ro_raw+text_raw+tables;
+    return [raw,{"format":"Bled direct PE32+ 1","architecture":"x86-64","approved":false,
+        "host":if u==null { dx_name() } else { du_host(false) },"functions":size(im["functions"]),"literals":size(im["pool"]),"instructions":im["instructions"],
+        "bytes":size(raw),"text":code_n,"direct_calls":built["direct_calls"],"unwind_records":pdata_n/12,
+        "vm_required":false,"python_required":false}];
+}

@@ -1,0 +1,10 @@
+fn recur(n) { if n<1 { return 0; }return n+recur(n-1); }
+fn no_recovery(x) { return x[4]; }
+fn main(args) {
+    if args[0]=="index" { let r=attempt no_recovery([2]);return 8; }
+    if args[0]=="depth" { let r=attempt recur(440);return 8; }
+    if args[0]=="failed" { fail("self check"); }
+    if args[0]=="two" {return 2;}
+    if args[0]=="argv" {return 17;}
+    return 0;
+}

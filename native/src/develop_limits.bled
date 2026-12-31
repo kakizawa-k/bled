@@ -1,0 +1,107 @@
+// Public test_bled.py cases. Keep the enforcement check separate
+// from admission: all four emitted examples run on the mock VM.
+fn lim_request(ctx,item,value) {
+    let one={"status":0,"cols":["","1"]};let req={"method":"POST","path":"/notes?title="+value};
+    let p={"entries":[item],"library":ctx["lib"]};
+    let r=run_case(p,req,{"insert_note":one,"audit_note_create":one},item["id"],30000000,true);
+    let calls=column(r["calls"],0);
+    require(r["stop"]==0 && has(calls,10),"field limit: expected a response");
+    return [r["status"],calls,r["fuel_used"]];
+}
+fn lim_query(ctx,row) {
+    let u=rpr_entry(ctx,row);let c=clone(u["contract"]);let f=u["flow"];let nums=u["numbers"];
+    require(c["id"]=="op_0000000a02" && c["trigger"]["path"]=="/notes" && c["trigger"]["method"]=="POST",
+        "field limit: expected note creation");
+    let field=mt_first(c["input"]["fields"],"name","title");require(field["in"]=="query","field limit: title");
+    put(field,"max_len",3);let original=op_prepare(c,f,u["id"],ctx["lib"],ctx);
+    let write1=nums["insert_note"];let calls=[];let steps=f["main"]["steps"];
+    let tl=mt_first(steps,"field","query.title")["to"];let ln=["builtin","len",[["l",tl]]];
+    let br=mt_first(c["branches"],"by","input")["key"];
+    let denied={"op":"fail","branch":br,"msg":["text"],"det":["c",null]};
+    require(steps[2]["op"]=="check","field limit: changed sequence");
+    let len1=clone(c);put(len1,"parts",sorted(unique(get(len1,"parts",[])+["lib.bi.len"])));
+    let seen={};
+    for test in [null,["cmp","<",ln,["c",3]],["cmp",">",["c",3],["c",3]],["cmp",">",ln,["c",99]]] {
+        let item=original;
+        if test!=null {
+            let flow=clone(f);er_at(flow,3,[{"op":"if","cond":test,"then":[denied],"else":[]}],0);
+            let binary=emit_operation(len1,flow,nums,ctx["lib"],ctx["common"]);
+            item={"raw":binary,"id":u["id"],"numbers":nums,"image":verify_image(binary,ctx["lib"])};
+        }
+        let fp=fingerprint(item["raw"]);require(!has(seen,fp),"field limit: repeated image");put(seen,fp,true);
+        let r=lim_request(ctx,item,"abcd");
+        require(r[0]==422 && !has(r[1],write1),"field limit: invalid request reached the write");push(calls,[fp,r]);
+    }
+    let at=lim_request(ctx,original,"abc");require(at[0]==200 && has(at[1],write1),"field limit: boundary");
+    let changed=clone(c);put(mt_first(changed["input"]["fields"],"name","title"),"max_len",99);
+    let stale=attempt mt_canonical(ctx,changed,f,nums,original["raw"]);
+    require(!stale["ok"] && front(stale["error"],"conform: binary differs"),"field limit: obsolete image");
+    let relaxed=op_prepare(changed,f,u["id"],ctx["lib"],ctx);let allowed=lim_request(ctx,relaxed,"abcd");
+    require(allowed[0]==200 && has(allowed[1],write1),"field limit: relaxed contract");
+    return {"limit":3,"over":calls,"at_limit":at,"relaxed":allowed,"stale_refused":true};
+}
+fn lim_compare(ctx,row) {
+    let u=rpr_entry(ctx,row);let c=u["contract"];let f=u["flow"];let nums=u["numbers"];let raw=u["raw"];
+    require(row[0]=="range" && u["id"]=="op_0000000c05","field limit: body operation");
+    let cases=[];let i=0;let seen={};let counts={};
+    for s in f["main"]["steps"] {
+        let index1=i;i=i+1;
+        if s["op"]!="if" { continue; }
+        let cond=s["cond"];
+        if cond[0]!="cmp" || !has(["<",">"],cond[1]) || cond[2][0]!="builtin" { continue; }
+        let op1=cond[1];let lhs=cond[2];let rhs=cond[3];let flipped=if op1=="<" { ">" } else { "<" };
+        require(lhs[1]=="len" && rhs[0]=="c" && kind(rhs[1])=="int","field limit: expected length bound");
+        cx_count(counts,op1);
+        for test in [[flipped,lhs,rhs],[op1,lhs,["c",rhs[1]+1]],[op1,lhs,["c",rhs[1]-1]],
+            [op1,lhs[2][0],rhs],[op1+"=",lhs,rhs],[op1,rhs,lhs]] {
+            let edited=clone(f);put(edited["main"]["steps"][index1],"cond",["cmp"]+test);
+            let digest=fingerprint(dump(edited));require(!has(seen,digest),"field limit: repeated edit");put(seen,digest,true);
+            let paths=attempt mt_conform(ctx,c,edited,nums,raw);
+            let compare=attempt mt_canonical(ctx,c,edited,nums,raw);
+            require(!paths["ok"] && !compare["ok"] && front(compare["error"],"conform: binary differs"),
+                "field limit: missed change "+text(index1)+" "+dump(test));
+            let why=split(paths["error"],"\n")[0];require(front(why,"conform"),"field limit: wrong check "+why);
+            push(cases,[index1,test,digest,why]);
+        }
+    }
+    require(counts=={"<":1,">":1} && size(cases)==12,"field limit: expected two sets of six");
+    mt_conform(ctx,c,f,nums,raw);mt_canonical(ctx,c,f,nums,raw);
+    return {"positive":true,"cases":cases,"conform_refused":size(cases),"reemit_refused":size(cases)};
+}
+fn lim_project(ctx) {
+    let c=starter_contract("items");let f=starter_flow(c);let world=starter_world("items");
+    let form=json(asset("whole"),"whole");let proj=world_projection([c],world,form);put(proj,"form",form);
+    let figs={"world":world};let units1={};
+    for k in keys(form["figures"]) {
+        put(figs,k,render_figure(proj,k,{"form":form["form"],"figure":k,"elements":[]}));
+    }
+    put(units1,c["id"],{"contract":c,"flow":f,"numbers":null});let source={"units":units1,"figures":figs};
+    let p=compile_using("memory",source,ctx["lib"]);require(size(p["entries"])==1,"starter: missing operation");
+    let bad=clone(source);let wrong=bad["units"][c["id"]]["flow"];
+    put(wrong["main"]["steps"][1]["v"],1,"list_item");
+    let refusal=attempt compile_using("memory",bad,ctx["lib"]);
+    require(!refusal["ok"] && front(refusal["error"],"F20 unknown expression") && has(refusal["error"],"list_item"),
+        "starter: missing typo refusal");
+    return {"operations":1,"figures":size(figs)-1,"typo":split(refusal["error"],"\n")[0],"signed":false};
+}
+fn lim_mock() {
+    let results=[];let tx=dw_simple("BEGIN");
+    for pair in [[5,[0,["","abc"]]],[6,[1,[]]]] {
+        let no=pair[0];let expected=pair[1];let req=dw_query(1,no,[]);dw_target(req,1,no,[]);
+        let answer=dw_answer(no,expected);let out=dw_decode(answer);
+        require(out==expected && has(answer,if no==5 { "abc" } else { "fake database error" }),
+            "mock: different reply");let bad=attempt dw_decode(slice(answer,0,size(answer)-1));
+        require(!bad["ok"],"mock: accepted truncated reply");push(results,[no,out,fingerprint(answer)]);
+    }
+    let commit=dw_simple("COMMIT");require(tx[0]!=commit[0] && tx[1]!=commit[1],"mock: indistinct transaction");
+    return {"results":results,"truncations":2,"socket":false,"external_db":false};
+}
+fn lim_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let src=rpr_fixture(root);let ctx=rpr_context();
+    let query=lim_query(ctx,src["rows"][1]);let cmp=lim_compare(ctx,src["rows"][21]);
+    let project=lim_project(ctx);let db=lim_mock();
+    stable_report({"format":"bled.field-ranges/1","query":query,"comparisons":cmp,"project":project,
+        "database":db,"source_sha256":src["sha256"],"passed":true,"python_required":false,"external_db":false,
+        "signed":false,"approved":false,"independently_verified":false},opts);return 0;
+}

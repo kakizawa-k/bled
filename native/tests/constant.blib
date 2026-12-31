@@ -1,0 +1,13 @@
+library 108
+fn scale(x) -> 8
+    return x * 0, x * 1, x * 127, x * 128, x * 4294967167, x * 4294967168, x * 4294967295, x * 2147483648;
+end
+fn pick(x, y, v) -> 2
+    return x * (if v { y } else { 7 }), x * (if v { 5 } else { y });
+end
+fn combine(x, y) -> 1
+    return plus(x) + plus(y);
+end
+fn plus(n) -> 1
+    return n * 31 + 1;
+end

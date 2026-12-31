@@ -1,0 +1,47 @@
+// COFF AMD64. IMAGE_REL_AMD64_REL32 fixes up a 4-byte PC-relative
+// displacement. ADDR32NB records in .pdata are relative to the image base.
+fn xo_c_symbol(table,name,value,section,typ,storage) {
+    let initial=name;
+    if size(name)>8 {
+        initial=xp_pair(0,4+size(table["strings"]));
+        append(table["strings"],name+"\0");
+    } else { initial=name+zeros(8-size(name)); }
+    require(!has(table["index"],name),"COFF: duplicate symbol");
+    put(table["index"],name,size(table["data"])/18);
+    append(table["data"],initial+fits(value,4)+fits(section,2)+fits(typ,2)+fits(storage,1)+zeros(1));
+}
+fn xo_c_block(sec,raw,name,bits,data,relocs) {
+    require(size(name)<=8 && size(relocs)%10==0 && size(relocs)/10<65535,"COFF: relocation limit");
+    let offset=180+size(raw);let at=if size(relocs)==0 { 0 } else { offset+size(data) };
+    append(sec,name+zeros(16-size(name))+xp_pair(size(data),offset)+xp_pair(at,0)+xp_pair(size(relocs)/10,bits));
+    append(raw,data);append(raw,relocs);
+}
+fn xo_coff(u) {
+    let sym={"index":{},"strings":buffer(0),"data":buffer(0)};
+    xo_c_symbol(sym,".text",0,1,0,3);xo_c_symbol(sym,".rdata",0,2,0,3);xo_c_symbol(sym,".xdata",0,3,0,3);
+    for f in u["exports"] { xo_c_symbol(sym,f[0],f[1],1,32,2); }
+    for name in u["imports"] { xo_c_symbol(sym,name,0,0,32,2); }
+    let jumps=buffer(0);let code=buffer(0);append(code,u["text"]);let prev=-4;
+    for ref in u["refs"] {
+        let name=if ref[1]==".rodata" { ".rdata" } else { ref[1] };
+        require(ref[0]>=prev+4 && ref[0]+4<=size(code) && sliceat(u["text"],ref[0],4)==zeros(4),"COFF: bad displacement");
+        prev=ref[0];copybytes(code,ref[0],fits(ref[2],4),0,4);
+        append(jumps,xp_pair(ref[0],sym["index"][name])+fits(4,2));
+    }
+    let pdata=u["pdata"];let i=0;let refs=buffer(0);let end=0;
+    require(size(pdata)%12==0 && size(pdata)/4<65535,"COFF: exception record count");
+    while i<size(pdata) {
+        let start=unpack(pdata,i,4);let after=unpack(pdata,i+4,4);let x=unpack(pdata,i+8,4);
+        require(start>=end && after>start && after<=size(code) && x%4==0 && x+4<=size(u["unwind"]),"COFF: exception table");
+        append(refs,xp_pair(i,0)+fits(3,2)+xp_pair(i+4,0)+fits(3,2)+xp_pair(i+8,2)+fits(3,2));
+        end=after;i=i+12;
+    }
+    let sec=buffer(0);let body=buffer(0);
+    xo_c_block(sec,body,".text",1615855648,bytes(code),bytes(jumps));
+    xo_c_block(sec,body,".rdata",1077936192,u["ro"],"");
+    xo_c_block(sec,body,".xdata",1076887616,u["unwind"],"");
+    xo_c_block(sec,body,".pdata",1076887616,pdata,bytes(refs));
+    let header=fits(34404,2)+fits(4,2)+zeros(4)+xp_pair(180+size(body),size(sym["index"]))+zeros(4);
+    require(size(sec)==160 && size(sym["data"])==18*size(sym["index"]),"COFF: section and symbol tables");
+    return header+bytes(sec)+bytes(body)+bytes(sym["data"])+fits(size(sym["strings"])+4,4)+bytes(sym["strings"]);
+}

@@ -1,0 +1,115 @@
+// Use explicit markers around one scalar. The second, ASCII-only rendering
+// has a caret independent of the terminal's treatment of non-ASCII text.
+fn tx_isbreak(v) { return v==10 || v==13; }
+fn tx_escape(c,raw,plain) {
+    if c<0 { return "<EOF>"; }
+    if c==10 { return "\\n"; }
+    if c==13 { return if size(raw)==2 { "\\r\\n" } else { "\\r" }; }
+    if c==9 { return "\\t"; }
+    if c==92 { return "\\\\"; }
+    if (plain && c>=127) || tx_hazard(c,false) || uc_hidden(c) || uc_filler(c) ||
+        (c!=32 && tx_space(c)) || tx_private(c) || c==10214 || c==10215 ||
+        (c>=65024 && c<=65039) || (c>=917760 && c<=917999) {
+        let label=ul_value(c);return "\\u{"+slice(label,2,size(label))+"}";
+    }
+    return raw;
+}
+fn tx_item(data,i) {
+    let n=size(data);let c= -1;let w=0;
+    if i<n {
+        c=byte(data,i);w=1;
+        if c>=128 {
+            w=src8_width(data,i,n);require(w>=2,"excerpt: invalid boundary");
+            c=ul_scalar(data,i,w);
+        } else if c==13 && i+1<n && byte(data,i+1)==10 { w=2; }
+    }
+    let raw=slice(data,i,i+w);
+    return {"start":i,"end":i+w,"cp":c,"view":tx_escape(c,raw,false),"ascii":tx_escape(c,raw,true),
+        "word":c>=0 && tx_word(c) && !uc_hidden(c) && !uc_filler(c) && !tx_private(c)};
+}
+fn tx_window(data,min1,focus,radius) {
+    let prefix=[];let i=focus["start"];
+    while i>min1 && size(prefix)<radius {
+        let j=i-1;
+        if tx_isbreak(byte(data,j)) { break; }
+        while j>min1 && (byte(data,j)&192)==128 { j=j-1; }
+        let one=tx_item(data,j);require(one["end"]==i,"excerpt: split character");
+        push(prefix,one);i=j;
+    }
+    let left=i>min1 && !tx_isbreak(byte(data,i-1));
+    let rows=reverse(prefix);let at=size(rows);push(rows,focus);
+    let j=focus["end"];let right=false;
+    if !tx_isbreak(focus["cp"]) && focus["cp"]>=0 {
+        let count=0;
+        while j<size(data) && count<radius && !tx_isbreak(byte(data,j)) {
+            let one=tx_item(data,j);push(rows,one);j=one["end"];count=count+1;
+        }
+        right=j<size(data) && !tx_isbreak(byte(data,j));
+    }
+    return {"rows":rows,"focus":at,"left":left,"right":right,"start":i,"end":j};
+}
+fn tx_token(window) {
+    let rows=window["rows"];let a=window["focus"];let b=a;
+    if !rows[a]["word"] { return null; }
+    while a>0 && rows[a-1]["word"] { a=a-1; }
+    while b+1<size(rows) && rows[b+1]["word"] { b=b+1; }
+    let parts=[];let k=a;
+    while k<=b { push(parts,rows[k]["view"]);k=k+1; }
+    return {"visible":join(parts,""),"start":rows[a]["start"],"end":rows[b]["end"],"scalars":b-a+1,
+        "touches_cut":(a==0 && window["left"]) || (b+1==size(rows) && window["right"])};
+}
+fn tx_features(c) {
+    if c<0 { return null; }
+    return {"terminal_control":tx_hazard(c,false),"control_except_lf_tab":tx_hazard(c,true),
+        "space":tx_space(c),"word":tx_word(c),"hangul_lead":tx_hangul(c),"private_use":tx_private(c),
+        "width_uncertain":tx_uncertain(c),"fast_emoji":tx_fast_emoji(c)};
+}
+fn tx_render(data,found,radius) {
+    let p=found["position"];let focus=tx_item(data,p["byte"]);
+    require(p["bytes"]==focus["end"]-focus["start"],"excerpt: position width disagrees");
+    let frame=tx_window(data,if found["bom"] { 3 } else { 0 },focus,radius);
+    let start=if frame["left"] { "..." } else { "" };
+    let view=[start];let ascii=[start];let offset= -1;let i=0;
+    for row in frame["rows"] {
+        if i==frame["focus"] {
+            offset=size(join(ascii,""));
+            push(view,"⟦"+row["view"]+"⟧");
+        } else { push(view,row["view"]); }
+        push(ascii,row["ascii"]);i=i+1;
+    }
+    if frame["right"] { push(view,"...");push(ascii,"..."); }
+    let marked=join(view,"");let line=join(ascii,"");
+    require(offset>=0 && slice(line,offset,offset+size(focus["ascii"]))==focus["ascii"],
+        "excerpt: focus outside output");
+    let indicator="";i=0;while i<offset { indicator=indicator+" ";i=i+1; }
+    indicator=indicator+"^";i=1;
+    while i<size(focus["ascii"]) { indicator=indicator+"~";i=i+1; }
+    let j=0;while j<size(line) {
+        let b=byte(line,j);require(b>=32 && b<127,"excerpt: non-printing byte in ASCII");j=j+1;
+    }
+    return {"format":"bled.text-excerpt/1","position":p,"source_bytes":size(data),"source_sha256":fingerprint(data),
+        "start":frame["start"],"end":frame["end"],"left_cut":frame["left"],"right_cut":frame["right"],
+        "radius":radius,"marked":marked,"ascii":line,"focus_offset":offset,"caret":indicator,
+        "focus":focus["view"],"ascii_focus":focus["ascii"],"features":tx_features(focus["cp"]),"word":tx_token(frame),
+        "bom":found["bom"],"modified":false,"approved":false};
+}
+fn tx_command(args) {
+    require(size(args)>=5 && !front(args[2],"--"),"text excerpt FILE --byte N | --line N [--column N] | --row N --utf16 N");
+    let spec={"--byte":"maybe","--line":"maybe","--column":"maybe","--row":"maybe","--utf16":"maybe",
+        "--radius":"maybe","--ascii":"flag","--json":"flag","--out":"maybe","--compare":"maybe"};
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    if has(opts,"--line") && !has(opts,"--column") { put(opts,"--column","1"); }
+    let query=ul_query(opts);let radius=ul_number(get(opts,"--radius","24"),1);
+    require(radius<=96,"excerpt: radius must be 1 to 96 scalars");
+    let plain=has(opts,"--ascii");
+    let report=has(opts,"--json") || has(opts,"--out") || has(opts,"--compare");
+    require(!plain || !report,"excerpt: choose --ascii or JSON output");
+    let data=src8_read(args[2]);let found=ul_data(args[2],data,query);
+    let result=tx_render(data,found,radius);
+    if report { stable_report(result,opts);return 0; }
+    let p=result["position"];let code=if p["codepoint"]==null { "EOF" } else { p["codepoint"] };
+    print(text(p["line"])+":"+text(p["column"])+"  "+code+"  byte "+text(p["byte"])+"  UTF-16 "+text(p["utf16"]));
+    if plain { print(result["ascii"]);print(result["caret"]); }
+    else { print(result["marked"]); }
+    return 0;
+}

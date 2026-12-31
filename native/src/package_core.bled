@@ -1,0 +1,74 @@
+// Build from the exact manifest bytes kept in memory. Neither an old
+// compiler program nor an undeclared neighbor is an input to this kit.
+fn zip_core_program(sysv) {
+    if sysv { return "bin/bledc-core"; }return "bin/bledc-core.exe";
+}
+fn zip_exec_name(sysv) {
+    if sysv { return "bled-app"; }return "bled-app.exe";
+}
+fn zip_selected(common) {
+    let items=words("LICENSE licenses/Bled-NOTICE licenses/LICENSE licenses/NOTICE examples/notes.bled examples/tickets.bled schemas/common.json schemas/contract.json schemas/flow.json schemas/whole.json");
+    for item in common {
+        if front(item,"words/") || (front(item,"values/") && !front(item,"values/src/")) ||
+           back(item,".c") || back(item,".cpp") || back(item,".cmake") || back(item,"CMakeLists.txt") { continue; }
+        push(items,item);
+    }
+    return items;
+}
+fn zip_core_source(sysv) {
+    let items=zip_selected(zip_common_paths());
+    push(items,"bin/"+du_host(sysv));
+    return ordered_copy(items);
+}
+fn zip_core_names(profile,sysv) {
+    if profile=="core" {
+        let paths=zip_core_source(sysv);
+        push(paths,zip_core_program(sysv));return paths;
+    }
+    let paths=keys(zip_licenses());push(paths,du_host(sysv));
+    push(paths,zip_exec_name(sysv));push(paths,"project.json");return paths;
+}
+fn zip_core_verify(profile,sysv,files1) {
+    let app=zip_exec_name(sysv);let dll=du_host(sysv);
+    if profile=="core" {
+        zip_match_notices(files1,false);
+        require(files1["LICENSE"]==files1["licenses/LICENSE"] && files1["NOTICE"]==files1["licenses/NOTICE"],
+            "package core: inconsistent notices");
+        app=zip_core_program(sysv);dll="bin/"+dll;
+    } else {
+        let notices=zip_licenses();
+        for name in keys(notices) { require(files1[name]==notices[name],"package binary: notice differs"); }
+    }
+    if sysv { dl_export_table(files1[dll],"BledWord_",du_names()); }
+    else { du_win_exports(files1[dll]); }
+    zip_executable(files1[app],if sysv { "linux64" } else { "win64" });
+    require(find(files1[app],du_host(sysv)+"\0",0)>=0,"package core: expected platform dependency");
+    return null;
+}
+fn zip_compiled_kit(sysv,kit) {
+    let files1=zip_members(kit,zip_core_source(sysv));zip_match_notices(files1,false);
+    let values1=wv_inputs();let n=0;let main1=tool_inputs(files1);
+    for name in ordered_copy(keys(files1)) {
+        if front(name,"src/") && !front(name,"src/system/") && back(name,".bled") { tool_add(main1,name,files1[name],null); }
+        if front(name,"values/src/") && back(name,".bled") {
+            tool_add(values1,name,files1[name],{});n=n+1;
+        }
+    }
+    let unit=wx_generate(values1,sysv);put(unit,"source_files",n);
+    let result=dx_render(tool_finish(main1),"tool",0,false,sysv,files1["bin/"+du_host(sysv)],unit);
+    put(files1,zip_core_program(sysv),result[0][zip_exec_name(sysv)]);
+    zip_core_verify("core",sysv,files1);return files1;
+}
+fn zip_core_members(args) {
+    require(size(args)>=4 && has(["win64","linux64"],args[2]),"package core or binary: expected target");
+    let sysv=args[2]=="linux64";let suffix=if sysv { "-linux" } else { "" };
+    if args[1]=="core" {
+        require(size(args)==4,"package core win64|linux64 KIT");
+        return zip_payloads("Bled-core"+suffix,zip_compiled_kit(sysv,scan_local(args[3])));
+    }
+    let stop=size(args);let kit=".";
+    if stop>=7 && args[-2]=="--kit" { kit=scan_local(args[-1]);stop=stop-2; }
+    require(stop>=5 && has(["tool","mock"],args[3]),"package binary TARGET tool SOURCES... | mock SERVICE [--kit KIT]");
+    let result=dx_selected(args[3],slice(args,4,stop),false,sysv,"",kit);
+    zip_core_verify("binary",sysv,result[0]);return zip_payloads("Bled-program"+suffix,result[0]);
+}

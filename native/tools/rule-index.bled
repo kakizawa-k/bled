@@ -1,0 +1,64 @@
+// Report literal references in the compiler. A reference is never proof that
+// a path executes. Use a separate differential run to record observed results.
+// Build this tool with src/core.bled and src/json.bled.
+fn ri_group(file,line) {
+    if front(file,"example_") || has(["faults.bled","fault_plan.bled","measure_mutants.bled","measure.bled"],file) { return "trial"; }
+    if front(file,"review") {
+        if has(line,"rev_hit(") { return "advisory"; }
+        return "other";
+    }
+    if has(line,"require(") || has(line,"fail(") || has(line,"acyclic(") { return "check"; }
+    return "other";
+}
+fn ri_line(index,file,line,no) {
+    let n=size(line);let i=0;
+    while i<n {
+        if byte(line,i)==47 && i+1<n && byte(line,i+1)==47 { return; }
+        if byte(line,i)!=34 { i=i+1;continue; }
+        i=i+1;let start=i;
+        while i<n && gr_ident(byte(line,i)) { i=i+1; }
+        let k=slice(line,start,i);
+        if has(index,k) && i<n && has([34,32,58],byte(line,i)) {
+            let group=ri_group(file,line);let sites=index[k][group];
+            let at=[file,no];if !sites || sites[-1]!=at { push(sites,at); }
+        }
+        while i<n && byte(line,i)!=34 {
+            if byte(line,i)==92 { i=i+1; }
+            i=i+1;
+        }
+        require(i<n,"rule index: unterminated literal "+file+" "+text(no));
+        i=i+1;
+    }
+}
+fn main(args) {
+    require(size(args)==2 && !exists(args[1]),"rule-index NATIVE NEW.json");
+    let root=args[0];let rules=json(utf8(read(root+"/library/rules.json")),"rules");
+    require(size(rules)==132,"rule index: unexpected catalogue size");
+    let index={};
+    for k in sorted(keys(rules)) {
+        let v=rules[k];
+        require(size(v["ja"])==2 && size(v["en"])==2,"rule index: incomplete hints");
+        put(index,k,{"check":[],"advisory":[],"trial":[],"other":[],"ja":v["ja"][0],"en":v["en"][0]});
+    }
+    let count=0;let total=0;
+    for file in files(root+"/src") {
+        if !back(file,".bled") { continue; }
+        require(!has(file,"/") && !has(file,"\\") && !has(file,".."),"rule index: invalid source");
+        let name=root+"/src/"+file;
+        require(pathpart(name,"kind")=="file" && pathpart(name,"length")<=1048576,"rule index: large or invalid source");
+        let raw=utf8(read(name));count=count+1;total=total+size(raw);
+        require(total<=33554432,"rule index: input limit");
+        let i=0;
+        for line in split(raw,"\n") { i=i+1;ri_line(index,file,line,i); }
+    }
+    let totals={};
+    for k in keys(index) {
+        let row=index[k];let profile="absent";
+        for group in ["other","trial","advisory","check"] { if row[group] { profile=group; } }
+        put(row,"profile",profile);put(totals,profile,get(totals,profile,0)+1);
+    }
+    let out=dump({"format":"bled.rule-index/1","files":count,"bytes":total,"rules":index,
+        "observed_execution":false,"profiles":totals,"catalogue":size(index),"approved":false})+"\n";
+    require(size(out)<=4194304,"rule index: output size");
+    write(args[1],out);print(dump(totals));return 0;
+}

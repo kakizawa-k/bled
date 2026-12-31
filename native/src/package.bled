@@ -1,0 +1,45 @@
+fn zip_command(args) {
+    let mode=get(args,1,"");let usage="package service PROJECT | app|binary|executable TARGET tool FILES... | app|binary TARGET mock PROJECT | compiler|core|native TARGET DIR | source ROOT --list | --out NEW.zip | --compare FILE.zip";
+    if mode=="check" {
+        require(size(args)==3,"package check FILE.zip");
+        let report=zip_validate(sv_path(args[2],33554432));put(report,"checked",true);
+        print(dump(report));return 0;
+    }
+    let list1=size(args)>=4 && args[-1]=="--list";let input=null;let dest=null;let check=false;
+    if list1 { input=slice(args,0,-1); }
+    else {
+        require(size(args)>=5 && has(["--out","--compare"],args[-2]),usage);
+        dest=scan_local(args[-1]);check=args[-2]=="--compare";input=slice(args,0,-2);
+        require(back(dest,".zip") && (check || !exists(dest)),"package: expected new .zip file");
+    }
+    let members=null;
+    if mode=="service" {
+        require(size(input)==3,usage);
+        let project=compile_folder(input[2]);let entries=zip_licenses();
+        put(entries,"service.bled",svc_write(project));
+        members=zip_payloads("Bled-service",entries);
+    } else if mode=="native" || mode=="executable" { members=zip_system_members(input); }
+    else if mode=="core" || mode=="binary" { members=zip_core_members(input); }
+    else if mode=="app" { members=zip_archive_app(input); }
+    else if mode=="compiler" {
+        require(size(input)==4,usage);members=zip_archive_kit(input[2],input[3]);
+    } else {
+        require(mode=="source" && size(input)==3,usage);
+        members=zip_archive_source(input[2]);
+    }
+    let limits=zip_sizes(members);let rows=[];let offset=0;
+    for name in ordered_copy(keys(members)) {
+        let n=size(members[name]);push(rows,zip_record(name,offset,n));offset=offset+30+size(name)+n;
+    }
+    zip_contents(limits[2],rows);
+    let result=zip_summary(limits[2],rows,limits[0]+limits[1]+22);
+    if !list1 {
+        let packed=zip_build(members);
+        require(size(packed)==result["bytes"],"package: content list length");
+        if !check { write(dest,packed); }
+        require(sv_path(dest,33554432)==packed,"package: different output bytes");
+        put(result,"matched",true);
+    }
+    put(result,"listed",list1);put(result,"compared",check);
+    print(dump(result));return 0;
+}

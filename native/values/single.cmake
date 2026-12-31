@@ -1,0 +1,22 @@
+# One program consists of its C statements and the generated Bled value
+# operations. Keep the two translation units separate for fast builds.
+function(bled_single_program target source include_dir adapter)
+  add_executable("${target}" "${source}" "${adapter}/entry.c" "${adapter}/single.h"
+    "${adapter}/system.h" "${adapter}/platform.h" "${include_dir}/values.inc")
+  target_include_directories("${target}" BEFORE PRIVATE "${include_dir}" "${adapter}")
+  target_compile_definitions("${target}" PRIVATE BLED_STATIC)
+  set_target_properties("${target}" PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+  if(MSVC AND WIN32)
+    set_target_properties("${target}" PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_compile_options("${target}" PRIVATE /bigobj /utf-8 /W3 /wd4996 /Brepro)
+    target_link_options("${target}" PRIVATE /STACK:16777216 /INCREMENTAL:NO /Brepro)
+    target_link_libraries("${target}" PRIVATE shell32)
+    set_source_files_properties("${source}" PROPERTIES COMPILE_OPTIONS "/Od")
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options("${target}" PRIVATE -fstack-protector-strong)
+    target_link_options("${target}" PRIVATE "LINKER:-z,defs,-z,relro,-z,now,-z,noexecstack")
+    set_source_files_properties("${source}" PROPERTIES COMPILE_OPTIONS "-O0")
+  else()
+    message(FATAL_ERROR "The single-file build requires native x64 MSVC on Windows or GCC/Clang on Linux x86-64")
+  endif()
+endfunction()

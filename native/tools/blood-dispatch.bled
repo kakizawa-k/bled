@@ -1,0 +1,222 @@
+// Evidence for a possible Blood call target. This is not type checking.
+// See compiler/check/call/dot.blood for precedence, receiver heads,
+// byte slices and reserved names. Trait dispatch is deliberately left open.
+// Every original site is retained, including those with no proposal.
+fn dp_head(code) {
+    let i=find(code,"/",0);if i<0 { return code; }return slice(code,0,i);
+}
+fn dp_child(code) {
+    let i=find(code,"/",0);if i<0 { return ""; }return slice(code,i+1,size(code));
+}
+fn dp_add(pub,own,unit,k,row) {
+    if row[3]=="priv" { br_add(own,text(unit[0])+"/"+k,row[0]); }
+    else { br_add(pub,k,row[0]); }
+}
+fn dp_find(tab,unit,k) {
+    if has(tab[0],k) { return tab[0][k]; }
+    return get(tab[1],text(unit[0])+"/"+k,-1);
+}
+fn dp_tables(data) {
+    let units=data["units"];let fns=data["defs"];
+    let names={};let paths=[{},{}];let methods=[{},{}];let plain={};
+    require(size(units)<=16384 && size(fns)<=160000,"call table size");
+    for unit in units {
+        require(size(unit)==5 && unit[0]>=0 && unit[1]>=0,"unit without scope");
+        push(unit,text(unit[1])+"/"+unit[2]+"/");
+    }
+    for row in fns {
+        // Indexed input may omit a nested function by using null.
+        if row==null { continue; }
+        let id=row[0];let unit=units[row[1]];let name=row[2];let owner=row[6];let vis=row[3];
+        require(id>=0 && id<size(fns) && size(name)>0 && size(name)<=512 && has(["priv","pub","local"],vis),"function entry");
+        require(fns[id]==row && !has(names,text(id)),"duplicate or displaced function");
+        put(names,text(id),true);
+        let full=du_bind(unit[2],name,unit[4]);
+        if !has(name,".") { br_add(plain,unit[5]+name,id); }
+        if has(full,".") { dp_add(paths[0],paths[1],unit,full,row); }
+        if owner!="" && has(name,".") {
+            let suffix=split(name,".")[-1];
+            dp_add(methods[0],methods[1],unit,owner+"."+suffix,row);
+        }
+    }
+    return {"plain":plain,"paths":paths,"methods":methods,
+            "units":units,"defs":fns,"fields":data["fields"],"variants":data["variants"],"interfaces":dp_interfaces(data,units)};
+}
+// A nonempty entry shadows the parameter or namespace, even when a type
+// could not be assigned. Stop at the innermost preceding live declaration.
+fn dp_var(env,base,at) {
+    if has(env[1],base) {
+        let rows=env[1][base];let i=size(rows);
+        while i>0 {
+            i=i-1;let row=rows[i];
+            if row[0]<at && at<row[1] { return [row[2],row[3]]; }
+        }
+    }
+    if has(env[0],base) { return [env[0][base],"parameter"]; }
+    return null;
+}
+fn dp_route(reg,unit,env,parts,end,at) {
+    let bound=dp_var(env,parts[0],at);
+    if bound==null { return null; }
+    if end==1 { return bound; }
+    let code=bound[0];let i=1;
+    while i<end {
+        let head=dp_head(code);
+        let table=get(reg["fields"],head,null);
+        if table==null || !has(table,parts[i]) { return ["","unknown-field"]; }
+        let field=table[parts[i]];
+        if field[1]>=0 && field[1]!=unit[1] { return ["","private-field"]; }
+        code=field[0];i=i+1;
+    }
+    return [code,"field"];
+}
+// Static calls use the visible spelling or an owner type. Consider enum
+// constructors separately. A member call also needs the receiver head to
+// match the first parameter. A negative arity is an unknown argument list.
+fn dp_proposal(reg,unit,env,word,at,argc) {
+    let parts=split(word,".");let n=size(parts);let name=parts[-1];
+    let id=-1;let evidence="";let head="";let need=argc;
+    if n==1 {
+        if dp_var(env,name,at)!=null { return ["shadowed",-1,""]; }
+        id=get(reg["plain"],unit[5]+name,-1);evidence="bare";
+    } else {
+        let local=dp_route(reg,unit,env,parts,n-1,at);
+        if local==null {
+            let owner=join(slice(parts,0,n-1),".");
+            head=get(unit[3],owner,"");let tag=head+"."+name;
+            if head!="" && has(reg["variants"],tag) {
+                let entry=reg["variants"][tag];
+                if entry[1]=="tuple" || (entry[1]=="single" && argc==1) { return ["variant",entry[0],head]; }
+                return ["variant-shape",-1,head];
+            }
+            if head!="" { id=dp_find(reg["methods"],unit,tag);evidence="owner"; }
+            // Absolute qualified exports may have a lowercase owner.
+            let absolute=dp_find(reg["paths"],unit,word);
+            if id>=0 && absolute!=-1 && absolute!=id { return ["ambiguous",-1,head]; }
+            if id==-1 { id=absolute;evidence="qualified"; }
+            if id==-1 && head=="" {
+                let signature=dp_reference(reg,unit,word,argc);if signature!=null { return signature; }
+            }
+        } else {
+            evidence=local[1];head=dp_head(local[0]);
+            if name=="copy" || name=="clone" { return ["reserved",-1,head]; }
+            if head=="" {
+                if evidence=="private-field" || evidence=="unknown-field" { return [evidence,-1,""]; }
+                return ["unknown-type",-1,""];
+            }
+            id=dp_find(reg["methods"],unit,head+"."+name);
+            if id==-1 && head=="bytes" { id=dp_find(reg["methods"],unit,"slice."+name); }
+            if id>=0 {
+                let row=reg["defs"][id];
+                if row[7]!=head && !(row[7]=="slice" && head=="bytes") { return ["first-parameter",-1,head]; }
+            }
+            need=argc+1;
+        }
+    }
+    if id==-2 { return ["ambiguous",-1,head]; }
+    if id<0 { return ["no-declaration",-1,head]; }
+    let decl=reg["defs"][id];
+    if argc<0 || decl[4]<0 { return ["unread-arity",-1,head]; }
+    if need<decl[4] || need>decl[5] { return ["arity",-1,head]; }
+    return [evidence,id,head];
+}
+
+// A source event is [name,offset,form,value,scope,optionalLoopEnd].
+// A factory event can only use the corresponding subsequent call site.
+// Keep its own result type even if it differs from the owner type.
+fn dp_environment(reg,unit,params,events,scopes,hits) {
+    let env=[params,{}];let cursor=0;let prev=-1;let limit=size(events);
+    let k=0;
+    while k<limit {
+        let event=events[k];let base=event[0];let at=event[1];let why=event[2];let value=event[3];
+        let span=scopes[event[4]];let stop=get(event,5,span[2]);
+        require(at>prev && at>=span[1] && at<stop && stop<=span[2],"binding position");
+        prev=at;k=k+1;let code="";
+        if has(["literal","type","record","call"],why) { code=value; }
+        else if why=="alias" || why=="item" {
+            let path=split(value,".");let local=dp_route(reg,unit,env,path,size(path),at);
+            if local!=null {
+                code=local[0];if why=="item" { code=dp_child(code); }
+            }
+        } else if why=="factory" {
+            while cursor<size(hits) && hits[cursor][1]<at { cursor=cursor+1; }
+            if cursor<size(hits) {
+                let hit=hits[cursor];
+                if hit[0]==value && hit[1]<stop && (k==limit || hit[1]<events[k][1]) {
+                    let found=dp_proposal(reg,unit,env,value,hit[1],hit[2]);
+                    if found[0]=="variant" { code=found[2]; }
+                    else if found[1]>=0 { code=reg["defs"][found[1]][8]; }
+                }
+            }
+        } else { require(why=="?","unrecognized binding form"); }
+        if !has(env[1],base) { put(env[1],base,[]); }
+        push(env[1][base],[at,stop,code,why]);
+    }
+    return env;
+}
+fn dp_calls(reg,query) {
+    let id=query[0];let unit=reg["units"][query[1]];let hits=query[5];
+    let env=dp_environment(reg,unit,query[2],query[3],query[4],hits);
+    let results=[];let prev=-1;
+    for hit in hits {
+        let scope=query[4][hit[3]];
+        require(prev<hit[1] && scope[1]<hit[1] && hit[1]<scope[2] && size(hit[0])<=192,"call position");
+        prev=hit[1];
+        let r=dp_proposal(reg,unit,env,hit[0],hit[1],hit[2]);
+        push(results,r);
+    }
+    return [id,results];
+}
+fn dp_main(args) {
+    require(size(args)==5 && args[1]=="--call-sites" && args[3]=="--out","bled-index TABLE.json --call-sites BATCH.json --out NEW.jsonl");
+    let reg=dp_tables(loadjson(args[0]));let src=loadjson(args[2]);
+    let out=buffer(0);let calls=0;
+    require(kind(src)=="list" && size(src)<=32768,"batch size");
+    for query in src {
+        calls=calls+size(query[5]);require(calls<=250000,"call count");
+        append(out,dump(dp_calls(reg,query))+"\n");require(size(out)<=33554432,"call output size");
+    }
+    write(args[4],out);return 0;
+}
+
+// When only a trait or service declaration is visible, retain a pointer
+// to its signature as *pending*. Never treat an interface as the operation
+// that runs. Do not infer an impl, layer, generated method or trait helper.
+fn dp_interfaces(data,units) {
+    let methods={};let absolute={};let local={};let file={};let n=0;
+    for row in get(data,"interfaces",[]) {
+        let unit=units[row[0]];let kind1=row[1];let name=row[2];let vis=row[3];let owner=row[4];
+        require(kind1=="trait" || kind1=="service","interface kind");
+        let full=du_bind(unit[2],name,unit[4]);
+        for decl in row[5] {
+            n=n+1;require(n<=32768,"interface member count");
+            let id=decl[0];let label=decl[1];let restricted=vis=="priv" || decl[2]=="priv";
+            require(id>=0 && !has(methods,text(id)),"duplicate interface operation");
+            put(methods,text(id),[kind1,decl[3],decl[4],owner]);
+            let path=full+"."+label;
+            if restricted {
+                let prefix=text(unit[0])+"/";
+                br_add(file,prefix+path,id);br_add(file,prefix+name+"."+label,id);
+            } else {
+                br_add(absolute,path,id);
+                br_add(local,unit[5]+name+"."+label,id);
+                if unit[2]!="" && front(path,unit[2]+".") {
+                    br_add(local,unit[5]+slice(path,size(unit[2])+1,size(path)),id);
+                }
+            }
+        }
+    }
+    return [methods,absolute,local,file];
+}
+fn dp_reference(reg,unit,word,argc) {
+    let api=reg["interfaces"];
+    let id=get(api[1],word,-1);
+    let other=get(api[2],unit[5]+word,-1);
+    if id>=0 && other!=-1 && id!=other { return null; }
+    if id==-1 { id=other; }
+    if id==-1 { id=get(api[3],text(unit[0])+"/"+word,-1); }
+    if id<0 || argc<0 { return null; }
+    let ent=api[0][text(id)];
+    if ent[1]<0 || argc<ent[1] || argc>ent[2] { return null; }
+    return [ent[0],-1,"@"+text(id)];
+}

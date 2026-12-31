@@ -1,0 +1,142 @@
+// Lower the checked, closed stack program to ordinary Bled library source.
+// Each computed value is materialized. Select evaluates all three inputs.
+fn wa_var(i) { return "slot"+text(i); }
+fn wa_stack(i) { return "stk"+text(i); }
+fn wa_aux(k) {
+    let name="wasm_op"+text(k);
+    if k==48 {
+        return "fn "+name+"(a, b) -> 1\n    if a < 2147483648 { return a >> b; }\n    return ~((~a) >> b);\nend\n";
+    }
+    if k==49 || k==50 {
+        let start="fn "+name+"(a, b) -> 1\n    vars x y z\n    x = if a < 2147483648 { a } else { 0 - a };\n    y = if b < 2147483648 { b } else { 0 - b };\n";
+        if k==49 {
+            return start+"    if a == 2147483648 && b == 4294967295 { return a / (b + 1); }\n    z = x / y;\n    return if (a ^ b) < 2147483648 { z } else { 0 - z };\nend\n";
+        }
+        return start+"    z = x % y;\n    return if a < 2147483648 { z } else { 0 - z };\nend\n";
+    }
+    let start="fn "+name+"(a) -> 1\n    vars n\n    n = 0;\n";
+    if k==53 { return start+"    while a { n = n + (a & 1); a = a >> 1; }\n    return n;\nend\n"; }
+    let mask=if k==51 { "2147483648" } else { "1" };
+    let shift=if k==51 { "<<" } else { ">>" };
+    return start+"    while n < 32 && !(a & "+mask+") { n = n + 1; a = a "+shift+" 1; }\n    return n;\nend\n";
+}
+fn wa_library(m,idx) {
+    let f=m["procs"][idx];let vars=[];let init=[];let params=[];let i=0;let extra={};
+    while i<f["params"] { push(params,wa_var(i));i=i+1; }
+    while i<f["params"]+f["locals"] {
+        let key=wa_var(i);push(vars,key);push(init,"    "+key+" = 0;\n");i=i+1;
+    }
+    i=0;while i<f["peak"] { push(vars,wa_stack(i));i=i+1; }
+    let code=buffer(0);
+    append(code,"// Bled WebAssembly integer profile. Source unit SHA-256 "+fingerprint(wa_pack(m))+"\n");
+    append(code,"library 51002\nexport wasm_entry "+text(size(params))+" 1\nfn wasm_entry("+join(params,", ")+") -> 1\n");
+    append(code,"    vars "+join(vars," ")+"\n"+join(init,""));
+    let ops=["+","-","*","/","%","&","|","^","<<",">>","","==","<"];
+    for op1 in m["functions"][idx] {
+        let k=op1[0];let v=op1[1];let h=op1[3];
+        if k==7 { continue; }
+        if k==11 { append(code,"    "+wa_var(v)+" = "+wa_stack(h)+";\n");continue; }
+        let a=wa_stack(h-1);let b=wa_stack(h);let c=wa_stack(h+1);let expr="";
+        if k==2 { expr="if "+c+" { "+a+" } else { "+b+" }"; }
+        else if k==6 { expr=text(v); }
+        else if k==8 { expr=wa_stack(h-2); }
+        else if k==9 {
+            let x=wa_stack(h-2);append(code,"    "+x+", "+a+" = "+a+", "+x+";\n");continue;
+        } else if k==10 { expr=wa_var(v); }
+        else if k==22 { expr="("+a+" >> "+b+") | ("+a+" << (0 - "+b+"))"; }
+        else if k==25 { expr="!"+a; }
+        else if k>=48 {
+            if !has(extra,text(k)) { put(extra,text(k),wa_aux(k)); }
+            let args=if k>=51 { a } else { a+", "+b };
+            expr="wasm_op"+text(k)+"("+args+")";
+        } else { expr=a+" "+ops[k-12]+" "+b; }
+        append(code,"    "+a+" = "+expr+";\n");
+    }
+    append(code,"    return stk0;\nend\n");
+    for id in sorted(keys(extra)) { append(code,"\n"+extra[id]); }
+    let source=bytes(code);require(size(source)<=262144,"limit.library_source");return source;
+}
+// The narrower selection route preserves the shapes of wasm_entry/to_flow.py.
+fn wa_flow(m,name,idx) {
+    let f=m["procs"][idx];
+    require(f["params"]>=1 && f["params"]<=2 && f["locals"]==0,"selection.signature");
+    let params=[];let slots=[];let stack=[];let steps=[];
+    while size(params)<f["params"] {
+        let n="arg"+text(size(params));push(params,n);push(slots,["l",n]);
+    }
+    for op1 in m["functions"][idx] {
+        let k=op1[0];let v=op1[1];let expr=null;
+        if k==6 { push(stack,["c",v]); }
+        else if k==10 { push(stack,slots[v]); }
+        else if k==11 { put(slots,v,pop(stack)); }
+        else if k==8 { push(stack,stack[-1]); }
+        else if k==9 { let y=pop(stack);let x=pop(stack);push(stack,y);push(stack,x); }
+        else if k==2 {
+            let pred=pop(stack);let no=pop(stack);let yes=pop(stack);
+            expr=["ife",pred,yes,no];
+        } else if k==13 || k==24 || k==23 {
+            let right=pop(stack);let left=pop(stack);
+            if k==13 { expr=["bin","%",["bin","-",left,right],["c",4294967296]]; }
+            else { expr=["ife",["cmp",if k==24 { "<" } else { "==" },left,right],["c",1],["c",0]]; }
+        } else { fail("selection.opcode at "+text(op1[2])); }
+        if expr!=null {
+            let label="value"+text(size(steps));
+            push(steps,{"op":"set","to":label,"v":expr});push(stack,["l",label]);
+        }
+    }
+    require(size(stack)==1,"selection.result");
+    push(steps,{"op":"return","v":stack[0]});
+    return {"main":{"steps":[]},"procs":[{"name":name,"params":params,"steps":steps}]};
+}
+fn wa_js_expr(x) {
+    if x[0]=="l" { return x[1]; }
+    if x[0]=="c" { return text(x[1]); }
+    if x[0]=="bin" && x[1]=="%" { return "("+wa_js_expr(x[2])+" >>> 0)"; }
+    if x[0]=="ife" { return "("+wa_js_expr(x[1])+" ? "+wa_js_expr(x[2])+" : "+wa_js_expr(x[3])+")"; }
+    let k=if x[1]=="==" { "===" } else { x[1] };
+    return "("+wa_js_expr(x[2])+" "+k+" "+wa_js_expr(x[3])+")";
+}
+fn wa_js(flow) {
+    let f=flow["procs"][0];let lines=["function lifted("+join(f["params"],", ")+") {"];
+    for s in f["steps"] {
+        let body=wa_js_expr(s["v"]);
+        if s["op"]=="set" { push(lines,"  const "+s["to"]+" = "+body+";"); }
+        else { push(lines,"  return "+body+";"); }
+    }
+    return join(lines,"\n")+"\n}\n\nexport { lifted as "+quote(f["name"])+" };\n";
+}
+
+// Selection expressions from wa_flow. Locals are snapshots of expressions,
+// and the subtraction mask keeps all results in the unsigned 32-bit domain.
+fn ws_expr(x) {
+    if x[0]=="l" { require(gr_good(x[1]),"selection.local");return x[1]; }
+    if x[0]=="c" { require(kind(x[1])=="int" && x[1]>=0 && x[1]<=4294967295,"selection.constant");return text(x[1]); }
+    if x[0]=="ife" { return "(if "+ws_expr(x[1])+" { "+ws_expr(x[2])+" } else { "+ws_expr(x[3])+" })"; }
+    if x[0]=="bin" && x[1]=="%" {
+        require(x[3]==["c",4294967296],"selection.modulus");return "("+ws_expr(x[2])+" & 4294967295)";
+    }
+    require((x[0]=="bin" && x[1]=="-") || (x[0]=="cmp" && has(["==","<"],x[1])),"selection.expression");
+    return "("+ws_expr(x[2])+" "+x[1]+" "+ws_expr(x[3])+")";
+}
+fn ws_source(m,name) {
+    require(has(m["exports"],name),"selection.export");
+    let flow=wa_flow(m,name,m["exports"][name]);let f=flow["procs"][0];
+    require(gr_good(name) && !reserved(name) && !has(primitives(),name) && name!="main" &&
+        !front(name,"test_") && name!="attempt","selection.name");
+    let lines=["// Bled selection from BLX4 SHA-256 "+fingerprint(wa_pack(m)),
+        "fn "+name+"("+join(f["params"],", ")+") {"];
+    for p in f["params"] {
+        push(lines,"    require(kind("+p+")==\"int\" && "+p+">=0 && "+p+"<=4294967295,\"expected u32\");");
+    }
+    for s in f["steps"] {
+        let expr=ws_expr(s["v"]);
+        if s["op"]=="set" { push(lines,"    let "+s["to"]+"="+expr+";"); }
+        else { require(s["op"]=="return","selection.step");push(lines,"    return "+expr+";"); }
+    }
+    push(lines,"}");let source=join(lines,"\n")+"\n";
+    require(size(source)<=4194304,"selection.output");
+    let input=tool_inputs(null);tool_add(input,"selection.bled",source,null);
+    require(has(input["names"],name) && input["names"][name]==size(f["params"]),"selection.signature");
+    tool_add(input,"entry.bled","fn main(_args) { return 0; }",null);tool_finish(input);
+    return source;
+}

@@ -1,0 +1,493 @@
+// Bounded target writers, ported from Bled bled/ingest at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Bled source. No external language engine or build-time code generator needed.
+
+// config_scripts.py, line 11
+fn xt_config_scripts_emit(plan, target) {
+    // Look up the exact key and preserve the source's string or integer type.
+    let dtype = null;
+    if (!has(["ruby", "php", "perl"], target) || !has(["variable", "attribute"], plan[0]) ||
+        sorted(keys(plan[1])) != ["key", "n"]) {
+        return null;
+    }
+    let key = plan[1]["key"];
+    let n = plan[1]["n"];
+    if (kind(key) != "str" || !(gr_good(key)) || kind(n) != "int" || !((0 <= n && n < 1000000000))) {
+        return null;
+    }
+    let string = plan[0] == "variable";
+    let value = (if string { join(["\"", text(n), "\""], "") } else { text(n) });
+    if target == "ruby" {
+        return join(["def observe(key)\n  values = { \"", text(key), "\" => ", text(value), " }\n  values[key]\nend\n"], "");
+    }
+    if target == "php" {
+        dtype = (if string { "string" } else { "int" });
+        return join(["<?php\ndeclare(strict_types=1);\n\nfunction observe(string $key): ?", text(dtype),
+            " {\n    $values = [\"", text(key), "\" => ", text(value),
+            "];\n    return $values[$key] ?? null;\n}\n"], "");
+    }
+    return join(["use strict;\nuse warnings;\n\nsub observe {\n    my ($key) = @_;\n    my %values = (\"", text(key),
+        "\" => ", text(value), ");\n    return $values{$key};\n}\n\n1;\n"], "");
+}
+
+// domain_export.py, line 9
+fn xt_domain_export_scalar(kind, n, target) {
+    let dtype = null;
+    let real = has(["current", "derivative"], kind);
+    let expression = join(["x ", text({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}[kind]), " ", text(n)], "");
+    if target == "python" {
+        return join(["def observe(x):\n    return ", text(expression), "\n"], "");
+    }
+    if target == "javascript" {
+        return join(["export function observe(x) { return ", text(expression), "; }\n"], "");
+    }
+    if target == "sql" {
+        return join(["SELECT :x ", text({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}[kind]), " ",
+            text(n), ";\n"], "");
+    }
+    if target == "pascal" {
+        dtype = (if real { "Double" } else { "Int64" });
+        return join(["function Observe(x: ", text(dtype), "): ", text(dtype), ";\nbegin\n  Observe := ", text(expression),
+            ";\nend;\n"], "");
+    }
+    if target == "ocaml" {
+        return (if real { join(["let observe x = x *. ", text(n), ".0\n"], "") } else { join(["let observe x = ", text(expression), "\n"], "") });
+    }
+    let parts1 = (if real { ["real", "real64"] } else { ["integer", "int64"] });
+    dtype = parts1[0];
+    let precision = parts1[1];
+    return join(["module observation\n  use iso_fortran_env, only: ", text(precision),
+        "\n  implicit none\ncontains\n  pure function observe(x) result(y)\n    ", text(dtype), "(",
+        text(precision), "), intent(in) :: x\n    ", text(dtype), "(", text(precision),
+        ") :: y\n    y = ", text(expression), text((if real { ".0" } else { "" })), "_",
+        text(precision), "\n  end function\nend module\n"], "");
+}
+
+// domain_export.py, line 29
+fn xt_domain_export_xml(plan, target) {
+    let a = plan[1];
+    let path = join(["/", text(a["root"]), "/", text(a["child"]), "[@", text(a["field"]), " ", text(a["op"]), " ",
+        text(a["n"]), "]"], "");
+    if (plan[0] == "first-text" && target == "xpath") {
+        return join(["string((", text(path), ")[1])"], "");
+    }
+    if (plan[0] == "nodes" && target == "xslt") {
+        return join(["<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\"><xsl:template match=\"/\"><items><xsl:for-each select=\"",
+            text(xt_escape(path)),
+            "\"><item><xsl:value-of select=\".\"/></item></xsl:for-each></items></xsl:template></xsl:stylesheet>"], "");
+    }
+    return null;
+}
+
+// domain_export.py, line 42
+fn xt_domain_export_python(plan) {
+    let body = null;
+    let value = null;
+    let a = plan[1];
+    let kind = plan[0];
+    if kind == "rounded" {
+        return join(["from decimal import Decimal, ROUND_HALF_UP\n\ndef observe(amount):\n    cents = Decimal(1).scaleb(-",
+            text(a["scale"]),
+            ")\n    value = Decimal(amount).quantize(cents, rounding=ROUND_HALF_UP)\n    return 'overflow' if value >= 10 ** ",
+            text(a["digits"]), " else format(value, 'f')\n"], "");
+    }
+    if kind == "add32" {
+        body = join(["return (x[", xt_repr(a["source"]), "] + ", text(a["n"]), ") & 0xffffffff"], "");
+    } else if has(["variable", "attribute"], kind) {
+        value = (if kind == "variable" { text(a["n"]) } else { a["n"] });
+        body = join(["return {", xt_repr(a["key"]), ": ", xt_repr(value), "}.get(x)"], "");
+    } else if kind == "edge" {
+        body = join(["previous, q = 0, None\n    samples = []\n    for tick in x:\n        if tick['clk'] and not previous:\n            q = tick[",
+            xt_repr(a["wire"]),
+            "]\n        if q is None:\n            raise ValueError('expected initial rising edge')\n        samples.append(q)\n        previous = tick['clk']\n    return samples"], "");
+    } else if kind == "rung" {
+        body = join(["return [{", xt_repr(a["coil"]), ": scan[", xt_repr(a["contact"]), "]} for scan in x]"], "");
+    } else if kind == "move" {
+        body = join(["position = ", text(a["n"]), " + (x['x'] if x['mode'] == 'G91' else 0)\n    return [position, x['y'], ",
+            text(a["feed"]), "]"], "");
+    } else if kind == "store" {
+        body = join(["out = x['buffer'].copy()\n    start = x['offset']\n    for i in range(start, start + x['count']):\n        out[i] = ",
+            text(a["n"]), "\n    return out"], "");
+    } else if kind == "quantum" {
+        body = join(["register = [0] * ", text(a["n"]),
+            "\n    return [register[0], register[x] if 0 <= x < len(register) else 'out-of-range']"], "");
+    } else {
+        return null;
+    }
+    return (("def observe(x):\n    " + body) + "\n");
+}
+
+// domain_export.py, line 77
+fn xt_domain_export_javascript(plan) {
+    let body = null;
+    let value = null;
+    let a = plan[1];
+    let kind = plan[0];
+    if kind == "add32" {
+        body = join(["return (x.", text(a["source"]), " + ", text(a["n"]), ") >>> 0;"], "");
+    } else if has(["variable", "attribute"], kind) {
+        value = (if kind == "variable" { xt_repr(text(a["n"])) } else { text(a["n"]) });
+        body = join(["return x === '", text(a["key"]), "' ? ", text(value), " : null;"], "");
+    } else if kind == "edge" {
+        body = join(["let previous = 0, q;\n  return x.map(tick => {\n    if (tick.clk && !previous) q = tick.",
+            text(a["wire"]),
+            ";\n    if (q === undefined) throw new Error('expected initial rising edge');\n    previous = tick.clk;\n    return q;\n  });"], "");
+    } else if kind == "rung" {
+        body = join(["return x.map(scan => ({", text(a["coil"]), ": scan.", text(a["contact"]), "}));"], "");
+    } else if kind == "move" {
+        body = join(["return [", text(a["n"]), " + (x.mode === 'G91' ? x.x : 0), x.y, ", text(a["feed"]), "];"], "");
+    } else if kind == "store" {
+        body = join(["return x.buffer.slice().fill(", text(a["n"]), ", x.offset, x.offset + x.count);"], "");
+    } else {
+        return null;
+    }
+    return (("export function observe(x) {\n  " + body) + "\n}\n");
+}
+
+// domain_export.py, line 100
+fn xt_domain_export_emit_observation(plan, target) {
+    // Operands have already passed the source profile's field and value checks.
+    let index = null;
+    if (has(["position", "pixel", "invocations"], plan[0]) && has(["python", "javascript"], target)) {
+        return xt_shader_scripts_emit(plan, target);
+    }
+    if has(["echo-if", "awk", "outdated", "cell", "margin", "bounded-predicate"], plan[0]) {
+        return xt_host_scripts_emit(plan, target);
+    }
+    if has(["select", "graph-nodes", "bindings", "filter-rows"], plan[0]) {
+        return xt_query_scripts_emit(plan, target);
+    }
+    if (target == "st" && plan[0] == "rung") {
+        return join(["FUNCTION Motor : BOOL\nVAR_INPUT Start, Enable : BOOL; END_VAR\n", text(plan[1]["coil"]), " := ",
+            text(plan[1]["contact"]), ";\nEND_FUNCTION\n"], "");
+    }
+    if (target == "opencl" && has(["grid-store", "block-store"], plan[0])) {
+        index = (if plan[0] == "grid-store" { "get_global_id(0)" } else { "get_local_id(0)" });
+        return join(["__kernel void scale(__global int *out) {\n    out[", text(index), "] = ", text(plan[1]["n"]), ";\n}\n"], "");
+    }
+    if (has({"subtract": "-", "counter": "+", "current": "*", "derivative": "*"}, plan[0]) &&
+        has(["fortran", "javascript", "ocaml", "pascal", "python", "sql"], target)) {
+        return xt_domain_export_scalar(plan[0], plan[1]["n"], target);
+    }
+    if has(["first-text", "nodes"], plan[0]) {
+        if has(["python", "javascript"], target) {
+            return xt_xml_scripts_emit(plan, target);
+        }
+        return xt_domain_export_xml(plan, target);
+    }
+    if target == "python" {
+        return xt_domain_export_python(plan);
+    }
+    if target == "javascript" {
+        return xt_domain_export_javascript(plan);
+    }
+    return null;
+}
+
+// host_scripts.py, line 8
+fn xt_host_scripts_integer_domain(kind) {
+    if kind == "bounded-predicate" {
+        return [-(16), 15, "expected a signed 5-bit Alloy integer"];
+    }
+    return [0, 2147483647, "expected a nonnegative int32"];
+}
+
+// host_scripts.py, line 14
+fn xt_host_scripts_python(kind, a) {
+    let lo = null;
+    let hi = null;
+    let message = null;
+    let test = null;
+    let value = null;
+    if has(["echo-if", "bounded-predicate"], kind) {
+        let parts1 = xt_host_scripts_integer_domain(kind);
+        lo = parts1[0];
+        hi = parts1[1];
+        message = parts1[2];
+        test = join(["x ", text(a["op"]), " ", text(a["n"])], "");
+        value = (if kind == "echo-if" { join(["['free'] if ", text(test), " else []"], "") } else { test });
+        return join(["def observe(x):\n    if type(x) is not int or not ", text(lo), " <= x <= ", text(hi),
+            ":\n        raise ValueError(", xt_repr(message), ")\n    return ", text(value), "\n"], "");
+    }
+    if kind == "awk" {
+        return join(["def observe(x):\n    rows = (line.split() for line in x)\n    return [row[", text((a["printno"] - 1)),
+            "] for row in rows\n            if int(row[", text((a["fieldno"] - 1)), "]) ",
+            text(a["op"]), " ", text(a["n"]), "]\n"], "");
+    }
+    if kind == "outdated" {
+        return join(["def observe(x):\n    built = x.get('build')\n    return built is None or built < x[",
+            xt_repr(a["prerequisite"]), "]\n"], "");
+    }
+    if kind == "cell" {
+        return join(["def observe(x):\n    if not isinstance(x, list) or len(x) != 2 or not all(type(i) is int and i >= 0 for i in x):\n        raise ValueError('expected [row index, cell index]')\n    return [",
+            text(a["span"]), ", ", xt_repr(a["text"]), "] if x == [0, 0] else None\n"], "");
+    }
+    return join(["def observe(x):\n    inline = x.get('inline')\n    if inline is not None:\n        return inline\n    return ",
+        text(a["n"]), " if ", xt_repr(a["class"]), " in x['classes'] else x['base']\n"], "");
+}
+
+// host_scripts.py, line 44
+fn xt_host_scripts_javascript(kind, a) {
+    let lo = null;
+    let hi = null;
+    let message = null;
+    let test = null;
+    let value = null;
+    let body = null;
+    if has(["echo-if", "bounded-predicate"], kind) {
+        let parts1 = xt_host_scripts_integer_domain(kind);
+        lo = parts1[0];
+        hi = parts1[1];
+        message = parts1[2];
+        test = join(["x ", text(a["op"]), " ", text(a["n"])], "");
+        value = (if kind == "echo-if" { join([text(test), " ? ['free'] : []"], "") } else { test });
+        body = join(["if (!Number.isInteger(x) || x < ", text(lo), " || x > ", text(hi), ") {\n    throw new RangeError(",
+            text(quote(message)), ");\n  }\n  return ", text(value), ";"], "");
+    } else if kind == "awk" {
+        body = join(["const rows = x.map(line => line.match(/[^ \\t]+/g));\n  return rows.filter(row => Number(row[",
+            text((a["fieldno"] - 1)), "]) ", text(a["op"]), " ", text(a["n"]),
+            ")\n    .map(row => row[", text((a["printno"] - 1)), "]);"], "");
+    } else if kind == "outdated" {
+        body = join(["return x.build == null || x.build < x[", text(quote(a["prerequisite"])), "];"], "");
+    } else if kind == "cell" {
+        body = join(["if (!Array.isArray(x) || x.length !== 2 || !x.every(i => Number.isInteger(i) && i >= 0)) {\n    throw new RangeError('expected [row index, cell index]');\n  }\n  return x[0] === 0 && x[1] === 0 ? [",
+            text(a["span"]), ", ", text(quote(a["text"])), "] : null;"], "");
+    } else {
+        body = join(["return x.inline ?? (x.classes.includes(", text(quote(a["class"])), ") ? ", text(a["n"]), " : x.base);"], "");
+    }
+    return (("export function observe(x) {\n  " + body) + "\n}\n");
+}
+
+// host_scripts.py, line 68
+fn xt_host_scripts_emit(plan, target) {
+    // Render a validated host observation as a standalone observe(x) function.
+    if !has(["awk", "bounded-predicate", "cell", "echo-if", "margin", "outdated"], plan[0]) {
+        return null;
+    }
+    if target == "python" {
+        return xt_host_scripts_python(plan[0], plan[1]);
+    }
+    if target == "javascript" {
+        return xt_host_scripts_javascript(plan[0], plan[1]);
+    }
+    return null;
+}
+
+// query_scripts.py, line 27
+fn xt_query_scripts_python(kind, args) {
+    let rows = null;
+    let amount = null;
+    let output = null;
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "bindings" {
+        return join(["def observe(x):\n    triples = {tuple(triple) for triple in x}\n    return sorted(subject for subject, predicate, value in triples\n                  if predicate == 'urn:amount' and value ",
+            text(comparison), ")\n"], "");
+    }
+    if kind == "select" {
+        rows = join(["x[", xt_repr(args["table"]), "]"], "");
+        amount = join(["row[", xt_repr(args["field"]), "]"], "");
+        output = join(["row[", xt_repr(args["projection"]), "]"], "");
+    } else {
+        rows = "x";
+        amount = "row['amount']";
+        output = (if kind == "graph-nodes" { "row['id']" } else { "row" });
+    }
+    let selected = join([text(output), " for row in ", text(rows), " if ", text(amount), " is not None and ", text(amount), " ",
+        text(comparison)], "");
+    let expression = (if kind == "filter-rows" { join(["[", text(selected), "]"], "") } else { join(["sorted(", text(selected), ")"], "") });
+    return join(["def observe(x):\n    return ", text(expression), "\n"], "");
+}
+
+// query_scripts.py, line 46
+fn xt_query_scripts_javascript(kind, args) {
+    let rows = null;
+    let amount = null;
+    let output = null;
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "bindings" {
+        return ("function compareText(left, right) {\n  const a = Array.from(left), b = Array.from(right);\n  for (let i = 0; i < Math.min(a.length, b.length); i++) {\n    const difference = a[i].codePointAt(0) - b[i].codePointAt(0);\n    if (difference !== 0) return difference;\n  }\n  return a.length - b.length;\n}\n\n" + join(["export function observe(x) {\n  const seen = new Set(), selected = [];\n  for (const triple of x) {\n    const [subject, predicate, value] = triple;\n    if (predicate === 'urn:amount' && value ",
+            text(comparison),
+            ") {\n      const key = JSON.stringify(triple);\n      if (!seen.has(key)) selected.push(subject);\n      seen.add(key);\n    }\n  }\n  return selected.sort(compareText);\n}\n"], ""));
+    }
+    if kind == "select" {
+        rows = join(["x[", text(quote(args["table"])), "]"], "");
+        amount = join(["row[", text(quote(args["field"])), "]"], "");
+        output = join(["row[", text(quote(args["projection"])), "]"], "");
+    } else {
+        rows = "x";
+        amount = "row.amount";
+        output = "row.id";
+    }
+    let filtered = join([text(rows), ".filter(row => ", text(amount), " !== null && ", text(amount), " ", text(comparison), ")"], "");
+    if kind == "filter-rows" {
+        return join(["export function observe(x) {\n  return ", text(filtered), ";\n}\n"], "");
+    }
+    return ("function compareText(left, right) {\n  const a = Array.from(left), b = Array.from(right);\n  for (let i = 0; i < Math.min(a.length, b.length); i++) {\n    const difference = a[i].codePointAt(0) - b[i].codePointAt(0);\n    if (difference !== 0) return difference;\n  }\n  return a.length - b.length;\n}\n\n" + join(["export function observe(x) {\n  return ", text(filtered), "\n    .map(row => ", text(output),
+        ").sort(compareText);\n}\n"], ""));
+}
+
+// query_scripts.py, line 76
+fn xt_query_scripts_emit(plan, target) {
+    // Render a validated query plan as a native observe(x) function.
+    if !has(["bindings", "filter-rows", "graph-nodes", "select"], plan[0]) {
+        return null;
+    }
+    if target == "python" {
+        return xt_query_scripts_python(plan[0], plan[1]);
+    }
+    if target == "javascript" {
+        return xt_query_scripts_javascript(plan[0], plan[1]);
+    }
+    return null;
+}
+
+// remaining_scripts.py, line 9
+fn xt_remaining_scripts_integer(value, lo, hi) {
+    return (kind(value) == "int" && (lo <= value && value <= hi));
+}
+
+// remaining_scripts.py, line 13
+fn xt_remaining_scripts_function(target, body) {
+    if target == "python" {
+        return (("def observe(x):\n" + xt_indent(body, "    ", false, true)) + "\n");
+    }
+    return (("export function observe(x) {\n" + xt_indent(body, "  ", false, true)) + "\n}\n");
+}
+
+// remaining_scripts.py, line 19
+fn xt_remaining_scripts_fee(args, target) {
+    if (sorted(keys(args)) != ["n", "no", "op", "yes"] || !has([">", ">="], args["op"])) {
+        return null;
+    }
+    let parts1 = [args["n"], args["yes"], args["no"]];
+    let n = parts1[0];
+    let yes = parts1[1];
+    let no = parts1[2];
+    if !((xt_remaining_scripts_integer(n, 0, 2147483647) && xt_remaining_scripts_integer(yes, 0, 2147483647) &&
+        xt_remaining_scripts_integer(no, 0, 2147483647))) {
+        return null;
+    }
+    let comparison = join(["x ", text(args["op"]), " ", text(n)], "");
+    if target == "python" {
+        return xt_remaining_scripts_function(target, join(["if type(x) is not int or not 0 <= x < 2**31:\n    raise ValueError('expected a nonnegative int32 amount')\nreturn ",
+            text(yes), " if ", text(comparison), " else ", text(no)], ""));
+    }
+    return xt_remaining_scripts_function(target, join(["if (!Number.isInteger(x) || x < 0 || x >= 2 ** 31) {\n  throw new RangeError(\"expected a nonnegative int32 amount\");\n}\nreturn ",
+        text(comparison), " ? ", text(yes), " : ", text(no), ";"], ""));
+}
+
+// remaining_scripts.py, line 35
+fn xt_remaining_scripts_store(kind, n, target) {
+    let groups = null;
+    let body = null;
+    if target == "python" {
+        groups = (if kind == "block-store" { "if groups != 1:\n    raise ValueError('multiple blocks would write the same output positions')\n" } else { "" });
+        body = (("buffer, lanes, groups = x['buffer'], x['lanes'], x['groups']\nif type(buffer) is not list or any(\n    type(v) is not int or not -2**31 <= v < 2**31 for v in buffer\n):\n    raise ValueError('expected a signed int32 buffer')\nif any(type(v) is not int or v <= 0 for v in (lanes, groups)):\n    raise ValueError('invalid launch range')\n" + groups) + join(["count = lanes * groups\nif count > len(buffer):\n    raise ValueError('invalid launch range')\nreturn [",
+            text(n), "] * count + buffer[count:]"], ""));
+        return xt_remaining_scripts_function(target, body);
+    }
+    groups = (if kind == "block-store" { "if (groups !== 1) {\n  throw new RangeError(\"multiple blocks would write the same output positions\");\n}\n" } else { "" });
+    body = (("const {buffer, lanes, groups} = x;\nconst result = Array.isArray(buffer) ? Array.from(buffer) : null;\nif (!result || result.some(v => !Number.isInteger(v) || v < -(2 ** 31) || v >= 2 ** 31)) {\n  throw new RangeError(\"expected a signed int32 buffer\");\n}\nif (![lanes, groups].every(v => Number.isSafeInteger(v) && v > 0)) {\n  throw new RangeError(\"invalid launch range\");\n}\n" + groups) + join(["const count = lanes * groups;\nif (count > result.length) throw new RangeError(\"invalid launch range\");\nreturn result.fill(",
+        text(n), ", 0, count);"], ""));
+    return xt_remaining_scripts_function(target, body);
+}
+
+// remaining_scripts.py, line 66
+fn xt_remaining_scripts_decimal_fit(digits, scale, target) {
+    if target == "python" {
+        return ("import re\n\n" + xt_remaining_scripts_function(target, join(["parts = re.fullmatch(r'-?([0-9]{1,18})(?:\\.([0-9]{1,6}))?', x) if isinstance(x, str) else None\nif parts is None:\n    raise ValueError('expected a bounded decimal string')\nwhole, fraction = parts.groups(default='')\nif fraction[",
+            text(scale), ":].strip('0'):\n    return False\nscaled = int(whole + fraction[:",
+            text(scale), "].ljust(", text(scale), ", '0'))\nreturn scaled < 10**", text(digits)], "")));
+    }
+    let body = (xt_remaining_scripts_parse_javascript_decimal(18, true) + join(["if (/[1-9]/u.test(fraction.slice(", text(scale),
+        "))) return false;\nconst scaled = BigInt(whole + fraction.slice(0, ", text(scale), ").padEnd(",
+        text(scale), ", \"0\"));\nreturn scaled < 10n ** ", text(digits), "n;"], ""));
+    return xt_remaining_scripts_function(target, body);
+}
+
+// remaining_scripts.py, line 84
+fn xt_remaining_scripts_parse_javascript_decimal(maximum, signed) {
+    let sign = (if signed { "-?" } else { "" });
+    let pattern = join(["/^", text(sign), "([0-9]{1,", text(maximum), "})(?:\\.([0-9]{1,6}))?$/u"], "");
+    return join(["const parts = typeof x === \"string\" ? ", text(pattern),
+        ".exec(x) : null;\nif (!parts || parts[0] !== x) throw new TypeError(\"expected a bounded decimal string\");\nconst [, whole, fraction = \"\"] = parts;\n"], "");
+}
+
+// remaining_scripts.py, line 92
+fn xt_remaining_scripts_rounded(digits, scale) {
+    return xt_remaining_scripts_function("javascript", (xt_remaining_scripts_parse_javascript_decimal(12, false) + join(["let scaled = BigInt(whole + fraction.slice(0, ", text(scale), ").padEnd(", text(scale),
+        ", \"0\"));\nif (fraction.length > ", text(scale), " && fraction[", text(scale),
+        "] >= \"5\") scaled += 1n;\nif (scaled >= 10n ** ", text((digits + scale)),
+        "n) return \"overflow\";\nconst text = scaled.toString().padStart(", text((scale + 1)),
+        ", \"0\");\nreturn text.slice(0, -", text(scale), ") + \".\" + text.slice(-", text(scale), ");"], "")));
+}
+
+// remaining_scripts.py, line 101
+fn xt_remaining_scripts_emit(plan, target) {
+    // Return source for a supported script observation, or None.
+    let digits = null;
+    let scale = null;
+    if !has(["python", "javascript"], target) {
+        return null;
+    }
+    let kind = plan[0];
+    let args = plan[1];
+    if kind == "fee" {
+        return xt_remaining_scripts_fee(args, target);
+    }
+    if (has(["block-store", "grid-store"], kind) && sorted(keys(args)) == ["n"] &&
+        xt_remaining_scripts_integer(args["n"], 0, 2147483647)) {
+        return xt_remaining_scripts_store(kind, args["n"], target);
+    }
+    if (kind == "quantum" && target == "javascript" && sorted(keys(args)) == ["n"] &&
+        xt_remaining_scripts_integer(args["n"], 1, 256)) {
+        return xt_remaining_scripts_function(target, join(["if (!Number.isInteger(x) || x < 0 || x > 256) {\n  throw new RangeError(\"expected a bounded observation count\");\n}\nreturn [0, x < ",
+            text(args["n"]), " ? 0 : \"out-of-range\"];"], ""));
+    }
+    if (has(["decimal-fit", "rounded"], kind) && sorted(keys(args)) == ["digits", "scale"]) {
+        digits = args["digits"];
+        scale = args["scale"];
+        if (kind == "decimal-fit" && xt_remaining_scripts_integer(digits, 1, 18) &&
+            xt_remaining_scripts_integer(scale, 1, digits)) {
+            return xt_remaining_scripts_decimal_fit(digits, scale, target);
+        }
+        if (kind == "rounded" && target == "javascript" && xt_remaining_scripts_integer(digits, 1, 9) &&
+            xt_remaining_scripts_integer(scale, 1, 6)) {
+            return xt_remaining_scripts_rounded(digits, scale);
+        }
+    }
+    return null;
+}
+
+// xml_scripts.py, line 5
+fn xt_xml_scripts_emit(plan, target) {
+    let match = null;
+    let result = null;
+    if (!has(["nodes", "first-text"], plan[0]) || !has(["python", "javascript"], target)) {
+        return null;
+    }
+    let args = plan[1];
+    let parts1 = [args["root"], args["child"], args["field"]];
+    let root = parts1[0];
+    let child = parts1[1];
+    let field = parts1[2];
+    let op = args["op"];
+    let n = args["n"];
+    let first = plan[0] == "first-text";
+    if target == "python" {
+        match = (if first { "return text" } else { "values.append(text)" });
+        result = (if first { "''" } else { "values" });
+        return (("from xml.etree import ElementTree\n\ndef observe(xml):\n    if '<!DOCTYPE' in xml:\n        raise ValueError('expected XML without a DTD')\n    parent = ElementTree.fromstring(xml)\n" + (if first { "" } else { "    values = []\n" })) + join(["    if parent.tag == ", xt_repr(root),
+            ":\n        for node in parent:\n            amount = node.get(", xt_repr(field),
+            ")\n            if node.tag == ", xt_repr(child),
+            " and amount is not None and int(amount) ", text(op), " ", text(n),
+            ":\n                text = ''.join(node.itertext())\n                ", text(match),
+            "\n    return ", text(result), "\n"], ""));
+    }
+    match = (if first { "return node.textContent;" } else { "values.push(node.textContent);" });
+    result = (if first { "''" } else { "values" });
+    return (("export function observe(document) {\n  if (document.doctype) throw new Error('expected XML without a DTD');\n  const parent = document.documentElement;\n" + (if first { "" } else { "  const values = [];\n" })) + join(["  if (parent.namespaceURI === null && parent.localName === ", text(quote(root)),
+        ") {\n    for (const node of parent.children) {\n      if (node.namespaceURI !== null || node.localName !== ",
+        text(quote(child)), ") continue;\n      const amount = node.getAttribute(", text(quote(field)),
+        ");\n      if (amount !== null && BigInt(amount) ", text(op), " ", text(n), "n) {\n        ",
+        text(match), "\n      }\n    }\n  }\n  return ", text(result), ";\n}\n"], ""));
+}

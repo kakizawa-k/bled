@@ -1,0 +1,165 @@
+// HTTP/1 for offline fixtures. No socket, DNS, clock, file access or real DB.
+// Field, whitespace and incremental boundary checks adapt Blood
+// pkg/http/http.blood lines 183-191, 461-477 and 595-613. The status and
+// body conditions adapt pkg/http/h1/conn.blood:78 and pkg/http/h1/response.blood:182,591-592.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// Limits and Bled request fields adapt Bled runtime/{rtnet,rtev,lxev}.py.
+fn hw_ows(c) { return c==32 || c==9; }
+fn hw_trim(v) {
+    let i=0;let end=size(v);
+    while i<end && hw_ows(byte(v,i)) { i=i+1; }
+    while end>i && hw_ows(byte(v,end-1)) { end=end-1; }
+    return slice(v,i,end);
+}
+fn hw_field(v) {
+    let i=0;
+    while i<size(v) {
+        let c=byte(v,i);if c!=9 && (c<32 || c==127) { return false; }
+        i=i+1;
+    }
+    return true;
+}
+fn hw_token(s) {
+    return nonempty_set(s,"!#$%&'*+-.^_"+chr(96)+"|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
+}
+fn hw_decimal(s,max_digits) {
+    require(size(s)>0 && size(s)<=max_digits,"400");
+    let n=0;let i=0;
+    while i<size(s) {
+        let c=byte(s,i);require(c>=48 && c<=57,"400");n=n*10+c-48;i=i+1;
+    }
+    return n;
+}
+fn hw_authority(s) {
+    // Named fixture hosts and optional decimal ports. No name lookup.
+    let parts=split(lower(s),":");
+    require(size(parts)<=2 && size(parts[0])>0 && size(parts[0])<=253,"400");
+    if size(parts)==2 { let port=hw_decimal(parts[1],5);require(port>0 && port<=65535,"400"); }
+    for label in split(parts[0],".") {
+        require(size(label)<=63 && nonempty_set(label,"abcdefghijklmnopqrstuvwxyz0123456789-") &&
+                !front(label,"-") && !back(label,"-"),"400");
+    }
+}
+fn hw_target(s) {
+    require(front(s,"/"),"400");require(size(s)<=2048,"414");
+    let i=1;
+    while i<size(s) {
+        let b=byte(s,i);require(b>=33 && b<=126 && b!=35,"400");i=i+1;
+    }
+}
+fn hw_head(head) {
+    let lines=split(head,"\r\n");let request=split(lines[0]," ");
+    require(size(request)==3,"400");let method=request[0];let path=request[1];let version=request[2];
+    require(size(method)<=15 && nonempty_set(method,"ABCDEFGHIJKLMNOPQRSTUVWXYZ"),"400");hw_target(path);
+    require(front(version,"HTTP/"),"400");require(version=="HTTP/1.1" || version=="HTTP/1.0","505");
+    require(size(lines)<=65,"431");
+    let fields={};let close=false;let stay=false;let i=1;
+    while i<size(lines) {
+        let line=lines[i];i=i+1;let pos=find(line,":",0);require(pos>0,"400");
+        let key=lower(slice(line,0,pos));let value=hw_trim(slice(line,pos+1,size(line)));
+        require(hw_token(key) && hw_field(value),"400");
+        if key=="connection" {
+            for part in split(lower(value),",") {
+                let token=hw_trim(part);require(hw_token(token),"400");
+                if token=="close" { close=true; } else if token=="keep-alive" { stay=true; }
+            }
+        }
+        if key=="idempotency-key" { key="x-bled-idem"; }
+        if has(["content-length","content-type","host","x-bled-ticket","x-bled-idem","x-forwarded-for"],key) {
+            require(!has(fields,key),"400");
+        }
+        put(fields,key,value);
+    }
+    if has(fields,"transfer-encoding") {
+        require(!has(fields,"content-length"),"400");fail("501");
+    }
+    require(!has(fields,"expect"),"417");
+    require(version=="HTTP/1.0" || has(fields,"host"),"400");
+    if has(fields,"host") { hw_authority(fields["host"]); }
+    let length=hw_decimal(get(fields,"content-length","0"),9);require(length<=262144,"413");
+    let req={"method":method,"path":path,"ticket":get(fields,"x-bled-ticket",null),"headers":{}};
+    for name in ["content-type","x-forwarded-for","x-bled-idem"] {
+        if has(fields,name) { put(req["headers"],name,fields[name]); }
+    }
+    return {"status":0,"version":version,"request":req,"body_bytes":length,"head_bytes":size(head)+4,
+            "bytes":size(head)+4+length,"has_body":has(fields,"content-length"),"close":close || (version=="HTTP/1.0" && !stay)};
+}
+fn hw_fresh() { return {"buffer":buffer(0),"scan":0,"head":null}; }
+fn hw_error(code) { return {"status":code,"close":true,"bytes":0,"head_bytes":0,"body_bytes":0}; }
+fn hw_feed(state,part) {
+    let data=state["buffer"];require(size(data)+size(part)<=1048576,"http: capture buffer exceeds 1 MiB");append(data,part);
+    if state["head"]==null {
+        let i=state["scan"];let n=small(size(data),8192);
+        while i+4<=n && unpack(data,i,4)!=168626701 { i=i+1; }
+        put(state,"scan",i);
+        if i+4>n { if size(data)>=8192 { return hw_error(431); }return null; }
+        let result=attempt hw_head(slice(data,0,i));
+        if !result["ok"] {
+            let code=result["error"];
+            require(has(["400","413","414","417","431","501","505"],code),"http: unexpected header failure");
+            return hw_error(number(code));
+        }
+        put(state,"head",result["value"]);
+    }
+    let f=state["head"];if size(data)<f["bytes"] { return null; }
+    if f["has_body"] { put(f["request"],"body",slice(data,f["head_bytes"],f["bytes"])); }
+    return f;
+}
+fn hw_single(raw) {
+    let f=hw_feed(hw_fresh(),raw);
+    if f==null { return hw_error(400); }
+    if f["status"]==0 && f["bytes"]!=size(raw) { return hw_error(400); }
+    return f;
+}
+fn hw_reason(n) {
+    let reasons={"200":"OK","400":"Bad Request","404":"Not Found","405":"Method Not Allowed",
+        "408":"Request Timeout","413":"Payload Too Large","414":"URI Too Long","417":"Expectation Failed",
+        "431":"Request Header Fields Too Large","500":"Internal Server Error","501":"Not Implemented",
+        "503":"Service Unavailable","505":"HTTP Version Not Supported"};
+    if has(reasons,text(n)) { return reasons[text(n)]; }
+    if n<400 { return "OK"; }if n<500 { return "Client Error"; }return "Server Error";
+}
+fn hw_response(status,body,close,method) {
+    if status<200 || status>599 { status=500;body="bled-rt: bad status"; }
+    let no_length=status==204 || status==304;
+    if no_length || status==205 { body=""; }
+    let kind1="text/plain; charset=utf-8";
+    if front(body,"[") || front(body,"{") { kind1="application/json"; }
+    let head="HTTP/1.1 "+text(status)+" "+hw_reason(status)+"\r\nContent-Type: "+kind1+"\r\n";
+    if !no_length { head=head+"Content-Length: "+text(size(body))+"\r\n"; }
+    head=head+"Connection: "+if close { "close" } else { "keep-alive" };
+    if method=="HEAD" { body=""; }
+    return [status,head+"\r\n\r\n"+body];
+}
+fn hw_execute(project,f,db,fuel) { return hw_apply(project,f,db,fuel,false); }
+fn hw_apply(project,f,db,fuel,trace) {
+    let status=f["status"];let close=f["close"];let method="";let body="bled-rt: error\n";
+    let calls=0;let used=0;let stop=0;let id=null;let result=null;
+    if status==0 {
+        let req=f["request"];method=req["method"];
+        let hit=attempt dispatch(project["bundle"]["routes"],method,req["path"]);
+        if hit["ok"] {
+            id=hit["value"];result=run_case(project,req,db,id,fuel,trace);
+            calls=size(result["calls"]);used=result["fuel_used"];stop=result["stop"];
+            if stop==0 {
+                status=result["status"];
+                if has(result,"body") { body=result["body"]; } else { body=unhex(result["body_hex"]); }
+            } else { status=500;close=true; }
+        } else { status=404; }
+    }
+    let answer=hw_response(status,body,close,method);
+    let meta={"status":answer[0],"close":close,"response_bytes":size(answer[1]),"request_bytes":f["bytes"],
+        "id":id,"request_ok":f["status"]==0,"stop":stop,"db_calls":calls,"fuel_used":used,"mock":true,"network":false,"approved":false};
+    return [meta,answer[1],result];
+}
+fn hw_visible(out) {
+    let report=merge({},out[0]);let wire=out[1];
+    if isutf8(wire) { put(report,"response",wire); } else { put(report,"response_hex",hex(wire)); }
+    return report;
+}
+fn hw_mock(project,raw,db,fuel) {
+    require(fuel>=0 && fuel<=30000000 && size(raw)<=1048576,"http: input or fuel limit");
+    let result=hw_execute(project,hw_single(raw),db,fuel);
+    let code=if !result[0]["request_ok"] || result[0]["stop"]!=0 { 3 } else { 0 };
+    return [code,hw_visible(result)];
+}

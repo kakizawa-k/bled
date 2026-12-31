@@ -1,0 +1,180 @@
+// Write the editable Python view as a text file, then read back the whole
+// result. Metadata belongs to the document and follows each edited step.
+fn pv_literal(v) {
+    if v==null { return "None"; }
+    if v==false { return "False"; }
+    if v==true { return "True"; }
+    if kind(v)=="list" {
+        let parts=[];for item in v { push(parts,pv_literal(item)); }
+        return "["+join(parts,", ")+"]";
+    }
+    if kind(v)=="map" {
+        let parts=[];for k in keys(v) { push(parts,quote(k)+": "+pv_literal(v[k])); }
+        return "{"+join(parts,", ")+"}";
+    }
+    return dump(v);
+}
+fn pv_label(s) { return kind(s)=="str" && pv_ident(s) && !pv_keyword(s); }
+fn pv_arguments(args) {
+    let xs=[];for arg in args { push(xs,pv_print(arg)); }return join(xs,", ");
+}
+fn pv_print(e) {
+    let k=e[0];let n=size(e);
+    if k=="l" && n==2 && pv_label(e[1]) && !has(["main","db","fns","flow"],e[1]) { return e[1]; }
+    if k=="c" && n==2 && !has(["list","map"],kind(e[1])) { return pv_literal(e[1]); }
+    if k=="dict" && n==2 {
+        let pairs=[];for p in e[1] { push(pairs,pv_print(p[0])+": "+pv_print(p[1])); }
+        return "{"+join(pairs,", ")+"}";
+    }
+    if k=="list" && n==2 { return "["+pv_arguments(e[1])+"]"; }
+    if k=="ga" && n==3 && pv_label(e[2]) { return "("+pv_print(e[1])+")."+e[2]; }
+    if k=="gi" && n==3 { return "("+pv_print(e[1])+")["+pv_print(e[2])+"]"; }
+    if k=="cmp" && n==4 && has(words("== != < <= > >= is isnot in notin"),e[1]) {
+        let op1=get({"isnot":"is not","notin":"not in"},e[1],e[1]);
+        return "("+pv_print(e[2])+" "+op1+" "+pv_print(e[3])+")";
+    }
+    if k=="bin" && n==4 && has(["-","%"],e[1]) {
+        return "("+pv_print(e[2])+" "+e[1]+" "+pv_print(e[3])+")";
+    }
+    if (k=="and" || k=="or") && n==2 && size(e[1])>=2 {
+        let parts=[];for x in e[1] { push(parts,pv_print(x)); }
+        return "("+join(parts," "+k+" ")+")";
+    }
+    if k=="not" && n==2 { return "(not "+pv_print(e[1])+")"; }
+    if k=="ife" && n==4 { return "("+pv_print(e[2])+" if "+pv_print(e[1])+" else "+pv_print(e[3])+")"; }
+    if k=="meth" && n==4 && pv_label(e[1]) { return "("+pv_print(e[2])+")."+e[1]+"("+pv_arguments(e[3])+")"; }
+    if k=="builtin" && n==3 { return pv_local(e[1])+"("+pv_arguments(e[2])+")"; }
+    if k=="callfn" && n==3 { return "fns."+pv_local(e[1])+"("+pv_arguments(e[2])+")"; }
+    if get({"rows":4,"write":3,"audit":3,"outbox":3,"enqueue":3},k,-1)==n {
+        let out="db."+k+"("+pv_literal(e[1])+", ["+pv_arguments(e[2])+"]";
+        if n==4 { out=out+", "+pv_literal(e[3]); }
+        return out+")";
+    }
+    let sig=get(pv_generic(),k,null);
+    if sig!=null && n==1+size(sig) {
+        let parts=[];let i=0;
+        while i<size(sig) {
+            if sig[i]=="E" { push(parts,pv_print(e[i+1])); }
+            else { push(parts,pv_literal(e[i+1])); }
+            i=i+1;
+        }
+        return "flow."+k+"("+join(parts,", ")+")";
+    }
+    return "flow.raw("+pv_literal(e)+")";
+}
+fn pv_except(v,known) {
+    let out={};for name in keys(v) { if !has(known,name) { put(out,name,v[name]); } }return out;
+}
+fn pv_output(out,seq,prefix) {
+    if !seq { append(out,prefix+"pass\n");return; }
+    let canon={"set":["op","to","v"],"setitem":["op","on","key","v"],"if":["op","cond","then","else"],
+        "try":["op","do","catch","else"],"for":["op","to","in","do"],"return":["op","v"],"do":["op","v"],"in":["op","field","to"],"body":["op","to","fields"]};
+    for s in seq {
+        let op1=s["op"];let indent=prefix;
+        if has(["set","in","body","for"],op1) && pv_keep_name(get(s,"to",null)) {
+            append(out,indent+"flow.raw_step("+pv_literal(s)+")\n");continue;
+        }
+        if has(canon,op1) {
+            let extra=pv_except(s,canon[op1]);
+            if extra {
+                append(out,indent+"with flow.keys("+pv_literal(extra)+"):\n");indent=indent+"    ";
+            }
+        }
+        let line="";
+        if op1=="try" {
+            require(kind(s["catch"])=="list" && size(s["catch"])>0,"text view: try requires a handler");
+            append(out,indent+"try:\n");pv_output(out,s["do"],indent+"    ");
+            for h in s["catch"] {
+                require(size(h)==3 && string_list(h["types"]) && size(h["types"])>0,"text view: named handler required");
+                for n in h["types"] { pv_local(n); }
+                let suffix="";if h["as"]!=null { suffix=" as "+pv_local(h["as"]); }
+                append(out,indent+"except ("+join(h["types"],", ")+",)"+suffix+":\n");
+                pv_output(out,h["do"],indent+"    ");
+            }
+            if s["else"] { append(out,indent+"else:\n");pv_output(out,s["else"],indent+"    "); }
+            continue;
+        } else if op1=="if" {
+            append(out,indent+"if "+pv_print(s["cond"])+":\n");pv_output(out,s["then"],indent+"    ");
+            if s["else"] { append(out,indent+"else:\n");pv_output(out,s["else"],indent+"    "); }
+            continue;
+        } else if op1=="for" {
+            let to=s["to"];if kind(to)=="str" { to=[to]; }
+            for n in to { pv_local(n); }
+            append(out,indent+"for "+join(to,", ")+" in "+pv_print(s["in"])+":\n");
+            pv_output(out,s["do"],indent+"    ");continue;
+        } else if op1=="set" { line=pv_local(s["to"])+" = "+pv_print(s["v"]); }
+        else if op1=="setitem" { line=pv_print(s["on"])+"["+pv_print(s["key"])+"] = "+pv_print(s["v"]); }
+        else if op1=="return" { line="return";if has(s,"v") { line=line+" "+pv_print(s["v"]); } }
+        else if op1=="do" { line=pv_print(s["v"]); }
+        else if op1=="in" { line=pv_local(s["to"])+" = flow.input("+pv_literal(s["field"])+")"; }
+        else if op1=="body" { line=pv_local(s["to"])+" = flow.body("+pv_literal(s["fields"])+")"; }
+        else if has(["end","fail","gate","check","authz","todo"],op1) {
+            let args=[];
+            for k in keys(s) {
+                if k=="op" { continue; }
+                require(pv_label(k),"invalid keyword argument");
+                if k=="v" || k=="det" { push(args,k+"="+pv_print(s[k])); }
+                else { push(args,k+"="+pv_literal(s[k])); }
+            }
+            line="flow."+op1+"("+join(args,", ")+")";
+        } else { line="flow.raw_step("+pv_literal(s)+")"; }
+        append(out,indent+line+"\n");
+    }
+}
+// Preserve the exact step and data types before the caller can save a
+// document. Validation of a service remains mandatory before execution.
+fn pv_confirm(flow,src,meta) {
+    let again=pv_read(src,meta);
+    require(again==flow && keys(again)==keys(flow) && iu_equal(again,flow),"flow/ text view round trip failed");
+    return {"source":src,"meta":meta};
+}
+fn pv_for_run(src,meta) {
+    let flow=pv_parse(src,meta);
+    let main=true;
+    for line in pv_tokens(src)["lines"] {
+        let tok=line["tokens"][0];
+        if tok=="def" { main=line["tokens"][1]=="main"; }
+        if main && tok=="return" {
+            fail("text view line "+text(line["line"])+": return in main has no supported binary form. To run it now: finish the main flow with end.");
+        }
+        if tok=="try" {
+            fail("text view line "+text(line["line"])+": step 'try' has no supported binary form. To run it now: handle the result with an explicit if branch.");
+        }
+    }
+    return flow;
+}
+fn pv_write(flow) {
+    let meta={"top":pv_except(flow,["main","procs"]),"has_procs":has(flow,"procs"),"order":keys(flow)};
+    let out=buffer(0);append(out,"# Bled editable text view. Data only. Do not execute.\n\n");
+    let functions=[flow["main"]]+get(flow,"procs",[]);let index=0;
+    for f in functions {
+        let extra=pv_except(f,["steps"]);
+        if index==0 { append(out,"def main():\n"); }
+        else {
+            for p in f["params"] { pv_local(p); }
+            append(out,"\n\ndef "+pv_local(f["name"])+"("+join(f["params"],", ")+"):\n");
+            extra=pv_except(f,["name","params","steps"]);
+        }
+        if extra { append(out,"    flow.keys("+pv_literal(extra)+")\n"); }
+        pv_output(out,f["steps"],"    ");index=index+1;
+    }
+    let src=wr_layout(bytes(out),100,true)["raw"];
+    return pv_confirm(flow,src,meta);
+}
+fn pv_parse(src,meta) {
+    let f=pv_read(src,meta);pv_write(f);return f;
+}
+fn view_command(args) {
+    if has(["run","apply","replay","extract"],get(args,1,"")) { return view_project(args); }
+    require((size(args)==5 || size(args)==7) && args[-2]=="--out","view export FLOW.json --out NEW_DIR | view import SOURCE [--meta META.json] --out NEW.json");
+    let target=args[-1];require(!exists(target),"output exists");
+    if args[1]=="export" && size(args)==5 {
+        let doc=pv_write(loadjson(args[2]));
+        mkdir(target);write(target+"/flow.py.txt",doc["source"]);write(target+"/meta.json",request_json(doc["meta"])+"\n");return 0;
+    }
+    require(args[1]=="import","expected view import or view export");
+    let meta={};
+    if size(args)==7 { require(args[3]=="--meta","expected --meta");meta=loadjson(args[4]); }
+    let flow=pv_parse(read(args[2]),meta);
+    write(target,request_json(flow)+"\n");return 0;
+}

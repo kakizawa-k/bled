@@ -1,0 +1,182 @@
+// The compiled mock accepts only explicitly supplied public fixtures.
+// Keep setup, option errors and invocation results separate in this report.
+fn qm_invalid() {
+    return [
+        ["cases missing",["--cases"],{},"missing value"],
+        ["cases plus db",["--cases","x","--db","y"],{},"unknown option"],
+        ["db absent",["--db"],{},"missing value"],
+        ["unknown option",["--listen"],{},"unknown option"],
+        ["dup option",["--trace","--trace"],{},"duplicate option"],
+        ["manifest mixed",["--manifest","--trace"],{},"unknown option"],
+        ["cases empty",["--cases","empty.json"],{"empty.json":"[]"},"expected 1..4096 cases"],
+        ["wrong claim",["--cases","no.json"],{"no.json":"[{\"request\":{\"method\":\"GET\",\"path\":\"/notes\"},\"status\":999}]"},"unexpected response status"],
+        ["duplicate key",["--request","bad.json"],{"bad.json":"{\"path\":\"/x\",\"path\":\"/x\"}"},"duplicate"],
+        ["unknown db",["--db","unknown.json"],{"unknown.json":"{\"unknown_expression\":{}}"},"unknown mock expression"],
+        ["fuel limit",["--fuel","30000001"],{},"fuel outside"],
+        ["fuel sign",["--fuel","-1"],{},"fuel outside"],
+        ["mixed route",["--request","blank.json","--path","/notes"],{"blank.json":"{}"},"do not mix request"]
+    ];
+}
+fn qm_run(app,args,fixtures) {
+    let replay=has(args,"--cases");let opts=run_options(args,replay);
+    let input={};let paths=rn_sources(opts,input);
+    for k in keys(paths) {
+        require(has(fixtures,paths[k]),"dev mock: absent public input");
+        put(input,k,json(fixtures[paths[k]],k));
+    }
+    return run_ready(app,opts,replay,null,input);
+}
+fn qm_compare(app,project,args,fixtures) {
+    let actual=qm_run(app,args,fixtures);let expected=qm_run(project,args,fixtures);
+    require(actual==expected && actual[0]==0 && actual[1]["mock"],"dev mock: different direct response");
+    return fingerprint(dump(expected));
+}
+fn qm_direct(app,project,cases) {
+    let checks=[];
+    for pair in [["GET","/notes"],["PUT","/notes"],["GET","/missing"],["DELETE","/notes/10"],["POST","/notes/purge"]] {
+        push(checks,qm_compare(app,project,["--method",pair[0],"--path",pair[1],"--db","blank.json"],{"blank.json":"{}"}));
+    }
+    for x in cases {
+        let req=x["request"];
+        if get(req,"method","")=="GET" && get(req,"path","")=="/notes" && size(get(x,"db",{}))>0 {
+            push(checks,qm_compare(app,project,["--request","input.json","--db","db.json","--trace"],
+                {"input.json":dump(req),"db.json":dump(x["db"])}));break;
+        }
+    }
+    require(size(checks)==6,"dev mock: six direct cases required");return checks;
+}
+fn qm_errors(root,app,data,blob,rows) {
+    for spec in qm_invalid() {
+        let trial=attempt qm_run(app,spec[1],spec[2]);qa_refused(rows,spec[0],trial,spec[3]);
+    }
+    for n in [0,1,12] {
+        let result=qm_run(app,["--fuel",text(n)],{"dev.db.json":"NOT JSON"});
+        require(result[0]==3 && result[1]["stop"]==101 && result[1]["mock"] && result[1]["fuel_used"]==n,
+            "dev mock: fuel accounting");
+        qa_mark(rows,"exhausted "+text(n),true,"stop 101");
+    }
+    let source=sample_path(root,"notes")["source"];let existing=source;
+    if dir(source) { existing=root+"/native/src/driver.bled"; }
+    require(exists(existing) && back(existing,".bled"),"dev mock: missing existing file");
+    let ext=attempt mock_command(source,"invalid.exe",false);
+    qa_refused(rows,"wrong extension",ext,"expected .bto or .bled");
+    let refusal=attempt mock_command(source,existing,false);
+    qa_refused(rows,"output exists",refusal,"output exists");
+    let marker="424c45580100";let p=find(data,marker,0);let q=find(blob,marker,0);
+    require(p>=0 && q>=0,"dev mock: no embedded header");
+    let altered=slice(data,0,p)+"424c45580101"+slice(data,p+size(marker),size(data));
+    let restored=attempt mock_restore(altered,fingerprint(data));
+    qa_refused(rows,"mismatched embedded data",restored,"mock payload differs");
+    let corrupt=slice(blob,0,q)+"424c45580101"+slice(blob,q+size(marker),size(blob));
+    let different=attempt compare_data("notes.bto",blob,corrupt);
+    qa_refused(rows,"different artifact",different,"byte mismatch");
+    let trailing=attempt ti_load(blob+"!");qa_refused(rows,"trailing content",trailing,"trailing");
+}
+// During these four fixed builds the embedded modules are immutable.
+// Keep only their parsed names, edges and source spans. Every entry and
+// every selected output is parsed anew, including the independent image.
+fn qmp_part(pool,key,raw) { tool_add(pool["st"],key,raw,pool["sources"]); }
+fn qmp_init() { return {"st":tool_inputs(null),"sources":{}}; }
+fn qmp_fit(length,count) {
+    require(length<=8388608,"tool source limit");
+    require(count<=8192,"tool function count");
+    return true;
+}
+fn qmp_link(pool,entry) {
+    let st=tool_inputs(null);tool_add(st,"<entry>",entry,null);
+    let roots=size(st["program"]);let lib=pool["st"];
+    qmp_fit(st["total"]+lib["total"],roots+size(lib["program"]));
+    for item in lib["program"] {
+        let name=item["name"];
+        require(!has(st["names"],name),"duplicate function "+name);
+        put(st["names"],name,item["arity"]);push(st["program"],item);
+    }
+    return link_selected(entry,st,pool["sources"],roots);
+}
+fn qmp_checks() {
+    let pool=qmp_init();let one="fn id(x) { return x; }";
+    let two="fn more(x) { return id(x)+1; }";
+    qmp_part(pool,"helpers",one+" "+two+" fn unused(a) { return unrelated(a); }");
+    qmp_part(pool,"inputs","fn hidden(path) { return read(path); }");
+    let rows={};let ok=0;
+    for x in [["id",one+"\n"],["more",one+"\n"+ "\n"+two+"\n"]] {
+        let entry="fn main(args) { return "+x[0]+"(5); }";
+        let pair=qmp_link(pool,entry);let expected=entry+"\n"+x[1];
+        require(pair[0]==expected && dk_image(expected)==bytes(bto_program(pair[1])) && pair[2]==ok+1,
+            "dev mock: shared input changed the standalone program");
+        ok=ok+1;
+    }
+    let samples=[
+        ["name","fn main(args) { return id(1); } fn id(a) { return 2; }","duplicate function"],
+        ["arity","fn main(args) { return more(); }","wrong number of arguments"],
+        ["host","fn main(args) { return hidden(1); }","unexpected helper I/O"],
+        ["unresolved","fn main(args) { return other(); }","unknown function"],
+        ["main","fn foo(args) { return 0; }","a tool requires fn main"]
+    ];
+    for row in samples {
+        let trial=attempt qmp_link(pool,row[1]);qa_refused(rows,row[0],trial,row[2]);
+    }
+    require(qmp_fit(8388608,8192),"dev mock: source boundary");
+    let a=attempt qmp_fit(8388609,8192);qa_refused(rows,"source limit",a,"tool source limit");
+    let b=attempt qmp_fit(8388608,8193);qa_refused(rows,"count limit",b,"tool function count");
+    require(size(rows)==7 && ok==2,"dev mock: wrong standalone controls");
+    return {"matched":ok,"refused":size(rows)};
+}
+fn qm_resource(name,lib,pool) {
+    let c=starter_contract(name);let f=starter_flow(c);let world=starter_world(name);
+    let form=json(asset("whole"),"whole form");let ctx=world_projection([c],world,form);put(ctx,"form",form);
+    let figs={"world":world};
+    for k in keys(form["figures"]) {
+        put(figs,k,render_figure(ctx,k,{"form":form["form"],"figure":k,"elements":[]}));
+    }
+    let units1={};put(units1,c["id"],{"contract":c,"flow":f,"numbers":default_numbers(c)});
+    let project=compile_using("",{"units":units1,"figures":figs},lib);
+    let data=mock_snapshot(project);let app=mock_restore(data,fingerprint(data));
+    require(app["manifest"]["operations"][c["id"]]["route"]=="GET /"+name,"dev mock: wrong generated route");
+    qm_compare(app,project,[],{});
+    return bytes(bto_program(qmp_link(pool,mock_checked_entry(project))[1]));
+}
+// Rebuild the portable image from its standalone source and replay the
+// same public data through the restored payload. No external mock process
+// is executed by this in-process suite.
+fn qm_tests(root,checked) {
+    let pool=qmp_init();
+    for key in mock_modules() { qmp_part(pool,key,asset(key)); }
+    let rows={};let projects={};let samples={};let first=null;let captured={};
+    let direct=[];let total=0;let calls=0;let ticks=0;let lib=null;
+    for name in ["notes","tickets"] {
+        let paths=sample_path(root,name);let project=dk_fixture(checked,paths["source"]);lib=project["library"];
+        let cases=loadjson(paths["cases"]);let ref=loadjson(paths["reference"])[name];
+        sample_match_binaries(project,ref["artifacts"],manifest(project));
+        let linked=qmp_link(pool,mock_checked_entry(project));let src=linked[0];let blob=bytes(bto_program(linked[1]));
+        require(dk_image(src)==blob && ti_encode(ti_load(blob))==blob,"dev mock: regenerated image differs");
+        for marker in ["dev.db.json","fn compile_folder(","fn emit_operation(","fn run_project("] {
+            require(!has(src,marker) && !has(blob,marker),"dev mock: unexpected fixture or compiler code");
+        }
+        require(has(src,"fn main(args)") && has(src,"fn mock_restore(") && has(src,"Anomaly") &&
+            has(src,"Apache License") && has(src,"MIT"),"dev mock: missing executable or notice");
+        let data=mock_snapshot(project);let replay=snp_replay(project,data,cases,ref);
+        let app=replay[0];let result=replay[1];put(captured,name,replay[2]);
+        let trace=result["results"];let block=0;let commands=0;
+        for row in trace { block=block+row["fuel_used"];commands=commands+size(row["calls"]); }
+        require(commands==result["calls"] && block==result["instructions"] && result["cases"]==size(trace),
+            "dev mock: replay totals");
+        total=total+size(trace);calls=calls+commands;ticks=ticks+block;
+        put(samples,name,fingerprint(dump(trace)));
+        put(projects,name,{"operations":size(project["entries"]),"bytes":size(blob),"cases":size(trace),
+            "calls":commands,"instructions":block,"sha256":fingerprint(blob),"source_sha256":fingerprint(src)});
+        if name=="notes" {
+            direct=qm_direct(app,project,cases);qm_errors(root,app,data,blob,rows);first=blob;
+        } else {
+            let other=attempt compare_data("notes.bto",blob,first);
+            qa_refused(rows,"different project",other,"byte mismatch");
+        }
+    }
+    require(total==74 && calls==194 && ticks==835243,"dev mock: unexpected coverage");
+    let orders=qm_resource("orders",lib,pool);let animals=qm_resource("animals",lib,pool);
+    let changed=attempt compare_data("animals.bto",orders,animals);
+    qa_refused(rows,"different resource",changed,"byte mismatch");
+    require(size(rows)==23,"dev mock: refusal count");
+    return {"requests":total,"instructions":ticks,"calls":calls,"projects":projects,"cases":rows,
+        "rejections_or_limits":size(rows),"direct":direct,"traces":samples,"captures":captured,"generated":2,"native_child":false,"modules":qmp_checks()};
+}

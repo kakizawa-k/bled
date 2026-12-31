@@ -1,0 +1,91 @@
+// Report only inherited design problems. An automatic classification is
+// descriptive, it never permits auto-applying or approving a rewrite.
+fn rev_ranges(d) {
+    let main=d["bodies"]["main"];let conditions=[];let later_gate=false;
+    let gates=[];
+    for rec in reverse(main["list"]) {
+        if !rec["top"] { continue; }
+        let s=rec["step"];let op1=s["op"];
+        if op1=="gate" { later_gate=true;push(gates,s["gate"]); }
+        if later_gate && has(rec["events"],"audit") { rev_hit(d,"N03",rec["at"]); }
+        if op1=="if" {
+            for item in rec["entries"] { if item["slot"]=="cond" && item["x"][0]=="cmp" { push(conditions,item["x"]); } }
+        }
+        if op1=="in" && has(get(d["fields"],s["field"],{}),"pattern") { rev_hit(d,"N04p",rec["at"]); }
+        if op1!="body" || s["fields"]==null { continue; }
+        for f in s["fields"] {
+            let fld=get(d["fields"],"body."+f,{});
+            for key in ["min","max","min_len","max_len","enum","pattern"] {
+                if !has(fld,key) { continue; }
+                if key=="pattern" { rev_hit(d,"N04p",rec["at"]);continue; }
+                let target=["ga",["l",s["to"]],f];let op2="<";let right=["c",fld[key]];
+                if back(key,"_len") { target=["builtin","len",[target]]; }
+                if front(key,"max") { op2=">"; }
+                if key=="enum" {
+                    op2="notin";let vs=[];
+                    for v in fld[key] { push(vs,["c",v]); }
+                    right=["list",vs];
+                }
+                if !has(conditions,["cmp",op2,target,right]) { rev_hit(d,"N04",rec["at"]); }
+            }
+        }
+    }
+    return gates;
+}
+fn rev_gate_sql(g,sql) {
+    if g["kind"]=="admin_tier" { return has(sql,"bled.admin_rank(a.roles) >= "+text(g["min"])); }
+    if g["kind"]=="lv" { return has(sql,"a.clearance_lv >= "+text(g["min"])); }
+    if has(["panel","role"],g["kind"]) {
+        let roles=[];for r in sorted(g["roles"]) { push(roles,"'"+r+"'"); }
+        return has(sql,"ARRAY["+join(roles,",")+"]");
+    }
+    return true;
+}
+fn rev_keys(d,e,at) {
+    if e["rw"]!="a" && e["rw"]!="w" { return; }
+    for a in e["args"] {
+        if a["use"]!="key" || !has(a["src"],"mouth") { continue; }
+        let path=at+"/args/"+a["name"];
+        let movable=e["rw"]=="a" && a["name"]=="target_id";
+        if movable {
+            for x in d["audits"] {
+                if x[1]==e["key"] && (size(x[2])<4 || (x[2][3]!=["c",null] && x[2][3][0]!="dict")) { movable=false; }
+            }
+        }
+        if movable { rev_hit(d,"N12",path); } else { rev_hit(d,"N12x",path); }
+    }
+}
+fn rev_rules(d) {
+    let c=d["c"];let gates=rev_ranges(d);let authz=[];
+    let audited=false;let writes=false;let owned=[];
+    let tables=d["spec"]["common"]["tables"];
+    for g in c["gates"] {
+        if !has(["role","panel","admin_tier","lv"],g["kind"]) { continue; }
+        push(authz,g);
+        if !has(gates,g["key"]) { rev_hit(d,"N06b","/gates/"+g["key"]); }
+    }
+    for e in c["exprs"] {
+        if e["rw"]=="a" { audited=true; }
+        if has(d["writes"],e["key"]) && e["writes"] { writes=true; }
+        if e["rw"]=="r" && has(e["cols"],"user_id") { owned=owned+e["reads"]; }
+        let scoped=except_keys(e["reads"]+e["writes"],tables["unaudited"]+[tables["audit"]]);
+        if scoped && e["sql"] && !has(join(e["sql"]," "),"bled.tenant()") { rev_hit(d,"N08a","/exprs/"+e["key"]); }
+    }
+    if writes && !audited { rev_hit(d,"N05","/exprs"); }
+    if !d["todo"] {
+        for p in d["f"]["procs"] {
+            if !has(d["used"],p["name"]) { rev_hit(d,"N10b","proc:"+p["name"]); }
+        }
+    }
+    for e in c["exprs"] {
+        let at="/exprs/"+e["key"];let sql=join(e["sql"]," ");
+        if e["rw"]=="w" && has(sql,"bled.actor()") {
+            for g in authz { if !rev_gate_sql(g,sql) { rev_hit(d,"N13",at); } }
+        }
+        if d["ownership"] && e["rw"]=="w" && e["sql"] && intersection(e["writes"],owned) && !has(sql,"bled.ticket_user()") {
+            if has(sql,"(m.\"tenant_id\" = bled.tenant()) AND ") { rev_hit(d,"N15",at); }
+            else { rev_hit(d,"N15x",at); }
+        }
+        rev_keys(d,e,at);
+    }
+}

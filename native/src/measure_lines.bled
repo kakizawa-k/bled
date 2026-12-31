@@ -1,0 +1,136 @@
+// The JSON plan and the opt-in Bled literal share one schema and evaluator.
+// Conditions are evaluated from local data. Unknown checks cannot turn into passes.
+fn me_number(opts) {
+    let n=number(get(opts,"--seed","1"));require(n>=0 && n<100000000,"measure: seed must be 0..99999999");return n;
+}
+fn me_plan(root,custom) {
+    let plan=if custom==null { loadjson(me_target(root,"checks.json")) } else { custom["checks"] };
+    require(kind(plan)=="map" && subset(keys(plan),["version","lines"]) && plan["version"]==1,"measure: expected plan version 1");
+    let lines=plan["lines"];let names={};let started=false;
+    require(kind(lines)=="list" && size(lines)>0 && size(lines)<=1024,"measure: line count");
+    for line in lines {
+        require(kind(line)=="map","measure: line object required");
+        let name=me_label(line["name"]);me_label(line["place"]);let typ=line["check"];
+        require(!has(names,name) && name!="<empty>" && name!="run" && !front(name,"run."),"measure: duplicate or reserved name");
+        require(custom==null || name!="F1","measure: F1 is reserved for freeze checks");
+        put(names,name,true);
+        let slow=get(line,"slow",false);let needs=get(line,"require",false);
+        require(kind(slow)=="bool" && kind(needs)=="bool","measure: use booleans for slow and require");
+        if needs { require(!slow && !started,"measure: all prerequisites must be first and mandatory"); }
+        else { started=true; }
+        let allowed=words("name place check slow require");
+        require(has(words("pending sort exists equal contains absent sha256 pattern same"),typ),"measure: unknown check");
+        if typ!="pending" && typ!="sort" {
+            me_safe(line["file"]);push(allowed,"file");
+            if typ=="same" { me_safe(line["other"]);push(allowed,"other"); }
+            else if typ!="exists" {
+                let val=line["value"];push(allowed,"value");
+                require(kind(val)=="str" && size(val)<=262144 && (typ=="equal" || size(val)>0),"measure: bad value");
+                if typ=="sha256" { require(me_hash(val),"measure: expected lower-case digest"); }
+                if typ=="pattern" { rx_compile(val); }
+            }
+        }
+        require(subset(keys(line),allowed),"measure: unknown line option");
+    }
+    require(started,"measure: no checks");return lines;
+}
+fn me_sort_probe(seed) {
+    // A repeatable correctness sample, unrelated to key generation.
+    let a=[];let x=seed;let counts={};let i=0;
+    while i<96 {
+        x=(1664525*x+1013904223)&4294967295;
+        let val=(x>>8)%21;let key=text(val);
+        push(a,val);put(counts,key,get(counts,key,0)+1);i=i+1;
+    }
+    let indices=sort_order(a);let prev=-1;let before=-1;
+    if size(indices)!=size(a) { return false; }
+    for idx in indices {
+        let v=a[idx];let key=text(v);
+        if v<prev || (v==prev && idx<=before) || counts[key]<1 { return false; }
+        put(counts,key,counts[key]-1);prev=v;before=idx;
+    }
+    for k in keys(counts) { if counts[k]!=0 { return false; } }
+    return true;
+}
+fn me_dataset(root,lines) {
+    let state={"root":root,"bytes":0,"left":6000000,"cache":{},"patterns":{},"work":0};
+    for line in lines {
+        if line["check"]=="pattern" { put(state["patterns"],line["name"],rx_compile(line["value"])); }
+    }
+    return state;
+}
+fn me_data(state,name) {
+    let cache=state["cache"];
+    if !has(cache,name) {
+        let file=me_target(state["root"],name);
+        if pathpart(file,"kind")!="file" { return null; }
+        put(cache,name,me_bytes(file,state));
+    }
+    let raw=cache[name];
+    put(state,"work",state["work"]+size(raw));require(state["work"]<=134217728,"measure: work limit");
+    return raw;
+}
+fn me_line_match(rx,raw,state) {
+    if !isutf8(raw) { return false; }
+    let s=replace(replace(raw,"\r\n","\n"),"\r","\n");let first=0;
+    while first<size(s) {
+        let end=find(s,"\n",first);if end<0 { end=size(s); }
+        require(end-first<=262144,"measure: line length");
+        if rn_test(rx,slice(s,first,end),state) { return true; }first=end+1;
+    }
+    return false;
+}
+fn me_answer(line,state,seed) {
+    let op=line["check"];
+    if op=="pending" { return false; }
+    if op=="sort" { return me_sort_probe(seed); }
+    let value=me_data(state,line["file"]);if value==null { return false; }
+    if op=="exists" { return true; }
+    if op=="same" { return value==me_data(state,line["other"]); }
+    if op=="equal" { return value==line["value"]; }
+    if op=="contains" { return has(value,line["value"]); }
+    if op=="absent" { return !has(value,line["value"]); }
+    if op=="sha256" { return fingerprint(value)==line["value"]; }
+    if op=="pattern" { return me_line_match(state["patterns"][line["name"]],value,state); }
+    fail("measure: unsupported check");
+}
+fn me_active(name,only) {
+    if size(only)==0 { return true; }
+    for prefix in only { if front(name,prefix) { return true; } }
+    return false;
+}
+fn me_run(lines,state,seed,quick,only) {
+    let out=me_result(seed,quick,only);let blocked=false;let total=0;let taken=0;
+    for line in lines {
+        let name=line["name"];let place=line["place"];let need=get(line,"require",false);
+        if !need && !me_active(name,only) { continue; }
+        if !need { total=total+1; }
+        if quick && get(line,"slow",false) {
+            me_push(out,"INFO",name,"skipped",place);put(out,"skipped",out["skipped"]+1);continue;
+        }
+        if !need { taken=taken+1; }
+        if blocked { me_push(out,"FAIL",name,"precondition failed",place);continue; }
+        let ok=me_answer(line,state,seed);
+        let msg=if line["check"]=="pending" { "not implemented" } else { line["check"] };
+        me_push(out,if ok { "PASS" } else { "FAIL" },name,msg,place);
+        if need && !ok { blocked=true; }
+    }
+    require(total>0,"measure: no matching lines");
+    if taken==0 { me_push(out,"FAIL","<empty>","all selected checks were skipped","checks"); }
+    put(out,"partial",quick || size(only)>0 || out["skipped"]>0);
+    return out;
+}
+fn me_run_command(args) {
+    require(size(args)>=3,"measure run DIR [--bled [--expect TOTAL]] [--seed N] [--only PREFIX,...] [--quick] [--out NEW.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--seed":"maybe","--only":"maybe","--quick":"flag","--bled":"flag","--expect":"maybe","--out":"maybe"});
+    let root=scan_local(args[2]);let custom=mp_read(root,opts);let lines=me_plan(root,custom);
+    if custom!=null { me_mutation_plan(root,custom); }
+    let seed=me_number(opts);let only=[];
+    if has(opts,"--only") {
+        only=split(opts["--only"],",");require(size(only)<=64,"measure: selection limit");
+        for prefix in only { me_label(prefix); }
+    }
+    let out=me_run(lines,me_dataset(root,lines),seed,has(opts,"--quick"),only);
+    if custom!=null { mp_line(out,mp_fixed(root,custom,opts)); }
+    return me_out(out,opts,if out["counts"]["FAIL"]>0 { 1 } else { 0 });
+}

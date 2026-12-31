@@ -1,0 +1,75 @@
+// Installed-kit diagnostics for the decompile command. The fixture is
+// parsed as data by Bled. No input chooses a program or a destination.
+fn dce_plan() {
+    let rows=[];let contract="@/inputs/op_0000000a01.contract.json";let view="@/inputs/flow.txt";
+    let prefix=["decompile","run",view,"--contract",contract];
+    push(rows,["compiler",prefix+["--db","@/inputs/good.json"],0,"ok",200]);
+    let names=words("empty notjson list badshape other missing");
+    for opt in ["--db","--req","--contract"] {
+        for name in names {
+            let path="@/inputs/"+name+".json";let args=prefix+[opt,path];
+            if opt=="--contract" { args=["decompile","run",view,opt,path]; }
+            push(rows,["compiler",args,2,opt,name]);
+        }
+    }
+    push(rows,["compiler",["decompile","run","@/inputs/missing.txt","--contract",contract],2,"view","missing"]);
+    push(rows,["compiler",prefix+["--req","@/inputs/request.json","--db","@/inputs/good.json","--trace"],0,"trace",200]);
+    return rows;
+}
+fn dce_inputs(root) {
+    let row=rpr_fixture(root)["rows"][0];require(row[1]=="op_0000000a01","view errors: operation");
+    let flow=json(row[3],"flow");let view=pv_write(flow);
+    return {"op_0000000a01.contract.json":row[2],"op_0000000a01.flow.json":row[3],"op_0000000a01.exprno.json":row[4],
+        "flow.txt":view["source"],"empty.json":"","notjson.json":"{no","list.json":"[1]",
+        "badshape.json":dump({"x":{"status":"a"}}),"other.json":dump({"insert_note":vrn_data("1")}),
+        "request.json":dump({"method":"GET","path":"/notes"}),
+        "good.json":dump({"list_notes":vrn_data(dump([{"id":"1","title":"test"}]))})};
+}
+fn dce_line(out,err) {
+    require(out=="" && size(err)>8 && size(err)<=1048576 && front(err,"error: ") && back(err,"\n") &&
+        !has(err,"\r") && size(split(err,"\n"))==2 && !has(err," <- ") && isutf8(err),"view errors: expected one line");
+}
+fn dce_verify(path,plan,data) {
+    require(files(path)==["inputs","logs"],"view errors: unexpected directory");
+    dk_store(data,path+"/inputs",true);probe_preflight(path,plan);
+    let i=0;let checks=[];let refused=0;let reply=null;let groups={};let syntax={};
+    for row in plan {
+        let base=path+"/logs/"+text(i);let out=sv_path(base+".out",1048576);let err=sv_path(base+".err",1048576);
+        if row[2]==0 {
+            let r=json(out,"view errors: response");
+            require(size(err)==0 && r["status"]==200 && r["id"]=="op_0000000a01" && r["mock"] &&
+                !r["approved"] && r["stop"]==0 && r["db_calls"]==2 && has(r,"calls")== (row[3]=="trace") &&
+                iu_equal(json(r["body"],"view body"),{"items":[{"id":"1","title":"test"}]}),"view errors: wrong positive control");
+            if reply==null { reply=pv_except(r,["calls"]); }
+            else { require(iu_equal(reply,pv_except(r,["calls"])),"view errors: trace changed result"); }
+        } else {
+            dce_line(out,err);refused=refused+1;cx_count(groups,row[3]);
+            if row[4]=="empty" || row[4]=="notjson" {
+                let suffix=if row[4]=="empty" { "/inputs/empty.json at byte 0 expected JSON value\n" }
+                    else { "/inputs/notjson.json at byte 1 expected string\n" };
+                require(back(err,suffix) && get(syntax,row[4],err)==err,"view errors: inconsistent input location");
+                put(syntax,row[4],err);
+            }
+        }
+        push(checks,[row[3],row[4],row[2],fingerprint(out),fingerprint(err)]);i=i+1;
+    }
+    require(i==21 && refused==19 && groups=={"--req":6,"--db":6,"--contract":6,"view":1},"view errors: coverage");
+    let negative=0;
+    for item in [["",""],["","error: bad\nagain\n"],["","message\n"],["unexpected","error: bad\n"],["","error: bad"]] {
+        let test=attempt dce_line(item[0],item[1]);require(!test["ok"],"view errors: accepted bad transcript");
+        negative=negative+1;
+    }
+    return {"format":"bled.view-errors/1","actions":i,"refused":refused,"groups":groups,"checks":checks,
+        "negative_controls":negative,"positive":2,"passed":true,"python_required":false,"approved":false,
+        "external_db":false,"independently_verified":false};
+}
+fn dce_command(args) {
+    require((size(args)==5 || (size(args)==7 && args[5]=="--root")) && has(["--out","--verify"],args[3]),"dev view-errors TARGET --out NEW_DIR | --verify DIR");
+    dk_mode(args[2]);let path=scan_local(args[4]);let data=dce_inputs(scan_local(get(args,6,".")));let plan=dce_plan();
+    if args[3]=="--out" {
+        require(!exists(path),"view errors: use a new directory");mkdir(path);
+        dk_store(data,path+"/inputs",false);mkdir(path+"/logs");
+        print(dump({"prepared":true,"executed":false,"actions":size(plan)}));return 0;
+    }
+    print(dump(dce_verify(path,plan,data)));return 0;
+}

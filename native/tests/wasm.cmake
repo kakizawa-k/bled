@@ -1,0 +1,70 @@
+# Pure integer Wasm example. Validate BLX4 bytes and compare two compilers.
+want(0 "${BC}" wasm example --out floor.wasm)
+want(0 "${VM}" "${IMAGE}" wasm translate floor.wasm --out floor.blx4)
+file(SHA256 "${work}/floor.blx4" digest)
+if(NOT digest STREQUAL "06367b325971787a9278c8b50661c1e17ef4baa8d9f73675fc03404a9e45b562")
+  message(FATAL_ERROR "Unexpected BLX4 unit")
+endif()
+want(0 "${BC}" wasm verify floor.blx4)
+want(0 "${BC}" wasm lift floor.blx4 sub_floor --out floor.blib)
+want(0 "${VM}" "${IMAGE}" wasm lift floor.wasm sub_floor --out other.blib)
+want(0 "${CMAKE_COMMAND}" -E compare_files floor.blib other.blib)
+file(WRITE "${work}/cases.json" [=[[
+  {"args":[8,2],"want":[6]}, {"args":[1,5],"want":[0]}, {"args":[0,0],"want":[0]},
+  {"args":[4294967295,15],"want":[4294967280]}, {"args":[2147483648,2147483647],"want":[1]}
+]]=])
+want(0 "${BC}" wasm run floor.wasm sub_floor --cases cases.json)
+want(0 "${VM}" "${IMAGE}" wasm run floor.blx4 sub_floor --cases cases.json)
+want(0 "${BC}" lib run floor.blib wasm_entry --cases cases.json)
+want(0 "${BC}" wasm flow floor.blx4 sub_floor --out flow.json)
+want(0 "${BC}" wasm to-javascript floor.wasm sub_floor --out floor.mjs)
+want(0 "${BC}" wasm to-python floor.blx4 sub_floor --out view.txt)
+want(2 "${BC}" wasm run floor.blx4 sub_floor 1)
+require_error("wrong BLEX input count")
+want(0 "${BC}" wasm selftest)
+want(0 "${VM}" "${IMAGE}" wasm selftest)
+want(0 "${BC}" wasm compile floor.wasm sub_floor --out export.bled)
+want(0 "${BC}" build-tool export.bled --out rebuilt.bto)
+want(0 "${VM}" "${IMAGE}" wasm compile floor.blx4 sub_floor --out export.bto)
+want(0 "${CMAKE_COMMAND}" -E compare_files rebuilt.bto export.bto)
+want(0 "${VM}" export.bto 100 28)
+string(JSON y GET "${result}" values 0)
+if(NOT y EQUAL 72)
+  message(FATAL_ERROR "Wrong standalone result")
+endif()
+want(2 "${VM}" export.bto 4294967296 5)
+file(WRITE "${work}/static.json" [=[[{"declared":["bled_gpu.demo"],"granted":["bled_gpu.demo"]}]]=])
+want(1 "${BC}" wasm policy static.json)
+string(JSON reason GET "${result}" 0 code)
+if(NOT reason STREQUAL "import.ext_disabled")
+  message(FATAL_ERROR "Unexpected extension policy")
+endif()
+
+# Keep the reviewed sample intact for both front ends. Corrupt only a copy.
+configure_file("${work}/floor.blx4" "${work}/broken.blx4" COPYONLY)
+file(APPEND "${work}/broken.blx4" "x")
+want(2 "${BC}" wasm verify broken.blx4)
+require_error("unit.hash")
+want(2 "${VM}" "${IMAGE}" wasm to-bled broken.blx4 sub_floor --out rejected.bled)
+require_error("unit.hash")
+if(EXISTS "${work}/rejected.bled")
+  message(FATAL_ERROR "Invalid BLX4 produced Bled source")
+endif()
+file(SHA256 "${work}/floor.blx4" after_fault)
+if(NOT after_fault STREQUAL digest)
+  message(FATAL_ERROR "Damage test changed the reference unit")
+endif()
+
+want(0 "${BC}" wasm to-bled floor.wasm sub_floor --out selected.bled)
+want(0 "${VM}" "${IMAGE}" wasm to-bled floor.blx4 sub_floor --out mirror.bled)
+want(0 "${CMAKE_COMMAND}" -E compare_files selected.bled mirror.bled)
+want(2 "${BC}" wasm to-bled floor.wasm sub_floor --out selected.bled)
+want(2 "${BC}" wasm to-bled floor.wasm absent --out absent.bled)
+file(WRITE "${work}/selected_test.bled" [=[fn test_selection() {
+    require(sub_floor(8,2)==6 && sub_floor(3,4)==0 && sub_floor(3,3)==0,"wrong selection");
+    require(sub_floor(4294967295,15)==4294967280,"unsigned boundary");
+    let bad=attempt sub_floor(-1,0);
+    require(!bad["ok"],"invalid argument");
+}
+]=])
+want(0 "${BC}" bto test selected.bled selected_test.bled)

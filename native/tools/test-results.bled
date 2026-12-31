@@ -1,0 +1,71 @@
+// Verify the declared CTest inventory against one or more real CTest
+// logs. Test names in this project contain no whitespace. Never interpret
+// a command or open a path from any entry in the log.
+fn tr_key(s) {
+    require(size(s)>=3 && front(s,"#") && back(s,":"),"test report: expected #N:");
+    let digits=slice(s,1,size(s)-1);let n=number(digits);
+    require(n>=1 && n<=4096 && text(n)==digits,"test report: invalid CTest id");
+    return digits;
+}
+fn tr_data(file) {
+    let raw=read(file);
+    require(size(raw)>0 && size(raw)<=8388608 && isutf8(raw),"test report: expected UTF-8 log");
+    return split(raw,"\n");
+}
+fn tr_plan(file) {
+    let names={};let count=null;let seen={};
+    for line in tr_data(file) {
+        let t=words(line);
+        if size(t)>=2 && t[0]=="Test" && front(t[1],"#") {
+            require(size(t)==3,"test report: test name must be one word");
+            let key=tr_key(t[1]);
+            require(!has(names,key) && !has(seen,t[2]),"test report: duplicate test");
+            put(names,key,t[2]);put(seen,t[2],true);
+        }
+        if size(t)>=2 && t[0]=="Total" && t[1]=="Tests:" {
+            require(size(t)==3 && count==null,"test report: repeated inventory total");count=number(t[2]);
+        }
+    }
+    require(count==size(names) && count>0,"test report: missing test list");
+    let i=1;while i<=count { require(has(names,text(i)),"test report: gap in plan");i=i+1; }
+    return names;
+}
+fn tr_run(file,names,recorded) {
+    let started={};let done={};let count=null;let seconds=null;let denominator=null;
+    for line in tr_data(file) {
+        let v=words(line);let len=size(v);
+        if len<2 { continue; }
+        if v[0]=="Start" {
+            require(len==3,"test report: invalid start");
+            let k=tr_key("#"+v[1]);
+            require(!has(recorded,k) && !has(started,k) && get(names,k,null)==v[2],"test report: repeated or unknown start");
+            put(started,k,v[2]);
+        } else if v[1]=="Test" && len>=3 && front(v[2],"#") {
+            let k=tr_key(v[2]);let pos=split(v[0],"/");
+            require(size(pos)==2 && number(pos[0])==size(done)+1,"test report: result order");
+            if denominator==null { denominator=number(pos[1]); }
+            require(number(pos[1])==denominator && len>=7 && v[-3]=="Passed" && v[-1]=="sec","test report: failure or skipped");
+            require(!has(recorded,k) && get(started,k,null)==v[3],"test report: unexpected completion");
+            put(done,k,true);put(recorded,k,{"name":v[3],"seconds":v[-2]});
+        } else if v[0]=="100%" && v[1]=="tests" {
+            let terse=len==6 && slice(v,2,5)==["passed","out","of"];
+            let full=len==9 && slice(v,2,8)==["passed,","0","tests","failed","out","of"];
+            require(count==null && (terse || full),"test report: summary");
+            count=number(v[-1]);
+        } else if v[0]=="Total" && v[1]=="Test" {
+            require(len==7 && seconds==null && v[2]=="time" && v[3]=="(real)" && v[4]=="=" && v[6]=="sec","test report: total time");
+            seconds=v[5];
+        }
+    }
+    require(count!=null && count>0 && seconds!=null && count==denominator && count==size(started) && count==size(done),
+        "test report: missing or incomplete summary");
+    return {"count":count,"seconds":seconds};
+}
+fn main(args) {
+    require(size(args)>=2 && size(args)<=65,"test report: expected PLAN LOG...");
+    let names=tr_plan(args[0]);let recorded={};let shards=[];
+    for f in slice(args,1,size(args)) { push(shards,tr_run(f,names,recorded)); }
+    require(size(recorded)==size(names),"test report: incomplete inventory");
+    print(dump({"format":"bled.test-report/1","tests":size(names),"runs":shards,"passed":recorded,
+        "independently_verified":false}));return 0;
+}

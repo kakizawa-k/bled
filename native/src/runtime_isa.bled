@@ -1,0 +1,144 @@
+// Four-byte BLEX runtime records and operation classes adapted from
+// Bled runtime/rt.py::OPDEF and optab at 08be9c29. The packed records
+// are built from the Bled assembler's ISA. Record zero stays reserved.
+fn rt_table(ops) {
+    let mapping={"jmp":1,"jz":2,"jnz":2,"lget":3,"lset":3,"ld8":4,"st8":4,"ld32":5,"st32":5,
+        "req":6,"call":7,"callc":7,"resp":8,"respdb":8,"proc":9,"pcall":10,"pret":11,"lcall":12};
+    let out=buffer(4);let index1=1;
+    require(size(ops["name"])==44,"runtime: unknown instruction set");
+    while index1<44 {
+        let width=ops["width"][index1];let need=ops["need"][index1];let delta=ops["give"][index1]-need;
+        let cls=get(mapping,ops["name"][index1],0);
+        require(has([0,1,2,4],width) && delta>=-128 && delta<=127,"runtime: invalid operation record");
+        append(out,fits(1+width,1)+fits(need,1)+pack(delta,1)+fits(cls,1));
+        index1=index1+1;
+    }
+    return bytes(out);
+}
+fn rt_format(ops,table) {
+    let entries=[];let i=1;
+    while i<44 {
+        let k=i*4;let d=byte(table,k+2);
+        if d>127 { d=d-256; }
+        push(entries,{"name":ops["name"][i],"op":i,"length":byte(table,k),"need":byte(table,k+1),
+            "delta":d,"class":byte(table,k+3)});
+        i=i+1;
+    }
+    return {"format":"bled.runtime.table/1","entries":entries,"bytes":size(table),"sha256":fingerprint(table)};
+}
+fn rt_table_cli(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    require(size(opts)<=1,"runtime table: choose --out or --compare");
+    let ops=isa();let table=rt_table(ops);
+    for key in keys(opts) {
+        let path=scan_local(opts[key]);require(back(path,".bin"),"runtime table: expected .bin");
+        if key=="--out" {
+            require(!exists(path),"runtime table: output exists");write(path,table);
+        }
+        require(sv_path(path,176)==table,"runtime table: table differs");
+    }
+    print(dump(rt_format(ops,table)));return 0;
+}
+// Re-read code in byte offsets using the runtime table. Compare every
+// boundary, operand and procedure with the compiler's indexed decoder.
+fn rt_layout(p,table,ops) {
+    let buf=p["code"];let ins=p["ins"];let pc=0;let j=0;let by={};let targets={};
+    let items=[];let owner=0;let roots=[];let count={};let imports={};let calls=0;
+    for pair in p["rows"] { if pair[0]>=61440 { put(imports,text(pair[0]-61440),pair[1]); } }
+    while pc<size(buf) {
+        let op=byte(buf,pc);require(op>0 && op<44,"runtime: invalid operation");
+        let pos=op*4;let end=pc+byte(table,pos);let k=byte(table,pos+3);let arg=0;
+        require(end>pc && end<=size(buf),"runtime: truncated instruction");
+        if end>pc+1 { arg=unpack(buf,pc+1,end-pc-1); }
+        if k==9 { owner=pc; }
+        if pc==owner { push(roots,pc); }
+        if k==1 || k==2 || k==10 { put(targets,text(pc),arg); }
+        if k==7 || k==10 || k==12 { calls=calls+1; }
+        let name=ops["name"][op];put(count,name,get(count,name,0)+1);
+        let ref=ins[j];let value=if has(targets,text(pc)) { ins[ref[1]][2] } else { ref[1] };
+        require(ref[0]==op && value==arg && ref[2]==pc && ins[p["owner"][j]][2]==owner,
+            "runtime: instruction differs at byte "+text(pc));
+        let need=byte(table,pos+1);let delta=byte(table,pos+2);
+        if delta>=128 { delta=delta-256; }
+        put(by,text(pc),j);push(items,[owner,end,k,arg,need,delta]);
+        pc=end;j=j+1;
+    }
+    require(j==size(ins) && size(roots)==size(p["roots"]),"runtime: instruction count differs");
+    return {"by":by,"items":items,"roots":roots,"count":count,"imports":imports,"calls":calls};
+}
+fn rt_follow(layout,root,work,levels,pc,n) {
+    let key=text(pc);let by=layout["by"];
+    require(has(by,key) && pc>=0,"runtime: instruction boundary");
+    let record=layout["items"][by[key]];
+    require(record[0]==root && record[2]!=9,"runtime: cross-procedure edge");
+    if has(levels,key) { require(levels[key]==n,"runtime: stack merge"); }
+    else { put(levels,key,n);push(work,pc); }
+}
+// Propagate heights at byte positions in FIFO order. Resolve variable
+// arities from each local PROC or the imported procedure signature.
+fn rt_stack(p,layout,ops) {
+    let by=layout["by"];let items=layout["items"];let imports=layout["imports"];
+    let depths=check_graph(p,ops,imports);let levels={};let peaks=[];let hi=0;let visited=0;
+    for root in layout["roots"] {
+        let tag=if root==0 { 0 } else { items[by[text(root)]][3] };
+        let peak=tag&255;let work=[root];put(levels,text(root),peak);let i=0;
+        while i<size(work) {
+            let pc=work[i];i=i+1;visited=visited+1;
+            let j=by[text(pc)];let row=items[j];let cls=row[2];let arg=row[3];
+            let d=levels[text(pc)];let need=row[4];let change=row[5];
+            require(d==depths[text(j)],"runtime: inconsistent stack at byte "+text(pc));
+            if cls==10 {
+                let target=items[by[text(arg)]];
+                require(target[2]==9 && arg>root,"runtime: invalid call");
+                need=target[3]&255;change=(target[3]>>8)-need;
+            } else if cls==12 {
+                let sig=imports[text(arg)];need=sig>>8;change=(sig&255)-need;
+            }
+            let after=d+change;
+            require(d>=need && after>=0 && after<=250,"runtime: operand stack");
+            peak=big(peak,big(d,after));
+            if cls==1 || cls==2 { rt_follow(layout,root,work,levels,arg,after); }
+            if cls==11 { require(root!=0 && d==(tag>>8),"runtime: wrong return arity"); }
+            else if cls!=1 && cls!=8 { rt_follow(layout,root,work,levels,row[1],after); }
+        }
+        push(peaks,peak);hi=big(hi,peak);
+    }
+    require(visited==size(items),"runtime: unreachable instruction");
+    return {"max_depth":hi,"peaks":peaks,"checked_steps":visited};
+}
+fn rt_inspect(p,table,ops) {
+    let layout=rt_layout(p,table,ops);let row=summary(p);
+    put(row,"opcodes",layout["count"]);put(row,"calls",layout["calls"]);
+    put(row,"roots",layout["roots"]);
+    return merge(row,rt_stack(p,layout,ops));
+}
+fn rt_command(args) {
+    let mode=args[1];if mode=="table" { return rt_table_cli(args); }
+    require(size(args)>=3,"runtime inspect FILE.blex | check PROJECT [--build DIRECTORY]");
+    let spec={"--out":"maybe","--compare":"maybe"};
+    if mode=="check" { put(spec,"--build","maybe"); }
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    let ops=isa();let table=rt_table(ops);
+    let report={"format":"bled.runtime.check/1","approved":false,"executed":false,"mode":mode,
+        "table_sha256":fingerprint(table),"build_compared":false};
+    if mode=="inspect" {
+        let path=args[2];require(back(path,".blex"),"runtime: expected .blex");
+        let raw=sv_path(path,82936);let p=verify_image(raw,library());
+        put(report,"image",rt_inspect(p,table,ops));put(report,"sha256",fingerprint(raw));
+    } else {
+        let folder=st_input(args[2]);let p=compile_folder(folder);
+        if has(opts,"--build") {
+            let out=scan_local(opts["--build"]);st_check(out,st_generate(folder,p,false),true);
+            put(report,"build_compared",true);
+        }
+        let units1={};let shared=rt_inspect(p["library"]["parsed"],table,ops);
+        let total=shared["checked_steps"];
+        for entry in p["entries"] {
+            let row=rt_inspect(entry["image"],table,ops);put(units1,entry["id"],row);
+            total=total+row["checked_steps"];
+        }
+        put(report,"library",shared);put(report,"operations",units1);put(report,"instructions",total);
+        put(report,"bundle_sha256",fingerprint(p["bundle"]["binary"]));
+    }
+    sv_emit(report,opts);return 0;
+}

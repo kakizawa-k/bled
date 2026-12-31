@@ -1,0 +1,563 @@
+{
+  "collections": [
+    "posting-round",
+    "currency-total",
+    "register-field",
+    "ring-next",
+    "decode-u16",
+    "sample-quantile",
+    "grid-curvature",
+    "query-values",
+    "visible-row",
+    "checksum-fold"
+  ],
+  "targets": {
+    "abap": [
+      "predicate",
+      "n",
+      {},
+      "CHECK amount {OP} {VALUE}."
+    ],
+    "ada": [
+      "predicate",
+      "n",
+      {},
+      "function Free (Amount : Integer) return Boolean is\nbegin\n   return Amount {OP} {VALUE};\nend Free;"
+    ],
+    "alloy": [
+      "bounded-predicate",
+      "n",
+      {},
+      "pred free[amount: Int] { amount {OP} {VALUE} }"
+    ],
+    "apex": [
+      "predicate",
+      "n",
+      {},
+      "public class Fee { public static Boolean free(Integer amount) { return amount {OP} {VALUE}; } }"
+    ],
+    "arm": [
+      "add32",
+      "n",
+      {
+        "source": "w1"
+      },
+      "add w0, w1, #{VALUE}"
+    ],
+    "awk": [
+      "awk",
+      "n",
+      {
+        "fieldno": 2,
+        "printno": 1
+      },
+      "$2 {OP} {VALUE} { print $1 }"
+    ],
+    "bash": [
+      "echo-if",
+      "n",
+      {},
+      "if [[ $amount {SHELL_OP} {VALUE} ]]; then echo free; fi"
+    ],
+    "c": [
+      "predicate",
+      "n",
+      {},
+      "int free_fee(int amount) { return amount {OP} {VALUE}; }"
+    ],
+    "clojure": [
+      "predicate",
+      "n",
+      {},
+      "(defn free [amount] ({OP} amount {VALUE}))"
+    ],
+    "cmake": [
+      "variable",
+      "n",
+      {
+        "key": "WORKERS"
+      },
+      "set(WORKERS {VALUE})\n"
+    ],
+    "cobol": [
+      "rounded",
+      "digits",
+      {
+        "scale": 2
+      },
+      "01 AMOUNT PIC 9({VALUE})V9(2)."
+    ],
+    "cpp": [
+      "predicate",
+      "n",
+      {},
+      "constexpr bool free_fee(int amount) { return amount {OP} {VALUE}; }"
+    ],
+    "csharp": [
+      "predicate",
+      "n",
+      {},
+      "class Fee { bool Free(int amount) { return amount {OP} {VALUE}; } }"
+    ],
+    "css": [
+      "margin",
+      "n",
+      {
+        "class": "fee"
+      },
+      ".fee { margin: {VALUE}px; }"
+    ],
+    "cuda": [
+      "block-store",
+      "n",
+      {},
+      "__global__ void scale(int *out) { out[threadIdx.x] = {VALUE}; }"
+    ],
+    "cypher": [
+      "graph-nodes",
+      "n",
+      {},
+      "MATCH (o:Order) WHERE o.amount {OP} {VALUE} RETURN o"
+    ],
+    "dart": [
+      "predicate",
+      "n",
+      {},
+      "bool free(int amount) => amount {OP} {VALUE};"
+    ],
+    "dax": [
+      "fee",
+      "n",
+      {
+        "no": 6,
+        "yes": 0
+      },
+      "Fee = IF([Amount] {OP} {VALUE}, 0, 6)"
+    ],
+    "elixir": [
+      "predicate",
+      "n",
+      {},
+      "defmodule Fee do\n  def free(amount), do: amount {OP} {VALUE}\nend"
+    ],
+    "erlang": [
+      "predicate",
+      "n",
+      {},
+      "-module(fee).\n-export([free/1]).\nfree(Amount) -> Amount {OP} {VALUE}."
+    ],
+    "fortran": [
+      "predicate",
+      "n",
+      {},
+      "logical function free_fee(amount)\n  integer :: amount\n  free_fee = amount {OP} {VALUE}\nend function free_fee\n"
+    ],
+    "fsharp": [
+      "predicate",
+      "n",
+      {},
+      "let free amount = amount {OP} {VALUE}"
+    ],
+    "gcode": [
+      "move",
+      "n",
+      {
+        "feed": 120
+      },
+      "G1 X{VALUE} F120"
+    ],
+    "gdscript": [
+      "predicate",
+      "n",
+      {},
+      "func free_fee(amount: int) -> bool:\n\treturn amount {OP} {VALUE}\n"
+    ],
+    "glsl": [
+      "position",
+      "real",
+      {},
+      "void main() { gl_Position = vec4({VALUE}); }"
+    ],
+    "go": [
+      "predicate",
+      "n",
+      {},
+      "package fee\nfunc free(amount int) bool { return amount {OP} {VALUE} }\n"
+    ],
+    "haskell": [
+      "predicate",
+      "n",
+      {},
+      "free amount = amount {OP} {VALUE}\n"
+    ],
+    "hcl": [
+      "attribute",
+      "n",
+      {
+        "key": "workers"
+      },
+      "workers = {VALUE}\n"
+    ],
+    "hlsl": [
+      "pixel",
+      "real",
+      {},
+      "float4 main() : SV_Target { return float4({VALUE}, 0.0, 0.0, 1.0); }"
+    ],
+    "html": [
+      "cell",
+      "span",
+      {
+        "text": "Total"
+      },
+      "<table><tr><td colspan=\"{VALUE}\">Total</td></tr></table>"
+    ],
+    "java": [
+      "predicate",
+      "n",
+      {},
+      "class Fee { boolean free(int amount) { return amount {OP} {VALUE}; } }"
+    ],
+    "javascript": [
+      "predicate",
+      "n",
+      {},
+      "function free(amount) { return amount {OP} {VALUE}; }"
+    ],
+    "julia": [
+      "predicate",
+      "n",
+      {},
+      "free(amount) = amount {OP} {VALUE}"
+    ],
+    "kotlin": [
+      "predicate",
+      "n",
+      {},
+      "fun free(amount: Int): Boolean = amount {OP} {VALUE}"
+    ],
+    "ladder": [
+      "rung",
+      "contact",
+      {
+        "coil": "Motor"
+      },
+      "<LD xmlns=\"http://www.plcopen.org/xml/tc6_0201\"><leftPowerRail localId=\"1\"><position x=\"0\" y=\"0\"/><connectionPointOut formalParameter=\"OUT\"/></leftPowerRail><contact localId=\"2\"><position x=\"1\" y=\"0\"/><connectionPointIn><connection refLocalId=\"1\"/></connectionPointIn><connectionPointOut/><variable>{VALUE}</variable></contact><coil localId=\"3\"><position x=\"2\" y=\"0\"/><connectionPointIn><connection refLocalId=\"2\"/></connectionPointIn><variable>Motor</variable></coil></LD>"
+    ],
+    "latex": [
+      "counter",
+      "n",
+      {},
+      "\\setcounter{section}{{VALUE}}"
+    ],
+    "lean": [
+      "predicate",
+      "n",
+      {},
+      "def free (amount : Nat) : Prop := amount {OP} {VALUE}"
+    ],
+    "lua": [
+      "predicate",
+      "n",
+      {},
+      "function free(amount) return amount {OP} {VALUE} end"
+    ],
+    "make": [
+      "outdated",
+      "prerequisite",
+      {},
+      "build: {VALUE}\n\t@:\n"
+    ],
+    "matlab": [
+      "predicate",
+      "n",
+      {},
+      "function ok = freeFee(amount)\nok = amount {OP} {VALUE};\nend\n"
+    ],
+    "metal": [
+      "grid-store",
+      "n",
+      {},
+      "kernel void scale(device int *out, uint i [[thread_position_in_grid]]) { out[i] = {VALUE}; }"
+    ],
+    "modelica": [
+      "derivative",
+      "n",
+      {},
+      "equation der(x) = {VALUE} * x;"
+    ],
+    "nix": [
+      "attribute",
+      "n",
+      {
+        "key": "workers"
+      },
+      "{ workers = {VALUE}; }"
+    ],
+    "objc": [
+      "predicate",
+      "n",
+      {},
+      "@implementation Fee\n- (int)freeFee:(int)amount { return amount {OP} {VALUE}; }\n@end"
+    ],
+    "ocaml": [
+      "predicate",
+      "n",
+      {},
+      "let free amount = amount {OP} {VALUE}"
+    ],
+    "opencl": [
+      "store",
+      "n",
+      {},
+      "__kernel void scale(__global int *out) { out[get_global_id(0)] = {VALUE}; }"
+    ],
+    "openqasm": [
+      "quantum",
+      "n",
+      {},
+      "OPENQASM 3.0; qubit[{VALUE}] q; measure q[0];"
+    ],
+    "pascal": [
+      "predicate",
+      "n",
+      {},
+      "unit Fees;\ninterface\nimplementation\nfunction FreeFee(Amount: Integer): Boolean;\nbegin\n  Result := Amount {OP} {VALUE};\nend;\nend."
+    ],
+    "perl": [
+      "predicate",
+      "n",
+      {},
+      "my $free = $amount {OP} {VALUE};"
+    ],
+    "php": [
+      "predicate",
+      "n",
+      {},
+      "<?php function free($amount) { return $amount {OP} {VALUE}; }"
+    ],
+    "pli": [
+      "decimal-fit",
+      "digits",
+      {
+        "scale": 2
+      },
+      "dcl amount fixed decimal({VALUE},2);"
+    ],
+    "plpgsql": [
+      "subtract",
+      "n",
+      {},
+      "BEGIN RETURN amount - {VALUE}; END;"
+    ],
+    "plsql": [
+      "subtract",
+      "n",
+      {},
+      "BEGIN net := amount - {VALUE}; END;"
+    ],
+    "powerquery": [
+      "fee",
+      "n",
+      {
+        "no": 6,
+        "yes": 0
+      },
+      "if amount {OP} {VALUE} then 0 else 6"
+    ],
+    "powershell": [
+      "predicate",
+      "n",
+      {},
+      "$free = $amount {SHELL_OP} {VALUE}"
+    ],
+    "prolog": [
+      "predicate",
+      "n",
+      {},
+      "free(Amount) :- Amount {OP} {VALUE}."
+    ],
+    "python": [
+      "predicate",
+      "n",
+      {},
+      "def free(amount):\n    return amount {OP} {VALUE}\n"
+    ],
+    "r": [
+      "predicate",
+      "n",
+      {},
+      "free <- function(amount) amount {OP} {VALUE}"
+    ],
+    "riscv": [
+      "add32",
+      "n",
+      {
+        "source": "a1"
+      },
+      "addi a0, a1, {VALUE}"
+    ],
+    "rpg": [
+      "decimal-fit",
+      "digits",
+      {
+        "scale": 2
+      },
+      "dcl-s amount packed({VALUE}:2);"
+    ],
+    "ruby": [
+      "predicate",
+      "n",
+      {},
+      "def free(amount)\n  amount {OP} {VALUE}\nend"
+    ],
+    "rust": [
+      "predicate",
+      "n",
+      {},
+      "pub fn free(amount: u32) -> bool { amount {OP} {VALUE} }"
+    ],
+    "sas": [
+      "filter-rows",
+      "n",
+      {},
+      "data big; set orders; where amount {OP} {VALUE}; run;"
+    ],
+    "scala": [
+      "predicate",
+      "n",
+      {},
+      "object Fee { def free(amount: Int): Boolean = amount {OP} {VALUE} }"
+    ],
+    "sparql": [
+      "bindings",
+      "n",
+      {},
+      "SELECT ?o WHERE { ?o <urn:amount> ?a . FILTER (?a {OP} {VALUE}) }"
+    ],
+    "sql": [
+      "select",
+      "n",
+      {
+        "field": "amount",
+        "projection": "id",
+        "table": "orders"
+      },
+      "SELECT id FROM orders WHERE amount {OP} {VALUE};"
+    ],
+    "st": [
+      "predicate",
+      "n",
+      {},
+      "freeFee := amount {OP} {VALUE};"
+    ],
+    "swift": [
+      "predicate",
+      "n",
+      {},
+      "func free(_ amount: Int) -> Bool { return amount {OP} {VALUE} }"
+    ],
+    "systemverilog": [
+      "edge",
+      "wire",
+      {},
+      "module ff(input logic clk, d, alt, output logic q);\nalways_ff @(posedge clk) q <= {VALUE};\nendmodule"
+    ],
+    "tla": [
+      "predicate",
+      "n",
+      {},
+      "Free(amount) == amount {OP} {VALUE}"
+    ],
+    "tsql": [
+      "subtract",
+      "n",
+      {},
+      "SET @net = @amount - {VALUE};"
+    ],
+    "typescript": [
+      "predicate",
+      "n",
+      {},
+      "function free(amount: number): boolean { return amount {OP} {VALUE}; }"
+    ],
+    "vba": [
+      "predicate",
+      "n",
+      {},
+      "freeFee = amount {OP} {VALUE}"
+    ],
+    "verilog": [
+      "edge",
+      "wire",
+      {},
+      "module ff(input clk, input d, input alt, output reg q);\nalways @(posedge clk) q <= {VALUE};\nendmodule"
+    ],
+    "verilogams": [
+      "current",
+      "n",
+      {},
+      "analog I(p,n) <+ {VALUE} * V(p,n);"
+    ],
+    "vhdl": [
+      "edge",
+      "wire",
+      {},
+      "entity ff is port(clk, d, alt: in bit; q: out bit); end ff;\narchitecture rtl of ff is begin process(clk) begin if clk'event and clk = '1' then q <= {VALUE}; end if; end process; end rtl;"
+    ],
+    "wgsl": [
+      "invocations",
+      "n",
+      {},
+      "@compute @workgroup_size({VALUE}) fn main() {}"
+    ],
+    "wolfram": [
+      "predicate",
+      "n",
+      {},
+      "free[amount_] := amount {OP} {VALUE}"
+    ],
+    "x86": [
+      "add32",
+      "n",
+      {
+        "source": "eax"
+      },
+      "add eax, {VALUE}"
+    ],
+    "xpath": [
+      "nodes",
+      "n",
+      {
+        "child": "order",
+        "field": "amount",
+        "root": "orders"
+      },
+      "/orders/order[@amount {OP} {VALUE}]"
+    ],
+    "xquery": [
+      "nodes",
+      "n",
+      {
+        "child": "order",
+        "field": "amount",
+        "root": "orders"
+      },
+      "for $o in /orders/order where $o/@amount {OP} {VALUE} return $o"
+    ],
+    "xslt": [
+      "first-text",
+      "n",
+      {
+        "child": "order",
+        "field": "amount",
+        "root": "orders"
+      },
+      "<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\"><xsl:template match=\"/\"><xsl:value-of select=\"/orders/order[@amount {XML_OP} {VALUE}]\"/></xsl:template></xsl:stylesheet>"
+    ]
+  },
+  "vendor": {
+    "pli": " NetCents: procedure(amount) returns(fixed binary(31));\n   dcl amount fixed binary(31);\n   return (amount - ~);\n end NetCents;\n",
+    "rpg": "**free\nctl-opt nomain;\ndcl-proc NetCents export;\n  dcl-pi *n int(10);\n    amount int(10) value;\n  end-pi;\n  return amount - ~;\nend-proc;\n"
+  }
+}

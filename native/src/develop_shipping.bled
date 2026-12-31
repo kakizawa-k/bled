@@ -1,0 +1,121 @@
+// Public Bled 08be9c29 shipping inputs. The 484-byte Wasm fixture below
+// is the recorded input from the public Rust example, never an executable
+// used by the host. Only the projected pair of arithmetic functions is read.
+fn shx_module() {
+    let raw=unhex(
+        "0061736d01000000010c0260027f7f017f60017f017f030302000105030100100619037f01418080c0000b7f00418080c000"+
+        "0b7f00418080c0000b074e05066d656d6f7279020017646973636f756e7465645f7368697070696e675f66656500000c7368"+
+        "697070696e675f66656500010a5f5f646174615f656e6403010b5f5f686561705f6261736503020a2c021b00410041d80441"+
+        "00200020016b2201200120004b1b4187274b1b0b0e00410041d80420004187274b1b0b0053046e616d65000e0d7368697070"+
+        "696e672e7761736d0128020017646973636f756e7465645f7368697070696e675f666565010c7368697070696e675f666565"+
+        "071201000f5f5f737461636b5f706f696e746572003d0970726f647563657273010c70726f6365737365642d627901057275"+
+        "7374631d312e39342e31202865343038393437626620323032362d30332d3235290094010f7461726765745f666561747572"+
+        "6573082b0b62756c6b2d6d656d6f72792b0f62756c6b2d6d656d6f72792d6f70742b1663616c6c2d696e6469726563742d6f"+
+        "7665726c6f6e672b0a6d756c746976616c75652b0f6d757461626c652d676c6f62616c732b136e6f6e7472617070696e672d"+
+        "6670746f696e742b0f7265666572656e63652d74797065732b087369676e2d657874");
+    require(size(raw)==484 && fingerprint(raw)=="24882770285ce0a8d23ae641de1ca603b8f247a8b748530fefa9577bc2c45283",
+        "shipping: reference input changed");return raw;
+}
+fn shx_list(src,key,n,sha) {
+    let head="fn "+key+"() {\n    return ";let parts=split(src,head);
+    require(size(parts)==2,"shipping: missing input list "+key);
+    let stop=find(parts[1],";",0);require(stop>0,"shipping: unterminated input list");
+    let data=json(slice(parts[1],0,stop),key);
+    require(size(data)==n && fingerprint(dump(data))==sha,"shipping: list differs "+key);return data;
+}
+fn shx_inputs() {
+    let src=ox_tests();
+    let a=shx_list(src,"price_inputs",74,"0498fa0bfb5aad1aa27c21c343dc5998e574ffabb5ab811e27d1e75c1be05250");
+    let b=shx_list(src,"order_inputs",142,"bee143cbfe59740e9c7faaf13060accd83a262a4c8145af681cf777603a5643a");
+    return [a,b];
+}
+fn shx_baseline(prices,fees,receipts) {
+    require(size(prices)==74 && fingerprint(dump(prices))=="eafc2b193795fe41a1e1c45e845f0bc995c31a2c33eb39b8ebf1da8f2bb6d836",
+        "shipping: subtotal baseline");
+    require(size(fees)==142 && fingerprint(dump(fees))=="2cdd350613d857b2be0eac3b82983019fa53467ed206e607bcba624f77ddbcc7",
+        "shipping: discount baseline");
+    require(size(receipts)==142 && fingerprint(dump(receipts))=="e345298616092b2f71f61ed9b75c44431c96c181c9aa584e5f1700e1f1eafa0f",
+        "shipping: receipt baseline");return true;
+}
+fn shx_batches() {
+    let inputs=shx_inputs();let rows=[];let prices=[];let fees=[];let receipts=[];
+    for mode in [0,1] {
+        let step=if mode==0 { 32 } else { 24 };let data=inputs[mode];let i=0;
+        while i<size(data) {
+            let cmd=[if mode==0 { "--amounts" } else { "--orders" }];let out=[];
+            for item in slice(data,i,small(i+step,size(data))) {
+                if mode==0 {
+                    let fee=if item<5000 { 600 } else { 0 };
+                    push(cmd,text(item));push(out,text(fee));push(prices,fee);
+                } else {
+                    let a=item[0];let d=item[1];let charge=if a<5000+d { 600 } else { 0 };
+                    let amount=if a>=d { a-d } else { 0 };
+                    let line="fee_yen="+text(charge)+" total_yen="+text(amount+charge);
+                    push(cmd,text(a));push(cmd,text(d));push(out,line);push(fees,charge);push(receipts,line);
+                }
+            }
+            push(rows,[cmd,0,join(out,"\n")+"\n"]);i=i+step;
+        }
+    }
+    shx_baseline(prices,fees,receipts);
+    push(rows,[["5100","101"],0,"fee_yen=600 total_yen=5599\n"]);
+    push(rows,[["native","5100","100"],0,"fee_yen=0 total_yen=5000\n"]);
+    for req in [[],["-1","0"],["0","4294967296"],["0","1.2"],["--orders","1","0","-3","2"],
+            ["--amounts","1","2","five"],["--orders","1","1","1"]] {
+        push(rows,[req,2,""]);
+    }
+    require(size(rows)==18,"shipping: incomplete plan");return rows;
+}
+fn shx_project() {
+    let raw=shx_module();let meta={"globals":[],"excluded_global_exports":{},"excluded_memory_exports":[]};
+    let m=wa_check(wa_parse_module(raw,meta));let unit=wa_pack(m);let code=wb_generate(wa_open(unit),"rates");
+    let r=code["report"];let data=code["source"];let exports1={};
+    for entry in r["exports"] { put(exports1,entry["name"],entry["params"]); }
+    require(size(meta["globals"])==3 && r["unit_sha256"]==fingerprint(unit) && r["sha256"]==fingerprint(data) &&
+        r["implementations"]==2 && !r["has_main"] && !r["executed"] && !r["approved"] &&
+        exports1=={"rates_shipping_fee":1,"rates_discounted_shipping_fee":2},"shipping: public projections");
+    let config={"format":"bled.tool-project/1","sources":["rates.bled","fee.bled","receipt.bled","main.bled"],
+        "tests":["prices.bled"]};
+    let files1={"bled.json":dump(config)+"\n","src/rates.bled":data,"src/fee.bled":wb_charges(),
+        "src/receipt.bled":ox_bound_receipt(),"src/main.bled":ox_main(),"tests/prices.bled":ox_tests()};
+    let plan=tp_plan(config,files1);let tests=plan["report"];
+    require(tests["tests_passed"] && tests["executed"]==5 && tests["counts"]["passed"]==5 &&
+        size(plan["program"])==9+r["functions"] && !has(wb_charges(),"600") && !has(wb_charges(),"5000") &&
+        has(wb_charges(),"rates_shipping_fee(") && has(wb_charges(),"rates_discounted_shipping_fee("),
+        "shipping: project is not bound to both exports");
+    return {"input":raw,"unit":unit,"binding":r,"files":files1,"plan":plan};
+}
+fn shx_self() {
+    let job=shx_project();let plan=job["plan"];let batches=shx_batches();
+    let im=ti_load(bytes(bto_program(plan["program"])));let n=0;let refused=0;let evidence=[];
+    for row in batches {
+        let value=attempt tv_eval(im,row[0],{},1000000);
+        if row[1]==0 {
+            require(value["ok"],"shipping: evaluation failed");
+            let result=value["value"];
+            require(result["stdout"]==row[2] && result["stderr"]=="" && result["exit"]==0 &&
+                result["files"]=={} && result["directories"]==[],"shipping: output or side effect");
+            push(evidence,fingerprint(result["stdout"]));n=n+1;
+        } else {
+            require(!value["ok"] && has(value["error"],"BTO1 tool rejected input"),"shipping: invalid input accepted");
+            refused=refused+1;
+        }
+    }
+    require(n==11 && refused==7,"shipping: arithmetic coverage");
+    let alt=cx_shallow(job["files"]);
+    let edited=replace(alt["src/fee.bled"],"return rates_shipping_fee(check_amount(subtotal));","return 0;");
+    require(edited!=alt["src/fee.bled"],"shipping: missing control");
+    put(alt,"src/fee.bled",edited);
+    let bad=tp_plan(json(alt["bled.json"],"project"),alt);
+    require(!bad["report"]["tests_passed"] && !tpr_eval(bad,[],{},1000000)["executed_main"],
+        "shipping: modified formula passed");
+    return {"format":"bled.shipping-check/1","subtotals":74,"orders":142,"fees":142,"tests":5,"runs":n+refused,
+        "rejected":refused,"altered_fee_blocked":true,"changes":shf_changes(job),"binding":job["binding"],"output_sha256":fingerprint(dump(evidence)),
+        "passed":true,"python_required":false,"approved":false,"independently_verified":false,
+        "input_wasm_executed":false,"external_tools":false};
+}
+fn shx_command(args) {
+    if size(args)==5 { return shp_command(args); }
+    require(size(args)==3 && args[2]=="--self","dev shipping --self");
+    print(dump(shx_self()));return 0;
+}

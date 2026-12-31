@@ -1,0 +1,127 @@
+fn bs_require_hash(path,expected) {
+    let raw=read(path);require(size(raw)<=1048576 && fingerprint(raw)==expected,"unexpected study input");return raw;
+}
+fn bs_tables(tables,all1) {
+    for section in tables["functions"] {
+        if section["reason"]!=null { continue; }
+        let id=text(section["id"]);let values=section["values"];
+        require(size(values)==512 && hex(unhex(values))==values && has(["bool","u8"],section["result"]),"bad byte table");
+        put(all1,id,{"id":section["id"],"inputs":[["x","u8"]],"result":section["result"],"table":values});
+    }
+}
+fn bs_uses_slice(row) {
+    for arg in row["inputs"] { if arg[1]=="[u8]" { return true; } }
+    return false;
+}
+fn bs_study(spec,tables,root,license,rt) {
+    let all1={};let ids=[];let body={};let source={};let reasons={};let needed={};
+    bs_tables(tables,all1);
+    let prev="";let raw="";let helpers=0;
+    for c in spec["constants"] {
+        let path=root+"/"+c["file"];
+        require(pathpart(path,"kind")=="file" && fingerprint(slice(read(path),c["start"],c["end"]))==c["sha256"],"constant differs");
+    }
+    for row in spec["units"] {
+        if get(row,"helper",false) { helpers=helpers+1; } else { require(bs_uses_slice(row),"study shape"); }
+        let id=text(row["id"]);let p=row["file"];let lo=row["start"];let hi=row["end"];
+        require(!has(all1,id) && has(spec["files"],p),"study unit");
+        if prev!=p {
+            let name=root+"/"+p;require(pathpart(name,"kind")=="file","expected checkout file");
+            raw=read(name);prev=p;
+        }
+        require(0<=lo && lo<hi && hi<=size(raw),"study extent");
+        require(fingerprint(slice(raw,row["begin"],hi))==row["declaration"],"study declaration differs");
+        let part=slice(raw,lo,hi);require(fingerprint(part)==row["sha256"],"study body differs");
+        push(ids,id);put(all1,id,row);put(body,id,part);
+    }
+    for id in ids {
+        let row=all1[id];let value=attempt bs_translate(row,body[id],all1);
+        if value["ok"] { put(source,id,value["value"]); }
+        else {
+            let msg=value["error"];
+            if front(msg,"slice:") { msg="other-expression"; }
+            put(reasons,id,msg);
+        }
+    }
+    let changed=true;
+    while changed {
+        changed=false;
+        for id in ids {
+            if !has(source,id) { continue; }
+            for other in source[id]["used"] {
+                if !has(source,other) && !has(all1[other],"table") {
+                    put(reasons,id,"untranslated-call");del(source,id);changed=true;break;
+                }
+            }
+        }
+    }
+    let rows=[];let count={};let emitted=buffer(0);let calls=0;
+    append(emitted,"// Bounded byte slice trials adapted from anomalyco/blood "+spec["revision"]+".\n");
+    for line in split(license,"\n") { append(emitted,"// "+line+"\n"); }
+    append(emitted,"\n"+rt+"\n");
+    for id in ids {
+        let row=all1[id];let meta={"id":row["id"],"reason":get(reasons,id,"translated")};
+        let key=meta["reason"];
+        if get(row,"helper",false) {
+            put(meta,"helper",true);require(has(source,id),"helper was not translated");
+        } else { put(count,key,get(count,key,0)+1); }
+        if has(source,id) {
+            let output=source[id];put(meta,"fn","bx"+id);put(meta,"uses",output["used"]);
+            for other in output["used"] {
+                calls=calls+1;if has(all1[other],"table") { put(needed,other,true); }
+            }
+            append(emitted,"// "+row["file"]+"#L"+text(row["line"])+" "+row["name"]+"\n"+output["code"]+"\n");
+        }
+        push(rows,meta);
+    }
+    for id in sorted(keys(needed)) {
+        let row=all1[id];let table=row["table"];let code="";
+        if row["result"]=="bool" {
+            let raw=unhex(table);let chars=[];let i=0;
+            while i<256 {
+                let n=byte(raw,i);require(n==0 || n==1,"boolean byte table");push(chars,text(n));i=i+1;
+            }
+            code="return byte("+dump(join(chars,""))+",x)==49;";
+        } else {
+            code="let i=2*x;let z="+dump(table)+";return hex_value(byte(z,i))*16+hex_value(byte(z,i+1));";
+        }
+        append(emitted,"fn bx_t"+id+"(x) { "+code+" }\n");
+    }
+    let stats={"by_reason":count,"tables":size(needed),"calls":calls,"total":size(ids)-helpers,"translated":size(source)-helpers,"helpers":helpers,"constants":size(spec["constants"]),
+        "review":size(reasons),"size":size(emitted)};
+    require(size(emitted)<=4194304 && size(source)+size(reasons)==size(ids),"study result budget");
+    return [{"stats":stats,"decisions":rows,"revision":spec["revision"],"byte_tables":sorted(keys(needed))},bytes(emitted)];
+}
+fn bs_dispatch(index1,study) {
+    let byid={};for row in study["decisions"] { put(byid,text(row["id"]),row); }
+    let code=buffer(0);append(code,"// Bled trial dispatcher. See slices.bled and Blood-MIT.txt.\n");
+    append(code,"fn study_apply(id,x,cli) {\n");
+    for row in index1["units"] {
+        let id=text(row["id"]);let sym=byid[id];
+        if get(row,"helper",false) || !has(sym,"fn") { continue; }
+        let inputs=[];
+        for arg in row["inputs"] {
+            let expr="study_arg(x["+text(size(inputs))+"],"+dump(arg[1])+",cli)";push(inputs,expr);
+        }
+        let run=sym["fn"]+"("+join(inputs,",")+")";
+        if row["result"]=="[u8]" { run="hex("+run+")"; }
+        append(code,"    if id=="+id+" { require(size(x)=="+text(size(inputs))+",\"wrong argument count\");");
+        append(code,"return [id,"+dump(row["result"])+","+run+"]; }\n");
+    }
+    append(code,"    fail(\"unknown study id\");\n}\n");
+    require(size(code)<=262144,"dispatcher size");return bytes(code);
+}
+fn main(args) {
+    require(size(args)==6 && args[4]=="--out","bled-slices INDEX.json BYTE-TABLES.json BLOOD RUNTIME.bled --out NEW_DIR");
+    let index1=json(bs_require_hash(args[0],"67a6556198ee58d768bd4c6695f2f7e08104ba27e304e5607cb40419a66ca127"),args[0]);
+    let tables=json(bs_require_hash(args[1],"1e652fa9b5c04415d5c52a42d5e1661552da727f1b3fab99ff2e01920abe910c"),args[1]);
+    let license=replace(read(args[2]+"/LICENSE"),"\r\n","\n");
+    require(fingerprint(license)=="b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021","MIT notice");
+    let rt=replace(read(args[3]),"\r\n","\n");
+    require(fingerprint(rt)=="d69af6873ac3061510edd673144c4ba5bbd2540764edf4102980939963d9afa6","runtime source");
+    let dir1=args[5];require(!exists(dir1),"expected new directory");
+    let out=bs_study(index1,tables,args[2],license,rt);
+    let dispatch=bs_dispatch(index1,out[0]);
+    mkdir(dir1);write(dir1+"/dispatch.bled",dispatch);write(dir1+"/slices.bled",out[1]);write(dir1+"/study.json",dump(out[0])+"\n");write(dir1+"/Blood-MIT.txt",license);
+    print(dump(out[0]["stats"]));return 0;
+}

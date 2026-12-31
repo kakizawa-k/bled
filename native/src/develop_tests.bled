@@ -1,0 +1,1165 @@
+// Direct native checks. All fixtures run in memory or use read-only kit
+// inputs. Each case has its own assertion and each injected fault must fail.
+fn dk_mutate(raw,at) {
+    require(at>=0 && at<size(raw),"dev: mutation offset");
+    return slice(raw,0,at)+pack(byte(raw,at)^1,1)+slice(raw,at+1,size(raw));
+}
+// The isolated database and launcher use the original OS and value
+// modules. Check the integrated transformations without modifying those
+// modules and without any filesystem effects.
+fn zu_self() {
+    require(sy_padded_ready(),"native file read: source identity");
+    let profiles=0;let rejected=0;let plain=0;
+    for os in [0,1,2] {
+        let linux=os==2;
+        let raw=asset(if linux { "sys_linux64" } else { "sys_win64" });
+        if os==1 { raw=sy_padded_args(raw); }
+        let out=sy_padded_os(linux,raw);
+        let name=if linux { "ol_read_file" } else { "ow_read_file" };
+        require(out!=raw && find(raw,name,0)<0 && find(out,"if op==4 { return "+name+"(id,n,32); }",0)>=0 &&
+            find(out,"fn sys_open(id,n) { return "+name+"(id,n,0); }",0)>=0 &&
+            find(out,if linux { "sys_new(offset+len)" } else { "sys_new(offset+size1)" },0)>=0 &&
+            find(out,if linux { "os_span(buf,offset+pos,len-pos,1)" } else { "os_span(result,offset,size1,1)" },0)>=0 &&
+            find(out,"33554432",0)>=0 && find(out,"incomplete file read",0)>=0,"native file read: layout");
+        profiles=profiles+1;
+        for p in [0,size(raw)/2,size(raw)-1] {
+            let bad=attempt sy_padded_os(linux,dk_mutate(raw,p));
+            require(!bad["ok"] && front(bad["error"],"system:"),"native file read: altered OS accepted");
+            rejected=rejected+1;
+        }
+    }
+    let files1={};let stage=wv_inputs();let base=null;
+    for item in words("calls decimal errors files maps numbers primitives storage strings") {
+        let src=asset("word_"+item);put(files1,item,src);
+        tool_add(stage,item+".bled",src,{});
+    }
+    let before=tool_finish(stage);
+    let names=[];
+    for f in before {
+        push(names,f["name"]);
+        if f["name"]=="vf_read" { base=f; }
+    }
+    require(base!=null && base["arity"]==1 && !has(stage["names"],"vx_padded_read"),"native file read: original");
+    let k=0;let adapted=0;
+    require(vp_enable(stage,files1),"native file read: selected");
+    let program=tool_finish(stage);
+    while k<size(names) {
+        let f=program[k];require(f["name"]==names[k],"native file read: layout drift");
+        if names[k]=="vf_read" {
+            require(f["arity"]==1 && f["body"]!=base["body"] && f["slots"]>base["slots"] &&
+                !has(stage["names"],"vx_padded_read"),"native file read: body");adapted=adapted+1;
+        }
+        k=k+1;
+    }
+    for item in ordered_copy(keys(files1)) {
+        let raw=files1[item];put(files1,item,raw+" ");
+        let separate=wv_inputs();tool_add(separate,"files.bled",asset("word_files"),{});
+        require(!vp_enable(separate,files1) && !has(separate,"pair_runtime") &&
+            !has(separate["names"],"vx_padded_read"),"native file read: altered source accepted");
+        for f in separate["program"] {
+            if f["name"]=="vf_read" { require(f["body"]==base["body"],"native file read: ordinary");plain=plain+1; }
+        }
+        put(files1,item,raw);
+    }
+    return {"profiles":profiles,"rejected":rejected,"unchanged":plain,"adapted":adapted};
+}
+// Compare the emitter to an independently assembled ModRM/displacement.
+// These are byte-level checks only. No generated instruction is executed.
+fn zv_self() {
+    let frames=0;let blocked=0;let branches=0;let forms=0;let registers=0;
+    for sysv in [false,true] {
+        let s=wx_state(sysv);put(s,"high",0);
+        require(size(s["stack_forms"])==0 && hex(s["rip_lea"])=="488d05","emitter: initial state");
+        for space in [64,80] {
+            put(s,"outgoing",space);
+            for slot in [7,8,0,6,5,439] {
+                let off=space+slot*8;
+                for parts in [["488b","84","44"],["4c89","8c","4c"],["483b","bc","7c"]] {
+                    let op=parts[0]+parts[1]+"24";
+                    let expected=if off<128 { parts[0]+parts[2]+"24"+hex(pack(off,1)) }
+                        else { op+hex(pack(off,4)) };
+                    put(s,"code",buffer(0));wx_local(s,op,slot);
+                    require(hex(s["code"])==expected,"emitter: frame offset");frames=frames+1;
+                }
+            }
+        }
+        require(s["high"]==440 && size(s["stack_forms"])==3,"emitter: frame limit");
+        put(s,"outgoing",64);put(s,"high",0);put(s,"code",buffer(0));
+        for slot in [-1,440] {
+            let err=attempt wx_local(s,"488b8424",slot);
+            require(!err["ok"] && front(err["error"],"word object: frame slot limit") &&
+                s["high"]==0 && size(s["code"])==0,"emitter: cached invalid slot");blocked=blocked+1;
+        }
+        wx_local(s,"480faf8424",8);
+        require(hex(s["code"])=="480faf842480000000" && size(s["stack_forms"])==3,"emitter: long opcode");
+        for op in ["480faf8424","488b8420","488b4424","488b8420","0","xxxx"] {
+            let err=attempt wx_local(s,op,0);
+            let prefix=if op=="0" { "odd hexadecimal" } else { if op=="xxxx" { "invalid hexadecimal" }
+                else { "word object: unexpected stack addressing" } };
+            require(!err["ok"] && front(err["error"],prefix) && size(s["code"])==9,"emitter: invalid form");
+            blocked=blocked+1;
+        }
+        let i=0;
+        while i<40 {
+            let op=hex(pack(i,1))+"8b8424";put(s,"code",buffer(0));
+            wx_local(s,op,7);wx_local(s,op,8);
+            require(hex(s["code"])==hex(pack(i,1))+"8b442478"+op+"80000000","emitter: full cache");
+            i=i+1;forms=forms+1;
+        }
+        require(size(s["stack_forms"])==32,"emitter: bounded table");
+        for op in ["e8","e9","0f84","0f85","E8"] {
+            let data=buffer(0);append(data,pack(144,1));
+            let at=wx_branch(data,op);
+            require(at==1+size(op)/2 && bytes(data)==pack(144,1)+unhex(op)+zeros(4),"emitter: branch");
+            branches=branches+1;
+        }
+        let expected=if sysv { ["4889c7","4889c6","4889c2","4889c1","4989c0","4989c1"] }
+            else { ["4889c1","4889c2","4989c0","4989c1"] };
+        require(size(expected)==size(s["wf_move"]),"emitter: argument count");
+        let j=0;for move in expected {
+            require(hex(s["wf_move"][j])==move,"emitter: argument register");j=j+1;registers=registers+1;
+        }
+    }
+    let classes=gr_classes();let kinds=sqa_kinds();let ops=ti_op_names();let modes=rk_modes();
+    require(size(classes)==26 && classes[0]=="NAME" && classes[25]=="RECIPE" &&
+        size(kinds)==7 && kinds[3]=="fee" && size(ops)==20 && ops[19]=="attempt" &&
+        size(modes)==7 && modes[6]=="outdated","emitter: fixed vocabulary");
+    require(pv_keyword("True") && !pv_keyword("true") && !cbi_name("end-if") && cbi_name("end-fee") &&
+        size(sqa_dest("fee"))==20 && size(sqa_dest("current"))==17 &&
+        size(rk_targets("filter-rows"))==10 && size(rk_targets("select"))==8,"emitter: independent lists");
+    return {"frames":frames,"blocked":blocked,"branches":branches,"forms":forms,"registers":registers};
+}
+// Exercise a local call returning one word, with a nested library call
+// returning two words. The caller returns no words to another frame.
+fn vm_frame_self() {
+    let image1={"region":32,"data":"","L":0,"stmts":{},
+        "ins":[[6,101],[11,0],[6,0],[6,7],[6,5],[41,13],[10,0],[12,0],[29,0],
+            [6,200],[6,0],[6,4],[4,0],[40,258],[10,0],[12,0],[6,111],[11,0],[43,0],[13,0],[42,0]]};
+    let lib={"data":"","roots":[0,0],"ins":[[40,514],[10,0],[12,0],[9,0],[42,0]]};
+    let want=vm_run(image1,lib,{},{},26,true);
+    require(want=={"fuel_used":26,"calls":[],"stop":0,"status":200,"body":pack(99,4)},"VM: nested words");
+    let split_at=0;let frames=0;
+    while split_at<=26 {
+        let cursor={};
+        let part=vm_advance(image1,lib,{},{},split_at,true,cursor);
+        require(part["fuel_used"]==split_at && size(part["calls"])==0,"VM: prefix");
+        if split_at<26 {
+            require(part["stop"]==101 && has(cursor,"state"),"VM: missing continuation");
+            let state=cursor["state"];let depth=size(state["frames"]);
+            if split_at==6 || split_at==12 || split_at==17 || split_at==19 {
+                if split_at==6 {
+                    require(depth==1 && !state["shared"] && state["ip"]==13 && state["stack"]==[7,5] &&
+                        state["locals"][0]==0 && state["outputs"]==1,"VM: local entry");
+                } else if split_at==12 {
+                    require(depth==2 && state["shared"] && state["ip"]==0 && state["stack"]==[7,5] &&
+                        state["locals"][0]==0 && state["outputs"]==2,"VM: library entry");
+                } else if split_at==17 {
+                    require(depth==1 && !state["shared"] && state["ip"]==19 && state["stack"]==[5,7] &&
+                        state["locals"][0]==111 && state["outputs"]==1,"VM: library return");
+                } else {
+                    require(depth==0 && !state["shared"] && state["ip"]==6 && state["stack"]==[0,4294967294] &&
+                        state["locals"][0]==101 && state["outputs"]==0,"VM: local return");
+                }
+                frames=frames+1;
+            }
+            let last=vm_advance(image1,lib,{},{},26-split_at,true,cursor);
+            put(last,"fuel_used",last["fuel_used"]+split_at);
+            require(last==want && !has(cursor,"state"),"VM: resumed result");
+        } else { require(part==want && !has(cursor,"state"),"VM: final result"); }
+        split_at=split_at+1;
+    }
+    let faults=0;
+    for op in [15,16] {
+        put(image1,"ins",[[6,19],[6,0],[op,0]]);let cursor={};
+        let r=vm_advance(image1,lib,{},{},3,true,cursor);
+        require(r["stop"]==106 && r["fuel_used"]==3 && !has(cursor,"state"),"VM: zero divisor");
+        faults=faults+1;
+    }
+    put(image1,"ins",[[1,0]]);let cursor={};
+    let limit=vm_advance(image1,lib,{},{},257,true,cursor);
+    require(limit["stop"]==101 && limit["fuel_used"]==257 && cursor["state"]["ip"]==0,"VM: jump budget");
+    return {"cuts":split_at,"frames":frames,"faults":faults};
+}
+fn dk_image(src) {
+    let stage=tool_inputs(null);
+    tool_add(stage,"probe.bled",src,null);return bytes(bto_program(tool_finish(stage)));
+}
+// Exercise the resource paths used by the running compiler and those
+// used to build its successor. Synthetic optional data must have no effect.
+fn dks_captures() {
+    let source={"src/embedded.bled":"embed assets;","src/other.bled":"a\0b"};
+    let before=cx_shallow(source);let count=0;
+    require(dk_same_inputs(before,{"src/other.bled":"a\0b","src/embedded.bled":"embed assets;"}),"materials: order");
+    for change in ["missing","extra","name","profile","nul","last","type","short","long"] {
+        let other=cx_shallow(source);let k="src/other.bled";
+        if change=="missing" || change=="name" { del(other,k); }
+        if change=="name" || change=="extra" { put(other,"src/added.bled",source[k]); }
+        if change=="profile" { put(other,"src/embedded.bled","embed bled;"); }
+        if change=="nul" { put(other,k,"aXb"); }
+        if change=="last" { put(other,k,"a\0c"); }
+        if change=="type" { put(other,k,3); }
+        if change=="short" { put(other,k,"a\0"); }
+        if change=="long" { put(other,k,source[k]+"\0"); }
+        let test=attempt dk_same_inputs(before,other);
+        require(!test["ok"] && front(test["error"],"dev: changed source"),"materials: accepted "+change);
+        count=count+1;
+    }
+    require(count==9 && dk_same_inputs(before,source),"materials: comparison mutated inputs");return count;
+}
+fn dks_materials() {
+    let bled=resource_current();let mapping=resource_paths();let src={};let ids={};let omitted=[];
+    let adapters={};let count=0;
+    for k in sorted(keys(mapping)) {
+        let path=mapping[k];let item=attempt packaged_text(k);
+        if resource_adapter(k) {
+            put(adapters,path,"ignored adapter "+k);
+            if bled {
+                require(!item["ok"] && front(item["error"],"C/C++ output requires the adapter-enabled compiler"),
+                    "materials: unexpected optional template "+path);push(omitted,path);continue;
+            }
+        }
+        require(item["ok"] && size(item["value"])>0,"materials: missing input "+path);
+        let value=item["value"];put(ids,k,fingerprint(value));count=count+1;
+        if !resource_adapter(k) { put(src,path,value); }
+    }
+    require(count==resource_count(bled) && size(adapters)==7 && size(omitted)==if bled { 7 } else { 0 },
+        "materials: incorrect adapter coverage");
+    let baseline=resource_fn(src,true);let changed=cx_shallow(src);
+    for path in sorted(keys(adapters)) { put(changed,path,adapters[path]); }
+    require(iu_equal(baseline,resource_fn(changed,true)),"materials: adapter input leaked into Bled-only compiler");
+    let n=0;
+    for k in ["sys_win64","sys_linux64","word_calls","flow","rt_run","bled_license","blood_mit"] {
+        let bad=pv_except(changed,[mapping[k]]);
+        let check=attempt resource_fn(bad,true);
+        require(!check["ok"] && front(check["error"],"resource missing from core kit "+k),
+            "materials: inherited "+k);n=n+1;
+    }
+    let doc={"src/embedded.bled":"// test\nembed assets;\n"};
+    let info={"source_bytes":size(doc["src/embedded.bled"]),"inherited_templates":sorted(keys(adapters))};
+    let origin=[doc,info];let saved=dump(origin);let draft1=ed_profile(origin,true);
+    require(dump(origin)==saved && draft1[1]["bled_only"] &&
+        draft1[0]["src/embedded.bled"]=="// test\nembed bled;\n","materials: bootstrap isolation");
+    require(ed_profile(draft1,true)==draft1 && dump(origin)==saved,"materials: bootstrap second pass");
+    require(ed_profile(origin,false)==origin && dump(origin)==saved,"materials: bootstrap legacy mode");
+    let draft=dk_only([doc,info]);let first=dump(draft);
+    require(dump(draft1)==first,"materials: different bootstrap sources");
+    require(dump(dk_only(draft))==first && info["bled_only"] && info["inherited_templates"]==[] &&
+        info["source_bytes"]==size(doc["src/embedded.bled"]),"materials: repeat conversion");
+    for source in ["// embed assets;\nembed assets;\n","embed unknown;","embed asset;","embed   assets;",
+        "// embed assets;\nembed  assets;\n"] {
+        let bad=attempt dk_only([{"src/embedded.bled":source},clone(info)]);
+        require(!bad["ok"],"materials: ambiguous declaration");n=n+1;
+    }
+    return {"bled_only":bled,"embedded":count,"adapters":if bled { 0 } else { 7 },"omitted":omitted,
+        "sha256":fingerprint(dump(ids)),"adapter_controls":size(adapters),"bootstrap_controls":4,"refused":n,"input_refusals":dks_captures()};
+}
+// Repeated string keys, builtin name collisions, and owned results on
+// the direct operand stack must behave the same in the Bled bytecode VM.
+fn wxk_shared(row) { return row["value"]; }
+fn wxk_raise(row) { fail(row["value"]); }
+fn wxk_test() {
+    let table=primitives();let keys1=["put","size","keys","del","get","primitives","read","push","text","pack",""];
+    push(keys1,"a\0b");push(keys1,"\0");push(keys1,"日本語");
+    let rows={};let count=0;
+    for key in keys1 {
+        let made=slice("_"+key,1,size(key)+1);
+        put(rows,made,[key,count]);count=count+1;
+        require(rows[key]==[made,count-1],"values: inserted key");
+    }
+    let n=0;while n<96 { put(rows,"entry"+text(n),[text(n),n]);n=n+1; }
+    let lookups=0;let index=0;
+    for key in keys1 {
+        let data=rows[key];let next=sliceat(key+"_",0,size(key));
+        require(next==key && data[0]==next && data[1]==index && get(rows,next,[])==data,"values: key resize");
+        require(del(rows,next) && !has(rows,key) && !del(rows,key),"values: key removal");
+        put(rows,key,data);put(rows,next,data);
+        require(rows[next]==[key,index] && size(rows)==110,"values: key replacement");
+        index=index+1;lookups=lookups+1;
+    }
+    require(table["size"]==1 && table["put"]==3 && table["primitives"]==0 && primitives()==table,
+        "values: named primitive bindings");
+    let shared=wxk_shared({"value":rows["size"]});push(shared,9);
+    require(shared==["size",1,9] && rows["size"]==shared && size({})==0 && size([])==0,"values: result lifetime");
+    let failure=attempt wxk_raise({"value":"owned reason"});
+    let success=attempt wxk_shared({"value":["result",1]});
+    require(!failure["ok"] && has(failure["error"],"owned reason") && success["ok"] && success["value"]==["result",1],
+        "values: pending error recovery");
+    return {"keys":lookups,"members":size(rows),"aliases":1,"recovered":true,"named_primitives":3};
+}
+// Self-contained BTO1 verification vectors. The loop below is checked
+// structurally only. Neither its code nor any negative input is executed.
+fn btv_load(seq) {
+    let code=buffer(0);
+    for item in seq { append(code,pack(item[0],1)+pack(item[1],4)); }
+    let fn1={"symbol":3,"argc":1,"locals":1,"size":size(seq),"code":bytes(code)};
+    return ti_load(ti_encode({"pool":[null,false,true,"main"],"functions":[fn1],"entry":0}));
+}
+fn btv_vectors() {
+    let p=[0,2];let q=[11,0];let load1=[1,0];let drop=[3,0];
+    let good=[
+        [[p,q],2,1],[[p,q,drop],2,1],[[[12,0]],1,0],
+        [[p,[13,4],p,[12,5],load1,q],6,1],
+        [[p,[14,3],p,q],4,1],[[load1,[15,3],p,q],4,1],
+        [[p,p,[4,2],q],4,2],[[p,drop,p,q],4,1],
+        [[p,[13,0],p,q],4,1],[[p,[9,0],q],3,1]];
+    for sample in good {
+        let im=btv_load(sample[0]);let f=im["functions"][0];
+        require(f["live"]==sample[1] && f["stack"]==sample[2] && ti_link(im)==ti_encode(im),
+            "compiler: BTO1 stack or identity link");
+    }
+    let bad=[
+        [[q],"operand stack underflow"],[[p],"falls off function"],
+        [[p,p,q],"return stack"],[[p,[13,3],p,q],"conflicting stack depths"],
+        [[p,[14,2],q],"conflicting stack depths"],[[p,[15,2],q],"conflicting stack depths"],
+        [[p,[12,0]],"conflicting stack depths"],[[p,[12,2]],"branch target"],
+        [[p,q,[20,0]],"unknown opcode"],[[p,q,[1,1]],"local index"],
+        [[p,q,[3,1]],"reserved operand"],[[p,q,[9,1]],"function index"],
+        [[p,q,[0,4]],"constant index"],[[p,q,[5,1]],"collection size"]];
+    for row in bad {
+        let trial=attempt btv_load(row[0]);
+        require(!trial["ok"] && has(trial["error"],row[1]),"compiler: BTO1 refusal "+row[1]);
+    }
+    let heights=buffer(2);
+    require(ti_visit(heights,1,0,8192) && !ti_visit(heights,1,0,8192),"compiler: BTO1 stack maximum");
+    let limit=attempt ti_visit(heights,1,0,8193);
+    require(!limit["ok"] && has(limit["error"],"operand stack limit"),"compiler: BTO1 maximum ignored");
+    return {"accepted":size(good),"refused":size(bad)+1,"maximum":8192};
+}
+// Exercise raw byte positions (including NUL, UTF-8 and partial sequences).
+fn cmp_at(expected,actual,offset) {
+    let bad=attempt compare_data("fixture",expected,actual);
+    let msg="byte mismatch in fixture offset="+text(offset)+" expected size="+text(size(expected))+" actual="+text(size(actual));
+    require(!bad["ok"] && bad["error"]==msg,"compiler: byte comparison diagnostic");
+}
+fn cmp_vectors() {
+    let raw="日本語\0X";
+    while size(raw)<40000 { raw=raw+raw; }
+    compare_data("fixture","","");compare_data("fixture",raw,sliceat(raw,0,size(raw)));
+    let indexes=[0,1,2,3,9,10,15,255,1023,4095,4096,4097,8191,8192,8193,16383,16384,16385,32767,32768,32769,size(raw)-1];
+    for i in indexes {
+        let mutated=dk_mutate(raw,i);
+        cmp_at(raw,mutated,i);
+        if i+1<size(raw) { cmp_at(dk_mutate(raw,size(raw)-1),mutated,i); }
+    }
+    let lengths=[0,1,3,4096,16383,16384,32768,size(raw)-1];
+    for p in lengths {
+        let shorter=sliceat(raw,0,p);
+        cmp_at(raw,shorter,p);cmp_at(shorter,raw,p);
+    }
+    return {"matches":2,"first":size(indexes)*2-1,"lengths":size(lengths)*2};
+}
+// The lexer consumes byte spans. Check every ASCII byte against
+// the character predicates, including stop bytes in comments and
+// strings. Byte offsets refer to the original buffer even after CRLF.
+fn tks_spans() {
+    let i=0;let names=0;let quoted=0;let controls=0;
+    while i<128 {
+        let c=pack(i,1);let text1="A"+c+"9";let lead="//"+c+"\r\n \t";
+        let spans=[];let s=tool_tokens("f",lead+"x",spans);
+        let row=if i==10 || i==13 {3}else{2};
+        require(s["tokens"]==["x"] && spans==[size(lead)] && s["lines"]==[row,row],"tokens: comment");
+        if az(i) || digit(i) {
+            let first=if digit(i) { [c,"a"] }else{ [c+"a"] };
+            require(tokenize("f",text1)["tokens"]==[text1] && tokenize("f",c+"a")["tokens"]==first,
+                "tokens: word start or continuation");
+            names=names+1;
+        }
+        if i!=34 && i!=92 {
+            let r=attempt tokenize("f","\""+c+"\"");
+            if i<32 {
+                require(!r["ok"] && has(r["error"],"control byte"),"tokens: control");controls=controls+1;
+            }else{
+                require(r["ok"] && r["value"]["tokens"]==["\""+c],"tokens: quoted");quoted=quoted+1;
+            }
+        }
+        i=i+1;
+    }
+    let comments=i;let name="a";let index="args";let sum="0";i=0;
+    while i<95 { name=name+"Z9";index=index+"[0]";sum=sum+"+1";i=i+1; }
+    let bad=attempt tokenize("f",name+"a");
+    require(tokenize("f",name)["tokens"]==[name] && !bad["ok"] && has(bad["error"],"too long"),
+        "tokens: identifier length");
+    for pair in [[sum,"+2"],[index,"[1]"]] {
+        let lead="fn main(args) { return "+pair[0];let good=ti_load(dk_image(lead+"; }"));
+        let over=attempt dk_image(lead+pair[1]+"; }");
+        require(good["instructions"]>180 && !over["ok"] && has(over["error"],"too many"),
+            "tokens: expression limit");
+    }
+    let body="fn main(args) { let m=[4,7]; if false { return; } return m[1]+2*5-9/3; }";
+    require(tv_eval(ti_load(dk_image(body)),[],{},100)["exit"]==14,"tokens: precedence");
+    return {"comments":comments,"names":names,"quoted":quoted,"controls":controls,"bounds":6,"precedence":true};
+}
+fn tks_checks() {
+    let base="12345678";while size(base)<4096 { base=base+base; }
+    let exact=sliceat(base,0,3499);let bom=chr(65279);
+    let cases=[["",""],["日本語","日本語"],["a\\0b","a\0b"],["\\\\\\\"","\\\""],
+        ["\\n\\t\\r","\n\t\r"],["ab\\n日\\0Z","ab\n日\0Z"],[exact,exact],
+        [sliceat(exact,0,3498)+"\\t",sliceat(exact,0,3498)+"\t"]];
+    for pair in cases {
+        let head=bom+"// comment\r\n";let raw="\""+pair[0]+"\"";
+        let span=[];let s=tool_tokens("f",head+raw+"\r"+"name",span);
+        require(span==[size(head),size(head)+size(raw)+1] && s["lines"]==[2,3,3] &&
+            s["tokens"]==["\""+pair[1],"name"],"compiler: literal bytes or location changed");
+        require(!eat(s,"other") && s["i"]==0 && eat(s,"\""+pair[1]) &&
+            ident(s)=="name" && peek(s)=="" && !eat(s,"other") && s["i"]==2,"compiler: token cursor");
+    }
+    let over=exact+"!";
+    let errors=[["\"a\\","invalid escape"],["\"a\\q\"","invalid escape"],["\"","unterminated string"],
+        ["\"x\0\"","control byte"],["\"字\n\"","control byte"],["\"a\t\"","control byte"],
+        ["\""+over+"\"","3499 bytes"],["\""+exact+"\\n\"","3499 bytes"],
+        ["\""+over+"\\x\"","invalid escape"],["\""+over,"unterminated string"]];
+    for pair in errors {
+        let r=attempt tool_tokens("f","\r\n"+pair[0],null);
+        require(!r["ok"] && has(r["error"],pair[1]),"compiler: literal error");
+    }
+    let empty=tool_tokens("f","",null);let e=attempt eat(empty,"");
+    require(!e["ok"] && has(e["error"],"unexpected end of input") && empty["i"]==0,
+        "compiler: end cursor");
+    return {"matched":size(cases),"refused":size(errors)+1};
+}
+// Probe every byte position in and around a word. Include embedded NULs,
+// truncated characters and valid sequences that span a word boundary.
+fn htv_text() {
+    let good=0;let bad=0;let p=0;
+    let valid=[0,1,127,128,2047,2048,55295,57344,65535,65536,1114111];
+    let broken=["80","c0af","c1bf","c2","e08080","eda080","efbf","f0808080","f4908080","f5808080","ff","e28220"];
+    while p<24 {
+        let prefix=slice("abcdefghijklmnopqrstuvwx",0,p);
+        for point in valid {
+            let s=prefix+chr(point)+zeros(31-p);
+            require(isutf8(s) && chars(s)==32 && utf8(s)==s,"values: UTF-8 boundary");good=good+1;
+        }
+        for item in broken {
+            let z=prefix+unhex(item);
+            require(!isutf8(z) && !isutf8(z+zeros(17)),"values: invalid UTF-8 accepted");bad=bad+2;
+        }
+        p=p+1;
+    }
+    require(chars(zeros(0))==0 && chars(zeros(8193))==8193 && chars(zeros(65536))==65536,
+        "values: long ASCII string");
+    return {"valid":good,"invalid":bad,"lengths":3};
+}
+fn htv_owners() {
+    let m={};let shared=["seed"];let i=0;
+    // Lengths inside and outside the primitive range. A literal and an
+    // independently allocated byte string must name the very same key.
+    for key in ["","a","kind","size","new","directory_entries","directory_entries_","very_long_key_that_is_not_a_host_function"] {
+        let other=bytes(buffer(0))+key;
+        put(m,key,[shared,i]);let found=m[other];
+        put(m,other,null);require(found[0]==shared && found[1]==i,"values: slot ownership");
+        push(found[0],key);i=i+1;
+    }
+    require(size(shared)==9 && size(m)==8,"values: retained aliases");
+    let holder={};let n=0;let tag1=0;
+    while n<256 {
+        put(holder,text(n),[shared,n]);let kept=holder[text(n)];
+        put(holder,text(n),if n%2 { n } else { false });
+        tag1=tag1+kept[1];n=n+1;
+    }
+    require(tag1==32640 && size(holder)==256,"values: replacing owners");
+    return {"keys":i,"updates":n,"distinct":size(holder)};
+}
+fn sip_test() {
+    let lo= -2305843009213693952;let hi=2305843009213693951;
+    let xs=[lo-1,lo,lo+1,-129,-2,-1,0,1,2,129,hi-1,hi,hi+1];
+    let order="=<<<<<<<<<<<<>=<<<<<<<<<<<>>=<<<<<<<<<<>>>=<<<<<<<<<>>>>=<<<<<<<<>>>>>=<<<<<<<>>>>>>=<<<<<<>>>>>>>=<<<<<>>>>>>>>=<<<<>>>>>>>>>=<<<>>>>>>>>>>=<<>>>>>>>>>>>=<>>>>>>>>>>>>=";let n=0;
+    for a in xs {
+        for b in xs {
+            let expected=order[n];
+            require((a==b)==(expected=="=") && (a!=b)==(expected!="=") && (a<b)==(expected=="<") &&
+                (a>b)==(expected==">") && (a<=b)==(expected!=">") && (a>=b)==(expected!="<"),"values: signed order");
+            n=n+1;
+        }
+    }
+    require(hi+1==2305843009213693952 && lo-1== -2305843009213693953 &&
+        lo+lo== -4611686018427387904 && hi-lo==4611686018427387903 &&
+        lo*3== -6917529027641081856 && lo/2== -1152921504606846976 &&
+        hi%8==7 && (hi&3)==3 && (lo|7)== -2305843009213693945 &&
+        (hi^3)==2305843009213693948 && (1<<61)==2305843009213693952 &&
+        (hi>>60)==1,"values: arithmetic across immediate limit");
+    let shared=["ok",lo];let root={"key":shared};let alias=[root,root];
+    let held=alias[1]["key"];put(root,"key",[]);put(shared,0,"again");
+    require(held==["again",lo] && alias[0]=={"key":[]} && ["left"]+["right"]==["left","right"] &&
+        ("a"+"b")[-1]=="b" && true!=1 && 0!=false,"values: mixed operands or lost result");
+    return {"pairs":n,"arithmetic":12,"owners":true};
+}
+fn dk_signed() {
+    let lo=number("-9223372036854775808");let valid=0;let invalid=0;let dynamic=0;
+    let before="fn main(args) { return ";let after="; }";
+    for row in [["-9223372036854775808",lo,0],["- 9223372036854775808",lo,0],
+        ["-0009223372036854775808",lo,0],["(-9223372036854775808)",lo,0],
+        ["-9223372036854775807",lo+1,1],["9223372036854775807",9223372036854775807,0],
+        ["-7",-7,1],["-0000000000000000007",-7,1],["-0",0,1]] {
+        let raw=dk_image(before+row[0]+after);let a=ti_load(raw);let b=ti_load(ti_link(a));
+        require(ti_encode(a)==raw && a["hist"][8]==row[2] && b["hist"][8]==row[2],"signed: representation");
+        let res=tv_eval(a,[],{},200);let steps=res["steps"];
+        require(res["exit"]==row[1] && tv_eval(b,[],{},steps)["exit"]==row[1],"signed: result");
+        let short=attempt tv_eval(b,[],{},steps-1);
+        require(!short["ok"],"signed: insufficient fuel");valid=valid+1;
+    }
+    for expr in ["9223372036854775808","-9223372036854775809","0009223372036854775808",
+        "0-9223372036854775808","-(9223372036854775808)","-9223372036854775808[0]"] {
+        let r=attempt dk_image(before+expr+after);
+        require(!r["ok"] && has(r["error"],"bad integer"),"signed: invalid magnitude "+expr);
+        invalid=invalid+1;
+    }
+    for expr in ["--9223372036854775808","-9223372036854775808 / -1","-9223372036854775808 - 1"] {
+        // A selected arithmetic overflow ends the native process.
+        // Keep the arithmetic instruction and exercise the other arm.
+        let image=ti_load(dk_image(before+"if false { "+expr+" } else { 31 }"+after));
+        require(image["hist"][7]+image["hist"][8]>=1 && tv_eval(image,[],{},200)["exit"]==31,
+            "signed: deferred arithmetic "+expr);dynamic=dynamic+1;
+    }
+    let prefix="";let suffix="";let i=0;
+    while i<78 { prefix=prefix+"(";suffix=suffix+")";i=i+1; }
+    let expr=prefix+"-9223372036854775808"+suffix;
+    let at=ti_load(dk_image(before+expr+after));
+    require(tv_eval(at,[],{},200)["exit"]==lo,"signed: depth boundary");
+    let deep=attempt dk_image(before+"("+expr+")"+after);
+    require(!deep["ok"] && has(deep["error"],"expression too deep"),"signed: depth limit");
+    return {"valid":valid,"invalid":invalid,"deferred":dynamic,"depth":2};
+}
+// Exercise both users of the bytecode verifier. The compact traversal
+// must reject the same depth conflict even without a retained depth map.
+fn dk_bytecode() {
+    let ops=isa();let width=ops["width"];let short=0;let op=1;
+    while op<size(width) {
+        let i=0;
+        while i<width[op] {
+            let cut=attempt decode_stream(pack(op,1)+zeros(i),65536,ops,{},{});
+            require(!cut["ok"] && front(cut["error"],"byte range"),"dev: missing operand accepted");
+            short=short+1;i=i+1;
+        }
+        op=op+1;
+    }
+    let response=encode([[6,200],[6,0],[6,0],[4,0]],ops);let checked=0;
+    for pos in [0,1,2,3,4,5,6,7,8,9,65535] {
+        let raw=unhex("060100000001")+pack(pos,2)+response;
+        let result=attempt decode_stream(raw,65536,ops,{},{});
+        if pos==0 || pos==5 || pos==8 { require(result["ok"],"dev: boundary rejected"); }
+        else { require(!result["ok"] && front(result["error"],"BLEX instruction boundary"),"dev: operand accepted"); }
+        checked=checked+1;
+    }
+    let diamond=encode([[10,0],[2,3],[10,1],[6,200],[6,0],[6,0],[4,0]],ops);
+    let parsed=decode_stream(diamond,65536,ops,{},{});
+    let rejected=0;
+    for record in [null,{}] {
+        let res=attempt bx_visit_graph(parsed,ops,{},record);
+        require(!res["ok"] && front(res["error"],"BLEX conflicting stack depths"),"dev: conflicting stack");
+        rejected=rejected+1;
+    }
+    let normal=decode_stream(response,65536,ops,{},{});
+    require(check_graph(normal,ops,{})=={"0":0,"1":1,"2":2,"3":3},"dev: stack depths");
+    bx_visit_graph(normal,ops,{},null);
+    return {"short":short,"targets":checked,"conflicts":rejected};
+}
+// Check both word calling conventions. No instruction outside the
+// embedded, source-matched runtime can use either shortcut.
+fn wg_self() {
+    let ticks=0;let messages=0;let disabled=0;let changed=0;let bad_refs=0;let branches=0;
+    for sysv in [false,true] {
+        let s=wx_state(sysv);wx_open(s,"test",1);
+        let predicate=["op","<",["var",0],["value",0]];
+        let msg=["value","out of range"];
+        for gates in [[false,false],[false,true],[true,false]] {
+            put(s,"fixed_state",gates[0]);put(s,"value_guards",gates[1]);
+            require(!wg_inline(s,"vt_tick",[],1) && !wg_inline(s,"v_must",[predicate,msg],1) &&
+                size(s["code"])==7 && size(s["refs"])==0,"guard: untrusted runtime");
+            disabled=disabled+2;
+        }
+        put(s,"fixed_state",true);put(s,"value_guards",true);
+        for call in [["vt_tick",[msg]],["v_must",[predicate]],["v_must",[predicate,["var",0]]],
+            ["v_must",[predicate,["value",0]]],["v_must",[predicate,["call","reason",[]]]],
+            ["v_must",[predicate,msg,msg]],["other",[]]] {
+            require(!wg_inline(s,call[0],call[1],1) && size(s["code"])==7,"guard: changed expression");
+            changed=changed+1;
+        }
+        wx_expr(s,["call","vt_tick",[]],1);
+        let raw=bytes(s["code"]);
+        require(size(raw)==45 && hex(slice(raw,7,size(raw)))==
+            "488b05000000004885c00f850a000000e800000000e90c00000048ffc84889050000000031c0" &&
+            s["calls"]==[["vt_tick",24]] && s["refs"]==[[10,".slot-read",7],[39,".slot-write",7]],
+            "guard: tick emission");
+        for ref in s["refs"] {
+            require(ws_target(raw,ref,4096)==4280,"guard: wrong budget");
+            for wrong in [[ref[0],ref[1],128],[ref[0],ref[1],-1],
+                [ref[0]+1,ref[1],7],[ref[0],"unknown",7]] {
+                let bad=attempt ws_target(raw,wrong,4096);
+                require(!bad["ok"],"guard: invalid relocation");bad_refs=bad_refs+1;
+            }
+        }
+        ticks=ticks+1;
+        for test in [predicate,["op","&&",predicate,["call","check_more",[]]],
+            ["op","||",predicate,["call","check_more",[]]]] {
+            let ctx=wx_state(sysv);wx_open(ctx,"test",1);wi_collect(ctx,[]);
+            put(ctx,"fixed_state",true);put(ctx,"value_guards",true);
+            wx_expr(ctx,["call","v_must",[test,msg]],1);
+            let seq=[];for call in ctx["calls"] { push(seq,call[0]); }
+            let tail=["@literal","vd_literal"];let more=test[1]!="<";
+            require(seq==(if more { ["check_more"]+tail } else { tail }) && size(ctx["pool"])==1 &&
+                ctx["pool"]["out of range"]==0,"guard: order");
+            let ending=bytes(ctx["code"]);let last1=size(ending)-2;
+            require(matchat(ending,last1,unhex("31c0")),"guard: return zero");
+            if !more {
+                require(matchat(ending,15,unhex("0f8c")) && 21+unpack(ending,17,4)==last1,"guard: message branch");
+                branches=branches+1;
+            }
+            messages=messages+1;
+        }
+    }
+    return {"ticks":ticks,"messages":messages,"disabled":disabled,"changed":changed,"refused":bad_refs,"branches":branches};
+}
+// The fast value path must use the same equality, branch and ownership
+// rules as the checked operation, including aliased input and destination.
+fn ve_same(a,b,expected) {
+    let x=a==b;let y=b!=a;
+    if b==a { require(expected,"equality: branch"); }
+    else { require(!expected,"equality: negative branch"); }
+    if a!=b { require(!expected,"inequality: branch"); }
+    let keep=a;a=a==b;b=keep!=b;
+    require(a==x && b==y && x==expected && y!=expected,"equality: changed result");
+    return x;
+}
+fn ve_self() {
+    let s="abc";let child=[s,17];let shared={"a":child,"b":child};
+    let other={"b":[s,17],"a":[s,17]};let buf=buffer(0);append(buf,s);
+    let fresh=buffer(0);append(fresh,s);let x=2305843009213693952;
+    let values=[null,false,true,0,1,decimal("0.0"),s,s+"",buf,fresh,child,[s,17],
+        [s,18],shared,other,shared,{"a":child,"b":[s,18]},x,x+0,x+1];
+    let classes=[0,1,2,3,4,5,6,6,7,7,8,8,9,10,10,10,11,12,12,13];
+    let i=0;let equal=0;let different=0;
+    while i<size(values) {
+        let j=0;while j<size(values) {
+            if ve_same(values[i],values[j],classes[i]==classes[j]) { equal=equal+1; }
+            else { different=different+1; }
+            j=j+1;
+        }
+        i=i+1;
+    }
+    let raw=buffer(0);let byte_list=[];let code=0;let ascii=0;
+    while code<256 {
+        let b=pack(code,1);let v=b[0];b=b[-1];
+        require(size(b)==1 && v==b && byte(b,0)==code,"octet: repeated index");
+        if code<128 { require(v==chr(code),"octet: character");ascii=ascii+1; }
+        push(byte_list,v);append(raw,b);code=code+1;
+    }
+    let again=bytes(raw);let observed=0;
+    while code>0 {
+        code=code-1;let v=pop(byte_list);
+        require(v==again[code] && byte(v,0)==code,"octet: owner");
+        observed=observed+1;
+    }
+    return {"equal":equal,"different":different,"octets":observed,"ascii":ascii};
+}
+fn vy_self() {
+    let known=primitives();let src=asset("word_primitives");
+    let registered=vy_table(src,known);let i=0;let wrong=0;let changed=0;
+    for name in keys(known) {
+        let arity=known[name];let row=registered[i];
+        require(row==[name,(i+1)*8+arity],"startup: host order");
+        let altered=primitives();put(altered,name,(arity+1)%6);
+        let bad=attempt vy_table(src,altered);
+        require(!bad["ok"] && bad["error"]=="startup: primitive arity","startup: accepted wrong arity");
+        wrong=wrong+1;
+        let line="    vm_field(result,\""+name+"\",v_int("+text(arity)+"));";
+        let missing=attempt vy_table(replace(src,line,""),known);
+        require(!missing["ok"] && missing["error"]=="startup: primitive set","startup: missing host");
+        changed=changed+1;i=i+1;
+    }
+    let definitions={};let stage=wv_inputs();let raw={};
+    for key in words("calls decimal errors files maps numbers primitives storage strings") {
+        let data=asset("word_"+key);put(raw,key,data);tool_add(stage,key+".bled",data,{});
+    }
+    for f in tool_finish(stage) { put(definitions,f["name"],f); }
+    require(vp_enable(stage,raw),"startup: selection");
+    let patched=0;let helpers=0;
+    for f in tool_finish(stage) {
+        let name=f["name"];
+        if has(["main","vt_constants","v_at","vs_point","vm_del"],name) {
+            let prev=definitions[name];
+            require(f["arity"]==prev["arity"] && f["body"]!=prev["body"] &&
+                !has(stage["names"],"vx_boot_"+name),"startup: replacement");
+            patched=patched+1;
+        }
+        if has(["vx_cached","vx_bind","vx_code"],name) {
+            require(f["arity"]==2 && !has(definitions,name),"startup: helpers");
+            helpers=helpers+1;
+        }
+    }
+    let fallback=0;
+    for name in keys(raw) {
+        let text1=raw[name];put(raw,name,text1+" ");
+        let other=wv_inputs();tool_add(other,"calls.bled",raw["calls"],{});
+        tool_add(other,"maps.bled",raw["maps"],{});
+        let saved=null;
+        for unit in other["program"] { if unit["name"]=="vm_del" { saved=unit; } }
+        require(saved!=null && !vp_enable(other,raw) && !has(other["names"],"vx_code") &&
+            !has(other["names"],"vx_cached") && !has(other["names"],"vx_bind"),"startup: edited runtime");
+        let unchanged=false;
+        for unit in other["program"] { if unit["name"]=="vm_del" { unchanged=unit==saved; } }
+        require(unchanged,"map removal: changed source selection");
+        put(raw,name,text1);fallback=fallback+1;
+    }
+    return {"registered":i,"arity":wrong,"missing":changed,"patched":patched,"helpers":helpers,"fallback":fallback};
+}
+// Compile the actual capacity calculation into a small checked test.
+// The public handle limit and the growth policy after startup stay fixed.
+fn vz_self() {
+    let src=asset("sys_common");
+    let original="os_remember(0,os_alloc(131072));os_remember(1,1);os_remember(2,4096);";
+    let setup="os_remember(0,os_alloc(32*room));os_remember(1,1);os_remember(2,room);";
+    require(sy_access_source(src) && !sy_access_source(src+" "),"handles: source");
+    let out=sy_initial_handles(src);let at=find(src,original,0);let stop=find(out,setup,0);
+    require(at>0 && stop>at && find(out,original,0)<0 &&
+        slice(src,0,at)==slice(out,0,at) &&
+        slice(src,at+size(original),size(src))==slice(out,stop+size(setup),size(out)) &&
+        find(out,"if count>=16777216",0)>=0 && find(out,"count=count*2;",0)>=0,
+        "handles: unexpected change");
+    let probe="fn main(args) { let count=number(args[0]);"+slice(out,at,stop)+"return room; }";
+    let image=ti_load(dk_image(probe));let linked=ti_load(ti_link(image));let tested=0;
+    for pair in [[0,512],[1,512],[255,512],[256,512],[257,1024],
+        [767,1024],[768,1024],[769,2048],[1791,2048],[1792,2048],[1793,4096],
+        [3839,4096],[3840,4096],[3841,4096],[4096,4096],[1048576,4096]] {
+        let inputs=[text(pair[0])];
+        require(tv_eval(image,inputs,{},500)["exit"]==pair[1] &&
+            tv_eval(linked,inputs,{},500)["exit"]==pair[1],"handles: initial capacity");
+        tested=tested+1;
+    }
+    let rejected=0;
+    for data in [replace(src,original,""),src+original,dk_mutate(src,at+1)] {
+        let bad=attempt sy_initial_handles(data);
+        require(!sy_access_source(data) && !bad["ok"] && bad["error"]=="system: initial handle table",
+            "handles: malformed setup");
+        rejected=rejected+1;
+    }
+    return {"capacity":tested,"linked":tested,"refused":rejected};
+}
+// Check the generated literal table using the complete dictionary hash.
+// Equality of hash buckets or lengths alone must never select a host.
+fn vzh_probe(lookup,width,name) {
+    let hash=2166136261;let i=0;
+    while i<size(name) {
+        hash=((hash^byte(name,i))*16777619)&4294967295;i=i+1;
+    }
+    let slot=hash%128;let steps=0;
+    while steps<128 {
+        let index=byte(lookup,slot)-42;
+        if index==0 { return [0,steps,slot]; }
+        require(index>0 && index<=48,"hosts: invalid slot");
+        let at=128+(index-1)*width;
+        if byte(lookup,at)==42+size(name) && slice(lookup,at+2,at+2+size(name))==name {
+            return [8*index+byte(lookup,at+1)-42,steps,slot];
+        }
+        steps=steps+1;slot=(slot+1)%128;
+    }
+    fail("hosts: full table");
+}
+fn vzh_self() {
+    let table=vy_table(asset("word_primitives"),primitives());
+    let high=0;for row in table { if size(row[0])>high { high=size(row[0]); } }
+    let data=vz_literals(table,high);let width=high+2;
+    let aliases=["kajp","sacz","tajn","numaei","deciagj","bagy","ain","abg","aeq","kadp","pabw","aga","slahp","faft","spadr","repladp","jaal","bagt","abv","uaet","isuafy","zeaej","pahf","unpaey","bufaaq","byajs","copybyaer","faeo","chaaz","fafu","requaat","praaq","wanj","ragf","wraav","exiaaz","aew","mkaci","directory_entraci","primitiaet","memory_iabp","aay","floatbyajs","spanbyacx","countbacd","appabt","slicagj","pathpaam"];
+    let i=0;let collisions=0;let changed=0;let misses=0;let probes=0;
+    for row in table {
+        let name=row[0];let code=row[1];let other=aliases[i];
+        let hit=vzh_probe(data,width,name);let pos=128+i*width;
+        require(hit[0]==code && hit[1]<=2,"hosts: wrong binding");
+        if hit[1] { collisions=collisions+1; }probes=probes+hit[1];
+        let miss=vzh_probe(data,width,other);
+        require(name!=other && size(other)==size(name) && miss[0]==0 &&
+            vz_bucket(name)==vz_bucket(other) && miss[1]>hit[1],"hosts: false binding");
+        misses=misses+1;
+        for edit in [[hit[2],"*"],[pos+1,chr(42+((code&7)+1)%6)],[pos+2,"!"]] {
+            let loc=edit[0];let altered=slice(data,0,loc)+edit[1]+slice(data,loc+1,size(data));
+            require(vzh_probe(altered,width,name)[0]!=code,"hosts: undetected change");
+            changed=changed+1;
+        }
+        i=i+1;
+    }
+    return {"bindings":i,"collisions":collisions,"continued":probes,"misses":misses,"changed":changed};
+}
+// Exercise wraparound, reinsertion, key snapshots and surviving aliases.
+fn md_self() {
+    let all=["id-136","id-424","id-543","id-657","id-749","id-802","id-1168","id-1186","id-1205","id-1270","id-1494","id-1520","id-1555","id-1689","id-1722","id-1797","id-1818","id-1977","id-2064","id-2183","id-2217","id-2309","id-2406","id-2734","id-2873","id-2947","id-3100","id-3175","id-3311","id-3441","id-3548","id-3733","id-3812"];
+    let entries=0;let wrapped=0;let absent=0;let held=0;let count=0;
+    for key in all {
+        let hash=2166136261;let p=0;
+        while p<size(key) { hash=((hash^byte(key,p))*16777619)&4294967295;p=p+1; }
+        require(hash%128==127,"map removal: expected wrap");wrapped=wrapped+1;
+    }
+    let mixed=["id-7","id-136","id-18","id-424","id-49","id-543","id-113","id-657"];
+    let cases=[slice(all,0,4),slice(all,0,8),slice(all,0,16),slice(all,0,32),all,mixed,
+        ["","id-7","id-136","id-18","abc","ab","ab\0","id-657"]];
+    for names in cases {
+        let m={};let alias=m;let order=[];let q=0;
+        for key in names {
+            put(m,key,[key,q]);push(order,key);q=q+1;
+        }
+        for key in names {
+            let previous=keys(m);let keep=m[key];let k=key+"";
+            require(previous==order && del(alias,k) && !has(m,key) && !del(m,key),"map removal: missing key");
+            let after=[];
+            for item in order { if item!=key { push(after,item); } }
+            require(keys(m)==after && size(m)==size(after) && keep[0]==key,"map removal: shift");
+            put(m,key,keep);push(after,key);order=after;
+            require(alias[k]==keep && keys(alias)==order,"map removal: insert again");
+            held=held+1;absent=absent+1;
+        }
+        while size(order)>0 {
+            let k=pop(order);let item=m[k];
+            require(del(m,k) && !has(alias,k) && item[0]==k && keys(m)==order,"map removal: tail");
+            for id in order { require(m[id][0]==id,"map removal: survivor"); }
+            entries=entries+1;
+        }
+        require(size(m)==0 && !del(m,names[0]),"map removal: empty");
+        // Type violations are fatal and are exercised in isolated processes.
+        put(m,"1",names);
+        require(!del(alias,"01") && has(m,"1") && del(alias,"1") && size(m)==0,
+            "map removal: exact key");count=count+1;
+    }
+    return {"wrapped":wrapped,"sets":count,"reinserted":held,"removed":entries,"misses":absent};
+}
+fn dk_compiler() {
+    let expr="fn fee(n) { if n<7000 { return 500; } return 0; }\n";
+    let src=expr+"fn unused(n) { return n*3; }\nfn main(args) { return fee(number(args[0])); }\n";
+    let raw=dk_image(src);let im=ti_load(raw);let linked=ti_link(im);let ready=ti_load(linked);
+    require(size(im["functions"])==3 && size(ready["functions"])==2 && ti_link(ready)==linked,
+        "dev: entry graph or image stability");
+    let changed=ti_load(dk_image(replace(src,"7000","7001")));
+    for sample in [["6999",500,500],["7000",0,500],["7001",0,0]] {
+        let args=[sample[0]];
+        require(tv_eval(im,args,{},2000)["exit"]==sample[1] && tv_eval(ready,args,{},2000)["exit"]==sample[1] &&
+            tv_eval(changed,args,{},2000)["exit"]==sample[2],"dev: threshold behavior");
+    }
+    let bad=attempt dk_image("fn main(args) { return missing(0); }");
+    require(!bad["ok"] && has(bad["error"],"unknown function"),"dev: missing declaration accepted");
+    let header=attempt ti_load(dk_mutate(raw,0));
+    require(!header["ok"],"dev: malformed header accepted");
+    let tail=attempt ti_load(raw+"\0");
+    require(!tail["ok"],"dev: trailing byte accepted");
+    let fuel=attempt tv_eval(im,["6999"],{},1);require(!fuel["ok"],"dev: execution limit ignored");
+    return {"original":size(im["functions"]),"linked":size(ready["functions"]),"outputs":9,"refusals":4,
+        "sha256":fingerprint(linked),"signed":dk_signed(),"materials":dks_materials(),"value_keys":wxk_test(),"integer_pairs":sip_test(),"word_text":htv_text(),"references":htv_owners(),"tokens":tks_checks(),
+        "spans":tks_spans(),"offsets":cmp_vectors(),"flow":btv_vectors()};
+}
+fn dk_suite_run(src) {
+    let state=tool_inputs(null);put(state,"lint",true);
+    tool_add(state,"tests.bled",src,null);
+    let plan=tu_collect(state,["tests.bled"],[fingerprint(src)],{});
+    return tu_evaluate(plan,false,{},10000);
+}
+fn dk_suite_test() {
+    let source="fn test_left() { write(\"only-here\",\"ok\");require(read(\"only-here\")==\"ok\",\"round trip\"); }\n"+
+        "fn test_right() { require(!exists(\"only-here\"),\"input leak\"); }\n"+
+        "fn main(args) { fail(\"unexpected entry\"); }\n";
+    let passed=dk_suite_run(source);
+    require(passed["tests_passed"] && passed["executed"]==2 && passed["assertions"]==2,
+        "dev: test discovery or isolation");
+    let failed=dk_suite_run(replace(source,"==\"ok\"","==\"different\""));
+    require(!failed["tests_passed"] && failed["counts"]["failed"]==1 && failed["counts"]["passed"]==1,
+        "dev: failed assertion not isolated");
+    let skipped=dk_suite_run("fn test_empty() { return 0; }");
+    require(!skipped["tests_passed"],"dev: missing assertion accepted");
+    return {"normal":passed["counts"],"changed":failed["counts"],"empty":skipped["counts"],"tool_run":tpr_self()};
+}
+// Change one field at a time in small, synthetic images. Apart from the
+// digest test, issue a new header and digest so the shape guard is reached.
+fn wk_faults(m) {
+    let idx=m["exports"]["i32_add"];
+    let lib=bl_compile(wa_library(m,idx),["wasm_entry"]);let shape=wk_shape(lib,2);
+    let args=[4294967295,1];let raw=rv_image(lib,"wasm_entry",args);
+    let base=header(raw);let code=base["code"];let rows=base["rows"];
+    let a=wk_instance(shape,raw,args);let b=verify_image(raw,lib);
+    require(a==b && rv_result(lib,"wasm_entry",a,1000000)==rv_result(lib,"wasm_entry",b,1000000),
+        "dev: different adapter interpretation");
+    let other=clone(rows);put(other[1],1,other[1][1]+1);
+    let bad=[
+        [dk_mutate(raw,24),args,"digest mismatch"],
+        [image(2,131072,code,"",rows),args,"adapter structure"],
+        [image(1,131068,code,"",rows),args,"adapter structure"],
+        [image(1,131072,code,"",other),args,"adapter structure"],
+        [image(1,131072,code,"x",rows),args,"adapter structure"],
+        [image(1,131072,slice(code,0,-1),"",rows),args,"adapter structure"],
+        [image(1,131072,dk_mutate(code,10),"",rows),args,"adapter structure"],
+        [image(1,131072,dk_mutate(code,size(code)-1),"",rows),args,"adapter structure"],
+        [raw,[1],"adapter structure"]];
+    for offset in [0,1,4,5,6,9] {
+        push(bad,[image(1,131072,dk_mutate(code,offset),"",rows),args,"adapter argument"]);
+    }
+    for row in bad {
+        let check=attempt wk_instance(shape,row[0],row[1]);
+        require(!check["ok"] && has(check["error"],row[2]),"dev: adapter fault missed");
+    }
+    require(base==header(raw) && wk_instance(shape,raw,args)==b,"dev: adapter changed by failed trial");
+    return size(bad);
+}
+fn dk_wasm() {
+    let ops=wk_profile();let raw=wk_module(ops);let m=wa_open(raw);let image=wa_pack(m);
+    require(m==wa_open(image),"dev: Wasm translation");
+    let report=wk_summary(ops,raw,m,image,{});
+    let tag=fingerprint(dump(report)+"\n");
+    require(tag=="01d1818d790d74dabfe5e63be72201a149b16a19c518e756fa7514968d2c4fe1",
+        "dev: integer results differ from the reviewed 29104 cases");
+    return {"cases":report["cases"],"zero_divisor":report["zero_divisor"],
+        "signed_overflow":report["signed_overflow"],"sha256":tag,"fixture":wfx_suite(),"selection":ws_cases(),"adapter_refusals":wk_faults(m),
+        "shipping":shx_self()};
+}
+// Cache only a checked single-file service within this one invocation.
+// Re-read the input on every use. A directory or an independent replay
+// keeps the ordinary compilation path. Mutations stay inside the caller.
+fn dk_fixture(checked,path) {
+    if checked==null || dir(path) { return compile_folder(path); }
+    require(back(path,".bled"),"dev: expected a Bled service");
+    let raw=read(path);
+    if !has(checked,path) {
+        let project=compile_source(path,svc_read(raw,path));
+        put(checked,path,{"source":raw,"project":project});
+    }
+    let saved=checked[path];
+    require(saved["source"]==raw,"dev: example changed during tests "+path);
+    return clone(saved["project"]);
+}
+fn dk_archive(root,checked) {
+    let files1=zip_licenses();let src=svc_write(dk_fixture(checked,sample_path(root,"notes")["source"]));
+    put(files1,"service.bled",src);
+    let raw=zip_build(zip_payloads("Bled-service",files1));let desc=zip_validate(raw);
+    require(desc["files"]==size(files1) && desc["bytes"]==size(raw),"dev: service package");
+    let a=attempt zip_validate(dk_mutate(raw,0));
+    let b=attempt zip_validate(dk_mutate(raw,size(raw)-1));
+    let c=attempt zip_validate(dk_mutate(raw,30+size("Bled-service/Bled-NOTICE")));
+    let d=attempt zip_validate(raw+"X");
+    require(!a["ok"] && !b["ok"] && !c["ok"] && !d["ok"],"dev: changed archive accepted");
+    return {"files":desc["files"],"bytes":size(raw),"refusals":4,"sha256":fingerprint(raw)};
+}
+fn dk_limits() {
+    let good=mr_memory({"avail_gb":3,"commit_free_gb":6,"inputs":[0,33554432],"limit_bytes":33554432},3);
+    require(good["admissible"] && good["max_bytes"]==33554432,"dev: inclusive memory or input boundary");
+    let cases=[{"avail_gb":2},{"avail_gb":3,"commit_free_gb":5},{"avail_gb":32,"pressure_flag":true},
+        {"avail_gb":32,"inputs":[8388609]},{"avail_gb":9,"inputs":[33554433],"limit_bytes":33554432}];
+    for state in cases { require(!mr_memory(state,3)["admissible"],"dev: missing resource refusal"); }
+    return {"checks":size(cases)+1,"refusals":size(cases),"launched":false};
+}
+fn dk_data(root) {
+    for bad in ["0.5","42x","0 ","4e2","1+1"] {
+        let attempt1=attempt bl_int(bad,1000,"operand: ");
+        require(!attempt1["ok"] && has(attempt1["error"],"bad integer"),"dev: recover from malformed operand");
+    }
+    let csv="id,name,body\r\n12,\"日,本\",\"a\r\nb\"\r\n";
+    let rows=[["id","name","body"],["12","日,本","a\r\nb"]];
+    require(cv_read(csv,44,true)==rows && cv_read(cv_encode(rows,9,true),9,true)==rows &&
+        json(cv_json(rows),"CSV result")==rows,"dev: delimited data");
+    let duplicate=attempt json("{\"a\":1,\"a\":2}","duplicate key");
+    let c1=attempt cv_read("a,a\nx,x",44,true);
+    let c2=attempt cv_read("\"open",44,false);
+    let c3=attempt cv_read("a,b\nx",44,true);
+    require(!duplicate["ok"] && !c1["ok"] && !c2["ok"] && !c3["ok"],"dev: bad data accepted");
+    return {"pg_model":pmv_controls(),"evidence":gem_controls(),"llm_pack":ghp_controls(),"pg_index":pr_index_controls(root),"pg_records":pr_controls(),"trial":ge_controls(),"llm":ge_model_controls(),"simulation":azs_tests(),"security":azt_suite()[0],"convert":cbt_suite(),"json":jtv_checks(),"rows":size(rows),"fields":6,"refusals":4,"sas":ns_log_tests(),"net":ns_compact(ns_reference())};
+}
+fn dk_observations(root,name) {
+    let report=null;let controls=null;
+    if name=="rows" { report=rk_report(root);controls=rk_controls(); }
+    else if name=="amounts" { report=aq_report(root);controls=aq_controls(); }
+    else if name=="markup" { report=mqu_report(root);controls=mqu_controls(); }
+    else if name=="predicates" { report=tpq_report(root);controls=tpq_controls(); }
+    else {
+        require(name=="scalar","dev: invalid comparison");report=sqa_report(root);controls=sqa_controls();
+    }
+    let count=report["comparisons"];
+    let expected={"rows":120,"amounts":24,"scalar":412,"markup":52,"predicates":64};
+    require(count==expected[name],"dev: incomplete observations");
+    return {"comparisons":count,"controls":controls,"sha256":fingerprint(dump(report)+"\n"),"external_executions":0};
+}
+fn dk_names() { return words("health compiler tests limits data measure archive examples wasm bytes changes diagnostics mock routes evidence platform repro local coverage origins ports whole published records migration rows amounts scalar environment markup predicates devices reference vendor drift"); }
+fn dk_one(name,root,checked) {
+    let value=dk_trial_value(name,root,checked);
+    gth_one(name,value);return value;
+}
+fn dk_trial_value(name,root,checked) {
+    if name=="health" { return health_check(); }
+    if name=="compiler" {
+        let checks=dk_compiler();let releases=[];put(checks,"runtime_objects",bo_probe(releases));put(checks,"arrays",al_self());put(checks,"reductions",br_self());put(checks,"writes",wr_self());put(checks,"histograms",mc_self());put(checks,"lookups",mk_self());put(checks,"division",cd_self());put(checks,"walks",ac_self());put(checks,"packed",pk_self());put(checks,"buffer",pk_buffer_self());put(checks,"freeze",fr_self());put(checks,"entry",fd_self());put(checks,"scans",sc_self());put(checks,"columns",dl_self());put(checks,"prefix",dr_self());put(checks,"straight",sx_self());put(checks,"bounded",zg_self());put(checks,"affine",zj_self());put(checks,"quotient",zk_self());put(checks,"residue",zm_self());put(checks,"validated",zn_self());put(checks,"scanned",zp_self());put(checks,"words",zq_self());put(checks,"word_totals",zy_self());put(checks,"list_totals",zz_self());put(checks,"net_totals",nsu_self());put(checks,"net_ranges",rfs_self());put(checks,"private_columns",pcw_self());put(checks,"word_guards",wg_self());
+    put(checks,"value_pairs",ve_self());put(checks,"initialization",vy_self());put(checks,"handles",vz_self());put(checks,"hosts",vzh_self());put(checks,"map_remove",md_self());put(checks,"writes32",zr_self());put(checks,"file_read",zu_self());put(checks,"emitter",zv_self());put(checks,"vm_frames",vm_frame_self());put(checks,"ranks",rnk_self());put(checks,"bytecode",dk_bytecode());put(checks,"nested",nc_self());put(checks,"residues",mp_self());put(checks,"release",wd_self(releases));put(checks,"stream",lr_self(releases));
+        if checked!=null && has(checked,"release_program") { put(checked,"tested_targets",releases); }
+        put(checks,"native_loops",il_self());put(checks,"selectors",ic_self());put(checks,"expressions",ix_self());put(checks,"choices",iq_self());put(checks,"choice_calls",iq_calls());put(checks,"access",sy_access_self());put(checks,"pairs",vp_self());put(checks,"window",vmw_tests());put(checks,"intervals",vmi_tests());put(checks,"calls",vml_tests());put(checks,"receipts",vmw_fees());return checks;
+    }
+    if name=="tests" { let checks=dk_suite_test();put(checks,"comparison_logs",cvl_self());
+        put(checks,"public_inputs",pvt_inputs(root));let pf=pfq_self();put(checks,"preflight",pf);
+        put(checks,"manuals",gdc_suite(root,pf));put(checks,"window_shape_refused",vmw_selection(root));
+        put(checks,"value_functions",lks_value_source(root));put(checks,"build_controls",apr_self());return checks; }
+    if name=="limits" { return dk_limits(); }
+    if name=="data" { return dk_data(root); }
+    if name=="measure" {
+        let test=mp_test(721);put(test,"controls",msl_run());put(test,"isolated",mst_isolated());return test;
+    }
+    if name=="archive" { let info=dk_archive(root,checked);put(info,"starter",bst_self());put(info,"distribution",dvy_controls());put(info,"receipt",rcv_self());
+        put(info,"inventory",akr_controls());return info; }
+    if name=="examples" { return ax_examples(root,checked); }
+    if name=="wasm" { return dk_wasm(); }
+    if name=="bytes" { return dk_byte_checks(); }
+    if name=="changes" { return qa_changes(root,checked); }
+    if name=="diagnostics" { return qd_diagnostics(root,checked); }
+    if name=="coverage" { return cvg_suite(root); }
+    if name=="origins" { return rle_report(root,"origins"); }
+    if name=="ports" {
+        let checks=prt_self();put(checks,"loopback",lbo_tests(root));put(checks,"reservation",lbw_suite());return checks;
+    }
+    if name=="whole" { return dqa_whole(root,checked); }
+    if name=="published" { return dqa_published(root); }
+    if name=="records" { return rq_suite(root); }
+    if name=="migration" { return mg_suite(root); }
+    if name=="environment" { return ke_suite(); }
+    if name=="drift" { return tgd_suite(root,null); }
+    if has(["devices","reference","vendor"],name) { return dqa_records(root,name); }
+    if has(["rows","amounts","scalar","markup","predicates"],name) { return dk_observations(root,name); }
+    if name=="local" { return qs_local(root); }
+    if name=="repro" { return rpr_smoke(root); }
+    if name=="platform" { return pf_suite(); }
+    if name=="evidence" { return pd_verify(root); }
+    if name=="routes" { return dr_routes(root,checked); }
+    if name=="mock" {
+        let checks=qm_tests(root,checked);put(checks,"notes_session",nss_tests(root,checked));
+        put(checks,"tickets_session",tsm_tests(root,checked));return checks;
+    }
+    fail("dev: unknown suite "+name);
+}
+fn dk_run(root,only) {
+    return dpq_run(root,only,if only=="" { {} } else { null });
+}
+fn dpq_run(root,only,checked) {
+    let results={};let failed=[];let count=0;let suites=dk_names();
+    require(only=="" || has(suites,only),"dev: unknown suite "+only+spelling_hint(only,suites));
+    for name in suites {
+        if size(only) && name!=only { continue; }
+        require(!has(results,name),"dev: duplicate suite");
+        let trial=attempt dk_one(name,root,checked);
+        put(results,name,trial);
+        if !trial["ok"] { push(failed,name); }
+        count=count+1;
+    }
+    require(count>0 && count==size(results) && (size(only)>0 || count==size(suites)),"dev: incomplete test report");
+    return {"format":"bled.development-tests/1","suites":count,"selected":only,"results":results,
+        "failed":failed,"passed":size(failed)==0,"python_required":false,"external_tools":false,
+        "independently_verified":false,"approved":false};
+}
+fn dk_command(args) {
+    if args[1]=="public-vectors" { return pvt_command(args); }
+    if args[1]=="wasm-fixture" { return wfx_command(args); }
+    if args[1]=="notes-session" { return nss_command(args); }
+    if args[1]=="tickets-session" { return tsm_command(args); }
+    if args[1]=="receipt-tables" { return ns_table_command(args); }
+    if args[1]=="views" { return vrs_command(args); }
+    if args[1]=="links" { return lks_command(args); }
+    if args[1]=="link-check" { return lck_command(args); }
+    if args[1]=="environment" { return ke_command(args); }
+    if args[1]=="view-trees" { return vuc_command(args); }
+    if args[1]=="recent" { return rct_command(args); }
+    if args[1]=="messages" { return lng_command(args); }
+    if args[1]=="abi" { return abi_command(args); }
+    if args[1]=="measurement" { return mtr_command(args); }
+    if args[1]=="edit-chain" { return ech_command(args); }
+    if args[1]=="state-words" { return wst_command(args); }
+    if args[1]=="cap-sample" { return mcp_child(args); }
+    if args[1]=="preflight" { return pfq_command(args); }
+    if args[1]=="starter" { return bst_command(args); }
+    if args[1]=="aggregate" { return apr_command(args); }
+    if args[1]=="snapshot" { return snp_command(args); }
+    if args[1]=="logs" { return cvl_command(args); }
+    if args[1]=="exits" { return exl_command(args); }
+    if args[1]=="guide" { return dkh_command(args); }
+    if args[1]=="thresholds" { return gth_command(args); }
+    if args[1]=="groups" { return gts_command(args); }
+    if args[1]=="sources" { return ssz_command(args); }
+    if args[1]=="elf" { return ela_command(args); }
+    if args[1]=="validation" { return vnt_command(args); }
+    if args[1]=="detailed" { return dtl_command(args); }
+    if args[1]=="figure-plan" { return fup_command(args); }
+    if args[1]=="figure-matrix" { return fgx_command(args); }
+    if args[1]=="drift" { return tgd_command(args); }
+    if args[1]=="reference" { return lrf_command(args); }
+    if args[1]=="devices" { return irf_command(args); }
+    if args[1]=="vendor" { return lvq_command(args); }
+    if args[1]=="evidence" { return ecq_command(args); }
+    if args[1]=="predicates" { return tpq_command(args); }
+    if args[1]=="markup" { return mqu_command(args); }
+    if args[1]=="scalar" { return sqa_command(args); }
+    if args[1]=="amounts" { return aq_command(args); }
+    if args[1]=="rows" { return rk_command(args); }
+    if args[1]=="records" { return rq_command(args); }
+    if args[1]=="examples" { return eg_command(args); }
+    if args[1]=="leaves" { return lvs_command(args); }
+    if args[1]=="privacy" { return pvy_command(args); }
+    if args[1]=="helpers" { return hla_command(args); }
+    if args[1]=="migration" { return mg_command(args); }
+    if args[1]=="published" { return lv2_command(args); }
+    if args[1]=="platform" { return plt_command(args); }
+    if args[1]=="ports" { return prt_command(args); }
+    if args[1]=="loopback" { return lbo_command(args); }
+    if args[1]=="coverage" { return cvg_command(args); }
+    if args[1]=="unpack" { return dup_command(args); }
+    if args[1]=="contents" { return cnt_command(args); }
+    if args[1]=="cases" { return acs_command(args); }
+    if args[1]=="regression" { return dgr_command(args); }
+    if args[1]=="receive" { return rcv_command(args); }
+    if args[1]=="archive-inventory" { return akr_command(args); }
+    if args[1]=="distribute" { return dvy_command(args); }
+    if args[1]=="collect" { return dcl_command(args); }
+    if args[1]=="audit" { return dau_command(args); }
+    if args[1]=="repro" { return rpr_command(args); }
+    if args[1]=="replay" { return rpl_command(args); }
+    if args[1]=="forms" { return fc_command(args); }
+    if args[1]=="cli-faults" { return acp_command(args); }
+    if args[1]=="view-errors" { return dce_command(args); }
+    if args[1]=="shipping" { return shx_command(args); }
+    if args[1]=="projects" { return pjt_command(args); }
+    if args[1]=="workflow" { return workflow_command(args); }
+    if args[1]=="probes" { return probe_command(args); }
+    if args[1]=="runner" { return kr_command(args); }
+    if args[1]=="parity" { return qa_parity(args); }
+    if args[1]=="catalog" || args[1]=="bootstrap" { return ed_command(args); }
+    if args[1]=="test" {
+        let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--only":"maybe","--list":"flag",
+            "--out":"maybe","--compare":"maybe"});
+        if has(opts,"--list") {
+            require(size(opts)==1,"dev test --list takes no other options");
+            print(dump({"suites":dk_names(),"executed":false}));return 0;
+        }
+        let result=dk_run(scan_local(get(opts,"--root",".")),get(opts,"--only",""));
+        stable_report(result,opts);if result["passed"] { return 0; }return 1;
+    }
+    require(has(["prepare","build","release"],args[1]),"dev prepare | test | build TARGET | release | trial PROJECT");
+    return dk_build(args);
+}
+
+// Check both lookup tables against byte values, then verify service and
+// standalone inputs share the same strict string and number boundaries.
+fn jtv_checks() {
+    let stop=jstops();let numbers=jdecimal_bytes();
+    require(size(stop)==256 && size(numbers)==256,"JSON: invalid table length");
+    let i=0;let all=buffer(0);
+    while i<256 {
+        require((byte(stop,i)!=0)==(i<32 || i==34 || i==92) &&
+            (byte(numbers,i)!=0)==(i>=48 && i<=57),"JSON: invalid byte class");
+        append(all,chr(i));i=i+1;
+    }
+    let input=bytes(all)+"日本語"+chr(128515);
+    require(json(quote(input),"round trip")==input,"JSON: escaped text");
+    require(json(chr(65279)+"\t[ -0,\r\n 123456789012345678, null, true, false , \"\\ud83d\\ude03\" ]","typed")==
+        [0,123456789012345678,null,true,false,chr(128515)],"JSON: scalar values");
+    let object=json(" { \"b\": 0, \"a\": [{ \"why\":null, \"note\":1, \"n\":\"日本\" }] } ","objects");
+    require(keys(object)==["b","a"] && render(object,true)=="{\"a\":[{\"n\":\"日本\"}],\"b\":0}","JSON: object ordering");
+    let nested="1";i=0;while i<96 { nested="["+nested+"]";i=i+1; }
+    require(dump(json(nested,"depth"))==nested,"JSON: maximum depth");
+    let failed=0;
+    for row in [["[01]","2 expected comma"],["-00","2 trailing data"],["1e+","3 expected digits"],
+        ["[ - ]","3 expected digits"],["1.","2 expected digits"],["[ \n1,]","5 expected JSON value"],
+        ["{\"a\" 1}","5 expected colon"],["{\"a\":0,}","7 expected string"],
+        ["{\"a\":0,\"\\u0061\":1}","15 duplicate JSON key a"],
+        ["\"a\n\"","1 control byte in string"],["\"\\x\"","1 invalid escape"],
+        ["\"\\uD800\"","7 missing low surrogate"],["\"\\uDC00\"","7 unpaired low surrogate"],
+        ["\"\\u0000\\x\"","7 invalid escape"],["["+nested+"]","97 JSON too deep"]] {
+        let bad=attempt json(row[0],"input");
+        require(!bad["ok"] && bad["error"]=="input at byte "+row[1],"JSON: diagnostic "+row[1]);
+        failed=failed+1;
+    }
+    return {"byte_classes":256,"max_depth":96,"refused":failed};
+}

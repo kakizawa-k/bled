@@ -1,0 +1,155 @@
+// Historical metadata, never executed. Names and example arguments from
+// Bled 08be9c29 bled/clihelp.py. The two guides in docs/commands*
+// describe the compatibility of the arguments. No private data is read.
+fn hp_rows() {
+    return [
+        ["selftest","limited","selftest","run every check on the bundled sample and the test vectors","同梱の見本と検査用入力を使って自己試験を行う","0 = all pass, 1 = a check failed, 2 = a check could not run here","0 全件合格、1 試験失敗、2 実行できない試験あり","Checks a built-in contract, BLEX, the library and mock HTTP. Excludes the old service startup tests.","組込みの契約、BLEX、ライブラリ、HTTP模擬処理を確認します。旧版の起動試験は含みません。",[],[],[]],
+        ["doctor","limited","doctor","check this machine: Python, OS, signing library, runtimes, PostgreSQL client, ports","開発に必要な処理系、OS、サービスを点検する","0 = nothing required is missing, 1 = a required item is missing","0 必須項目がすべて揃う、1 必須項目不足","Checks assets and a mock run. With the standard kit, `--root` also checks the bundled source and image. No PostgreSQL, key or port probe.","組込み資源と模擬実行を確認。標準版では `--root` で配布用ソースと中間コードを照合できます。PostgreSQL、鍵、ポートの検査は含みません。",[],[],[]],
+        ["new","limited","new ../shop --run","write an editable project and optionally run its first request locally","編集できるプロジェクトを新規作成し、指定により最初の要求を試す","0 = ok, 1 = does not match, 2 = cannot read or cannot run","0 成功、1 不一致、2 読み出しまたは実行失敗","Creates a new or empty directory. `--run` performs an unsigned mock run. Use `.bled` for a single file.","新規または空の場所に作成。`--run` は未署名の模擬実行です。単体ファイルには `.bled` を使用。",["dir"],["--run"],[]],
+        ["build","limited","build ../shop --out ../shop-store","check every contract, flow and whole figure and write an unsigned store","各操作と全体図を検査し、未署名のストアを作る","0 = ok, 1 = does not match, 2 = cannot read or cannot run","0 成功、1 不一致、2 読み出しまたは実行失敗","Writes 11 unsigned files for comparison. Does not issue `STORE.json` for admission.","11ファイルの未署名の比較資料を出力します。承認のための `STORE.json` は作りません。",["dir"],["--out"],[]],
+        ["demo","limited","demo --no-db --clean","check, seal and run an example with simulated replies or a disposable PostgreSQL cluster","見本を構築して署名し、模擬データまたは一時的なデータベースで動かす","0 = all steps passed, 1 = a step failed, 2 = invalid options or work directory","0 成功、1 工程が失敗、2 指定または作業場所が不正","Use `--no-db` with `--example notes` or `--example tickets`.","`--no-db` と `--example notes` または `--example tickets` を使用します。",[],[],[]],
+        ["contract check","same_form","contract check ../shop/op_0000000001.contract.json","check the shape and the meaning of one contract file","契約の形式と意味を検査する","0 = ok, 1 = does not match, 2 = cannot read or cannot run","0 成功、1 不一致、2 読み出しまたは実行失敗","Checks structure and semantics. Use `--against` to compare a valid previous contract.","形式と意味を検査します。`--against` で有効な旧契約と比較できます。",["file"],[],[]],
+        ["flow check","same_form","flow check ../shop/op_0000000001.contract.json ../shop/op_0000000001.flow.json","check a flow file against its contract","契約とフローを照合する","0 = ok, 1 = does not match, 2 = cannot read or cannot run","0 成功、1 不一致、2 読み出しまたは実行失敗","Validates a contract and flow together.","契約と流れを一緒に検査します。",["contract","file"],[],[]],
+        ["emit","limited","emit ../shop/op_0000000001.contract.json ../shop/op_0000000001.flow.json --out w   (or: emit --all ../shop --out w)","build a mouth binary from a contract and a flow","契約とフローから操作のバイナリを作る","0 = written, 2 = cannot emit (the message says why)","0 出力済み、2 出力失敗","Emits a single pair or a complete directory. Rejects missing pairs. The destination must be new and defaults to `mouth_out`.","1組またはディレクトリ全体から生成。対の欠落は拒否します。出力先は新規で、既定は `mouth_out`。",["contract","flow"],["--all","--out"],[]],
+        ["conform","limited","conform C.json F.json w/op_0000000001.mouth.blex --names w/lib.names.json --exprno w/op_0000000001.exprno.json","compare every path of a mouth binary with its contract and flow","操作の全経路をバイナリと照合する","0 = same, 1 = differs (three lines on the difference and a fix, --verbose adds the raw paths), 2 = cannot read","0 一致、1 差異あり、2 読み出し失敗","Checks paths and exact re-emission. `--verbose` adds path totals and image details on success.","経路と再生成の全バイトを検査。`--verbose` は通った場合に経路の集計と命令情報を追加します。",["contract","flow","mouth","--names","--exprno"],["--verbose"],[]],
+        ["run","limited","run ../shop","run a project, a sealed store with --pub, or a single binary with --input in the reference runtime","プロジェクト、署名済みストア、操作を実行する","0 = ran (any HTTP status), 1 = check failed, 2 = cannot read or run","0 実行済み、1 検査失敗、2 読み出しまたは実行失敗","Mock project runner. Binary comparison requires `--project`. `--lib` checks a shared binary. Fuel ranges from 1 to 30,000,000 and a stop returns 3. No sealed store execution.","プロジェクトは模擬実行。口の比較には `--project` も必要です。`--lib` は共有バイナリの照合専用。燃料は1から30,000,000、停止時は3。署名済みストアの実行は未移植。",["--input","--db","--calls"],["target","--lib","--fuel"],["--pub"]],
+        ["dev up","related","dev up ../shop --out ../shop-dev","check, seal, build and start a directory of contracts and flows on this machine (Windows x64 or Linux x86-64)","サービスを検査、署名、構築して起動する","0 = up, 1 = refused, 2 = cannot start","0 起動、1 拒否、2 起動失敗","`dev trial` and `http replay` check responses offline. No listeners or database connections.","`dev trial` と `http replay` でオフラインの応答を検査。待受けとDB接続は行いません。",[],[],["dir","--out","--port","--db-port","--db","--workers"]],
+        ["dev down","unavailable","dev down --out ../shop-dev","stop what dev up started, by pid file and command line (never by name)","開発用サービスを起動した記録と照合して終了する","0 = stopped or already down, 2 = cannot stop","0 停止または停止済み、2 停止失敗","There is no managed process to stop.","停止するプロセスは起動しません。",[],[],["--out"]],
+        ["figures check","same_form","figures check ../shop","check the four figures against all project contracts, or pass --figures DIR and explicit contract paths","4種類の図をすべての契約と照合する","0 = all fit, 1 = a rule is broken, 2 = a figure is missing or has the wrong shape","0 一致、1 規則違反、2 図の欠落または形式不正","Pass a directory or a contract list with `--figures`. Checks `world.json` and four diagrams.","ディレクトリ、または `--figures` と契約ファイルの一覧を指定。`world.json` と図4点を照合。",["contracts","--figures"],[],[]],
+        ["figures emit","limited","figures emit ../shop","update the four figures using every project contract and figures/world.json","各操作の契約から4種類の図を更新する","0 = updated or already current, 1 = a rule is broken, 2 = cannot read or write","0 更新または変更なし、1 規則違反、2 読み書き失敗","Add `--out NEW_DIR` to preserve the original diagrams.","既存の図を保存するため、`--out 新規フォルダー` を追加します。",[],["project"],[]],
+        ["chain build","limited","chain build w --out store --figures ../shop/figures --lib lib.blex","run the check bundle over a directory of mouths and write the store of admitted ones","操作群と図を一緒に検査する","0 = all admitted, 1 = a mouth or a figure was refused (--verbose adds the raw paths), 2 = no mouth could be read","0 全件受理、1 操作または図を拒否、2 操作の読み出し失敗","Use `--emitted` for a separate set of outputs. All figures are required. `--since` compares data and rechecks all operations. `--verbose` lists accepted operations, path counts and hashes.","`--emitted` で別の出力先を指定できます。図は全点必須。`--since` で変更を集計し、全件を再検査します。`--verbose` は通った操作の経路数と指紋を追加。",["dir","--lib"],["--out","--figures","--since","--verbose"],["--timing"]],
+        ["seal keygen","unavailable","seal keygen --out ../shop-keys","make a key pair for sealing (the secret stays out of the repository)","署名用の鍵の組を用意する","0 = written, 2 = cannot write","0 出力済み、2 書き込み失敗","Private key generation is unavailable.","秘密鍵の生成は未移植です。",[],[],["--out"]],
+        ["seal sign","related","seal sign ../shop-store --key ../shop-keys/seal.priv","re-run every check on the store and seal it only if all pass","ストアを再検査して署名する","0 = sealed, 1 = not sealed","0 署名済み、1 署名なし","`seal payload` emits unsigned comparison data. No signature is created.","`seal payload` は署名前に比較するデータを出します。署名は行いません。",[],[],["store","--key","--version","--floor","--timing"]],
+        ["seal verify","related","seal verify ../shop-store --pub ../shop-keys/seal.pub","verify the seal, the manifest and every sealed file with the public key","署名と目録、記録されたファイルを検査する","0 = ok, 1 = changed or not sealed (three lines on the difference and a fix)","0 正常、1 変更または署名なし","`seal review` checks an external public key, a record and specified sources. It does not admit a store.","`seal review` は外部の公開鍵・記録・指定されたソースを照合します。ストアの承認処理は含みません。",[],[],["store","--pub"]],
+        ["runtime build","related","runtime build ../shop-store --out rt --pub ../shop-keys/seal.pub --tag t","build an executable that verifies the seal when it starts (Windows x64 or Linux x86-64)","ストアを検査する実行ファイルを作る","0 = built, 31/33/34/35 = the seal or bundle is wrong, 2 = OS not supported","0 作成、31/33/34/35 署名または構成に問題、2 非対応OS","`runtime check` compares instruction tables and rebuilt data. It does not produce a server executable.","`runtime check` は命令表と再構築したデータを照合します。サーバー用の実行ファイルは生成しません。",[],[],["store","--out","--pub","--floor","--tag","--header-ticket","--header-idem"]],
+        ["runtime start","related","runtime start --out rt --port 8721 --tag t","start the runtime built with the same --out","指定した実行系を起動する","0 = started, 2 = cannot start","0 起動、2 起動失敗","`runtime plan` checks launch settings without starting a process.","`runtime plan` で起動時の設定を検査。プロセスは起動しません。",[],[],["--out","--port","--workers","--tag"]],
+        ["runtime stop","related","runtime stop --out rt --tag t","stop what runtime start made, by pid file and command line","起動した実行系を停止する","0 = stopped or already down, 2 = cannot stop","0 停止または停止済み、2 停止失敗","`runtime events` and `runtime log` let you review exit records without stopping a process.","`runtime events` と `runtime log` は終了記録を確認するためのものです。実際の停止は行いません。",[],[],["--out","--tag"]],
+        ["lib build","same_form","lib build --out lib.blex","build the shared library of mouths and its names table from source","共有ライブラリと名前の表を作る","0 = built","0 作成","Creates a new pair, `--out FILE` and `FILE.names.json`.","`--out FILE` と `FILE.names.json` の対を新規に出力します。",["--out"],[],[]],
+        ["measure","limited","measure selftest","measurement tools: init, freeze, holdout, mutants, memwatch, selftest","計測用の試験、入力固定、変異試験を行う","0 = ok, see the tool's own message","0 成功。詳細は各機能の表示を参照","`init`, `freeze`, `mutants` and `selftest` work on Bled data. `split` and `memory` cover partitioning and individual observations.","`init`、`freeze`、`mutants`、`selftest` などはBled用のデータに対応します。`split` と `memory` は振り分けと単一の観測に限定されます。",[],[],[]],
+        ["guard","limited","guard install --port 5440 --db demo","the database-side guard: install, check, attack, gen-checks","データベース側の検査や設定を管理する","0 = ok, 1 = a check or an attack was not as expected, 2 = cannot run","0 成功、1 検査結果が想定外、2 実行失敗","`gen-checks`, planning and comparisons operate offline. No live DB provisioning, operation or attack routines.","`gen-checks`、計画と比較はオフラインです。実DBへの設定、運用や攻撃用の処理は含みません。",[],[],[]],
+        ["ingest read","same_form","ingest read cobol field.cob -o field.json","read source into a structured layer-one unit","入力ソースを構造化した単位に変換する","0 = read, 2 = cannot read","0 読み出し、2 読み出し失敗","Choose `-o` or `--output`. Omitting the destination writes to the console.","`-o` と `--output` を選べます。省略時は標準出力に書きます。",["language","source","-o, --output"],[],[]],
+        ["ingest observe","same_form","ingest observe sql orders.sql rows.json","run one layer-two observation on JSON input","JSONの入力に対する計算結果を観測する","0 = evaluated, 2 = unsupported or invalid input","0 計算済み、2 未対応または不正な入力","Prints a JSON result for one input within the defined observation subset.","指定された1入力の結果を JSON で表示。対象は定義された観測範囲です。",["language","source","input"],[],[]],
+        ["ingest export","same_form","ingest export fee.json --to python -o fee.py","emit a target-language fragment from a supported Bled observation","構造化した単位を別の言語に出力する","0 = emitted, 2 = unsupported or invalid input","0 出力済み、2 未対応または不正な入力","Rechecks the parsed unit and its scalar types before writing a supported target to a new file.","保存した単位の構文と型を再検査した後、対応する出力だけを新規保存します。",["unit","--to","-o, --output"],[],[]],
+        ["ingest verify","same_form","ingest verify cobol field.cob field.json","compare a saved layer-one unit with its source","入力ソースと変換済みの単位を照合する","0 = equal, 1 = different, 2 = cannot read","0 一致、1 不一致、2 読み出し失敗","Reparses the source and compares it with the saved unit. Returns 0 for equality and 1 for a mismatch.","元のソースを解析して保存単位と照合。一致は0、相違は1。",["language","source","unit"],[],[]],
+        ["wasm","limited","wasm selftest","the WebAssembly entry: selftest, translate, verify, to-python, to-javascript","WebAssemblyの処理と変換を試験する","0 = ok, 1 = a check failed","0 成功、1 検査失敗","`translate`, `verify`, `to-python`, `to-javascript` and `selftest` are limited to the implemented features, including integer arithmetic.","`translate`、`verify`、`to-python`、`to-javascript`、`selftest` 等は整数演算など対応範囲に限ります。",[],[],[]],
+        ["decompile","limited","decompile to-python examples/notes/op_0000000a03.flow.json","turn a flow into readable Python and back: to-python, to-flow, run","フローと読みやすい表記を相互に変換する","0 = ok, 1 = refused (the line and the reason are printed)","0 成功、1 拒否","`to-python`, `to-flow` and `run` parse an editable text representation as data. `run` executes checked BLEX.","`to-python`、`to-flow`、`run` は編集用のテキストをデータとして解析。`run` は検査したBLEXを実行します。",[],[],[]],
+        ["scan","limited","scan docs","scan a directory for words that must not be published","フォルダー内で公開前に確認が必要な語を探す","0 = no hit, 1 = hits, 2 = bad arguments","0 該当なし、1 該当あり、2 誤った指定","Searches for default or custom words. Regular expressions are limited to the supported Bled subset.","既定語と指定語を検索。正規表現はBledで対応する範囲に限ります。",["dir"],["--words"],[]]
+    ];
+}
+fn hp_names() {
+    return split("build|chain build|conform|contract check|decompile|demo|dev down|dev up|doctor|emit|figures check|figures emit|flow check|guard|ingest export|ingest observe|ingest read|ingest verify|lib build|measure|new|run|runtime build|runtime start|runtime stop|scan|seal keygen|seal sign|seal verify|selftest|wasm","|");
+}
+fn hp_attach(out,row,lang,counts,args) {
+    let name=row[0];let state=row[1];let ja=lang=="ja";
+    require(size(row)==12 && has(counts,state) && !has(out,name) && has(hp_names(),name),
+        "previous: duplicate or unknown name");
+    require(row[2]==name || front(row[2],name+" "),"previous: wrong example");
+    for index in [3,4,5,6,7,8] { require(size(row[index])>0,"previous: empty text"); }
+    require(front(row[5],"0 = ") && front(row[6],"0 "),"previous: missing success code");
+    let groups={};let seen={};let i=9;
+    for label in ["same_form","limited","unavailable"] {
+        let names=row[i];i=i+1;
+        for token in names {
+            require(token!="" && !has(seen,token),"previous: duplicate argument");put(seen,token,true);
+        }
+        put(groups,label,names);put(args,label,args[label]+size(names));
+    }
+    let top=split(name," ")[0];let more=if state=="unavailable" { null } else { "bledc help "+top+" --lang "+lang };
+    put(counts,state,counts[state]+1);
+    put(out,name,{"command":name,"description":row[if ja { 4 } else { 3 }],
+        "previous_example_args":row[2],"previous_exit_codes":row[if ja { 6 } else { 5 }],
+        "support":state,"usage_and_limits":row[if ja { 8 } else { 7 }],"arguments":groups,
+        "native_help":more,"runs_previous":false});
+    return null;
+}
+fn hp_table(rows,lang) {
+    let out={};let counts={"same_form":0,"limited":0,"related":0,"unavailable":0};
+    let args={"same_form":0,"limited":0,"unavailable":0};
+    for row in rows { hp_attach(out,row,lang,counts,args); }
+    require(size(rows)==31 && sorted(keys(out))==hp_names() &&
+        counts=={"same_form":8,"limited":15,"related":6,"unavailable":2},"previous: command inventory");
+    require(args=={"same_form":33,"limited":14,"unavailable":30},"previous: argument inventory");
+    return {"format":"bled.previous-help/1","source":"08be9c297ddbb8506c470a961e3717ee51219378",
+        "language":lang,"commands":counts,"arguments":args,"topics":out,"count":31,"argument_rows":77,
+        "runs_previous":false,"python_required":false};
+}
+fn hp_single(table,key) {
+    let data=table["topics"];require(has(data,key),"previous: unknown command "+key+spelling_hint(key,keys(data)));
+    let part=clone(data[key]);put(part,"format","bled.previous-topic/1");put(part,"language",table["language"]);
+    return part;
+}
+fn hp_print_one(row,lang) {
+    let ja=lang=="ja";
+    let labels=if ja { {"same_form":"同じ指定","limited":"条件あり","related":"関連のみ","unavailable":"未移植"} }
+        else { {"same_form":"Same form","limited":"Limited","related":"Related only","unavailable":"Unavailable"} };
+    print(row["command"]+"   ["+labels[row["support"]]+"]");
+    print(row["description"]);
+    print(if ja { "旧版の実行例（引数のみ）" } else { "Previous version (arguments only)" });
+    if !ja { print("Example:"); }
+    print("  "+row["previous_example_args"]);
+    print(if ja { "旧版の終了値" } else { "Exit code:" });
+    print("  "+row["previous_exit_codes"]);
+    print(if ja { "Bled専用版の対応" } else { "Current compiler support" });
+    print("  "+row["usage_and_limits"]);
+    for mode in ["same_form","limited","unavailable"] {
+        let cols=row["arguments"][mode];
+        if size(cols)>0 { print("  "+labels[mode]+"   "+join(cols," · ")); }
+    }
+    if row["native_help"]!=null { print("  "+row["native_help"]); }
+    return null;
+}
+fn hp_command(args) {
+    let i=2;let path=[];
+    while i<size(args) && !front(args[i],"--") {
+        require(size(path)<2 && size(args[i])>0,"previous: expected one command path");
+        push(path,args[i]);i=i+1;
+    }
+    let opts=cli_options(slice(args,i,size(args)),{"--lang":"maybe","--json":"flag"});
+    let lang=cli_language(opts);let json1=has(opts,"--json");let table=hp_table(hp_rows(),lang);
+    if size(path)==0 {
+        if json1 { print(dump(table));return 0; }
+        print(if lang=="ja" { "旧版の31項目を参照します。旧版の命令は実行しません。" }
+            else { "Reference for 31 earlier commands. No command is executed." });
+        for key in hp_names() {
+            let item=table["topics"][key];
+            print("bledc help previous "+key+"   ["+item["support"]+"]   "+item["description"]);
+        }
+        return 0;
+    }
+    let item=hp_single(table,join(path," "));
+    if json1 { print(dump(item)); } else { hp_print_one(item,lang); }
+    return 0;
+}
+fn hp_test() {
+    let rows=hp_rows();let en=hp_table(rows,"en");let ja=hp_table(rows,"ja");
+    let current=hc_catalogue("en")["topics"];let present=0;
+    for name in hp_names() {
+        let x=hp_single(en,name);let y=hp_single(ja,name);
+        require(x["support"]==y["support"] && x["arguments"]==y["arguments"] &&
+            x["previous_example_args"]==y["previous_example_args"] && x["description"]!=y["description"] &&
+            x["previous_exit_codes"]!=y["previous_exit_codes"] && x["usage_and_limits"]!=y["usage_and_limits"],
+            "previous: language or argument mismatch");
+        if x["support"]=="unavailable" {
+            require(x["native_help"]==null && y["native_help"]==null,"previous: unsupported target");
+        } else {
+            let top=split(name," ")[0];require(has(current,top) && x["native_help"]=="bledc help "+top+" --lang en",
+                "previous: missing help target");present=present+1;
+        }
+    }
+    require(present==29,"previous: unexpected link count");
+    let refused=0;
+    for k in [0,2,3,4,5,6,7,8] {
+        let changed=clone(rows);put(changed[0],k,if k==0 { changed[1][0] } else { "" });
+        let invalid=attempt hp_table(changed,"ja");
+        require(!invalid["ok"] && has(invalid["error"],"previous:"),"previous: missing topic content accepted");
+        refused=refused+1;
+    }
+    let changed=clone(rows);push(changed[0][9],"--unexpected");
+    let count=attempt hp_table(changed,"en");let missing=attempt hp_table(slice(rows,1,size(rows)),"en");
+    let unknown=attempt hp_single(en,"unknown command");
+    require(!count["ok"] && has(count["error"],"argument inventory") &&
+        !missing["ok"] && has(missing["error"],"command inventory") &&
+        !unknown["ok"] && has(unknown["error"],"unknown command"),"previous: wrong inventory accepted");
+    return {"topics":size(rows),"argument_rows":77,"languages":2,"technical_links":present,
+        "rejected":refused+3,"previous_commands_executed":0};
+}

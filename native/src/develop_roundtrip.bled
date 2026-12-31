@@ -1,0 +1,106 @@
+// Re-read the public editable text without a host parser. The only path
+// from a fragment to an executable is through Bled's normal validations.
+fn vr_same(src,meta,expected) {
+    let got=pv_parse(src,meta);
+    require(iu_equal(got,expected),"view tests: typed flow changed");return got;
+}
+fn vr_roles(first) {
+    for cond in [["role","admin"],["not",["role","admin"]]] {
+        let f=clone(first);let steps1=f["main"]["steps"];
+        let branch={"op":"if","cond":cond,"then":[{"op":"set","to":"zz","v":["c",1]}],"else":[]};
+        put(f["main"],"steps",slice(steps1,0,2)+[branch]+slice(steps1,2,size(steps1)));
+        let t=pv_write(f);let source=t["source"];
+        require(has(source,"flow.role(\"admin\")") && !has(source,"flow.raw"),"view tests: lost role");
+        vr_same(source,t["meta"],f);
+    }
+    return 2;
+}
+fn vr_precision(first) {
+    let nz=json("-0.0","negative zero");let f=clone(first);
+    put(f["main"],"steps",[{"op":"set","to":"nz","v":["c",nz]}]+f["main"]["steps"]);
+    let test=pv_write(f);let back1=vr_same(test["source"],test["meta"],f);
+    let value=back1["main"]["steps"][0]["v"][1];
+    require(kind(value)=="float" && front(dump(value),"-"),"view tests: sign of negative zero");
+    let text1="def main():\n    x = -42\n    y = -1.5\n    try:\n        z = x\n    except KeyError:\n        z = 0\n";
+    let seq=pv_parse(text1,{})["main"]["steps"];
+    require(iu_equal(seq[0]["v"],["c",-42]) && iu_equal(seq[1]["v"],["c",json("-1.5","negative float")]) &&
+        seq[2]["catch"][0]["types"]==["KeyError"],"view tests: negative literal or single handler");
+    let one=clone(first);
+    put(one["main"],"steps",[{"op":"set","to":"x","v":["one",["l","xs"]]}]+one["main"]["steps"]);
+    let t=pv_write(one);
+    require(has(t["source"],"flow.one(xs)") && !has(t["source"],"flow.raw"),"view tests: flow.one");
+    vr_same(t["source"],t["meta"],one);
+    let failures=["def main(*args):\n    pass\n","def main(**kw):\n    pass\n",
+        "def main():\n    for flow in xs:\n        pass\n",
+        "def main():\n    pass\n\ndef helper(flow):\n    return 1\n",
+        "def main():\n    try:\n        x = 1\n    except KeyError as flow:\n        pass\n"];
+    for src in failures {
+        let r=attempt pv_parse(src,{});require(!r["ok"],"view tests: invalid or reserved binding");
+    }
+    return {"negative_zero":true,"single_type":true,"one":true,"refusals":size(failures)};
+}
+fn vr_keys(second) {
+    let f=clone(second);let seq=f["main"]["steps"];
+    require(seq[0]["op"]=="set" && seq[1]["op"]=="in","view tests: marker sample changed");
+    put(seq[0],"tag","FIRST");put(seq[1],"marker","KEEP");put(seq[1],"note",{"why":["x",1]});
+    let v=pv_write(f);let src=v["source"];let meta=v["meta"];
+    vr_same(src,meta,f);
+    let lines=split(src,"\n");let start=-1;let marked=-1;let end=-1;let at=0;
+    for line in lines {
+        if at>0 { require(!has(line,"#"),"view tests: keys in a comment"); }
+        if has(line,"FIRST") { start=at; }
+        if has(line,"KEEP") { marked=at; }
+        if has(line,"flow.end(") { end=at; }
+        at=at+1;
+    }
+    require(start>0 && marked==start+2 && end>marked+1 && has(lines[marked],"with flow.keys("),
+        "view tests: unexpected marker layout");
+    let cut=clone(f);put(cut["main"],"steps",slice(seq,1,size(seq)));
+    vr_same(join(slice(lines,0,start)+slice(lines,marked,size(lines)),"\n"),meta,cut);
+    let unmarked=clone(f);put(unmarked["main"],"steps",[seq[0]]+slice(seq,2,size(seq)));
+    vr_same(join(slice(lines,0,marked)+slice(lines,marked+2,size(lines)),"\n"),meta,unmarked);
+    let malformed=[];
+    push(malformed,slice(lines,0,marked+1)+slice(lines,marked+2,size(lines)));
+    push(malformed,slice(lines,0,marked)+["    flow.keys({\"marker\": \"X\"})"]+slice(lines,marked,size(lines)));
+    push(malformed,slice(lines,0,end)+["    with flow.keys({'marker': 'X'}):","    "+lines[end]]+slice(lines,end+1,size(lines)));
+    let legacy=clone(lines);put(legacy,start,legacy[start]+"  # flow-keys: {\"marker\":\"X\"}");push(malformed,legacy);
+    let i=0;
+    for bad in malformed {
+        let result=attempt pv_parse(join(bad,"\n"),meta);
+        require(!result["ok"] && (i!=3 || has(result["error"],"flow.keys")),"view tests: invalid markers "+text(i));
+        i=i+1;
+    }
+    return {"removed":2,"refusals":i};
+}
+fn vr_mark(seq,count) {
+    let n=count;
+    for s in seq {
+        if n%2==0 && has(["in","set","if","do","for","setitem"],s["op"]) { put(s,"marker","m"+text(n)); }
+        n=n+1;
+        for key in ["then","else","do"] { if has(s,key) && kind(s[key])=="list" { n=vr_mark(s[key],n); } }
+        for h in get(s,"catch",[]) { n=vr_mark(h["do"],n); }
+    }
+    return n;
+}
+fn vr_report(root) {
+    let rows=rpr_fixture(root)["rows"];let count=0;let step_count=0;let records=[];
+    for row in rows {
+        if row[0]=="range" { continue; }
+        let f=json(row[3],row[1]);let plain=pv_write(f);
+        vr_same(plain["source"],plain["meta"],f);
+        let n=vr_mark(f["main"]["steps"],0);step_count=step_count+n;
+        let t=pv_write(f);let lines=split(t["source"],"\n");let legacy=join(slice(lines,1,size(lines)),"\n");
+        vr_same(legacy,t["meta"],f);let layout=wr_layout(legacy,72,true)["raw"];
+        vr_same(layout,t["meta"],f);
+        push(records,[row[1],n,fingerprint(layout)]);count=count+1;
+    }
+    require(count==20,"view tests: missing public operations");
+    let first=json(rows[0][3],"first");let second=json(rows[1][3],"second");
+    return {"format":"bled.view-tests/1","operations":count,"steps":step_count,"records":records,
+        "roles":vr_roles(first),"precision":vr_precision(first),"keys":vr_keys(second),"passed":true,
+        "python_required":false,"python_executed":false,"approved":false,"independently_verified":false};
+}
+fn vr_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(vr_report(scan_local(get(opts,"--root","."))),opts);return 0;
+}

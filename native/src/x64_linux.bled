@@ -1,0 +1,50 @@
+// Linux x86-64 entry point for the bounded arithmetic console.
+// No loader or C runtime. The only outputs are the JSON line and exit code.
+fn xl_u32(s,i) {
+    let id="arg"+text(i);
+    // Each argv string is separate. R10 points to the current ASCII digit.
+    xa_emit(s,"4c8b9424");xa_out(s,fits(80+i*8,4));xa_emit(s,"31c9");
+    xa_label(s,id+"digit");xa_emit(s,"410fb60283e83083f809");xa_branch(s,"0f87","bad");
+    xa_emit(s,"81f9");xa_out(s,pack(429496729,4));xa_branch(s,"0f87","bad");xa_branch(s,"0f82",id+"add");
+    xa_emit(s,"83f805");xa_branch(s,"0f87","bad");
+    xa_label(s,id+"add");xa_digit_step(s);xa_emit(s,"49ffc241803a00");xa_branch(s,"0f85",id+"digit");
+    xa_slot(s,"41898b",i+2);
+}
+// Fixed console operations from runtime/lxos.py::SYS, api_WriteFile,
+// api_ExitProcess. No runtime choice of operation, file or destination.
+fn xl_console_call(s,op) {
+    require(op=="write" || op=="exit_group","console: unknown operation");
+    if has(s,"audit") { push(s["audit"]["syscalls"],[size(s["code"]),op]); }
+    let code=if op=="write" { 1 } else { 231 };
+    xa_emit(s,"b8");xa_out(s,fits(code,4));xa_emit(s,"0f05");
+}
+fn xl_write(s) {
+    // R10 is one past the last byte. Retry interrupted or short writes.
+    xa_label(s,"write");xc_ref(s,"488d35","output");xa_emit(s,"4c89d24829f2bf01000000");
+    xa_label(s,"send");xl_console_call(s,"write");
+    let eintr=4;xa_emit(s,"4883f8");xa_out(s,pack(0-eintr,1));xa_branch(s,"0f84","send");
+    xa_emit(s,"4885c0");xa_branch(s,"0f8e","ioError");
+    xa_emit(s,"4801c64829c2");xa_branch(s,"0f85","send");
+    xa_emit(s,"8b7c2428");xa_branch(s,"e9","exit");
+    xa_label(s,"ioError");xa_emit(s,"bf04000000");
+    xa_label(s,"exit");xl_console_call(s,"exit_group");xa_emit(s,"0f0b");
+}
+fn xl_console(body,info,fuel) { return xl_console_log(body,info,fuel,null); }
+fn xl_console_log(body,info,fuel,audit) {
+    let s={"code":buffer(0),"labels":{},"refs":[],"outside":[],"words":info["words"]};
+    if audit!=null { put(s,"audit",audit); }
+    // The initial stack is aligned. Reserve 64 bytes for console status.
+    xa_emit(s,"4883ec4048837c2440");xa_out(s,pack(info["inputs"]+1,1));xa_branch(s,"0f85","bad");
+    xc_ref(s,"4c8d1d","frame");xa_slot(s,"41c783",0);xa_out(s,fits(fuel,4));
+    let j=0;while j<info["inputs"] { xl_u32(s,j);j=j+1; }
+    xa_emit(s,"4c89dfbe");xa_out(s,fits(info["words"],4));xa_branch(s,"e8","calculate");
+    xc_report(s,info);xl_write(s);let end=size(s["code"]);xc_digits(s);
+    while size(s["code"])%16!=0 { xa_emit(s,"90"); }
+    xa_label(s,"calculate");let offset=size(s["code"]);xa_out(s,body);
+    if audit!=null {
+        let calls=0;
+        for ref in s["refs"] { if ref[1]=="digits" { calls=calls+1; } }
+        put(audit,"decimals",calls);
+    }
+    return {"text":xa_finish(s),"entry_end":end,"outside":s["outside"],"offset":offset};
+}

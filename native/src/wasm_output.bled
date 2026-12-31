@@ -1,0 +1,65 @@
+// WebAssembly output for Bled libraries. No imports, mutable globals, start
+// section, tables or linear memory. The only export is the selected function.
+fn wo_adapter_tick(s,cost) {
+    wo_get(s,0);wo_num(s,cost);wo_op(s,73);wo_if(s);
+    wo_num(s,101);wo_get(s,s["original"]);wo_zero(s);wo_op(s,11);
+    wo_get(s,0);wo_num(s,cost);wo_op(s,107);wo_set(s,0);
+}
+fn wo_adapter(f,idx) {
+    let a=f["argc"];let r=f["outc"];let slots=big(a,r)+1;
+    let s={"n":slots+2,"original":slots+1,"status":slots,"code":buffer(0),"out":r};
+    append(s["code"],wo_u(1)+wo_u(slots+1-a)+pack(127,1));
+    wo_get(s,0);wo_num(s,30000000);wo_op(s,75);wo_if(s);
+    wo_num(s,120);wo_num(s,0);wo_zero(s);wo_op(s,11);
+    wo_get(s,0);wo_set(s,s["original"]);
+    wo_adapter_tick(s,a+1);wo_call(s,f,a+1,idx);
+    wo_get(s,slots);wo_if(s);
+    wo_get(s,slots);wo_get(s,s["original"]);wo_get(s,0);wo_op(s,107);wo_zero(s);wo_op(s,11);
+    wo_adapter_tick(s,4*r+4);
+    wo_num(s,0);wo_get(s,s["original"]);wo_get(s,0);wo_op(s,107);
+    let j=0;while j<r { wo_get(s,j+1);j=j+1; }
+    wo_op(s,11);return bytes(s["code"]);
+}
+fn wo_signature(f) { return pack(96,1)+wo_types(f["argc"]+1)+wo_types(f["outc"]+2); }
+fn wo_module(plan,symbol) {
+    let entry=plan["entry"];let frames=xa_frame_info(plan);let count=size(frames)+1;
+    let types=[wo_signature(entry)];let ids={};put(ids,hex(types[0]),0);
+    let decls=buffer(0);append(decls,wo_u(count)+wo_u(0));let indices={};let i=1;
+    for f in frames {
+        let sig=wo_signature(f);let key=hex(sig);
+        if !has(ids,key) { put(ids,key,size(types));push(types,sig); }
+        append(decls,wo_u(ids[key]));put(indices,text(f["start"]),i);i=i+1;
+    }
+    let first=unhex("0061736d01000000")+wo_part(1,wo_u(size(types))+join(types,""))+wo_part(3,bytes(decls))
+        +wo_part(7,wo_u(1)+wo_vec(symbol)+zeros(2));
+    let code=buffer(0);let wrapper=wo_adapter(entry,indices[text(entry["start"])]);
+    append(code,wo_u(count)+wo_vec(wrapper));
+    let positions=[];let proc=[];let blocks=0;
+    for f in frames {
+        let body=wo_body(plan,f,indices,positions);let data=body[0];let n=size(data);
+        append(code,wo_u(n));let at=size(code);append(code,data);
+        push(proc,{"index":indices[text(f["start"])],"name":f["name"],"offset":at,"bytes":n,
+            "blocks":body[1],"slots":body[2],"first":f["start"],"end":f["end"]});
+        blocks=blocks+body[1];require(size(code)<=4194304,"wasm32: code size limit");
+    }
+    let raw=first+wo_part(10,bytes(code));let origin=size(raw)-size(code);
+    for f in proc { put(f,"offset",origin+f["offset"]); }
+    require(size(positions)==size(plan["ins"])-4,"wasm32: instruction count");
+    return {"raw":raw,"positions":positions,"procedures":proc,"blocks":blocks,"types":size(types),"functions":count};
+}
+fn wo_project(src,name) {
+    let plan=xa_plan(src,name);let f=plan["entry"];let symbol="bled_u32_x"+name;
+    let made=wo_module(plan,symbol);let raw=made["raw"];
+    let info={"format":"bled.wasm/1","target":"wasm32","architecture":"wasm32","container":"WebAssembly",
+        "symbol":symbol,"name":name,"inputs":f["argc"],"outputs":f["outc"],
+        "source_sha256":plan["source"],"blex_sha256":plan["linked"],"object_sha256":fingerprint(raw),
+        "selected":plan["selected"],"depth":f["levels"],"opcodes":plan["opcodes"],
+        "types":made["types"],"functions":made["functions"],"blocks":made["blocks"],"instructions":size(made["positions"]),
+        "object_bytes":size(raw),"max_fuel":30000000,"approved":false,"external_calls":false,"python_required":false};
+    let layout={"module":info,"procedures":made["procedures"],
+        "columns":["function_index","body_offset","linked_index","blex_offset"],"positions":made["positions"],
+        "parameters":["fuel","inputs..."],"returns":["stop","fuel_used","outputs..."]};
+    let files1={"module.wasm":raw,"layout.json":dump(layout)+"\n",
+        "LICENSE":asset("bled_license"),"Bled-NOTICE":asset("bled_notice"),"NOTICE":asset("native_notice"),"Blood-MIT.txt":asset("blood_mit")};
+    return [info,files1];
+}

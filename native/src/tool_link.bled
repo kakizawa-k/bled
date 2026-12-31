@@ -1,0 +1,55 @@
+// Keep the full code of each transitively referenced function, including
+// calls in untaken branches. Re-index literal and callee operands only.
+fn ti_pick(refs,old) {
+    let id=refs[old];require(id>=0,"BTO1 unresolved reference");return id;
+}
+fn ti_link(im) {
+    let visible=ti_closure(im,"main")["seen"];
+    let ids=[];let kept=[];let used=buffer(size(im["pool"]));
+    for f in im["functions"] {
+        if !has(visible,f["name"]) { push(ids,-1);continue; }
+        push(ids,size(kept));push(kept,f);put(used,f["symbol"],1);
+        let code=f["code"];let i=0;
+        while i<size(code) {
+            let op=byte(code,i);
+            if op==0 || op==7 || op==8 || op==10 { put(used,unpack(code,i+1,4),1); }
+            i=i+5;
+        }
+    }
+    let new_pool=[];let refs=[];let idx=0;
+    for v in im["pool"] {
+        if idx<3 || byte(used,idx)!=0 { push(refs,size(new_pool));push(new_pool,v); }
+        else { push(refs,-1); }
+        idx=idx+1;
+    }
+    // Both lists are stable subsequences. If each kept its full length,
+    // every index still has its original value. Re-encode all bytes.
+    if size(kept)==size(im["functions"]) && size(new_pool)==size(im["pool"]) {
+        return ti_encode(im);
+    }
+    let functions=[];
+    for src in kept {
+        let b=buffer(0);let seq=src["code"];let pc=0;let last=0;
+        while pc<size(seq) {
+            let k=byte(seq,pc);let x=unpack(seq,pc+1,4);let y=x;
+            if k==0 || k==7 || k==8 || k==10 { y=ti_pick(refs,x); }
+            else if k==9 || k==19 { y=ti_pick(ids,x); }
+            if x!=y { append(b,slice(seq,last,pc+1));append(b,pack(y,4));last=pc+5; }
+            pc=pc+5;
+        }
+        append(b,slice(seq,last,size(seq)));
+        push(functions,{"symbol":ti_pick(refs,src["symbol"]),"argc":src["argc"],"locals":src["locals"],
+                        "size":src["size"],"code":bytes(b)});
+    }
+    return ti_encode({"pool":new_pool,"functions":functions,"entry":ti_pick(ids,im["entry"])});
+}
+fn ti_link_command(im,path) {
+    let data=ti_link(im);let other=ti_load(data);
+    require(ti_link(other)==data && size(other["functions"])==size(ti_closure(im,"main")["seen"]),"BTO1 link not stable");
+    require(ti_reach(other,"main")==ti_reach(im,"main"),"BTO1 entry closure changed");
+    write(path,data);
+    print(dump({"bytes":size(data),"saved":im["size"]-size(data),"functions":size(other["functions"]),
+        "removed_functions":size(im["functions"])-size(other["functions"]),"removed_constants":size(im["pool"])-size(other["pool"]),
+        "valid":true,"ran":false,"stable":true}));
+    return 0;
+}

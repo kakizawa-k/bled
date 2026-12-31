@@ -1,0 +1,93 @@
+// Syntax compatibility for the bounded source forms. Each leaf is a span of
+// the actual input. Nonterminal names and fields come from the grammar.
+// Neither this parser nor its rules contain a table of expected unit digests.
+fn sg_rules(root,profiles) {
+    let rules=sv_json(root+"/template-syntax.json",2097152);
+    let table=profiles["patterns"];let ids=sorted(keys(table));
+    require(rules["format"]=="bled.template-syntax/1" && rules["templates_sha256"]==fingerprint(dump(table)) &&
+        ids==sorted(keys(rules["profiles"])) && ids==sorted(keys(rules["grammar"])),"syntax: incorrect template collection");
+    require(fingerprint(dump(rules))=="b655d6a125f1ef9f626fdb024d33862e52bea8ca0233e0111d59cbb108c09a7d",
+        "syntax: changed grammar for published templates");
+    let count=0;
+    for id in ids {
+        let rows=rules["grammar"][id];let group=rules["profiles"][id];
+        require(has(["tree-sitter","xml","fragment"],group) && kind(rows)=="list" && size(rows)==size(table[id]),
+            "syntax: profile count or parser "+id);
+        count=count+size(rows);
+    }
+    require(size(ids)==54 && count==99,"syntax: template inventory");return rules;
+}
+fn sg_byte(source,n) {
+    require(kind(n)=="int","syntax: expected terminal coordinates");
+    if n<0 { return source["length"]+1+n; }
+    if n>=1000000 {
+        require(source["middle"]>=0,"syntax: unexpected operand boundary");
+        return source["middle"]+(n-1000000);
+    }
+    return n;
+}
+fn sg_node(source,rule,depth) {
+    require(depth<=72 && kind(rule)=="list" && size(rule)>=3 && size(rule)<=5 &&
+        kind(rule[0])=="str" && size(rule[0])>0 && (rule[1]==null || kind(rule[1])=="str"),"syntax: invalid production");
+    let n=source["nodes"]+1;put(source,"nodes",n);require(n<=32768,"syntax: node count");
+    if size(rule)==3 {
+        require(kind(rule[2])=="list","syntax: expected children");
+        let children=[];
+        for item in rule[2] { push(children,sg_node(source,item,depth+1)); }
+        return [rule[0],rule[1],children];
+    }
+    let lo=sg_byte(source,rule[2]);let hi=sg_byte(source,rule[3]);
+    require(lo>=0 && lo<=hi && hi<=source["length"],"syntax: terminal outside input");
+    let cost=source["bytes"]+hi-lo;require(cost<=1048576,"syntax: oversized terminal data");
+    put(source,"bytes",cost);let value=slice(source["text"],lo,hi);
+    if size(rule)==5 {
+        require(rule[4]==true && source["backend"]=="xml","syntax: invalid entity production");
+        value=replace(replace(replace(replace(value,"&quot;","\""),"&lt;","<"),"&gt;",">"),"&amp;","&");
+    }
+    require(isutf8(value),"syntax: incomplete character");return [rule[0],rule[1],value];
+}
+fn sg_unit(ctx,id,raw,unit) {
+    let rules=ctx["syntax"];let table=ctx["profiles"]["patterns"];
+    require(has(table,id) && unit["backend"]=="bled-pattern" && unit["language"]==id,
+        "syntax: outside the supported additional templates "+id);
+    let s=raw;
+    if back(s,"\n") { s=slice(s,0,size(s)-1); }
+    let tree=unit["tree"];let token=tree[2][0][2];let i=0;
+    for row in table[id] {
+        if tree[1]==row["module"] && s==row["before"]+token+row["after"] && pat_value(row,token)!=null {
+            let mid=-1;
+            if has(row,"middle") {
+                let at=find(token,row["middle"],0);require(at>=0,"syntax: missing operand boundary");
+                mid=size(row["before"])+at;
+            }
+            let backend=rules["profiles"][id];
+            let source={"text":s,"length":size(s),"middle":mid,"nodes":0,"bytes":0,"backend":backend};
+            let result=sg_node(source,rules["grammar"][id][i],0);
+            return {"format":"bled.source/1","language":id,"backend":backend,"tree":result};
+        }
+        i=i+1;
+    }
+    fail("syntax: source cannot be rebuilt with local rules "+id);
+}
+fn sg_command(args,profiles) {
+    require(size(args)>=5,"ingest syntax TESTS PROFILE SOURCE | --batch INPUT.json [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,5,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let rules=sg_rules(scan_local(args[2]),profiles);let ctx={"profiles":profiles,"syntax":rules};
+    if args[3]!="--batch" {
+        let id=args[3];let raw=sv_path(args[4],262144);
+        let result=sg_unit(ctx,id,raw,ingest_unit(profiles,id,raw));stable_report(result,opts);return 0;
+    }
+    let data=sv_json(args[4],2097152);
+    require(kind(data)=="list" && size(data)>0 && size(data)<=2048,"syntax: expected 1 to 2048 cases");
+    let total=0;let hashes=[];
+    for item in data {
+        require(kind(item)=="map" && sorted(keys(item))==["language","source"],"syntax: expected language and source");
+        let raw=item["source"];let id=item["language"];
+        require(kind(raw)=="str" && kind(id)=="str" && size(raw)<=262144,"syntax: malformed record");
+        total=total+size(raw);require(total<=1048576,"syntax: batch byte limit");
+        let one=sg_unit(ctx,id,raw,ingest_unit(profiles,id,raw));
+        push(hashes,fingerprint(dump(one)));
+    }
+    stable_report({"format":"bled.syntax-batch/1","inputs":size(data),"unit_sha256":hashes,
+        "read_bytes":total,"executed":false,"approved":false},opts);return 0;
+}

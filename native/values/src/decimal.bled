@@ -1,0 +1,227 @@
+// Copyright (c) 2026 Anomaly. Adapted under MIT, f3debcfb.
+// Finite binary64 conversion. The leading-zero scan, 768-digit bound,
+// nonzero tail and asymmetric midpoint rules adapt std/parse/float_exact.blood
+// lines 139-249 and 251-331, Blood f3debcfb (see licenses/Blood-MIT.txt).
+// The division and shortest-spelling calculations use Bled word arithmetic.
+// Slot zero stores the number of little-endian limbs in slots 1 through 128.
+// The bases are 2^30 for reading and 10^9 for formatting.
+fn vfp_new(first) {
+    let h=sys_new(1032);
+    if first { sys_put(h,0,1);sys_put(h,1,first); }
+    return h;
+}
+fn vfp_scale(a,base,factor,carry) {
+    let n=sys_get(a,0);let i=1;
+    while i<=n {
+        let v=sys_get(a,i)*factor+carry;
+        carry=v/base;sys_put(a,i,v-carry*base);i=i+1;
+    }
+    if carry {
+        if n>=128 || carry<0 || carry>=base { vd_literal("decimal limb limit"); }
+        sys_put(a,n+1,carry);sys_put(a,0,n+1);
+    }
+    return 0;
+}
+fn vfp_power(a,base,e) {
+    // e >= 0 multiplies by 2^e. Otherwise multiply by 5^(-e).
+    while e>=29 { vfp_scale(a,base,536870912,0);e=e-29; }
+    if e>0 { return vfp_scale(a,base,1<<e,0); }
+    while e<= -12 { vfp_scale(a,base,244140625,0);e=e+12; }
+    let x=1;
+    while e<0 { x=x*5;e=e+1; }
+    if x!=1 { vfp_scale(a,base,x,0); }
+    return 0;
+}
+fn vfp_bits(a) {
+    let n=sys_get(a,0);let top=sys_get(a,n);let count=30*(n-1);
+    while top { top=top>>1;count=count+1; }
+    return count;
+}
+fn vfp_order(a,b) {
+    let i=sys_get(a,0);let d=i-sys_get(b,0);
+    if d { return d; }
+    while i>0 {
+        d=sys_get(a,i)-sys_get(b,i);
+        if d { return d; }
+        i=i-1;
+    }
+    return 0;
+}
+fn vfp_sub(a,b) {
+    let n=sys_get(a,0);let m=sys_get(b,0);let borrow=0;let i=1;
+    while i<=m || borrow {
+        let d=sys_get(a,i)-borrow;
+        if i<=m { d=d-sys_get(b,i); }
+        borrow=d<0;
+        sys_put(a,i,d&1073741823);i=i+1;
+    }
+    while n>0 && !sys_get(a,n) { n=n-1; }
+    sys_put(a,0,n);return 0;
+}
+fn vfp_round(num,den,e) {
+    // num * 10^e = (num * 5^e) * 2^e. Normalize that ratio into
+    // [1,2), then compute only the retained bits and one exact remainder.
+    let base=1073741824;
+    if e>=0 { vfp_power(num,base,-e); }
+    else { vfp_power(den,base,e); }
+    let shift=vfp_bits(num)-vfp_bits(den);
+    if shift>0 { vfp_power(den,base,shift); }
+    if shift<0 { vfp_power(num,base,-shift); }
+    if vfp_order(num,den)<0 { vfp_scale(num,base,2,0);shift=shift-1; }
+    let exp=shift+e;
+    if exp>1023 || exp< -1075 { return -1; }
+    if exp== -1075 { return if vfp_order(num,den)>0 { 1 } else { -1 }; }
+    let left=if exp< -1022 { exp+1074 } else { 52 };
+    let bits=1;vfp_sub(num,den);
+    while left {
+        if !sys_get(num,0) { bits=bits<<left;break; }
+        bits=bits<<1;vfp_scale(num,base,2,0);
+        if vfp_order(num,den)>=0 { vfp_sub(num,den);bits=bits+1; }
+        left=left-1;
+    }
+    vfp_scale(num,base,2,0);
+    let cmp=vfp_order(num,den);
+    if cmp>0 || (cmp==0 && (bits&1)) { bits=bits+1; }
+    if exp>= -1022 { bits=bits+((exp+1022)<<52); }
+    if bits>=(2047<<52) { return -1; }
+    return bits;
+}
+fn vfp_read_inner(raw,start,n,a) {
+    let i=start;let end=start+n;let sign=0;
+    if n<1 || n>33554432 { return -1; }
+    if sys_byte(raw,i)==45 { sign=1<<63;i=i+1; }
+    let dot=0;let saw=0;let nd=0;let e=0;let tail=0;
+    let pending=0;let scale=1;
+    while i<end {
+        let c=sys_byte(raw,i);i=i+1;
+        if c==46 && !dot { dot=1;continue; }
+        if c==69 || c==101 {
+            let minus=0;
+            if i<end && (sys_byte(raw,i)==45 || sys_byte(raw,i)==43) {
+                minus=sys_byte(raw,i)==45;i=i+1;
+            }
+            if i==end { return -1; }
+            let ex=0;
+            while i<end {
+                let d=sys_byte(raw,i)-48;i=i+1;
+                if d<0 || d>9 { return -1; }
+                if ex<100000000 { ex=10*ex+d; }
+            }
+            e=e+(if minus { -ex } else { ex });break;
+        }
+        if c<48 || c>57 { return -1; }
+        saw=1;e=e-dot;
+        if c==48 && !nd { continue; }
+        if nd<768 {
+            pending=pending*10+c-48;scale=scale*10;nd=nd+1;
+            if scale==1000000000 {
+                vfp_scale(a,1073741824,scale,pending);scale=1;pending=0;
+            }
+        } else {
+            e=e+1;if c!=48 { tail=1; }
+        }
+    }
+    if !saw { return -1; }
+    if !nd { return sign; }
+    if e+nd>309 || e+nd< -323 { return -1; }
+    if scale!=1 { vfp_scale(a,1073741824,scale,pending); }
+    if tail { vfp_scale(a,1073741824,10,1);e=e-1; }
+    let den=vfp_new(1);let bits=vfp_round(a,den,e);sys_free(den);
+    return bits|sign;
+}
+fn vfp_read(raw,start,n) {
+    let a=vfp_new(0);let value=vfp_read_inner(raw,start,n,a);sys_free(a);return value;
+}
+
+fn vfp_pow10(n) {
+    let total=1;while n>0 { total=10*total;n=n-1; }return total;
+}
+fn vfp_product(factor,m) {
+    let base=1000000000;let hi=m/base;let lo=m-hi*base;
+    let out=vfp_new(0);let last=0;let i=1;let carry=0;let prev=0;
+    let n=sys_get(factor,0);
+    while i<=n+1 || carry {
+        let v=if i<=n { sys_get(factor,i) } else { 0 };
+        let acc=v*lo+prev*hi+carry;prev=v;
+        carry=acc/base;let d=acc-carry*base;
+        if d { sys_put(out,i,d);last=i; }
+        i=i+1;
+    }
+    sys_put(out,0,last);return out;
+}
+fn vfp_places(a) {
+    let n=sys_get(a,0);let top=sys_get(a,n);let digits=(n-1)*9;
+    while top { digits=digits+1;top=top/10; }
+    return digits;
+}
+// Truncate at an exact power of ten. Retain a single low bit for the
+// entire omitted part, so a midpoint and a value just beyond it differ.
+fn vfp_head(a,cut) {
+    let i=sys_get(a,0);let v=0;let base=1000000000;
+    if cut<=0 {
+        while i>0 { v=v*base+sys_get(a,i);i=i-1; }
+        return 2*v*vfp_pow10(-cut);
+    }
+    let skip=cut/9;let den=vfp_pow10(cut%9);let rem=0;
+    while i>skip {
+        let t=rem*base+sys_get(a,i);
+        v=v*base+t/den;rem=t%den;i=i-1;
+    }
+    while i>0 && !rem { rem=sys_get(a,i);i=i-1; }
+    return 2*v+(rem!=0);
+}
+fn vfp_side(factor,m,cut) {
+    let x=vfp_product(factor,m);let head=vfp_head(x,cut);sys_free(x);return head;
+}
+fn vfp_write_number(raw,from,count,value) {
+    while count>0 {
+        count=count-1;sys_store(raw,from+count,48+value%10);value=value/10;
+    }
+    return 0;
+}
+fn vfp_scientific(sign,val,places,scale) {
+    let power=if scale<0 { -scale } else { scale };
+    let after=if power>=100 { 3 } else { 2 };
+    let pos=sign+places+(places>1);let raw=sys_new(pos+2+after);
+    if sign { sys_store(raw,0,45); }
+    if places>1 {
+        let multiple=vfp_pow10(places-1);
+        vfp_write_number(raw,sign+2,places-1,val%multiple);
+        val=val/multiple;sys_store(raw,sign+1,46);
+    }
+    sys_store(raw,sign,48+val);sys_store(raw,pos,101);
+    sys_store(raw,pos+1,if scale<0 { 45 } else { 43 });
+    vfp_write_number(raw,pos+2,after,power);return raw;
+}
+fn vfp_digits(bits) {
+    let sign=bits>>63;let exponent=(bits>>52)&2047;let m=bits&4503599627370495;
+    if exponent==2047 { return vd_literal("non-finite decimal"); }
+    if !exponent && !m { return vfp_scientific(sign,0,1,0); }
+    // All three points have the same factor 2^e. An exact normal power
+    // above the minimum normal has a smaller interval on its left.
+    let left=if !m && exponent>1 { 1 } else { 2 };
+    let e= -1076;
+    if exponent { m=m+4503599627370496;e=exponent-1077; }
+    let factor=vfp_new(1);vfp_power(factor,1000000000,e);
+    let center=vfp_product(factor,4*m);
+    let digits=vfp_places(center);let cut=digits-18;
+    let scale=digits-1+(if e<0 { e } else { 0 });
+    let x=vfp_head(center,cut);sys_free(center);
+    let l=vfp_side(factor,4*m-left,cut);
+    let r=vfp_side(factor,4*m+2,cut);sys_free(factor);
+    let lo=(l>>1)+((l|m)&1);
+    let hi=(r>>1)-((m&1) && !(r&1));
+    let v=x>>1;let step=100000000000000000;let places=1;
+    while places<=17 {
+        let q=v/step;let down=q*step;let up=down+step;
+        let a=down>=lo;let b=up<=hi;
+        if a || b {
+            let mid=2*down+step;
+            if !a || (b && (x>mid || (x==mid && (q&1)))) { q=q+1; }
+            if q==vfp_pow10(places) { q=1;scale=scale+1;places=1; }
+            return vfp_scientific(sign,q,places,scale);
+        }
+        places=places+1;step=step/10;
+    }
+    return vd_literal("decimal rounding interval");
+}

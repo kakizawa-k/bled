@@ -1,0 +1,64 @@
+// Hypothetical effect of accepting supplied records for this one behavior.
+// No input record can replace unrelated evidence or change the original table.
+fn ns_record(work,a,b,input_ok,output_ok) {
+    let row=work["cells"][a];let before=row[b];
+    if input_ok && output_ok {
+        put(work["paired"],a+"/"+b,true);put(row,b,"✓");
+    } else if before=="–" || before=="B" {
+        if input_ok { put(row,b,"T"); }
+        else if output_ok { put(row,b,"S"); }
+    }
+}
+fn ns_apply(base,ref,ids) {
+    let grid=clone(base["cells"]);let pairs={};let bound={};let work={"cells":grid,"paired":pairs};
+    for r in base["primary_reimports"] {
+        if has(ids,r[1]) { ns_record(work,r[0],r[1],r[2]=="T",true); }
+    }
+    for r in base["additional"] {
+        if r["kind"]=="subtract" {
+            for t in r["unmeasured_targets"] {
+                if has(ids,t) { ns_record(work,r["language"],t,true,true); }
+            }
+        }
+    }
+    for r in base["pending"] {
+        let id=r["language"];
+        if r["kind"]!="subtract" || !has(ref,id) || r["source_sha256"]!=ref[id]["source"] ||
+           r["inputs_sha256"]!=ref[id]["inputs_sha256"] { continue; }
+        require(!has(bound,id),"receipts: duplicate pending deduction");put(bound,id,true);
+        let left=has(ids,id);
+        if left { for t in r["observed_targets"] { ns_record(work,id,t,true,true); } }
+        for t in r["unmeasured_targets"] { ns_record(work,id,t,left,has(ids,t)); }
+    }
+    for id in ids { require(has(bound,id),"receipts: no matching assessed source "+id); }
+    let counts={};let changes=[];let diagonal=0;let cover=0;let before=base["cells"];
+    for a in base["ids"] {
+        if grid[a][a]=="✓" { diagonal=diagonal+1; }
+        for b in base["ids"] {
+            let old=before[a][b];let v=grid[a][b];sv_count(counts,v);
+            if v=="✓" && grid[a][a]=="✓" && grid[b][b]=="✓" { cover=cover+1; }
+            if old!=v {
+                require(old!="✓" && (has(ids,a) || has(ids,b)) &&
+                    (v!="✓" || has(pairs,a+"/"+b)),"receipts: unsupported promotion");
+                push(changes,{"from":a,"to":b,"before":old,"if_accepted":v});
+            }
+        }
+    }
+    require(base["cells_sha256"]==fingerprint(dump(before)),"receipts: changed original matrix");
+    return {"format":"bled.receipt-projection/1","conditional":true,"claimed_dialects":ids,"receipt_count":size(ids),
+        "original_counts":base["counts"],"original_sha256":base["cells_sha256"],"directions":base["directions"],
+        "changes":changes,"changed":size(changes),"paired":sorted(keys(pairs)),"paired_count":size(pairs),
+        "if_accepted":{"cells":grid,"counts":counts,"cells_sha256":fingerprint(dump(grid)),
+            "diagonal":diagonal,"matches_among_diagonal":cover,"directions_among_diagonal":diagonal*diagonal},
+        "executed":false,"new_reference_runs":0,"approved":false,"verified_origin":false,
+        "independently_verified":false,"publication_updated":false};
+}
+fn ns_command(args) {
+    if size(args)>2 && args[2]=="--sas-log" { return ns_observe(args); }
+    require(size(args)>=4,"measure receipts TESTS RECORDS.json [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let records=sv_json(args[3],1048576);let ref=ns_reference();let ids=ns_validate(ref,records);
+    let result=ns_apply(lc_report(args[2],true),ref,ids);
+    put(result,"records_sha256",fingerprint(dump(records)));
+    stable_report(result,opts);return 0;
+}

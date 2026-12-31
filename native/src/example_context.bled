@@ -1,0 +1,51 @@
+// Public cases from Bled tests/test_ctx_role_shape.py at 08be9c29.
+// Run the freshly built operation against in-memory expression results.
+fn exr_assert(ctx,label,pass) {
+    let actual=if pass { "ok" } else { "failed" };
+    push(ctx["cases"],{"name":label,"expected":"ok","actual":actual,"match":pass});
+}
+fn exr_actor(ctx,p,item,roles,label,allowed) {
+    let request={"method":"POST","path":"/tickets/5/assign?assignee=u2"};
+    let ok={"status":0,"cols":["","1"]};
+    let data={"ctx":{"status":0,"cols":["","u1","t1",dump(roles)]},
+        "authz_facts":{"status":0,"cols":["","true"]},"set_assignee":ok,"audit_ticket_assign":ok};
+    let response=run_case(p,request,data,item["id"],30000000,false);
+    let seen=false;
+    for call in response["calls"] { if call[0]==item["numbers"]["set_assignee"] { seen=true; } }
+    let status=if allowed { 200 } else { 403 };
+    exr_assert(ctx,label,response["stop"]==0 && response["status"]==status && seen==allowed);
+}
+fn exr_context(ctx,tickets) {
+    let id="op_0000000c05";let item=index_by(tickets["entries"],"id")[id];
+    for name in ["agent","admin","requester"] { exr_actor(ctx,tickets,item,[name],"role-"+name,name!="requester"); }
+    let i=0;
+    for roles in [null,42,true,false,json("1.5","decimal"),"xadminx","agent",{"agent":true,"admin":true},[["admin"]],[1,null,true]] {
+        exr_actor(ctx,tickets,item,roles,"role-value-"+text(i),false);i=i+1;
+    }
+    let common=clone(ctx["spec"]["common"]);
+    let e=index_by(common["exprs"],"key")["ctx"];let k=at_index(e["cols"],"roles");
+    exr_assert(ctx,"context-list",k>=0 && e["col_types"][k]=="json");
+    exr_assert(ctx,"default-context",size(mock_env(tickets,item,{})["10"][1])==size(e["cols"])+1);
+    require(k>=0,"examples: expected roles field");put(e["cols"],k,"role");put(e["col_types"],k,"text");
+    let bad=attempt emit_operation(item["contract"],item["flow"],item["numbers"],ctx["library"],common);
+    exr_assert(ctx,"context-column",!bad["ok"] && has(bad["error"],"expected roles in context"));
+}
+fn exr_command(args) {
+    require(size(args)>=4,"measure examples NOTES TICKETS [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"examples: choose one output");
+    let notes=compile_folder(scan_local(args[2]));let tickets=compile_folder(scan_local(args[3]));
+    require(size(notes["entries"])==6 && size(tickets["entries"])==14,"examples: expected notes and tickets");
+    let ctx=exr_prepare(notes,tickets);
+    let start=dump(ctx["records"]);
+    exr_contracts(ctx);exr_rights(ctx,notes,tickets);exr_context(ctx,tickets);
+    require(start==dump(ctx["records"]),"examples: baseline mutated");
+    let cases=ctx["cases"];let correct=0;let byname=index_by(cases,"name");
+    require(size(byname)==43 && size(cases)==43,"examples: missing test");
+    for r in cases { if r["match"] { correct=correct+1; } }
+    let matched=correct==size(cases);
+    let report={"format":"bled.example-checks/1","baseline":true,"source_sha256":fingerprint(start),
+        "operations":20,"methods":26,"tested":size(cases),"matched":correct,"ok":matched,
+        "details":cases,"mock":true,"approved":false,"independently_verified":false};
+    sv_emit(report,opts);return if matched { 0 } else { 1 };
+}

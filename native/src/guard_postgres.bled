@@ -1,0 +1,130 @@
+// Private, Linux-only supplement for the isolated PostgreSQL fixture.
+// No general database connection is added to application imports.
+fn pgx_imports() {
+    let api=sy_os_table(true);push(api,["pg_getuid","getuid",0,"u"]);
+    push(api,["pg_getenv","getenv",1,"n"]);
+    for item in [["connectdbParams",3,"n"],["status",1,"i"],["serverVersion",1,"i"],
+        ["finish",1,"n"],["transactionStatus",1,"i"],["exec",2,"n"],["prepare",5,"n"],
+        ["execPrepared",7,"n"],["clear",1,"n"],["resultStatus",1,"i"],["ntuples",1,"i"],
+        ["nfields",1,"i"],["getisnull",3,"i"],["getlength",3,"i"],["getvalue",3,"n"],
+        ["resultErrorField",2,"n"],["cmdTuples",1,"n"]] {
+        push(api,["pg_"+item[0],"PQ"+item[0],item[1],item[2]]);
+    }
+    return api;
+}
+fn pgx_source() { return pgx_runtime(); }
+fn pgi_program() {
+    let inputs=tool_inputs(null);
+    let source="fn main(args) { require(size(args)==0,\"notes fixture: no arguments accepted\");print(\"N\");return 0; }\n";
+    tool_add(inputs,"fixture.bled",source,{});
+    return tool_finish(inputs);
+}
+fn pgx_command(args) {
+    require(size(args)==4,"guard pg-fixture --out NEW | --compare DIR");
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});let folder=dk_dest(opts);
+    let build=pgx_build();dk_store(build[0],folder,has(opts,"--compare"));print(dump(build[1]));return 0;
+}
+fn pgx_build() {
+    let system1=sy_private(true,asset("sys_common"),asset("sys_linux64"),false,"postgres");
+    let result=sy_assemble(pgi_program(),"pg-fixture",5,true,sy_values(true,null),system1);
+    let data=result[0];let meta=result[1];let name=zip_exec_name(true);let raw=data[name];del(data,name);
+    put(meta,"program","bled-notes-fixture");put(meta,"sha256",fingerprint(raw));
+    put(meta,"catalog_sha256","799b4af8dd38171e89e979719504338450c25fd3b6bfc4a30f7be00f2c0ea4d3");put(meta,"executed",false);
+    let rules=pf_rules();put(data,"supplement.sql",rules);put(meta,"supplement_sha256",fingerprint(rules));
+    let checks={"preflight.sql":pf_policy(),"strict.sql":pf_strict()};
+    for file in keys(checks) { put(data,file,checks[file]);put(meta,file+"_sha256",fingerprint(checks[file])); }
+    put(meta,"applied",false);put(meta,"destroys_existing",false);
+    put(meta,"fixture_only",true);put(meta,"admin_access",false);put(meta,"approved",false);
+    put(meta,"independently_verified",false);put(meta,"connection","disposable-private-unix-socket");put(data,"bled-notes-fixture",raw);
+    put(data,"project.json",dump(meta)+"\n");return [data,meta];
+}
+
+// Exact small rule shapes from the two public PostgreSQL checks in
+// tests/test_guard.py. The sanitizer never accepts user-supplied SQL.
+// The statements are scalar reads, so retain their individual columns.
+fn pf_expr(name,parameters,fields,after,any1,sql) {
+    return {"key":name,"rw":"r","args":parameters,"cols":fields,"after":after,"after_any":any1,
+        "max_rows":1,"max_calls":2,"enforces":[],"audit_need":[],"audit_emit":[],"sql":[sql]};
+}
+fn pf_rules() {
+    let ready=[{"expr":"c.ctx","rows":true}];
+    let fields1=[{"name":"tenant","use":"key","src":{"ticket":"tenant"}},
+        {"name":"note_id","use":"key","src":{"input":"path.id"}}];
+    let fields2=[{"name":"fixed","use":"value","src":{"const":"strict-const"}},
+        {"name":"empty","use":"value","src":{"null":true}},
+        {"name":"same_id","use":"key","src":{"expr":"producer","arg":"note_id"}},
+        {"name":"from_col","use":"value","src":{"expr":"producer","col":"col1"}}];
+    let first=pf_expr("producer",fields1,["col0","col1"],ready,[],
+        "select 'alpha'::text as col0, ('tag-' || ($1->>1))::text as col1");put(first,"max_rows",10);
+    let next=pf_expr("consumer",fields2,["ok"],[{"expr":"producer","rows":true}],[],
+        "select 'ok'::text as ok");
+    let a=pf_expr("chk_a",[{"name":"flag","use":"value","src":{"input":"query.flag"}}],
+        ["status"],ready,[],"select ($1->>0)::text as status");
+    let b=pf_expr("chk_b",[],["ok"],ready,[],"select 'alt'::text as ok");
+    let eq=pf_expr("need_eq",[],["done"],[{"expr":"chk_a","col":"status","eq":"approved"}],[],
+        "select 'yes'::text as done");
+    let either=pf_expr("need_any",[],["done"],ready,
+        [{"expr":"chk_a","col":"status","eq":"vip"},{"expr":"chk_b","rows":true}],
+        "select 'any_ok'::text as done");
+    let c={"id":"fixture","expr_base":10000,"idempotency":{"mode":"none"},"gates":[],"audits":{},
+        "exprs":[first,next,a,b,eq,either]};
+    let ids={"producer":10000,"consumer":10001,"chk_a":10100,"chk_b":10101,"need_eq":10102,"need_any":10103};
+    let project={"entries":[{"id":"fixture","contract":c,"numbers":ids}]};
+    let data=pf_project(project,8);let rules=data["rows"];
+    require(size(rules)==6 && rules["9000"]["keep_a"] && rules["9000"]["keep_c"] &&
+        rules["9001"]["binds"]==[[0,"k",null,null,"strict-const"],[1,"k",null,null,null],
+            [2,"a",9000,1,null],[3,"c",9000,1,null]] && rules["9100"]["keep_c"] &&
+        rules["9102"]["req_eq"]==[[9100,0,"approved"]] &&
+        rules["9103"]["req_any"]==[{"e":9100,"c":0,"v":"vip"},{"e":9101,"r":true}],
+        "notes: unexpected supplemental rules");
+    let expressions=[];let rows=[];
+    for item in c["exprs"] {
+        let id=text(ids[item["key"]]-1000);
+        push(expressions,"("+id+", 'r', "+gd_quote(item["sql"][0])+", "+gd_quote(item["key"])+")");
+        push(rows,gd_row_text(id,rules[id]));
+    }
+    return "\\set ON_ERROR_STOP on\nBEGIN;\nSET LOCAL ROLE bled_owner;\n"+
+        "INSERT INTO bled.exprs (query_no, kind, sql, descr) VALUES\n"+join(expressions,",\n")+";\n"+
+        "INSERT INTO bled.x_expr (query_no, kind, req, rr, mx, binds, akinds, ac, emit, aud, sac, keep_a, keep_c, max_rows, idem, roles, req_eq, req_any) VALUES\n"+
+        join(rows,",\n")+";\nCOMMIT;\n";
+}
+
+fn pf_policy() {
+    return join([
+        "-- Operator-only preflight for a newly created, private fixture.",
+        "-- Do not execute any mutation in this query. Existing installations",
+        "-- are always preserved. Explicit replacement requires a new cluster.",
+        "WITH scope AS (",
+        " SELECT current_database()='postgres' AND current_user='nobody'",
+        "    AND current_setting('data_directory') ~ '^/dev/shm/bled-pg-[a-zA-Z0-9]{12}/cluster$'",
+        "    AND current_setting('listen_addresses')='' AND inet_client_addr() IS NULL",
+        "    AND current_setting('unix_socket_permissions')='0700' AS isolated,",
+        "  NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','public','information_schema') AND nspname !~ '^pg_(toast|temp)')",
+        "    AND NOT EXISTS (SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace)",
+        "    AND NOT EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace='public'::regnamespace)",
+        "    AND NOT EXISTS (SELECT 1 FROM pg_type WHERE typnamespace='public'::regnamespace)",
+        "    AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname LIKE 'bled%') AS empty_layout,",
+        "  to_regclass('bled.x_expr') IS NOT NULL AND to_regclass('bled.exprs') IS NOT NULL",
+        "    AND to_regclass('bled.req') IS NOT NULL AND to_regclass('app.users') IS NOT NULL",
+        "    AND to_regprocedure('api.call(text,integer,jsonb)') IS NOT NULL AS known_layout",
+        ")",
+        "SELECT CASE WHEN isolated AND empty_layout THEN 'initialize' ELSE 'preserve' END,",
+        "       CASE WHEN isolated AND known_layout THEN 'new-cluster-only' ELSE 'preserve' END",
+        "FROM scope;"
+    ],"\n")+"\n";
+}
+
+fn pf_strict() {
+    return join([
+        "-- Apply only after the six known fixture tables exist, before sealing.",
+        "BEGIN;",
+        "UPDATE bled.cfg SET v='o' WHERE k='pm';",
+        "ALTER TABLE app.users FORCE ROW LEVEL SECURITY;",
+        "ALTER TABLE app.notes FORCE ROW LEVEL SECURITY;",
+        "ALTER TABLE app.idempotency_keys FORCE ROW LEVEL SECURITY;",
+        "ALTER TABLE app.audit_log FORCE ROW LEVEL SECURITY;",
+        "ALTER TABLE app.jobs FORCE ROW LEVEL SECURITY;",
+        "ALTER TABLE app.outbox FORCE ROW LEVEL SECURITY;",
+        "COMMIT;"
+    ],"\n")+"\n";
+}

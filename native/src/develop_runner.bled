@@ -1,0 +1,52 @@
+// Build a separate driver from fixed Bled sources. Neither tool code nor
+// the normal compiler gets process imports. No user application, source
+// directory, custom runtime or executable is accepted as input here.
+fn kr_imports(sysv) {
+    let base=sy_os_table(sysv);
+    if sysv {
+        return base+[
+            ["posix_fork","fork",0,"i"],["posix_execve","execve",3,"i"],
+            ["posix_pipe2","pipe2",2,"i"],["posix_dup2","dup2",2,"i"],
+            ["posix_getenv","getenv",1,"n"],["posix_getrlimit","getrlimit",2,"i"],
+            ["posix_setrlimit","setrlimit",2,"i"],
+            ["posix_waitpid","waitpid",3,"i"],["posix_kill","kill",2,"i"],
+            ["posix_getpid","getpid",0,"i"],["posix_getppid","getppid",0,"i"],
+            ["posix_setsid","setsid",0,"i"],["posix_prctl","prctl",5,"i"],
+            ["posix_fast_exit","_exit",1,"n"],["posix_clock","clock_gettime",2,"i"],
+            ["posix_poll","poll",3,"i"],["posix_fchmod","fchmod",2,"i"],
+            ["posix_flock","flock",2,"i"],["posix_renameat2","renameat2",5,"i"],
+            ["posix_link","link",2,"i"],["posix_unlink","unlink",1,"i"]
+        ]+lpk_imports(true);
+    }
+    let api=slice(base,0,-1);
+    let sig={"CreatePipe":[4,"u"],"SetHandleInformation":[3,"u"],"PeekNamedPipe":[6,"u"],
+        "GetTickCount64":[0,"n"],"GetEnvironmentVariableW":[3,"u"],"SetLastError":[1,"n"],
+        "InitializeProcThreadAttributeList":[4,"u"],"UpdateProcThreadAttribute":[7,"u"],
+        "DeleteProcThreadAttributeList":[1,"n"],"CreateProcessW":[10,"u"],
+        "CreateJobObjectW":[2,"n"],"SetInformationJobObject":[4,"u"],
+        "AssignProcessToJobObject":[2,"u"],"ResumeThread":[1,"u"],
+        "TerminateJobObject":[2,"u"],"TerminateProcess":[2,"u"],
+        "WaitForSingleObject":[2,"u"],"GetExitCodeProcess":[2,"u"],
+        "MoveFileExW":[3,"u"],"ReplaceFileW":[6,"u"]};
+    for name in sorted(keys(sig)) { push(api,["win_"+name,name,sig[name][0],sig[name][1]]); }
+    push(api,base[-1]);return api+lpk_imports(false);
+}
+fn kr_build(sysv) {
+    let stage=tool_inputs(null);tool_add(stage,"driver.bled",kr_application(),{});
+    let program=tool_finish(stage);
+    let mod=sy_object(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),true);
+    let values1=sy_values(sysv,null);let result=sy_assemble(program,"development",0,sysv,values1,mod);
+    let items=result[0];let meta=result[1];let app=zip_exec_name(sysv);
+    let key=if sysv { "bled-dev" } else { "bled-dev.exe" };let raw=items[app];
+    put(items,key,raw);del(items,app);
+    put(meta,"program",key);put(meta,"sha256",fingerprint(raw));put(meta,"driver",true);
+    put(meta,"child","bin/"+(if sysv { "bledc" } else { "bledc.exe" }));
+    put(meta,"max_seconds",360);put(meta,"max_mib",5120);put(meta,"output_limit",1048576);
+    put(items,"project.json",dump(meta)+"\n");return [items,meta];
+}
+fn kr_command(args) {
+    require(size(args)==5,"dev runner win64|linux64 --out NEW_DIR | --compare DIR");
+    let sysv=dk_mode(args[2]);let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let built=kr_build(sysv);dk_store(built[0],dest,has(opts,"--compare"));
+    print(dump(built[1]));return 0;
+}

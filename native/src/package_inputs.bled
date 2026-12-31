@@ -1,0 +1,160 @@
+// Distribution inputs are explicit. A manifest update requires regenerating
+// and reviewing package_paths.bled in a separate step. No recursive search
+// is performed when building a service archive or compiler kit.
+fn zip_licenses() {
+    return {"LICENSE":asset("bled_license"),"NOTICE":asset("native_notice"),
+        "Bled-NOTICE":asset("bled_notice"),"Blood-MIT.txt":asset("blood_mit")};
+}
+fn zip_library(abi) {
+    if abi=="win64" { return "lib/BledValues-1-words.lib"; }
+    return "lib/libbledvalues1_words.a";
+}
+fn zip_kit_names(abi) {
+    let paths=zip_common_paths();
+    for name in words("LICENSE licenses/Bled-NOTICE licenses/LICENSE licenses/NOTICE examples/notes.bled examples/tickets.bled schemas/common.json schemas/contract.json schemas/flow.json schemas/whole.json") {
+        push(paths,name);
+    }
+    push(paths,zip_library(abi));
+    push(paths,if abi=="win64" { "bin/bledc-words.exe" } else { "bin/bledc-words" });
+    return ordered_copy(paths);
+}
+fn zip_tree_names() {
+    let names=zip_outer_paths();
+    for path in zip_common_paths() { push(names,"native/"+path); }
+    for path in zip_source_paths() { push(names,"native/"+path); }
+    return ordered_copy(names);
+}
+fn zip_contents(root,rows) {
+    let kind1=zip_profile(root);let fields=[];let width=size(root)+1;
+    for row in rows { push(fields,slice(row["path"],width,size(row["path"]))); }
+    let expected=[];
+    if kind1=="native" || kind1=="developer" || kind1=="executable" { expected=zip_system_names(kind1,back(root,"-linux")); }
+    else if kind1=="core" || kind1=="binary" { expected=zip_core_names(kind1,back(root,"-linux")); }
+    else if kind1=="win64" || kind1=="linux64" { expected=zip_kit_names(kind1); }
+    else if kind1=="starter" { expected=bst_names(back(root,"-linux")); }
+    else if kind1=="project" { expected=zip_system_source(false); }
+    else if kind1=="source" { expected=zip_tree_names(); }
+    else {
+        expected=words("LICENSE NOTICE Bled-NOTICE Blood-MIT.txt");
+        if kind1=="service" { push(expected,"service.bled"); }
+        else {
+            let abi=if has(fields,"bled-app.obj") { "win64" } else { "linux64" };
+            push(expected,if abi=="win64" { "bled-app.obj" } else { "bled-app.o" });
+            push(expected,"CMakeLists.txt");push(expected,"project.json");
+            let lib=zip_library(abi);
+            if has(fields,lib) { push(expected,lib); }
+        }
+    }
+    require(ordered_copy(expected)==fields,"package: unexpected file list or missing notices");
+}
+fn zip_payloads(prefix,items) {
+    let result={};
+    for name in keys(items) { put(result,prefix+"/"+name,items[name]); }
+    return result;
+}
+fn zip_members(folder,names) {
+    let root=scan_local(folder);require(pathpart(root,"kind")=="directory","package: expected regular directory");
+    let items={};let budget=33554432;
+    for file in names {
+        require(!has(items,file),"package: repeated manifest item");
+        let raw=sv_path(root+"/"+file,small(16777216,budget));
+        budget=budget-size(raw);put(items,file,raw);
+    }
+    return items;
+}
+fn zip_match_notices(documents,source1) {
+    let terms=zip_licenses();
+    for k in keys(terms) {
+        let file="licenses/"+k;
+        if source1 {
+            if k=="Bled-NOTICE" { file="NOTICE"; }
+            else if k=="NOTICE" { file="native/NOTICE"; }
+            else if k=="LICENSE" { file="LICENSE"; }
+            else { file="native/licenses/Blood-MIT.txt"; }
+        }
+        require(replace(documents[file],"\r\n","\n")==terms[k],"package: notice differs "+file);
+    }
+}
+fn zip_word_archive(data,abi) {
+    let checked=ar_publish(data,abi=="linux64");
+    require(checked[1]["words"] && checked[0]==data,"package: expected published word library for this target");
+}
+fn zip_executable(raw,arch) {
+    require(size(raw)>4096,"package: expected native compiler");
+    if arch=="win64" {
+        require(front(raw,"MZ"),"package: expected Windows compiler");
+        let pe=unpack(raw,60,4);
+        require(pe>=64 && pe+264<=size(raw) && matchat(raw,pe,"PE\0\0") &&
+            unpack(raw,pe+4,2)==34404 && (unpack(raw,pe+22,2)&8194)==2 && unpack(raw,pe+24,2)==523,
+            "package: expected x64 Windows executable");
+    } else {
+        require(front(raw,unhex("7f454c46020101")) && unpack(raw,16,2)==3 && unpack(raw,18,2)==62 &&
+            unpack(raw,20,4)==1 && unpack(raw,52,2)==64,"package: expected x64 Linux position-independent executable");
+    }
+}
+fn zip_validate_entries(home,files1) {
+    let profile=zip_profile(home);
+    if profile=="starter" { return bst_verify(back(home,"-linux"),files1); }
+    if profile=="native" || profile=="developer" || profile=="executable" { return zip_system_verify(profile,back(home,"-linux"),files1); }
+    if profile=="core" || profile=="binary" { return zip_core_verify(profile,back(home,"-linux"),files1); }
+    if profile=="project" { ssz_checked(files1);return null; }
+    if profile=="source" { zip_match_notices(files1,true);return null; }
+    if profile=="object" || profile=="service" {
+        let terms=zip_licenses();
+        for name in keys(terms) {
+            require(files1[name]==terms[name],"package: notice differs "+name);
+        }
+        if profile=="object" {
+            let win=has(files1,"bled-app.obj");let abi=if win { "win64" } else { "linux64" };
+            let raw=files1[if win { "bled-app.obj" } else { "bled-app.o" }];
+            require(size(raw)>=64,"package: incomplete application object");
+            if win { require(unpack(raw,0,2)==34404 && unpack(raw,16,2)==0,"package: expected x64 COFF object"); }
+            else { ar_object(raw,true,false); }
+            let lib=zip_library(abi);
+            if has(files1,lib) { zip_word_archive(files1[lib],abi); }
+        }
+        return null;
+    }
+    zip_validate_kit(profile,files1);
+    return null;
+}
+fn zip_validate_kit(abi,entries) {
+    zip_match_notices(entries,false);
+    require(entries["LICENSE"]==entries["licenses/LICENSE"] && entries["NOTICE"]==entries["licenses/NOTICE"],
+        "package: inconsistent copies of notices");
+    zip_executable(entries[if abi=="win64" { "bin/bledc-words.exe" } else { "bin/bledc-words" }],abi);
+    zip_word_archive(entries[zip_library(abi)],abi);
+    return null;
+}
+fn zip_archive_kit(abi,folder) {
+    require(has(["win64","linux64"],abi),"package: unknown compiler platform");
+    let entries=zip_members(folder,zip_kit_names(abi));
+    zip_validate_kit(abi,entries);
+    let root=if abi=="win64" { "Bled-words" } else { "Bled-words-linux" };
+    return zip_payloads(root,entries);
+}
+fn zip_archive_source(folder) {
+    let entries=zip_members(folder,zip_tree_names());
+    zip_match_notices(entries,true);
+    return zip_payloads("Bled-source",entries);
+}
+fn zip_archive_app(args) {
+    require(size(args)>=5 && has(["win64","linux64"],args[2]) && has(["tool","mock"],args[3]),
+        "package app win64|linux64 tool SOURCES... | mock SERVICE [--kit DIR]");
+    let abi=args[2];let mode=args[3];let count=size(args);let kit=null;
+    if count>=7 && args[-2]=="--kit" { kit=scan_local(args[-1]);count=count-2; }
+    let program=null;let ops=0;
+    if mode=="mock" {
+        require(count==5,"package: expected one service");
+        let project=compile_folder(args[4]);ops=size(project["entries"]);program=mock_program(project)[1];
+    } else { program=native_inputs(slice(args,4,count)); }
+    let products=dx_output(program,mode,ops,true,abi=="linux64","")[0];
+    if kit!=null {
+        let lib=zip_library(abi);let names=[lib];
+        for k in keys(zip_licenses()) { push(names,"licenses/"+k); }
+        let extra=zip_members(kit,names);zip_match_notices(extra,false);
+        zip_word_archive(extra[lib],abi);
+        put(products,lib,extra[lib]);
+    }
+    return zip_payloads("Bled-app",products);
+}

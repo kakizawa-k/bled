@@ -1,0 +1,14 @@
+{
+  "eligible": {
+    "language": "javascript",
+    "source": "function free(amount) { return amount >= 100; }"
+  },
+  "posted": {
+    "language": "cobol",
+    "source": "COMPUTE posted-cents ROUNDED = amount-cents * 15 / 100."
+  },
+  "net": {
+    "language": "tsql",
+    "source": "SET @net = @amount - 7;"
+  }
+}

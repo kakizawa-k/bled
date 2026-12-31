@@ -1,0 +1,262 @@
+// Exercise the decision in tv_call as well as the independent,
+// instruction-by-instruction interpreter. "intervals" is a private
+// counter. It is never part of a virtual program's public result.
+fn vmi_run(im,cap,depth,one) {
+    let env=tv_environment({},cap);put(env,"assertions",0);put(env,"intervals",0);
+    if one { put(env,"single_step",true); }
+    let f=im["functions"][im["entry"]];let locals=[[]];
+    let result=attempt tv_call(im,f,locals,env,depth);
+    return [env["intervals"],[result,tv_output(env,0),env["assertions"],locals]];
+}
+fn vmi_compare(im,cap,depth,uses) {
+    let ref=vmi_run(im,cap,depth,true);let row=vmi_run(im,cap,depth,false);
+    require(ref[0]==0 && row[0]==uses,"interval: path "+text(uses)+" actual "+text(row[0]));
+    vmw_same(ref[1],row[1]);return row[1];
+}
+// Compare each prefix with a running count. Boundary values test the
+// inclusive end points without depending on the optimized formulas.
+fn vmi_prefix() {
+    let n=0;
+    for m in [0,1,7,31,2147483647] {
+        for op in ["==","!=","<",">","<=",">="] {
+            for t in [ -2147483648, -1,0,1,6,7,13,30,31,2147483647] {
+                let hits=0;let sum=0;let i=0;
+                while i<=36 {
+                    require(tw_prefix(i,m,op,t)==hits,"interval: prefix");
+                    if m>0 { require(tw_residues(i,m)==sum,"interval: residue"); }
+                    let x=if m==0 { i }else{ i%m };
+                    if tv_binary(op,x,t) { hits=hits+1; }
+                    sum=sum+x;i=i+1;n=n+1;
+                }
+            }
+        }
+    }
+    return n;
+}
+fn vmi_tests() {
+    let prefix="fn main(args) { let i=17;let n=291;let m=13;let t=3;let a=5;let b=17;let z=9;let w=0; ";
+    let end1=" return [z,i,w]; }";let pass=0;let fallback=0;let entries=[];
+    for body in [
+        "", "z=z-a;", "z=z+i;", "z=z-i%m;",
+        "if i<t { z=z+b; }", "if i>=t { z=z-b; } else { z=z+a; }",
+        "if i%m==t { z=z+a; }", "if i%m!=t { z=z-b; } else { z=z+a; }",
+        "z=z+if i%m<=t { a } else { b };",
+        "w=if i%m>t { a } else { b };z=z-w;",
+        "w=if i%m<t { b } else { a };z=w+z;"
+    ] {
+        let im=ti_load(dk_image(prefix+"while i<n { "+body+"i=i+1; }"+end1));
+        let row=vmi_compare(im,100000,1,1);require(row[0]["ok"] && row[0]["value"]["ok"],"interval: result");
+        push(entries,row);pass=pass+1;
+    }
+    for pair in [
+        ["i=32;","z=z+1;"],
+        ["m=0-3;","z=z+i%m;"],
+        ["i=0-20;","z=z+i;"],
+        ["z=1152921504606846977;","z=z+a;"],
+        ["a=2147483648;","z=z-a;"],
+        ["t=null;","if i%m==t { z=z+a; }"],
+        ["","if i%m<t { z=z+i; }"],
+        ["","z=z+i*m;"],
+        ["","if i==51 { fail(\"stop\"); }z=z+i;"],
+        ["","z=z+if i%m<z { a } else { b };"],
+        ["","w=if i%m<w { b } else { a };z=z+w;"],
+        ["","z=z+a;print(text(i));"]
+    ] {
+        let im=ti_load(dk_image(prefix+pair[0]+"while i<n { "+pair[1]+"i=i+1; }"+end1));
+        push(entries,vmi_compare(im,100000,1,0));fallback=fallback+1;
+    }
+    let leaf="fn choose(x,t,a,b) { return if x<t { a }else{ b }; }";
+    let im=ti_load(dk_image(leaf+prefix+"while i<n { z=z+choose(i%m,t,a,b);i=i+1; }"+end1));
+    let row=vmi_compare(im,100000,191,1);let steps=row[1]["steps"];
+    require(row[0]["ok"] && row[1]["depth"]==192,"interval: peak");
+    let bad=vmi_compare(im,100000,192,0);
+    require(!bad[0]["ok"] && has(bad[0]["error"],"depth limit"),"interval: depth");
+    let limits=0;
+    for item in [
+        ["i=2147483360;n=2147483647;t=2147483647;m=2147483647;","z=z+i%m;"],
+        ["a=0-2147483648;b=2147483647;","if i%m==t { z=z-a; } else { z=z+b; }"],
+        ["i=0;n=260;","z=z+i;"],
+        ["z=2147483648;","z=z+a;"],
+        ["t=0-2147483648;","w=if i%m>=t { a } else { b };z=z+w;"]
+    ] {
+        let probe=ti_load(dk_image(prefix+item[0]+"while i<n { "+item[1]+"i=i+1; }"+end1));
+        let check=attempt vmi_compare(probe,100000,1,1);
+        require(check["ok"],"interval: bound "+text(limits)+" "+get(check,"error",""));
+        push(entries,check["value"]);limits=limits+1;
+    }
+    let caps=0;
+    for delta in [ -7, -6, -5, -1,0,1] {
+        let r=vmi_compare(im,steps+delta,1,if delta< -5 { 0 }else{ 1 });
+        if delta<0 { require(!r[0]["ok"] && has(r[0]["error"],"fuel exhausted") &&
+            r[1]["steps"]==steps+delta,"interval: fuel stop"); }
+        else { require(r[0]["ok"] && r[1]["steps"]==steps,"interval: exact fuel"); }
+        caps=caps+1;
+    }
+    return {"selected":pass,"fallback":fallback,"depth":2,"limits":caps,"bounds":limits,"prefix":vmi_prefix(),"steps":steps,"digest":fingerprint(dump(entries))};
+}
+
+// Exercise one checked image through both dispatch paths. An environment
+// here is private to each trial. No command line option changes the budget.
+fn vmw_run(im,fuel,single) {
+    let env=tv_environment({},fuel);put(env,"assertions",0);
+    if single { put(env,"single_step",true); }
+    let f=im["functions"][im["entry"]];
+    let result=attempt tv_call(im,f,[[]],env,1);
+    return {"result":result,"effects":tv_output(env,0),"assertions":env["assertions"]};
+}
+fn vmw_same(a,b) {
+    require(a==b,"dispatch: return value, error, steps, assertions or virtual effects changed");
+    return true;
+}
+fn vmw_compare(im,fuel) {
+    let ref=vmw_run(im,fuel,true);let actual=vmw_run(im,fuel,false);
+    vmw_same(ref,actual);
+    return actual;
+}
+fn vmw_limit(im,maximum) {
+    let n=0;
+    for cap in [1,4,31,65,4095,4096,4097,8192,maximum-1,maximum,maximum+1] {
+        let sample=vmw_compare(im,cap);let result=sample["result"];let steps=sample["effects"]["steps"];
+        if cap<maximum {
+            require(!result["ok"] && has(result["error"],"fuel exhausted") && steps==cap,"dispatch: fuel stop");
+        } else {
+            require(result["ok"] && result["value"]["ok"] && steps==maximum,"dispatch: fuel boundary");
+        }
+        n=n+1;
+    }
+    return n;
+}
+fn vmw_selection(root) {
+    let folder=if dir(root+"/native/src") { root+"/native/src" } else { root+"/src" };
+    let raw=sv_path(folder+"/tool_execute.bled",262144);let n=0;
+    for body in [raw,replace(raw,"used<4096","used<4095"),replace(raw,"pc=next;used=used+1;","pc=next;used=used+2;"),
+            replace(raw,"used=used+done+1;","used=used+done;")] {
+        let src=tool_inputs(null);tool_add(src,"evaluator.bled",body,{});
+        let selected=fp_select(src["program"],{"byte_words":{"tv_window":47}});
+        if n==0 { require(selected=={"tv_window":47},"dispatch: missing reviewed entry"); }
+        else { require(body!=raw && selected=={},"dispatch: selected changed implementation"); }
+        n=n+1;
+    }
+    return n-1;
+}
+fn vmw_tests() {
+    let instructions=0;let entries=[];let failed=0;
+    let ops=words("+ - * / % < > == != <= >= & | ^");
+    for op in ops {
+        let code="fn main(args) { let i=0;let z=0;while i<27 { let a=i-19;let b=i+1;z=a"+op+"b;i=i+1; } return z; }";
+        let row=vmw_compare(ti_load(dk_image(code)),20000);
+        require(row["result"]["ok"] && row["result"]["value"]["ok"],"dispatch: integer operator "+op);
+        push(entries,row);
+    }
+    let prefix="fn main(args) { let i=0;let z=1;while i<21 { i=i+1;";
+    let suffix=" } return z; }";
+    for body in [
+        "z=(0-2147483648)/(0-1);",
+        "z=2147483647*2147483647;",
+        "z=(0-2147483648)*(0-2147483648);",
+        "z=2147483648+i;",
+        "z=(0-2147483649)-i;",
+        "z=(z<<1)|1;",
+        "z=if i%5<2 { z+i } else { z-1 };",
+        "if i==15 { break; } if i%3==1 { continue; } z=z+i;",
+        "z=\"a\"+\"b\";",
+        "z=[i,z==0];",
+        "z=if i>4 && i<11 { true } else { false };",
+        "z=null;if !z { z=i; }",
+        "require(i!=15,\"after loop entry\");",
+        "if i==12 { fail(\"loop refusal\"); }",
+        "if i==13 { z=read(\"missing\"); }",
+        "if i>12 { z=directory_entries(\"not-found\"); }"
+    ] {
+        let row=vmw_compare(ti_load(dk_image(prefix+body+suffix)),20000);
+        if !row["result"]["ok"] || !row["result"]["value"]["ok"] { failed=failed+1; }
+        push(entries,row);
+    }
+    let nested="fn twice(n) { if n==8 { fail(\"trial\"); } return n+n; }"+
+        prefix+"let r=attempt twice(i);if r[\"ok\"] { z=z+r[\"value\"]; }"+suffix;
+    let trial=vmw_compare(ti_load(dk_image(nested)),30000);
+    require(trial["effects"]["depth"]==2 && trial["result"]["value"]["ok"],"dispatch: call or attempt");
+    push(entries,trial);
+    let long1=ti_load(dk_image("fn main(args) { let i=0;let z=0;while i<930 { z=z+i;i=i+1; } print(text(z));return 0; }"));
+    let full=vmw_compare(long1,50000);let steps=full["effects"]["steps"];
+    require(steps>8192 && full["effects"]["stdout"]=="431985\n","dispatch: long loop result");
+    let limits=vmw_limit(long1,steps);push(entries,full);
+    for item in entries { instructions=instructions+item["effects"]["steps"]; }
+    let changed=0;
+    for name in ["steps","stdout","depth","hosts"] {
+        let other=clone(full);del(other["effects"],name);let bad=attempt vmw_same(full,other);
+        require(!bad["ok"],"dispatch: comparator missed a change");changed=changed+1;
+    }
+    require(size(entries)==32 && failed==4 && limits==11 && changed==4,"dispatch: incomplete trials");
+    return {"cases":size(entries),"operators":size(ops),"errors":failed,"limits":limits,"instructions":instructions,
+        "refused":changed,"digest":fingerprint(dump(entries))};
+}
+// Keep the old two-argument policy path as the comparison. A custom
+// rate provider may charge a different amount for discounted orders.
+fn vmw_project(receipt) {
+    let config={"format":"bled.tool-project/1","sources":["fee.bled","receipt.bled","main.bled"],
+        "tests":["prices.bled"]};
+    let files1={"bled.json":dump(config)+"\n","src/fee.bled":ox_prices(),"src/receipt.bled":receipt,
+        "src/main.bled":ox_main(),"tests/prices.bled":ox_tests()};
+    let plan=tp_plan(config,files1);let report=plan["report"];
+    require(report["tests_passed"] && report["executed"]==5 && report["assertions"]==387 &&
+        report["counts"]["passed"]==5,"shipping: source project test failure");
+    return [report["steps"],size(plan["program"])];
+}
+fn vmw_fees() {
+    let before=vmw_project(ox_bound_receipt());let after=vmw_project(ox_receipt());
+    require(before[1]==9 && after[1]==10 && before[0]>after[0],"shipping: duplicate computation");
+    let custom="fn check_amount(x) { return x; } fn net_amount(a,d) { return a-d; } "+
+        "fn shipping_fee(a) { return a+7; } fn discounted_shipping_fee(a,d) { return a+d+1; }";
+    let app="fn main(args) { print(order(42,5));return 0; }";
+    let sources=[["policy.bled",custom],["receipt.bled",ox_bound_receipt()],["order.bled",app]];
+    let good=shf_eval(sources,"fee_yen=48 total_yen=85\n");
+    let bad=attempt shf_eval([sources[0],["receipt.bled",ox_receipt()],sources[2]],"fee_yen=48 total_yen=85\n");
+    require(!bad["ok"] && has(bad["error"],"wrong result"),"shipping: ignored provider");
+    return {"tests":5,"assertions":387,"before":before[0],"after":after[0],"provider_preserved":true,
+        "provider_control":true,"provider_sha256":good["output_sha256"]};
+}
+
+// Measure the private branch separately so the byte-for-byte comparison
+// never contains implementation-specific counters.
+fn vml_trace(im,depth) {
+    let env=tv_environment({},100000);put(env,"assertions",0);put(env,"leaf_windows",0);
+    let f=im["functions"][im["entry"]];
+    let result=attempt tv_call(im,f,[[]],env,depth);
+    return [env["leaf_windows"],result,env["peak"]];
+}
+fn vml_tests() {
+    let head="fn main(args) { let i=0;let z=0;let bag=[8];while i<31 { i=i+1;";
+    let tail=" } return [z,bag]; }";let n=0;let called=0;let refused=0;let digest=[];
+    for item in [
+        ["fn f() { return 9; }","z=z+f();",true],
+        ["fn f(x) { return x; }","z=f(bag);",true],
+        ["fn f(x) { return x; }","z=f(null);",true],
+        ["fn f(x) { let y=x-20;return y*y; }","z=z+f(i);",true],
+        ["fn f(a,b) { if a<b { return a*5; } return b+3; }","z=f(i,14);",true],
+        ["fn f(x) { return x-1; } fn g(x) { return x+1; }","z=f(i)+g(i);",true],
+        ["fn f(x) { return 2147483648+x; }","z=f(i);",false],
+        ["fn f(x) { return x<<1; }","z=f(i);",false],
+        ["fn f(x) { return x/2; }","z=attempt f(i);",false],
+        ["fn f(x) { print(x);return x; }","z=f(i);",false],
+        ["fn f(x) { let j=0;while j<x { j=j+1; }return j; }","z=f(i);",false],
+        ["fn f(x) { push(x,3);return x; }","z=f(bag);",false],
+        ["fn f(x) { if x>22 { fail(\"late failure\"); }return x; }","z=f(i);",false],
+        ["fn f(x) { if x>20 { return 2147483648+x; }return x; }","z=f(i);",true]
+    ] {
+        let im=ti_load(dk_image(item[0]+head+item[1]+tail));
+        let row=vmw_compare(im,100000);let trace=vml_trace(im,1);
+        require((trace[0]>0)==item[2] && trace[1]==row["result"] && trace[2]==row["effects"]["depth"],
+            "leaf: wrong path, depth or output at case "+text(n));
+        if item[2] { called=called+1; } else { refused=refused+1; }
+        push(digest,row);n=n+1;
+    }
+    let long1=ti_load(dk_image("fn f(x) { return if x<17 { x*2 } else { x-1 }; }"+
+        "fn main(args) { let i=0;let z=0;while i<430 { z=z+f(i%41);i=i+1; }return z; }"));
+    let row=vmw_compare(long1,100000);let steps=row["effects"]["steps"];
+    require(steps>8192 && vml_trace(long1,1)[0]>=2,"leaf: long loop");
+    let limits=vmw_limit(long1,steps);let yes=vml_trace(long1,191);let no=vml_trace(long1,192);
+    require(yes[0]>0 && yes[1]==row["result"] && yes[2]==192 && no[0]==0 &&
+        !no[1]["ok"] && has(no[1]["error"],"depth limit") && no[2]==192,"leaf: depth boundary");
+    return {"called":called,"fallback":refused,"limits":limits,"depth":2,"steps":steps,"digest":fingerprint(dump(digest))};
+}

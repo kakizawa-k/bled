@@ -1,0 +1,102 @@
+// Exact, opt-in comparison with a previously reviewed contract. Comparing a
+// baseline does not replace validation or grant approval. Report named fields
+// without printing SQL, request data or response bodies.
+fn cr_area(scope,k) {
+    if scope=="exprs" {
+        if has(["after","after_any"],k) { return "order"; }
+        if has(["enforces","guards","scope"],k) { return "access"; }
+        if has(["reads","writes","rw","tx"],k) { return "storage"; }
+        if has(["audit_need","audit_emit"],k) { return "audit"; }
+        if has(["max_rows","max_calls"],k) { return "limits"; }
+        if k=="slot" || k=="$sequence" { return "layout"; }
+        return "expressions";
+    }
+    if scope=="gates" || k=="gates" { return "access"; }
+    if scope=="branches" || k=="branches" || k=="outputs" { return "responses"; }
+    if k=="idempotency" { return "retry"; }
+    if k=="audits" { return "audit"; }
+    if k=="trigger" || k=="origin" || k=="block" { return "routing"; }
+    if k=="enqueues" || k=="egress" { return "delivery"; }
+    if k=="input" || k=="limits" { return k; }
+    if k=="expr_base" { return "layout"; }
+    return "declaration";
+}
+fn cr_hint(scope,k,val) {
+    if scope=="exprs" && (k=="after" || k=="after_any") {
+        let edges=[];
+        for e in val { push(edges,{"expr":e["expr"],"rows":get(e,"rows",null),"column":get(e,"col",null)}); }
+        return edges;
+    }
+    if scope=="contract" && k=="idempotency" {
+        return {"mode":val["mode"],"repeat_branch":get(val,"repeat_branch",null),
+            "conflict_branch":get(val,"conflict_branch",null),"ttl_s":get(val,"ttl_s",null)};
+    }
+    return null;
+}
+fn cr_add(state,scope,path,k,a,b) {
+    let left=has(a,k);let right=has(b,k);
+    if left && right && dump(a[k])==dump(b[k]) { return 0; }
+    let category=cr_area(scope,k);let type1="changed";
+    if !right { type1="removed"; } else if !left { type1="added"; }
+    let rows=state["changes"];require(size(rows)<4096,"contract: too many differences");
+    let row={"path":path+[k],"area":category,"action":type1};
+    if left && right {
+        let old=cr_hint(scope,k,a[k]);let fresh=cr_hint(scope,k,b[k]);
+        if old!=null || fresh!=null { put(row,"before",old);put(row,"after",fresh); }
+    }
+    push(rows,row);cx_count(state["areas"],category);return 1;
+}
+fn cr_keys(a,b) {
+    let all={};
+    for k in keys(a) { put(all,k,true); }
+    for k in keys(b) { put(all,k,true); }
+    return sorted(keys(all));
+}
+fn cr_group(state,group,old,fresh) {
+    let a=index_by(old,"key");let b=index_by(fresh,"key");
+    let left=column(old,"key");let right=column(fresh,"key");
+    if left!=right {
+        cr_add(state,group,[group],"$sequence",{"$sequence":left},{"$sequence":right});
+    }
+    for name in cr_keys(a,b) {
+        if !has(a,name) || !has(b,name) {
+            // A record named "after" is not a comparison of clause lists.
+            cr_add(state,group,[group],name,a,b);continue;
+        }
+        for k in cr_keys(a[name],b[name]) { cr_add(state,group,[group,name],k,a[name],b[name]); }
+    }
+}
+fn cr_diff(a,b) {
+    require(a["id"]==b["id"],"contract: baseline id differs");
+    let state={"id":a["id"],"areas":{},"changes":[]};
+    for k in cr_keys(a,b) {
+        if has(["exprs","gates","branches"],k) && has(a,k) && has(b,k) { cr_group(state,k,a[k],b[k]); }
+        else { cr_add(state,"contract",[],k,a,b); }
+    }
+    let x=dump(a);let y=dump(b);let count=size(state["changes"]);
+    require((count==0)==(x==y),"contract: comparison did not account for all changes");
+    put(state,"before_sha256",fingerprint(x));put(state,"after_sha256",fingerprint(y));
+    put(state,"count",count);put(state,"same",x==y);return state;
+}
+fn cr_validate(spec,c) {
+    source_schema(c,spec["cs"],"contract",true);contract_ctx(c,spec["common"]);default_numbers(c);
+}
+fn cr_check(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--against":"one","--out":"maybe","--compare":"maybe"});
+    let spec=op_inputs();let a=sp_input(opts["--against"],"contract");let b=sp_input(args[2],"contract");cr_validate(spec,a);cr_validate(spec,b);
+    let report=cr_diff(a,b);put(report,"format","bled.contract-changes/1");put(report,"approved",false);
+    put(report,"valid",true);sv_emit(report,opts);return if report["same"] { 0 } else { 1 };
+}
+fn cr_project(a,b) {
+    let old=index_by(a["entries"],"id");let fresh=index_by(b["entries"],"id");
+    let changed={};let areas={};let count=0;
+    for id in cr_keys(old,fresh) {
+        if !has(old,id) || !has(fresh,id) { continue; }
+        let result=cr_diff(old[id]["contract"],fresh[id]["contract"]);
+        if !result["same"] {
+            count=count+result["count"];require(count<=8192,"impact: too many changes");
+            put(changed,id,result);for row in result["changes"] { cx_count(areas,row["area"]); }
+        }
+    }
+    return {"modified":changed,"areas":areas,"count":count};
+}

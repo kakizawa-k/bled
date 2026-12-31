@@ -1,0 +1,56 @@
+// The reference is the public seed-1 run at 08be9c29. Each projected
+// row has the canonical flow hash, emitted bytes hash, admission flag,
+// and four [status, calls] arrays. No private ticket or database is used.
+fn prv_compare(details,quick) {
+    let expected=if quick { "3b0d43271332ec232437a2cda774bd4608fbd4dbcb2217d33502ed678255911c" }
+        else { "15193552ed7947a0855d2804a4986df3cee34d43810179463826c804364417bf" };
+    let values1=[];let index1=0;
+    for row in details {
+        require(index1==row[0],"role origin: out of order");index1=index1+1;
+        if row[0]==20 {
+            require(row[2]=="reserved" && !row[3] && size(row[4])==0,"role origin: unexpected emission");continue;
+        }
+        let requests=[];
+        for run in row[4] { push(requests,[run[0],run[2]]); }
+        require(size(requests)==4,"role origin: request count");
+        push(values1,[row[1],row[2],row[3],requests]);
+    }
+    require(size(values1)==(if quick { 66 } else { 236 }),"role origin: missing reference cases");
+    let actual=fingerprint(dump(values1));
+    require(actual==expected,"role origin: different inputs, binaries, admission, status or calls "+actual);
+    return actual;
+}
+fn prv_local() {
+    let ctx={};let labels=["ctx","arg","row","rows","body","str"];let repeated=0;
+    for name in labels {
+        let st=flow_start();let value=fv(name,{"mouth":true});
+        put(st["locals"],"a",value);put(st["locals"],"b",value);
+        put(st["locals"],"fresh",fv("str",{"const":"name"}));
+        fv_invalidate(ctx,st,["l","a"],value);
+        let aliases=has(["row","rows","body"],name);
+        require(st["locals"]["a"]==unknown_value() && (st["locals"]["b"]==unknown_value())==aliases &&
+            st["locals"]["fresh"]==fv("str",{"const":"name"}),"role origin: local or alias");
+        repeated=repeated+1;
+    }
+    let st=flow_start();
+    for key in ["row","rows","body","ctx"] { put(st["locals"],key,fv(key,{"mouth":true})); }
+    fv_invalidate(ctx,st,["ga",["l","x"],"slot"],unknown_value());
+    for key in ["row","rows","body"] { require(st["locals"][key]==unknown_value(),"role origin: indirect write"); }
+    require(st["locals"]["ctx"]["label"]=="ctx","role origin: unrelated local");return repeated+1;
+}
+fn prv_checks(ctx,u,forms) {
+    let trials=forms["fixed"]+forms["generated"];let refused=[];
+    for i in [26,27,28,39,48,59,63,117,126,154,185,198,212,214,236] {
+        let f=rle_flow(u,trials[i]);let result=attempt rle_compile(ctx,u,f);
+        require(!result["ok"] && front(result["error"],"F22 incorrect argument source ") &&
+            has(result["error"],"/tenant"),"role origin: expected tenant refusal "+text(i));
+        push(refused,[i,split(result["error"],"\n")[0]]);
+    }
+    let original=rle_flow(u,trials[0]);let normal=rle_compile(ctx,u,original);let controls=prv_local();
+    let copy1=clone(trials[26]);let fresh=rle_set(u["user"],["ctx"]);let steps=[copy1[0],fresh,copy1[1]];
+    let restored=rle_compile(ctx,u,rle_flow(u,steps));
+    require(normal["raw"]!=restored["raw"] && size(refused)==15,"role origin: inactive control");
+    return {"format":"bled.role-origin/1","passed":true,"direct":size(refused),"refused":refused,
+        "positive":2,"local_controls":controls,"python_required":false,"independently_verified":false,
+        "external_db":false,"signed":false,"approved":false};
+}

@@ -1,0 +1,123 @@
+// A tool project ships two applications. Build each twice on this host,
+// from a fixed example and its corrected variant. Validate the archives,
+// the separate builds and the user-facing records before any native run.
+// The private supervisor starts only the two regenerated host executables.
+fn ptx_plan(target) {
+    let rows=pjt_plan();require(size(rows)==33,"project apps: base cases");
+    for phase in ["base","fixed"] {
+        let root=if phase=="base" { "@/base/src/" } else { "@/inputs/fixed/src/" };
+        for os in ["win64","linux64"] {
+            let key=phase+"-"+os;
+            wf(rows,["compile",os,"tool",root+"fee.bled",root+"main.bled","--out","@/"+key],key);
+        }
+    }
+    wf_reject(rows,words("build @/inputs/fixed --tool --out @/updated"),"expected a new folder");
+    wf_reject(rows,words("build @/inputs/fixed --tool --compare @/damaged"),"byte mismatch in linux64.zip");
+    wf(rows,["dev","projects",target,"--stage","@/apps"],"stage");
+    for phase in ["base","fixed"] {
+        let key="apps/"+phase;let threshold=if phase=="base" { 7000 } else { 8000 };
+        for arg in ["","0","1","6999","7000","7001","7999","8000","8001","10000000"] {
+            let value=if arg=="" { 6999 } else { number(arg) };
+            let ok=if value<threshold { "500\n" } else { "0\n" };
+            push(rows,[key,if arg=="" { [] } else { [arg] },0,"application",ok]);
+        }
+        push(rows,[key,["-1"],2,"application","expected a nonnegative order amount"]);
+        push(rows,[key,["not-a-number"],2,"application","bad integer"]);
+        push(rows,[key,["2","3"],2,"application","expected at most one amount"]);
+    }
+    require(size(rows)==66,"project apps: incomplete plan");return rows;
+}
+fn ptx_input(phase) {
+    let files1=pjt_fixture(phase);
+    return tp_plan(json(files1["bled.json"],"project"),files1);
+}
+fn ptx_report(plan) {
+    let suite=plan["report"];
+    return {"format":"bled.tool-project-report/1","mode":"test","inputs":plan["inputs"],
+        "production_functions":2,"tests":suite,"passed":suite["tests_passed"],"targets":{},"executed_main_as_app":false,
+        "approved":false,"independently_verified":false};
+}
+fn ptx_damaged(products) {
+    let out=cx_shallow(products);let raw=out["linux64.zip"];
+    put(out,"linux64.zip",dk_mutate(raw,size(raw)-1));return out;
+}
+fn ptx_prepare(path,target,plan) {
+    let fixed=ptx_input("fixed");let doc=ptx_report(fixed);put(doc,"mode","build");
+    let products=tp_outputs(fixed,doc);let damaged=ptx_damaged(products);
+    require(damaged["linux64.zip"]!=products["linux64.zip"],"project apps: damage not applied");
+    let check=attempt zip_validate(damaged["linux64.zip"]);
+    require(!check["ok"],"project apps: accepted a damaged archive");
+    dk_store(damaged,path+"/damaged",false);write(path+"/plan.json",ptx_header(target,plan));
+}
+fn ptx_header(target,plan) {
+    return dump({"format":"bled.project-actions/1","target":target,"plan_sha256":fingerprint(dump(plan)),
+        "count":size(plan),"executed":false})+"\n";
+}
+fn ptx_binary(files1,profile,meta,os,count) {
+    let sysv=dk_mode(os);let name=zip_exec_name(sysv);
+    let top=if sysv { "Bled-executable-linux" } else { "Bled-executable" };
+    require(sorted(keys(files1))==sorted(["project.json","LICENSE","NOTICE","Bled-NOTICE","Blood-MIT.txt",name]) &&
+        profile["root"]==top && profile["files"]==6 && profile["profile"]=="executable" &&
+        profile["stored"] && !profile["extracted"] && !profile["executed"],"project apps: archive contents");
+    for row in profile["entries"] {
+        require(row["bytes"]<=16777216 && row["executable"]==(row["path"]==top+"/"+name),
+            "project apps: entry mode");
+    }
+    require(meta["mode"]=="tool" && meta["functions"]==count && meta["before_link"]==count &&
+        files1["project.json"]==dump(meta)+"\n","project apps: program differs");
+    for dep in words("python_required c_required link_required vm_required bled_library_required") {
+        require(meta[dep]==false,"project apps: unexpected dependency "+dep);
+    }
+    return fingerprint(files1[name]);
+}
+fn ptx_stage(path,target,produce,records) {
+    let dir1=path+"/apps";let apps={};let hashes={};let identities={};
+    require(sv_path(path+"/plan.json",2048)==ptx_header(target,ptx_plan(target)),"project apps: target or plan differs");
+    if produce { require(pathpart(dir1,"kind")=="unknown" && !exists(dir1),"project apps: expected fresh output"); }
+    for phase in ["base","fixed"] {
+        let plan=ptx_input(phase);let suite=plan["report"];let dir2=path+(if phase=="base" { "/dist" } else { "/updated" });
+        require(suite["tests_passed"] && suite["executed"]==2 && suite["discovered"]==2 &&
+            suite["assertions"]>=4,"project apps: tests");
+        let report=ptx_report(plan);put(report,"mode","build");let products=tp_outputs(plan,report);
+        dk_store(products,dir2,true);
+        if phase=="fixed" { dk_store(ptx_damaged(products),path+"/damaged",true); }
+        for os in ["win64","linux64"] {
+            let sysv=dk_mode(os);let key=phase+"-"+os;let zip=products[os+".zip"];
+            let bundle=zip_read_verified(zip);let fields=bundle[1];let profile=bundle[0];
+            let correct=sy_render(plan["program"],"tool",0,sysv,bo_values(sysv,null,true));
+            require(fields==correct[0],"project apps: archive different from generated contents");
+            let meta=correct[1];let sha=ptx_binary(fields,profile,meta,os,2);put(hashes,key,sha);put(identities,sha,true);
+            let info=report["targets"][os];let name=zip_exec_name(sysv);
+            require(info["archive"]==os+".zip" && info["sha256"]==fingerprint(zip) && info["bytes"]==size(zip) &&
+                info["entry"]==profile["root"]+"/"+name && info["functions"]==2 && !info["executed"] &&
+                info["executable_bytes"]==size(fields[name]),"project apps: receipt differs");
+            dk_store(fields,path+"/"+key,true);
+            put(meta,"matched",true);put(meta,"compared",false);put(records,key,dump(meta)+"\n");
+            if target==os { for file in keys(fields) { put(apps,phase+"/"+file,fields[file]); } }
+        }
+    }
+    require(size(apps)==12 && size(identities)==4,"project apps: unexpected program count");
+    // Always write the locally regenerated byte strings. Neither an input
+    // ZIP nor a previously compiled file is the source of executable bytes.
+    dk_store(apps,dir1,!produce);
+    return {"format":"bled.project-apps/1","target":target,"binaries":hashes,"staged":2,
+        "archives":4,"executed":false,"approved":false,"python_required":false};
+}
+fn ptx_pair(left,right) {
+    require(left!=right && pathpart(left,"kind")=="directory" && pathpart(right,"kind")=="directory",
+        "project apps: expected different host runs");
+    let win=pjt_verify(left,"win64",ptx_plan("win64"));let linux=pjt_verify(right,"linux64",ptx_plan("linux64"));
+    let ids={};let pairs=0;
+    for dir1 in ["dist","updated"] {
+        for file in ["build.json","win64.zip","linux64.zip"] {
+            let rel=dir1+"/"+file;let raw=sv_path(left+"/"+rel,33554432);
+            require(raw==sv_path(right+"/"+rel,33554432),"project apps: different hosts "+rel);
+            put(ids,rel,fingerprint(raw));pairs=pairs+1;
+        }
+    }
+    require(pairs==6 && win["programs"]==linux["programs"] && win["native_outputs"]==linux["native_outputs"],
+        "project apps: executions differ");
+    return {"format":"bled.project-comparison/1","actions":win["actions"]+linux["actions"],
+        "apps_run":4,"native_runs":52,"matched_files":ids,"programs":win["programs"],
+        "matched":true,"approved":false,"independently_verified":false,"python_required":false};
+}

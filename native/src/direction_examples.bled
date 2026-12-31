@@ -1,0 +1,132 @@
+// Input plans adapted from the 08be9c29 repro/layer3_* examples.
+// The template table is shared with the parser. Recreate all operands here;
+// input hashes, independently recorded units and observations are checked later.
+fn ld_groups() {
+    return [
+        ["layer3-hdl-input-evidence.json",3],
+        ["layer3-query-input-evidence.json",3],
+        ["layer3-domain-source-evidence.json",53],
+        ["layer3-workstation-source-evidence.json",2],
+        ["layer3-compute-input-evidence.json",2],
+        ["layer3-isa-input-evidence.json",3],
+        ["layer3-cobol-input-evidence.json",1],
+        ["layer3-cuda-input-evidence.json",1]
+    ];
+}
+fn ld_order() {
+    // Language, template number, module, observation, final newline.
+    return [
+        ["verilog",0,"hdl_inputs","subtract",true],
+        ["systemverilog",0,"hdl_inputs","subtract",true],
+        ["vhdl",0,"hdl_inputs","subtract",true],
+        ["sql",0,"query_inputs","subtract",true],
+        ["cypher",0,"query_inputs","subtract",true],
+        ["sparql",0,"query_inputs","subtract",true],
+        ["modelica",0,"modelica_inputs","current",true],
+        ["html",0,"style_inputs","margin",true],
+        ["rust",0,"cnc_inputs","move",true],
+        ["c",0,"bitfield_inputs","bounded-predicate",true],
+        ["javascript",0,"quantum_inputs","quantum",true],
+        ["openqasm",0,"openqasm_comparison","predicate",true],
+        ["verilogams",0,"analog_comparison","predicate",false],
+        ["x86",1,"isa_comparison_inputs","predicate",true],
+        ["arm",1,"isa_comparison_inputs","predicate",true],
+        ["riscv",1,"isa_comparison_inputs","predicate",true],
+        ["gcode",1,"gcode_increment","subtract",true],
+        ["gcode",0,"gcode_increment","counter",true],
+        ["sql",1,"query_comparison_inputs","predicate",true],
+        ["sparql",1,"query_comparison_inputs","predicate",true],
+        ["xpath",1,"query_comparison_inputs","predicate",true],
+        ["xquery",1,"query_comparison_inputs","predicate",true],
+        ["css",0,"css_comparison_inputs","predicate",true],
+        ["css",1,"css_comparison_inputs","subtract",true],
+        ["hcl",0,"config_predicate_inputs","predicate",true],
+        ["nix",0,"config_predicate_inputs","predicate",true],
+        ["make",0,"config_predicate_inputs","predicate",true],
+        ["glsl",0,"shader_comparison_inputs","predicate",true],
+        ["hlsl",0,"shader_comparison_inputs","predicate",true],
+        ["wgsl",1,"shader_comparison_inputs","predicate",true],
+        ["bash",0,"shell_predicate_inputs","predicate",true],
+        ["awk",0,"shell_predicate_inputs","predicate",true],
+        ["cmake",0,"shell_predicate_inputs","predicate",true],
+        ["lua",0,"script_record_inputs","graph-nodes",true],
+        ["ruby",0,"script_record_inputs","graph-nodes",true],
+        ["php",0,"script_record_inputs","graph-nodes",true],
+        ["html",2,"html_query_inputs","nodes",true],
+        ["html",1,"html_number","predicate",true],
+        ["xpath",0,"xml_amount_inputs","subtract",true],
+        ["xquery",0,"xml_amount_inputs","subtract",true],
+        ["xslt",0,"xml_amount_inputs","subtract",true],
+        ["metal",0,"gpu_inputs","subtract",true],
+        ["alloy",0,"alloy_scalar_input","predicate",true],
+        ["verilog",1,"hdl_comparison_inputs","predicate",true],
+        ["systemverilog",1,"hdl_comparison_inputs","predicate",true],
+        ["vhdl",1,"hdl_comparison_inputs","predicate",true],
+        ["cobol",1,"numeric_comparison_inputs","predicate",true],
+        ["modelica",1,"numeric_comparison_inputs","predicate",true],
+        ["latex",0,"numeric_comparison_inputs","predicate",true],
+        ["gcode",4,"gcode_flag","predicate",true],
+        ["ladder",2,"ladder_comparison","predicate",true],
+        ["plsql",0,"native_comparison_inputs","predicate",true],
+        ["plpgsql",0,"native_comparison_inputs","predicate",true],
+        ["tsql",0,"native_comparison_inputs","predicate",true],
+        ["cypher",1,"native_comparison_inputs","predicate",true],
+        ["powerquery",0,"native_comparison_inputs","predicate",true],
+        ["xslt",1,"native_comparison_inputs","predicate",true],
+        ["metal",1,"kernel_flag_inputs","predicate",true],
+        ["opencl",1,"kernel_flag_inputs","predicate",true],
+        ["cuda",1,"kernel_flag_inputs","predicate",true],
+        ["dax",0,"native_comparison_inputs","predicate",true],
+        ["opencl",0,"compute_inputs","subtract",true],
+        ["wgsl",0,"compute_inputs","subtract",true],
+        ["x86",0,"isa_inputs","subtract",true],
+        ["arm",0,"isa_inputs","subtract",true],
+        ["riscv",0,"isa_inputs","subtract",true],
+        ["cobol",0,"cobol_inputs","subtract",true],
+        ["cuda",0,"gpu_inputs","subtract",true],
+        ["rpg",0,"vendor_net_inputs","subtract",true],
+        ["pli",0,"vendor_net_inputs","subtract",true],
+        ["sas",0,"sas_net_input","subtract",true]
+    ];
+}
+fn ld_operand(row,n) {
+    let tag=row["token"];
+    if tag=="uint" { return text(n); }
+    if tag=="ten" { return slice("0000000000",0,10-size(text(n)))+text(n); }
+    if tag=="arm" { return text(n&65535)+row["middle"]+text(n>>16); }
+    require(tag=="riscv","variants: unsupported parameter");
+    let hi=(n+2048)>>12;return text(hi)+row["middle"]+text(n-(hi<<12));
+}
+fn ld_pairs(profiles,pairs) {
+    let table=profiles["patterns"];let base={};
+    for id in keys(pairs) {
+        let s=pairs[id]["samples"];let k=s[0]["reference"]["kind"];
+        let plan=[s[0]["request"]["inputs"],[s[0]["reference"]["values"],s[1]["reference"]["values"]]];
+        if has(base,k) { require(iu_equal(base[k],plan),"variants: inconsistent original inputs "+k); }
+        else { put(base,k,plan); }
+    }
+    let records=[];let pending=[];let sources={};let i=0;
+    for plan in ld_order() {
+        let id=plan[0];let k=plan[3];let p=table[id][plan[1]];let key=id+"/"+k;
+        require(p["module"]==plan[2] && p["kind"]==k && !has(sources,key),"variants: changed source template "+key);
+        put(sources,key,true);let parts=[];
+        for n in [7,8] {
+            let token=ld_operand(p,n);
+            require(pat_value(p,token)==n,"variants: operand does not read back "+key);
+            let s=p["before"]+token+p["after"]+if plan[4] { "\n" } else { "" };
+            require(size(s)<=65536 && kind(s)=="str","variants: invalid input "+key);push(parts,s);
+        }
+        require(parts[0]!=parts[1],"variants: identical inputs");
+        let item={"language":id,"kind":k,"sources":parts,"inputs":base[k][0],"expected":base[k][1]};
+        if i<68 { push(records,item); } else { push(pending,item); }
+        i=i+1;
+    }
+    require(size(records)==68 && size(pending)==3,"variants: expected 68 observed and 3 pending examples");
+    return {"groups":ld_groups(),"fixtures":records,"pending":pending};
+}
+fn ld_variants(args) {
+    require(size(args)>=3,"measure variants TESTS [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let inputs=lx_inventory(args[2]);let result=ld_pairs(ingest_profiles(),inputs["pairs"]);
+    stable_report(result,opts);return 0;
+}

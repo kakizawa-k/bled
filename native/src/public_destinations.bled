@@ -1,0 +1,69 @@
+// Read-only destination check from the public no-overwrite regression.
+// No file is opened for payload access, no directory is created, and a
+// negative lookup is never evidence of an exclusive write or a seal.
+fn kdp_match(names,wanted) {
+    require(size(names)<=65536,"seal destinations: too many entries");
+    let total=0;
+    for name in names {
+        total=total+size(name);require(total<=8388608,"seal destinations: listing limit");
+        let end=size(name);
+        while end>0 && (byte(name,end-1)==32 || byte(name,end-1)==46) { end=end-1; }
+        if end==size(wanted) && lower(slice(name,0,end))==wanted { return true; }
+    }
+    return false;
+}
+fn kdp_present(dir1,name) {
+    require(pathpart(dir1,"kind")=="directory","seal destinations: expected existing local directories");
+    let names=directory_entries(dir1);let detected=kdp_match(names,name);
+    return detected || pathpart(dir1+"/"+name,"kind")!="unknown";
+}
+fn kdp_describe(secret,public1) {
+    return {"format":"bled.seal-destinations/1","private_occupied":secret,"public_occupied":public1,
+        "occupied":secret || public1,"contents_read":false,"created":false,"generated":false,
+        "signed":false,"approved":false};
+}
+fn kdp_capture(keydir,trustdir) {
+    let secret=kdp_present(scan_local(keydir),"seal.priv");
+    let pub=kdp_present(scan_local(trustdir),"seal.pub");
+    return kdp_describe(secret,pub);
+}
+fn kdp_command(args) {
+    require(size(args)==4,"seal destinations KEY_DIR TRUST_DIR");
+    let result=kdp_capture(args[2],args[3]);
+    require(result==kdp_capture(args[2],args[3]),"seal destinations: changed during check");
+    print(dump(result));return flag(result["occupied"]);
+}
+fn kdp_limit(plan) {
+    let key="test_local_safety.py#test_public_key_alone_is_never_overwritten";
+    let row=get(plan,key,[]);
+    require(size(row)==4 && row[0]=="partial" && row[1]=="privacy_checks" &&
+        has(row[2],"seal destinations") && has(row[3],"No key generation"),
+        "coverage: destination check must stay partial");
+    return true;
+}
+fn kdp_controls() {
+    let kept=0;let blocked=0;let pairs=0;
+    for key in ["seal.pub","seal.priv"] {
+        for name in [key,upper(key),key+".",key+" ",upper(key)+". ."] {
+            require(kdp_match(["notes",name],key),"seal destinations: collision missed");blocked=blocked+1;
+        }
+        for names in [[],["other","x"+key,key+".backup"],["old-"+key,key+"z"]] {
+            require(!kdp_match(names,key),"seal destinations: unrelated name");kept=kept+1;
+        }
+    }
+    for expected in [[false,false,false],[false,true,true],[true,false,true],[true,true,true]] {
+        let r=kdp_describe(expected[0],expected[1]);
+        require(r["occupied"]==expected[2] && !r["approved"] && !r["signed"] && !r["created"] &&
+            !r["contents_read"] && !r["generated"],"seal destinations: result");pairs=pairs+1;
+    }
+    let key="test_local_safety.py#test_public_key_alone_is_never_overwritten";let refused=0;
+    for row in [[],["adapted","privacy_checks","seal destinations",""],
+            ["partial","privacy_checks","seal destinations","other"]] {
+        let plan={};put(plan,key,row);let check=attempt kdp_limit(plan);
+        require(!check["ok"] && has(check["error"],"must stay partial"),"seal destinations: coverage claim");
+        refused=refused+1;
+    }
+    require(blocked==10 && kept==6 && pairs==4 && refused==3,"seal destinations: test count");
+    return {"collisions":blocked,"ordinary":kept,"combinations":pairs,"claims_refused":refused,
+        "contents_read":false,"generated":false,"approved":false};
+}

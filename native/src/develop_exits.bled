@@ -1,0 +1,63 @@
+// Independent expectations for a read-only diagnostic. The server and the
+// kernel sandbox are not executed by this comparison.
+fn exl_verify(labels,reasons,die) {
+    let core=sv_codes("linux");let win=sv_codes("windows");
+    let used=core["seal"]+core["sandbox"];let numbers=core["sandbox"];
+    require(pf_table(core)==12 && pf_table(win)==5 && numbers==[41,42,43,44,45,46,47] &&
+        win["sandbox"]==[] && core["seal"]==win["seal"],"exits: platform tables");
+    let names=words("no_new_privs limits ruleset network_rule restrict_self seccomp tcp_required");
+    require(size(labels)==7 && size(reasons)==7 && size(die)==6,"exits: incomplete label set");
+    let k=0;
+    for code in numbers {
+        let key=text(code);let label="lxsb_f"+key;
+        require(get(labels,label,-1)==code && get(reasons,key,"")==names[k],"exits: unexpected sandbox label");
+        k=k+1;
+    }
+    for code in [10,11,2,6,7,12] {
+        require(get(die,"die"+text(code),-1)==code && !has(used,code),"exits: conflicting worker exit");push(used,code);
+    }
+    return size(used);
+}
+fn exl_report() {
+    let plan=sv_failure_index(sv_linux_failures());let labels=plan["labels"];let reasons=plan["reasons"];
+    let die={};for n in [10,11,2,6,7,12] { put(die,"die"+text(n),n); }
+    let distinct=exl_verify(labels,reasons,die);let refused=0;let choices=[];
+    for abi in [0,1,2,3,4,5,6,7,65535] {
+        let profile=rp_snapshot({"platform":"linux"},abi);
+        let status=profile["strict_abi_status"];let expected=if abi==0 { 43 } else { if abi<4 { 47 } else { 0 } };
+        require(status==expected && profile["error_codes"]==reasons && !profile["applied"] && !profile["live"] &&
+            (status==0 || has(labels,"lxsb_f"+text(status))),"exits: wrong ABI outcome");
+        push(choices,status);
+    }
+    for key in keys(labels) {
+        let wrong=clone(labels);put(wrong,key,31);let desc=clone(reasons);put(desc,text(labels[key]),"unknown");
+        for row in [[wrong,reasons],[pv_except(labels,[key]),reasons],[labels,desc]] {
+            let r=attempt exl_verify(row[0],row[1],die);
+            require(!r["ok"] && front(r["error"],"exits:"),"exits: accepted wrong label");refused=refused+1;
+        }
+    }
+    for key in keys(die) {
+        let wrong=clone(die);put(wrong,key,41);
+        for row in [wrong,pv_except(die,[key])] {
+            let r=attempt exl_verify(labels,reasons,row);
+            require(!r["ok"] && front(r["error"],"exits:"),"exits: accepted wrong worker exit");refused=refused+1;
+        }
+    }
+    for row in [[41,"extra"],[48,"ruleset"],[256,"extra"],[0,"extra"],[48,""]] {
+        let r=attempt sv_failure_index(sv_linux_failures()+[row]);
+        require(!r["ok"] && front(r["error"],"runtime: invalid failure table"),"exits: unchecked failure row");
+        refused=refused+1;
+    }
+    let audit=ela_report();let programs=0;
+    for row in audit["images"] {
+        require(row["operations"]==["write","exit_group"],"exits: arithmetic program termination");
+        programs=programs+1;
+    }
+    require(refused==38 && distinct==18 && programs==4 && audit["refused"]==32,"exits: missing checks");
+    return {"format":"bled.exit-labels/1","labels":labels,"choices":choices,"distinct":distinct,"refused":refused,
+        "console_images":programs,"worker_labels":die,"server_generated":false,"applied":false,"signed":false,"python_required":false,"approved":false};
+}
+fn exl_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    stable_report(exl_report(),opts);return 0;
+}

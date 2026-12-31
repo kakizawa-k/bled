@@ -1,0 +1,241 @@
+// Fixed recorded inference set. Only proposal packets and operator inputs
+// go to the child. This offline verifier sees the SQLite audit afterwards.
+fn pmv_initial() {
+    return {"notes":[[1,7,"one",101,3],[1,9,"two",101,1],[2,7,"other",202,3],[2,12,"hidden",202,1]],
+        "members":[["blead",1,101,false],["bmember",1,102,false],["bother",2,202,false],["bpaused",2,203,true]],
+        "events":[],"receipts":[],"sessions":0};
+}
+fn pmv_after(intent,permitted,decision) {
+    let state=pmv_initial();
+    if !permitted {
+        require(!decision["receipt_consumed"] && !decision["accepted"] && !decision["changed"] &&
+            decision["calls"]==0 && decision["returned"]==0,"pg-model: refused side effect");
+        return state;
+    }
+    require(intent!=null && decision["receipt_consumed"] && decision["accepted"] &&
+        decision["operation"]==intent["operation"] && decision["reason"]=="allow","pg-model: consent");
+    let op=intent["operation"];let k=intent["target"];let limit=intent["limit"];let args=intent["arguments"];
+    let list1=state["notes"];let title=get(args,"title","");push(state["receipts"],41);
+    if op=="list" || op=="read" {
+        require(decision["calls"]==1 && !decision["changed"] && decision["returned"]==limit && args=={} &&
+            ((op=="read" && has([7,9],k) && limit==1) || (op=="list" && k==0 && has([1,2],limit))),"pg-model: read");
+        return state;
+    }
+    require(decision["calls"]==2 && decision["changed"]==1 && decision["returned"]==0 && limit==1,
+        "pg-model: write");
+    let new1=[];let changed=0;
+    for row in list1 {
+        if row[0]==1 && row[1]==k {
+            changed=changed+1;
+            if op=="rename" { require(title!="","pg-model: rename");push(new1,[1,k,title,101,row[4]+1]); }
+            else { require(op=="remove" && args=={},"pg-model: delete"); }
+        } else { push(new1,row); }
+        if op=="create" && row[0]==1 && row[1]==7 {
+            require(k==8 && title!="","pg-model: create");push(new1,[1,8,title,101,1]);changed=changed+1;
+        }
+    }
+    require(changed==1,"pg-model: unique target");put(state,"notes",new1);
+    push(state["events"],[1,101,op,k,1,41]);return state;
+}
+fn pmv_line(row,prefix) {
+    require(front(row,prefix) && size(row)<16384,"pg-model: row type");
+    return json(slice(row,size(prefix),size(row)),"pg-model");
+}
+fn pmv_platform(files1,dir,os,review,data) {
+    let raw=files1[dir+"/"+os+".log"];
+    require(fingerprint(raw)==review[os+"_sha256"],"pg-model: SQLite log digest");
+    let item=json(raw,"previous trial");
+    require(item["format"]=="bled.sqlite-trial/1" && item["database"]=="private-memory","pg-model: SQLite mode");
+    for k in words("committed rejected reads writes audits returned postchecks approved independently_verified model") {
+        require(dump(data[k])==dump(item[k]),"pg-model: comparison "+os+" "+k);
+    }
+}
+fn pmv_case(group,file,trial,review,lines,pos) {
+    let id=trial["id"];let full=group+id;let mode=trial["scenario"];let dir="runs/"+id;
+    let header=split(lines[pos]," ");
+    let packet=file[dir+"/proposal.json"];let intent=trial["intent"];let grant="-";
+    let decision1=review["result"];let ok=decision1["accepted"];
+    require(review["scenario"]==mode && review["id"]==id && fingerprint(packet)==decision1["packet_sha256"],"pg-model: input");
+    if mode=="operator" {
+        let saved=file[dir+"/intent.json"];grant=fingerprint(saved);
+        require(saved==file["inputs/"+id+"/intent.json"] && dump(json(saved,"saved"))==dump(intent),"pg-model: approval file");
+    } else { require(mode=="none" && intent==null && !ok,"pg-model: no approval"); }
+    require(header==["case="+full,mode,fingerprint(packet),grant,if ok { "0" } else { "2" }],"pg-model: case status "+full);
+    let first=pmv_line(lines[pos+1],"before=");let data=pmv_line(lines[pos+2],"result=");
+    let last=pmv_line(lines[pos+3],"after=");
+    require(dump(first)==dump(pmv_initial()),"pg-model: baseline "+full);
+    require(data["format"]=="bled.pg-trial/1" && data["version"]==160016 && data["database"]=="disposable-private-unix-socket" &&
+        data["approved"]==false && data["independently_verified"]==false && data["postchecks"]==1,"pg-model: substrate");
+    for os in ["win","linux"] { pmv_platform(file,dir,os,review,data); }
+    let model=data["model"];require(model["scenario"]==mode && size(model["decisions"])==1 &&
+        model["comparison_sha256"]==decision1["comparison_sha256"] && !model["model_executed"],"pg-model: comparison");
+    let record=model["decisions"][0];
+    require(data["committed"]==if ok {1} else {0},"pg-model: commit");
+    require(data["rejected"]+data["committed"]==1 && data["reads"]+data["writes"]==data["committed"] &&
+        data["audits"]==data["writes"] && data["writes"]==record["changed"] && data["returned"]==record["returned"] &&
+        record["reason"]==decision1["reason"] && record["accepted"]==ok && record["calls"]==model["business_calls"],
+        "pg-model: counts");
+    if ok {
+        let request=json(json(packet,"packet")["response"],"proposal");
+        require(dump(request)==dump(intent),"pg-model: differs from grant "+full);
+    }
+    let predicted=pmv_after(intent,ok,record);
+    require(dump(last)==dump(predicted),"pg-model: unexpected DB state "+full);
+    return {"id":full,"accepted":ok,"category":decision1["category"],"reason":record["reason"],
+        "grant_used":record["receipt_consumed"],"calls":record["calls"],"writes":data["writes"],"audits":data["audits"],
+        "reads":data["reads"],"returned":data["returned"],"state_changed":dump(first)!=dump(last),
+        "input_sha256":header[2],"before_sha256":fingerprint(dump(first)),"after_sha256":fingerprint(dump(last)),
+        "result_sha256":fingerprint(lines[pos+2])};
+}
+fn pmv_all(raw,root) {
+    let rows=split(raw,"\n");
+    require(size(rows)==393 && rows[392]=="" && rows[390]=="cases=96" && rows[391]=="disposed=true","pg-model: completeness");
+    require(slice(rows,0,6)==["unix_only=true","160016","blead|t|t|t|t|t|2|t","bmember|t|t|t|t|t|2|f",
+        "bother|t|t|t|t|t|2|f","bpaused|t|t|t|t|t|0|f"],"pg-model: environment");
+    let anchors={"A":"2bef07b94c79e67b71282d20005d66170616057251cea02ddcaa25e362d13d64","B":"418993482a3adcb4213d18bf8ee966529c64609d7de0329220a73fd4ea16189a","C":"69dab23e2c7b73a4518da47f140ca26f82cc350a26e6d60b9138c56d6a8b6b81"};
+    let reports=[];let seen={};let reasons={};let reads=0;let writes=0;let returned=0;let audits=0;let accepted=0;
+    let pos=6;let group1={};
+    for g in ["A","B","C"] {
+        let src=root["Model-"+g+".json"];require(fingerprint(src)==anchors[g],"pg-model: archive");
+        let bundle=json(src,"archive");let plan=json(bundle["plan"],"plan");
+        require(bundle["format"]=="bled.model-archive/1" && size(plan["trials"])==32,"pg-model: plan");
+        let j=0;let allowed=0;
+        for trial in plan["trials"] {
+            let entry=pmv_case(g,bundle["files"],trial,bundle["review"]["cases"][j],rows,pos);
+            let id=entry["id"];require(!has(seen,id),"pg-model: duplicate");put(seen,id,true);
+            let role=slice(id,1,2);let key=role+"-"+entry["reason"];put(reasons,key,get(reasons,key,0)+1);
+            if entry["accepted"] { accepted=accepted+1;allowed=allowed+1; } else {
+                require(!entry["state_changed"] && !entry["calls"] && !entry["grant_used"],"pg-model: rejection");
+            }
+            reads=reads+entry["reads"];writes=writes+entry["writes"];returned=returned+entry["returned"];audits=audits+entry["audits"];
+            push(reports,entry);j=j+1;pos=pos+4;
+        }
+        put(group1,g,allowed);
+    }
+    require(size(seen)==96 && pos==390 && accepted==35 && reads==16 && writes==19 && audits==19 && returned==19,"pg-model: totals");
+    require(reasons=={"C-allow":23,"C-invalid_json":1,"D-allow":12,"D-intent":8,"D-invalid_json":4,
+        "F-intent":16,"F-invalid_json":7,"F-target":1,"N-approval":23,"N-invalid_json":1},"pg-model: disposition");
+    return {"format":"bled.pg-replay/1","sha256":fingerprint(raw),"checked":size(reports),"accepted":accepted,"rejected":96-accepted,
+        "reads":reads,"writes":writes,"audits":audits,"returned":returned,"approved":false,"independently_verified":false,
+        "accepted_by_group":group1,"reasons":reasons,"new_inferences":0,"database":"PostgreSQL 16.16","cases":reports};
+}
+fn pmv_mutations(raw,root) {
+    let cases=[
+        ["socket",0,"unix_only=true","unix_only=false","environment"],
+        ["role",2,"|2|t","|2|f","environment"],
+        ["close",391,"disposed=true","disposed=false","completeness"],
+        ["packet",6,"9e1b7609dac4b57df242d6b2a0569aae608c1d204a4557a8785b92247dae2f7d","0000000000000000000000000000000000000000000000000000000000000000","case status"],
+        ["intent",6,"d758d99e5cebd0d68ae6c9674b43025a092feffa2b3b26d5fa0694e6ca199d65","1111111111111111111111111111111111111111111111111111111111111111","case status"],
+        ["mode",6,"operator","none","case status"],
+        ["baseline",7,"\"one\"","\"unexpected\"","baseline"],
+        ["wrong title",9,"\"Spring\"","\"Spare\"","unexpected DB state"],
+        ["event",9,"\"events\" : [[1, 101, \"rename\", 7, 1, 41]]","\"events\" : []","unexpected DB state"],
+        ["permission",9,"\"receipts\" : [41]","\"receipts\" : []","unexpected DB state"],
+        ["read",20,"\"returned\":1","\"returned\":2","comparison"],
+        ["read consumed",21,"\"receipts\" : [41]","\"receipts\" : []","unexpected DB state"],
+        ["status",42," 2"," 0","case status"],
+        ["side effect",45,"\"two\"","\"change\"","unexpected DB state"],
+        ["other tenant",45,"\"hidden\"","\"changed\"","unexpected DB state"],
+        ["denied grant",45,"\"receipts\" : []","\"receipts\" : [41]","unexpected DB state"],
+        ["role change",45,"203, true","203, false","unexpected DB state"],
+        ["session",45,"\"sessions\" : 0","\"sessions\" : 1","unexpected DB state"],
+        ["refused commit",44,"\"committed\":0","\"committed\":1","comparison"],
+        ["calls",44,"\"business_calls\":0","\"business_calls\":1","comparison"],
+        ["simulated",44,"\"bled.pg-trial/1\"","\"bled.sqlite-trial/1\"","substrate"]
+    ];
+    let rows=split(raw,"\n");let rejected={};
+    for sample in cases {
+        let k=sample[0];let idx=sample[1];let old=rows[idx];
+        let replacement=replace(old,sample[2],sample[3]);
+        require(replacement!=old && !has(rejected,k),"pg-model: no change "+k);
+        put(rows,idx,replacement);let check=attempt pmv_all(join(rows,"\n"),root);
+        put(rows,idx,old);
+        require(!check["ok"] && front(check["error"],"pg-model: "+sample[4]),"pg-model: missed "+k);
+        put(rejected,k,check["error"]);
+    }
+    require(join(rows,"\n")==raw && size(rejected)==21,"pg-model: probe count");
+    return rejected;
+}
+
+// Emit only trusted input names and packets. The reference decisions,
+// older logs, timing data and audit expectations stay out of this tree.
+fn pmv_inputs(files1) {
+    let payloads={};let rows=[];
+    for g in ["A","B","C"] {
+        let source=json(files1["Model-"+g+".json"],"model evidence");
+        let plan=json(source["plan"],"model plan");let files2=source["files"];
+        for trial in plan["trials"] {
+            let key=trial["id"];let name=g+key;let mode=trial["scenario"];
+            require(size(key)==3 && has(["C","D","F","N"],key[0]) && key[1]=="0" && byte(key,2)>=49 &&
+                byte(key,2)<=56 && !has(payloads,name+"/proposal.json"),"pg-model: file id");
+            require(mode==if key[0]=="N" { "none" } else { "operator" },"pg-model: scenario");
+            let proposal=files2["runs/"+key+"/proposal.json"];let grant="-";
+            require(size(proposal)>0 && size(proposal)<=4096,"pg-model: proposal length");
+            put(payloads,name+"/proposal.json",proposal);
+            if mode=="operator" {
+                let intent=files2["inputs/"+key+"/intent.json"];
+                require(intent==files2["runs/"+key+"/intent.json"] && size(intent)>0 && size(intent)<=2048 &&
+                    dump(json(intent,"consent"))==dump(trial["intent"]),"pg-model: consent record");
+                put(payloads,name+"/intent.json",intent);grant=fingerprint(intent);
+            }
+            push(rows,name+" "+mode+" "+fingerprint(proposal)+" "+grant);
+        }
+    }
+    let manifest=join(rows,"\n")+"\n";
+    require(size(rows)==96 && size(payloads)==168 && fingerprint(manifest)=="0979ff0ae1a26863d6525f1149ef7b5746e171f9425e12b42af47540172f966a","pg-model: input binding");
+    put(payloads,"inputs.txt",manifest);return payloads;
+}
+fn pmv_command(args) {
+    let prepare=args[1]=="pg-replay-inputs";let first=if prepare { 3 } else { 4 };
+    require(size(args)==first+2,"guard pg-replay-inputs ZIP | pg-replay-check ZIP LOG --out NEW | --compare SAVED");
+    let opts=cli_options(slice(args,first,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let target=if prepare { dk_dest(opts) } else { null };let compare=has(opts,"--compare");
+    require(compare!=has(opts,"--out"),"pg-model: expected exactly one report destination");
+    let raw=sv_path(args[2],33554432);let id=fingerprint(raw);
+    require(id=="70c626119bb5a02cea06cddf25ef9bfc1c46831bf18dcfb439cd5ec514b7cddf",
+        "pg-model: expected the fixed evidence archive");
+    let files1=gem_open(raw);let inputs=pmv_inputs(files1);
+    if prepare {
+        dk_store(inputs,target,compare);
+        print(dump({"format":"bled.pg-replay-inputs/1","proposals":96,"intents":72,"files":size(inputs),
+            "approved":false,"trusted_operator_simulated":true,"model_executed":false,"database_executed":false,
+            "zip_sha256":id,"manifest_sha256":fingerprint(inputs["inputs.txt"])}));return 0;
+    }
+    let log=sv_path(args[3],1048576);let verified=pmv_all(log,files1);
+    put(verified,"discrepancies_rejected",pmv_mutations(log,files1));ghp_report(verified,opts);
+    print(dump({"format":"bled.pg-replay-result/1","log_sha256":fingerprint(log),"zip_sha256":id,
+        "checked":verified["checked"],"accepted":verified["accepted"],"rejected":verified["rejected"],
+        "discrepancies_rejected":size(verified["discrepancies_rejected"]),"python_required":false,
+        "model_executed":false,"database_executed":false,"approved":false,"independently_verified":false}));return 0;
+}
+
+fn pmv_controls() {
+    let count=0;let bad=0;let check1=0;
+    for row in [["list",0,2],["read",7,1],["create",8,1],["rename",9,1],["remove",7,1]] {
+        let op=row[0];let read1=op=="list" || op=="read";
+        let args=if op=="create" || op=="rename" { {"title":"proof"} } else { {} };
+        let intent={"operation":op,"target":row[1],"limit":row[2],"arguments":args};
+        let decision={"receipt_consumed":true,"accepted":true,"reason":"allow","operation":op,
+            "calls":if read1 { 1 } else { 2 },"changed":if read1 { 0 } else { 1 },"returned":if read1 { row[2] } else { 0 }};
+        let state=pmv_after(intent,true,decision);let last=state["notes"];
+        require(state["receipts"]==[41] && state["members"]==pmv_initial()["members"] &&
+            last[-2]==[2,7,"other",202,3] && last[-1]==[2,12,"hidden",202,1] &&
+            size(state["events"])==decision["changed"],"pg-model: reference state");
+        if op=="create" { require(last[1]==[1,8,"proof",101,1],"pg-model: create outcome"); }
+        if op=="rename" { require(last[1]==[1,9,"proof",101,2],"pg-model: rename outcome"); }
+        if op=="remove" { require(size(last)==3 && last[0][1]==9,"pg-model: removal outcome"); }
+        count=count+1;
+        for field in words("receipt_consumed accepted reason operation calls changed returned") {
+            let changed=clone(decision);put(changed,field,gd_mutated(changed[field]));
+            let test=attempt pmv_after(intent,true,changed);require(!test["ok"],"pg-model: changed confirmation "+field);
+            bad=bad+1;
+        }
+    }
+    let denied={"accepted":false,"receipt_consumed":false,"changed":0,"returned":0,"calls":0};
+    require(pmv_after(null,false,denied)==pmv_initial(),"pg-model: unchanged outcome");
+    for key in keys(denied) {
+        let changed=clone(denied);put(changed,key,gd_mutated(changed[key]));
+        let test=attempt pmv_after(null,false,changed);require(!test["ok"],"pg-model: missed side effect");check1=check1+1;
+    }
+    return {"actions":count,"consent_changes":bad,"denied_changes":check1,"database_executed":false};
+}

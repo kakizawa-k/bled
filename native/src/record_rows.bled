@@ -1,0 +1,298 @@
+// Data-only replay for the table, graph and host record comparisons.
+// Output order and duplicates are observable. Source bodies are never run.
+fn rk_modes() { return split("select graph-nodes filter-rows bindings echo-if awk outdated"," "); }
+fn rk_targets(k) {
+    let out=split("ruby php perl hcl nix javascript python lua"," ");
+    if has(["filter-rows","graph-nodes","bindings"],k) { push(out,"sql"); }
+    if k=="filter-rows" { push(out,"powershell"); }
+    return out;
+}
+fn rk_emit(plan,t) {
+    if t=="lua" { return ["record-lua",xt_record_lua_emit(plan,t)]; }
+    if t=="sql" { return ["record-sql",xt_record_sql_emit(plan,t)]; }
+    if t=="powershell" { return ["record-powershell",xt_record_powershell_emit(plan,t)]; }
+    if t=="perl" { return ["record-perl",xt_record_perl_emit(plan,t)]; }
+    if t=="hcl" { return ["record-hcl",xt_record_hcl_emit(plan,t)]; }
+    if t=="nix" { return ["record-nix",xt_nix_observations_emit(plan,t)]; }
+    if t=="ruby" || t=="php" { return ["record-dynamic",xt_record_dynamic_emit(plan,t)]; }
+    require(t=="python" || t=="javascript","rows: unsupported target");
+    if has(["echo-if","awk","outdated"],plan[0]) { return ["host-scripts",xt_host_scripts_emit(plan,t)]; }
+    return ["query-scripts",xt_query_scripts_emit(plan,t)];
+}
+fn rk_ascii(raw) {
+    let buf=buffer(0);let i=0;let start=0;
+    while i<size(raw) {
+        let b=byte(raw,i);if b<127 { i=i+1;continue; }
+        append(buf,slice(raw,start,i));
+        let width=if b==127 { 1 } else { src8_width(raw,i,size(raw)) };
+        let cp=if b==127 { b } else { ul_scalar(raw,i,width) };
+        if cp>65535 {
+            let v=cp-65536;
+            append(buf,"\\u"+lower(slice(ul_value(55296+(v>>10)),2,6)));cp=56320+(v&1023);
+        }
+        append(buf,"\\u"+lower(slice(ul_value(cp),2,6)));i=i+width;start=i;
+    }
+    append(buf,slice(raw,start,i));return bytes(buf);
+}
+fn rk_wire(v,space1) {
+    let pad=if space1 { " " } else { "" };let parts=[];
+    if kind(v)=="list" {
+        for x in v { push(parts,rk_wire(x,space1)); }return "["+join(parts,","+pad)+"]";
+    }
+    if kind(v)=="map" {
+        for name in keys(v) { push(parts,quote(name)+":"+pad+rk_wire(v[name],space1)); }
+        return "{"+join(parts,","+pad)+"}";
+    }
+    return dump(v);
+}
+fn rk_inputs(t,xs) {
+    if t=="lua" { return lq_pack(xs); }
+    if t=="sql" {
+        let rows=[];
+        for x in xs {
+            let row=rk_wire(x,false);require(size(row)<=131072,"rows: SQL input limit");push(rows,row);
+        }
+        return rows;
+    }
+    let data=if t=="hcl" { {"inputs":xs} } else { xs };
+    let raw=rk_ascii(rk_wire(data,t=="powershell" || t=="hcl"));
+    require(size(raw)<=(if t=="nix" { 65536 } else { 131072 }),"rows: wire limit");
+    return raw;
+}
+fn rk_int(x) { return obs_int(x,-9007199254740991,9007199254740991); }
+fn rk_count(xs) { require(kind(xs)=="list" && size(xs)<=256,"rows: dataset too large");return xs; }
+fn rk_record(t,row) {
+    require(kind(row)=="map","rows: expected a record");
+    if t!="powershell" { require(kind(get(row,"id",null))=="str","rows: missing identifier"); }
+    if t=="sql" { require(has(row,"amount"),"rows: missing amount"); }
+    let value=get(row,"amount",null);
+    if value!=null { rk_int(value); }
+    return value;
+}
+fn rk_numeric(field) {
+    let i=0;let neg=front(field,"-");if neg || front(field,"+") { i=1; }
+    require(i<size(field),"rows: missing numeric field");
+    let total=0;
+    while i<size(field) {
+        let b=byte(field,i);require(digit(b) && total<=900719925474099,"rows: invalid integer field");
+        total=total*10+b-48;i=i+1;
+    }
+    return rk_int(if neg { 0-total } else { total });
+}
+fn rk_select(k,a,t,data) {
+    let out=[];
+    if k=="outdated" {
+        require(kind(data)=="map","rows: expected timestamp map");
+        for key in keys(data) { if key!="build" || data[key]!=null { rk_int(data[key]); } }
+        let build=get(data,"build",null);
+        if build==null { return true; }
+        require(has(data,a["prerequisite"]),"rows: missing prerequisite");
+        return build<data[a["prerequisite"]];
+    }
+    let floor1=a["n"]+flag(a["op"]==">");
+    if k=="echo-if" { return if obs_int(data,0,2147483647)>=floor1 { ["free"] } else { [] }; }
+    if k=="select" {
+        require(kind(data)=="map" && has(data,a["table"]),"rows: missing table");
+        for key in keys(data) {
+            for row in rk_count(data[key]) { require(kind(row)=="map","rows: expected selected record"); }
+        }
+        for row in data[a["table"]] {
+            let v=get(row,a["field"],null);
+            if v!=null && rk_int(v)>=floor1 {
+                let value=get(row,a["projection"],null);require(kind(value)=="str","rows: expected projected string");
+                push(out,value);
+            }
+        }
+        return sorted(out);
+    }
+    let taken={};
+    for row in rk_count(data) {
+        if k=="filter-rows" || k=="graph-nodes" {
+            let v=rk_record(t,row);
+            if v!=null && v>=floor1 { push(out,if k=="filter-rows" { row } else { row["id"] }); }
+        } else if k=="bindings" {
+            require(kind(row)=="list" && size(row)==3 && kind(row[0])=="str" && kind(row[1])=="str","rows: invalid triple");
+            let v=rk_int(row[2]);
+            if row[1]=="urn:amount" && v>=floor1 {
+                if !has(taken,row[0]) { put(taken,row[0],{}); }
+                let values=taken[row[0]];let token=text(v);
+                if !has(values,token) { put(values,token,true);push(out,row[0]); }
+            }
+        } else {
+            require(k=="awk" && kind(row)=="str" && chars(row)<=4096 && !has(row,"\n") && !has(row,"\r") &&
+                !has(row,chr(11)) && !has(row,chr(12)),"rows: expected a single line");
+            let fields=words(row);
+            require(size(fields)>=a["fieldno"],"rows: missing field");
+            let raw=fields[a["fieldno"]-1];
+            let number1=if t=="lua" { lq_amount(raw) } else { rk_numeric(raw) };
+            if number1>=floor1 {
+                require(size(fields)>=a["printno"],"rows: missing printed field");push(out,fields[a["printno"]-1]);
+            }
+        }
+    }
+    if k=="graph-nodes" || k=="bindings" { return sorted(out); }return out;
+}
+fn rk_validate(k,t,values,xs) {
+    require(kind(values)=="list" && size(values)==size(xs),"rows: wrong dataset count");let i=0;
+    for batch in values {
+        if k=="outdated" { require(kind(batch)=="bool","rows: expected a boolean"); }
+        else {
+            require(kind(batch)=="list","rows: expected an array");
+            for row in batch {
+                if k=="filter-rows" { rk_record(t,row); }
+                else { require(kind(row)=="str","rows: expected a text member"); }
+            }
+        }
+        i=i+1;
+    }
+    return i;
+}
+fn rk_sql(raw,k,xs) {
+    require(kind(raw)=="list" && size(raw)==size(xs),"rows: wrong SQL batch count");
+    let values=[];let i=0;
+    for group in raw {
+        require(kind(group)=="list" && size(group)<=size(xs[i]),"rows: SQL row count");let batch=[];
+        for row in group {
+            require(kind(row)=="list" && size(row)==1 && kind(row[0])=="str","rows: expected one text column");
+            push(batch,if k=="filter-rows" { json(row[0],"SQL row") } else { row[0] });
+        }
+        push(values,batch);i=i+1;
+    }
+    return values;
+}
+fn rk_capture(t,k,stream,xs,values) {
+    require(kind(stream)=="str" && size(stream)<=1048576,"rows: invalid stream");
+    if t=="lua" { return lq_check(stream,values); }
+    let got=json(stream,"row observations");
+    if t=="hcl" { require(kind(got)=="str","rows: expected Terraform text");got=json(got,"Terraform observations"); }
+    if t=="sql" { got=rk_sql(got,k,xs); }
+    rk_validate(k,t,got,xs);
+    require(iu_equal(got,values),"rows: captured result differs");return true;
+}
+fn rk_request(item) {
+    require(kind(item)=="map" && (sorted(keys(item))==["inputs","kind","settings","target"] ||
+        sorted(keys(item))==["inputs","kind","settings","stream","target"]),"rows: invalid request");
+    let k=item["kind"];let t=item["target"];let a=item["settings"];let xs=item["inputs"];
+    require(has(rk_modes(),k) && has(rk_targets(k),t) && kind(a)=="map" && xt_record_dynamic_valid(k,a),
+        "rows: unsupported target or settings");
+    require(kind(xs)=="list" && size(xs)<=128,"rows: dataset count");
+    let unit=rk_emit([k,a],t);let text1=unit[1];require(kind(text1)=="str" && size(text1)>0 && size(text1)<=4096,"rows: source length");
+    let wire=rk_inputs(t,xs);let values=[];let n=0;
+    for data in xs {
+        let got=rk_select(k,a,t,data);n=n+size(dump(got));require(n<=1048576,"rows: result too large");push(values,got);
+    }
+    rk_validate(k,t,values,xs);
+    if has(item,"stream") { rk_capture(t,k,item["stream"],xs,values); }
+    return {"kind":k,"target":t,"family":unit[0],"inputs":wire,"artifacts":fingerprint(text1),
+        "values":values,"stream_checked":has(item,"stream"),"external_executions":0};
+}
+fn rk_report(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let info=lv2_inputs(dir1)["layer2-results.json"];let ix=index_by(info["cases"],"id");
+    let pattern=rq_input(dir1,"pattern-evidence");let index={};
+    for rec in pattern {
+        let k=rec["kind"];let t=rec["target"];
+        if has(rk_modes(),k) && has(rk_targets(k),t) {
+            let key=k+"/"+t;
+            require(!has(index,key),"rows: repeated comparison");put(index,key,rec);
+        }
+    }
+    let names={"filter-rows":"sas","select":"sql","bindings":"sparql","graph-nodes":"cypher","awk":"awk",
+        "echo-if":"bash","outdated":"make"};
+    let out=[];let count=0;
+    for k in sorted(keys(names)) {
+        let form=info["observations"][k];let xs=form["inputs"];let plans=ix[names[k]]["plans"];
+        let inputs=fingerprint(dump(xs));let by={};let reference=[];
+        for i in [0,1] {
+            let check=[];for data in xs { push(check,obs_execute([k,plans[i]],data)); }
+            require(iu_equal(check,form["expected"][i]),"rows: changed source observation");push(reference,check);
+        }
+        require(!iu_equal(reference[0],reference[1]),"rows: insensitive comparison");
+        for t in rk_targets(k) {
+            let rec=index[k+"/"+t];lc_record(rec["runtime"]);
+            require(inputs==rec["inputs_sha256"] && size(rec["values"])==2 && size(rec["outputs"])==2,
+                "rows: input or output count");
+            for i in [0,1] {
+                let item={"target":t,"kind":k,"settings":plans[i],"inputs":xs};
+                let got=rk_request(item);
+                require(got["family"]==rec["family"] && got["artifacts"]==rec["outputs"][i] &&
+                    iu_equal(got["values"],reference[i]) && iu_equal(got["values"],rec["values"][i]),
+                    "rows: generated object or value differs "+k+"/"+t);
+                count=count+1;
+            }
+            put(by,t,{"sha256":rec["outputs"],"runtime_record":rec["runtime"]});
+        }
+        push(out,{"kind":k,"inputs":size(xs),"source":names[k],"values":reference,"targets":by});
+    }
+    require(size(index)==60 && count==120,"rows: missing comparison");
+    return {"groups":out,"comparisons":count,"targets":size(index)};
+}
+fn rk_controls() {
+    let args={"op":">=","n":7};let x={"id":"Z","amount":9,"details":[{},[],"大小",null]};
+    let y={"id":"A","amount":7};let z={"id":"M","amount":8};let rows=[x,{"id":"Q","amount":null},y,z,y];
+    let bag=[["z","urn:amount",9],["z","urn:amount",9],["a","urn:other",10],["a","urn:amount",7],
+        ["a","urn:amount",8],["🏁","urn:amount",10],["�","urn:amount",11]];
+    let checks=0;
+    for entry in [["filter-rows",rows,[[x,y,z,y],[x,z],[x]]],
+        ["graph-nodes",rows,[["A","A","M","Z"],["M","Z"],["Z"]]],
+        ["bindings",bag,[["a","a","z","�","🏁"],["a","z","�","🏁"],["z","�","🏁"]]],
+        ["select",{"orders":rows,"other":[{"id":"ignored","amount":99}]},[["A","A","M","Z"],["M","Z"],["Z"]]]] {
+        let k=entry[0];
+        for t in rk_targets(k) {
+            for n in [7,8,9,10] {
+                let a={"op":if n==10 { ">" } else { ">=" },"n":if n==10 { 7 } else { n }};
+                if k=="select" { merge(a,{"field":"amount","table":"orders","projection":"id"}); }
+                let i=if n==10 { 1 } else { n-7 };
+                let r=rk_request({"kind":k,"target":t,"settings":a,"inputs":[entry[1]]});
+                require(iu_equal(r["values"],[entry[2][i]]),"rows: duplicate or order control");checks=checks+1;
+            }
+        }
+    }
+    let aw={"op":">=","n":9,"fieldno":2,"printno":1};
+    let lines=["below \t 8","  007\t9  ","ten 10","007 +9","low -12","9 1"];
+    let states=[{},{"build":null},{"build":0,"input":0},{"build":0,"input":1}];
+    for t in rk_targets("awk") {
+        for r in [["awk",aw,[lines],[["007","ten","007"]]],["echo-if",args,[0,7,2147483647],[[],["free"],["free"]]],
+            ["outdated",{"prerequisite":"input"},states,[true,true,false,true]]] {
+            let got=rk_request({"kind":r[0],"target":t,"settings":r[1],"inputs":r[2]});
+            require(iu_equal(got["values"],r[3]),"rows: host observation differs");checks=checks+1;
+        }
+    }
+    let sql={"kind":"filter-rows","target":"sql","settings":args,"inputs":[rows],"stream":dump([[[dump(x)],[dump(y)],[dump(z)],[dump(y)]]])};
+    let hcl={"kind":"graph-nodes","target":"hcl","settings":args,"inputs":[rows],"stream":dump(dump([["A","A","M","Z"]]))};
+    require(rk_request(sql)["stream_checked"] && rk_request(hcl)["stream_checked"] &&
+        rk_ascii("A🏁é")=="A\\ud83c\\udfc1\\u00e9","rows: captured encoding");
+    let refused=0;let large=[];while size(large)<257 { push(large,y); }
+    for bad in [{"target":"none"},{"kind":"awk"},{"inputs":[[{"id":"M"}]]},{"inputs":[[{"amount":7}]]},
+        {"inputs":[[{"amount":true,"id":"X"}]]},{"inputs":[[{"amount":9007199254740992,"id":"X"}]]},{"inputs":[large]},
+        {"inputs":slice(large,0,129)},{"settings":{"n":-1,"op":">"}},{"settings":{"n":7,"op":"=="}},
+        {"stream":dump([[[dump(x),dump(y)]]])},{"stream":dump([[[1]]])},{"stream":dump([[[dump(y)]]])},
+        {"stream":dump([[[dump(y)],[dump(x)],[dump(z)],[dump(y)]]])},{"stream":dump([[[dump(x)],[dump(y)],[dump(z)]]])}] {
+        let item=merge(clone(sql),bad);let test=attempt rk_request(item);
+        require(!test["ok"],"rows: invalid record accepted");refused=refused+1;
+    }
+    for raw in [dump([["A","A","M","Z"]]),dump("false"),dump("[[1]]"),dump("[[]]"),dump("[]")] {
+        let item=clone(hcl);put(item,"stream",raw);let test=attempt rk_request(item);
+        require(!test["ok"],"rows: wrong shape accepted");refused=refused+1;
+    }
+    for line in ["a","a 1\nb 2","b 2\r","b ++2","a 1.0","a 9007199254740992"] {
+        let test=attempt rk_select("awk",aw,"ruby",[line]);require(!test["ok"],"rows: invalid field");refused=refused+1;
+    }
+    refused=refused+lq_controls();
+    require(checks==168 && refused==51,"rows: controls");return {"checked":checks,"refused":refused};
+}
+fn rk_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let report={"format":"bled.row-comparison/1","python_required":false,"external_executions":0,
+        "approved":false,"independently_verified":false};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"rows: single input");
+        put(report,"result",rk_request(sv_json(opts["--input"],1048576)));
+    } else {
+        put(report,"controls",rk_controls());
+        if !has(opts,"--self") { merge(report,rk_report(scan_local(get(opts,"--root",".")))); }
+        else { require(!has(opts,"--root"),"rows: no root for controls"); }
+    }
+    put(report,"passed",true);stable_report(report,opts);return 0;
+}

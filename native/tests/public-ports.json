@@ -1,0 +1,1184 @@
+{
+  "test_local_safety.py#test_public_key_alone_is_never_overwritten": [
+    "partial",
+    "privacy_checks",
+    "seal destinations inspects existing names. The privacy launcher checks four directory pairs and rechecks a public-only sentinel and its directory.",
+    "No key generation or attempted write. The result is a name check only. It cannot guarantee availability for a subsequent write."
+  ],
+  "test_bled.py#test_d_ed25519": [
+    "partial",
+    "development",
+    "dev public-vectors checks the five published RFC 8032 public inputs, a different message and a changed signature. The tests suite checks the input pin and four size refusals.",
+    "No key generation or signing. No private material, store admission or external implementation comparison."
+  ],
+  "test_bled.py#test_e_chain_and_seal": [
+    "partial",
+    "public_examples",
+    "Rebuild the public candidate, compare the unsigned 120-byte BSL1 payload and reject changed candidate members or different bundle bindings.",
+    "No key generation, signing, signed-store acceptance or signature verification is covered."
+  ],
+  "test_runtime_seal.py#test_fz4_floor_above_version_is_refused_in_words": [
+    "partial",
+    "public_examples",
+    "Reject an unsigned payload whose floor exceeds its version, with a floor diagnostic.",
+    "The original signing CLI, its exit code and the source check for assertions have not been reproduced."
+  ],
+  "test_demo.py#test_demo_needs_no_system_socket_directory": [
+    "partial",
+    "environment_checks",
+    "Replay a failed startup with loopback only, no system socket directory, a failed status and an empty owned work area after cleanup.",
+    "起動オプションと起動失敗をメモリー上で検査。外部プロセスを呼ばず、実ディレクトリを削除しない。"
+  ],
+  "test_local_safety.py#test_demo_ignores_external_settings_and_restores_after_failure": [
+    "partial",
+    "environment_checks",
+    "Audit both child launch policies, inject synthetic settings and a failing child, and check parent state, filtered names and sanitized output.",
+    "起動処理を解析し、合成した設定と子処理で検査。旧DB処理や実際の環境変数の書き換えを伴わない。"
+  ],
+  "test_runtime_exit_codes.py#test_sandbox_labels_come_from_the_table": [
+    "partial",
+    "exit_checks",
+    "Check all seven Linux exit labels and nine ABI decisions against one table shared by Bled's supervisor and profile, including altered, missing and duplicate entries.",
+    "終了理由、番号、ラベル、計画上の判定を照合。旧サーバーの生成コードは対象外。"
+  ],
+  "test_runtime_linux_build.py#test_die_codes_include_12_and_end_in_exit_group": [
+    "partial",
+    "exit_checks",
+    "Check six legacy worker labels including die12 for overlap with 12 profile and seal codes. The ELF tests separately inspect the exit_group call of four generated arithmetic programs.",
+    "6件は終了コードの表で検査。計算用の実行形式では終了命令を検査。旧サーバーの分岐先の機械語は未移植。"
+  ],
+  "test_runtime_linux_build.py#test_no_windows_import_call_left": [
+    "partial",
+    "elf_checks",
+    "Inspect every data reference and import table of four generated arithmetic consoles and require only write and exit_group system operations.",
+    "計算用ELFの検査。署名済みサーバーの構成別試験は未移植。"
+  ],
+  "test_runtime_linux_build.py#test_bss_holds_every_buffer_offset_the_code_uses": [
+    "partial",
+    "elf_checks",
+    "Read the logged word offsets back from the final ELF, check all frame references and bound each console output against the reserved segment.",
+    "計算用ELFのメモリー配置を検査。通信サーバーの領域は未移植。"
+  ],
+  "test_osplat.py#test_parent_of_each_os": [
+    "partial",
+    "abi_checks",
+    "dev abi checks parent labels, invalid names and selected PE/ELF development drivers",
+    "親の選択と指定名を照合。旧サーバーの親を組み立てる部分は未移植。"
+  ],
+  "test_seal_figures.py#test_fault_versions_are_found": [
+    "adapted",
+    "figure_matrix_checks",
+    "Score all 79 public changes with each of nine set and ownership conditions omitted in turn. Each omission must increase acceptances. The production check must still reject every additional case.",
+    ""
+  ],
+  "test_guard.py#test_contract_drift": [
+    "partial",
+    "note_drift_checks",
+    "Change individual Notes contract fields, check all projected fields and require zero missed changes across at least 90 cases. Refuse a changed baseline.",
+    "No live database comparison."
+  ],
+  "test_runtime_seal.py#test_fz2_no_internal_names_and_every_variable_is_listed": [
+    "adapted",
+    "environment_checks",
+    "Verify both compiled driver source trees. Check readers, ownership, the three port defaults, the child environment and each reviewed body. Ordinary compiler imports contain no reader.",
+    ""
+  ],
+  "test_local_safety.py#test_private_values_do_not_appear_in_scan_results": [
+    "adapted",
+    "privacy_checks",
+    "Scan every listed test extension and five sensitive names. Compare counts, line numbers and all bytes of English, Japanese and JSON output without reporting private content or the parent folder.",
+    ""
+  ],
+  "test_local_safety.py#test_scan_does_not_follow_links": [
+    "adapted",
+    "privacy_checks",
+    "A real symbolic link produces one relative link finding and reads zero bytes. The dedicated link fixture must exist on a host supporting it.",
+    ""
+  ],
+  "test_local_safety.py#test_process_must_belong_to_the_exact_run": [
+    "adapted",
+    "owner_checks",
+    "Compare recorded Windows image and per-run table arguments with exact paths. Refuse changed basenames, suffixes, foreign interpreters and nonpositive PIDs. No process access.",
+    ""
+  ],
+  "test_local_safety.py#test_mismatched_supervisor_does_not_get_signalled_or_erased": [
+    "adapted",
+    "owner_checks",
+    "A mismatched simulated supervisor retains its marker and requests no stop. No processes are signalled.",
+    ""
+  ],
+  "test_local_safety.py#test_stop_rechecks_only_worker_starts_without_a_matching_exit": [
+    "adapted",
+    "owner_checks",
+    "Recheck exactly 412, 422 and 423 in the public event log, including another slot, a reused PID and missing exit. All processes are simulated.",
+    ""
+  ],
+  "test_measure_memcap.py#test_requires_positive_pid_and_marker": [
+    "adapted",
+    "owner_checks",
+    "Four invalid PID or marker pairs are declined before any recorded lookup.",
+    ""
+  ],
+  "test_measure_memcap.py#test_darwin_checks_full_command_before_stopping": [
+    "partial",
+    "owner_checks",
+    "Model the four recorded results for a full command, marker mismatch, an absent process and a timeout. Verify that only the full matching command selects the observed PID.",
+    "Does not launch ps, send a signal or execute Darwin system calls."
+  ],
+  "test_osplat.py#test_no_os_branch_left_in_the_callers": [
+    "adapted",
+    "platform_checks",
+    "Inspect nine current caller modules for OS command tools and private OS imports. Test a modified caller on a temporary copy.",
+    ""
+  ],
+  "test_osplat.py#test_this_machine_matches_the_old_rule": [
+    "partial",
+    "platform_checks",
+    "The fixed driver identifies its ABI. Check the headers, architecture, permissions and exact import lists of both installed programs.",
+    "確認するのは実行中のABI。エミュレーション時の物理CPUの判定はしない。"
+  ],
+  "test_osplat.py#test_make_rt_takes_the_mixins_from_osplat": [
+    "partial",
+    "platform_checks",
+    "Use a shared target record for the runtime plan and installed program inspection. Compare Windows and Linux driver builds with the expected headers and reject an unknown platform.",
+    "実行系はBledの開発用ランナー。旧版のサーバー実行系のクラス合成は対象外。"
+  ],
+  "test_cli.py#test_range_from_the_environment": [
+    "adapted",
+    "port_checks",
+    "Read the real BLED_PORTS variable in the private driver on both supported systems. Check the default, 8745-8749, the 100-port boundary and four invalid ranges.",
+    ""
+  ],
+  "test_cli.py#test_ports_by_argument_and_environment": [
+    "adapted",
+    "port_checks",
+    "Resolve BLED_PORT and BLED_DB_PORT. Test invalid port fallback with a warning and explicit argument precedence for both ports.",
+    ""
+  ],
+  "test_local_safety.py#test_busy_selftest_port_is_reported_without_connecting": [
+    "partial",
+    "runner_checks",
+    "Use an OS-selected IPv4 loopback port in the Bled driver. Detect a duplicate bind through the real group check, release the owner and bind the same port again. No connect or listen API is present.",
+    "The test holds a bound socket without starting a listener. It does not exercise the legacy listener through a patched environment."
+  ],
+  "test_local_safety.py#test_unusable_ports_warn_before_startup": [
+    "adapted",
+    "port_checks",
+    "Reject a duplicate or out-of-range HTTP port and report an error before any startup. No socket is opened.",
+    ""
+  ],
+  "test_local_safety.py#test_runtime_limits_checked_before_writing": [
+    "adapted",
+    "port_checks",
+    "Reuse runtime validation for tags and worker count. Test invalid paths, first character, 64 and 65 characters, and the 1 to 64 worker limit without writing files.",
+    ""
+  ],
+  "test_bled.py#test_timing": [
+    "adapted",
+    "timing_cases",
+    "Run contract, flow, conform, audit_flow, whole and unsigned store on the public samples. Read non-negative per-process milliseconds and independently regenerate the saved stages. Includes launch and prerequisites.",
+    ""
+  ],
+  "test_bled.py#test_f_whole_figures": [
+    "adapted",
+    "whole_cases",
+    "Six operations, four valid figures, eight intended rule failures, missing field and directory, no candidate for absent figures, and fresh file roundtrip.",
+    ""
+  ],
+  "test_cli.py#test_entry_point_and_data_files": [
+    "adapted",
+    "kit_contents",
+    "Check the compiler and driver, data members and six notices in both kit profiles. Rebuild the developer entry points and compare the installed bytes with dev contents.",
+    ""
+  ],
+  "test_cli.py#test_every_directory_with_code_is_a_package": [
+    "adapted",
+    "migration_checks",
+    "Inspect every public subdirectory containing Python modules, skip data/cache paths, enforce 17 markers for 203 files and reject removal of one marker.",
+    ""
+  ],
+  "test_cli.py#test_examples_dir": [
+    "adapted",
+    "kit_contents",
+    "Locate public world.sql in a source checkout, fall through a missing environment choice and return the BLED_EXAMPLES and get the source advice for an unknown sample.",
+    ""
+  ],
+  "test_bled.py#test_business_number": [
+    "adapted",
+    "field_ranges",
+    "Exercise four emitted query flows with max_len 3. Confirm 422 without insert, 200 at the limit, refusal of stale bytes at 99 and acceptance after rebuilding.",
+    ""
+  ],
+  "test_bled.py#test_emit_compare_and_len": [
+    "adapted",
+    "field_ranges",
+    "Edit two length comparisons in the public ticket body operation in six ways each. Require separate conform and byte re-emission failures.",
+    ""
+  ],
+  "test_bled.py#test_new_project_and_messages": [
+    "partial",
+    "field_ranges",
+    "Compile an in-memory items project with its figures, detect a typo in a call and check both languages in the separate mutants suite.",
+    "一時鍵を使う署名・読み戻しを含めていない。出力先の保護と案内文の検査は別試験。"
+  ],
+  "test_bled.py#test_devdb": [
+    "partial",
+    "field_ranges",
+    "Check the two fake database responses (5 for abc, 6 for an error), transactions and truncated messages in memory.",
+    "実ソケットの起動・同じポートでの起動拒否・接続数の試験は含めていない。"
+  ],
+  "test_bled.py#test_o_stage_only_and_knockout": [
+    "partial",
+    "gate_cases",
+    "Use 14 paired controls and verify detection of 42 incorrect or missing results at their intended checks.",
+    "旧21段を個別に無効化する方式とは異なる。署名・保存等7項目は未移植。"
+  ],
+  "test_bled.py#test_role_branch": [
+    "adapted",
+    "role_cases",
+    "Check six flows with four role lists, three flows with five malformed role values, two positive builds and a changed contract against stale bytes.",
+    ""
+  ],
+  "test_cli.py#test_a_refusal_of_the_build_is_told_once": [
+    "adapted",
+    "cli_faults",
+    "Run chain build with a different library. Check exit 1, one diagnostic and no output at the developer entry point.",
+    ""
+  ],
+  "test_cli.py#test_a_refused_mouth_makes_the_build_fail_and_nothing_is_sealed": [
+    "partial",
+    "cli_faults",
+    "Reject the copied mouth and contract at the one-to-one check with exit 1. Require no store or seal.",
+    "出力フォルダーができないことと署名がないことを確認。鍵の生成と署名要求は未移植。"
+  ],
+  "test_demo.py#test_wrong_tamper_result_fails_the_demo": [
+    "partial",
+    "cli_faults",
+    "Reject an unexpected match in the demo decision itself and fail on a changed reference in a real command.",
+    "未署名の束で実行。署名済みの束の確認は別に必要。"
+  ],
+  "test_demo.py#test_no_db_has_no_key_file_cache_or_postgres_discovery": [
+    "partial",
+    "cli_faults",
+    "Run the offline demos, compare the full saved work area and confirm clean mode leaves no files.",
+    "指定した作業先に未署名の結果を保存。鍵・キャッシュ・実DBは使わず、旧版の公開鍵出力は未移行。"
+  ],
+  "test_bled.py#test_c_mutants": [
+    "adapted",
+    "mutants",
+    "Recreate every conditional fault on the six notes operations. Check the intended stage, the original binaries, and unchanged positive controls.",
+    ""
+  ],
+  "test_cli.py#test_messages": [
+    "adapted",
+    "mutants",
+    "Check over 100 diagnostics for English fixes, no CJK in the English text and corresponding Japanese advice.",
+    ""
+  ],
+  "test_decompile.py#test_bad_inputs_of_the_commands_are_one_line": [
+    "adapted",
+    "view_errors",
+    "Use the installed developer entry point to check six invalid DB, request and contract inputs each, a missing view, and two good responses.",
+    ""
+  ],
+  "test_decompile.py#test_rows_must_have_the_declared_columns": [
+    "adapted",
+    "view_runs",
+    "Compare checked direct and view BLEX for correct, missing and extra columns. Require 200, 500 and 500.",
+    ""
+  ],
+  "test_decompile.py#test_growth_and_big_values_answer_like_the_binary": [
+    "adapted",
+    "view_runs",
+    "Build separate images at four growth depths and with a shared list. Compare all stops, fuel and responses.",
+    ""
+  ],
+  "test_decompile.py#test_new_shapes_round_trip_and_run_like_the_binary": [
+    "adapted",
+    "view_runs",
+    "Compare two simulated requests for each of eight rank and mode combinations and require refusals.",
+    ""
+  ],
+  "test_decompile.py#test_python_view_runs_like_the_binary": [
+    "adapted",
+    "view_runs",
+    "Rebuild both images for all 20 operations and compare full traces for 12 distinct requests each. Require the pinned BLEX hashes.",
+    ""
+  ],
+  "test_decompile.py#test_faulty_rules_are_caught": [
+    "adapted",
+    "view_faults",
+    "Exercise seven faulty rendered values and five faulty readbacks using parseable documents at the typed comparison boundary.",
+    ""
+  ],
+  "test_decompile.py#test_to_python_refuses_what_does_not_read_back": [
+    "adapted",
+    "view_faults",
+    "Refuse every changed output with a flow diagnostic, reject nonfinite numeric input and check type and zero-sign changes.",
+    ""
+  ],
+  "test_decompile.py#test_names_that_nfkc_changes_are_never_merged": [
+    "adapted",
+    "view_faults",
+    "Preserve the full-width name as data, reject ambiguous spellings with a line, keep Cyrillic a and Latin a separate.",
+    ""
+  ],
+  "test_decompile.py#test_forms_without_a_binary_are_refused_with_the_line": [
+    "adapted",
+    "view_faults",
+    "Round-trip a try statement as data, reject it for execution and identify the main return at line 5 without performing the loop.",
+    ""
+  ],
+  "test_decompile.py#test_refusal_says_how_to_run_it_now": [
+    "adapted",
+    "view_faults",
+    "Name the try step, line, binary restriction and explicit if branch in the execution diagnostic.",
+    ""
+  ],
+  "test_decompile.py#test_package_runs_no_text_of_a_person": [
+    "adapted",
+    "view_faults",
+    "Inspect parsed Bled call sites in every editable-view module for direct evaluation, import and loader entries and reject a synthetic call.",
+    ""
+  ],
+  "test_decompile.py#test_run_does_not_execute_the_text": [
+    "adapted",
+    "view_tree_checks",
+    "Reject five unsupported input classes through the Bled admission gate. Check that a local marker remains absent and that a mock request has the same response and trace before and after.",
+    ""
+  ],
+  "test_layer3_net_runtime.py#test_empty_supplement": [
+    "adapted",
+    "receipt_checks",
+    "Retain all 64 cells without a receipt and return no confirmed pairs.",
+    ""
+  ],
+  "test_layer3_net_runtime.py#test_one_dialect_promotes_only_its_evidenced_net_programs": [
+    "adapted",
+    "receipt_checks",
+    "Check precisely five pairs, unchanged alternate formats and the full source matrix.",
+    ""
+  ],
+  "test_layer3_net_runtime.py#test_two_dialects_allow_both_directions": [
+    "adapted",
+    "receipt_checks",
+    "Confirm both directions and both self-pairs, preserve the other one-sided entry.",
+    ""
+  ],
+  "test_layer3_net_runtime.py#test_receipt_integrity": [
+    "adapted",
+    "receipt_checks",
+    "Check every required field, control, version, numeric type, duplicates and missing evidence.",
+    ""
+  ],
+  "test_layer3_net_publication.py#test_only_exact_sas_deduction_witnesses_gain_native_coverage": [
+    "adapted",
+    "receipt_tables",
+    "Regenerate and read Japanese and English tables before and after a synthetic record. Verify 68 changed and 6656 unchanged directions.",
+    ""
+  ],
+  "test_measure_memcap.py#test_nested_limits_only_get_stricter": [
+    "adapted",
+    "runner_checks",
+    "Linux driver worker at 512 MiB, reduced soft limit, 1024 and 256 MiB children and unchanged parent limits",
+    ""
+  ],
+  "test_example_gen.py#test_committed_files_are_what_gen_writes": [
+    "adapted",
+    "ticket_generation",
+    "46 generated documents compared with the committed files after CRLF normalization",
+    ""
+  ],
+  "test_decompile.py#test_long_statement_is_wrapped": [
+    "adapted",
+    "wrap_checks",
+    "12-element list, 15 newlines, identical imported data",
+    ""
+  ],
+  "test_decompile.py#test_refusal_names_the_line": [
+    "adapted",
+    "wrap_checks",
+    "four diagnostic names on line 4",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_unchanged_passes": [
+    "adapted",
+    "example_checks",
+    "original-list",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_end_returns_more_than_a_closed_output": [
+    "adapted",
+    "example_checks",
+    "closed-output",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_output_field_renamed": [
+    "adapted",
+    "example_checks",
+    "output-name",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_output_field_type": [
+    "adapted",
+    "example_checks",
+    "output-type",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_success_branch_without_out": [
+    "adapted",
+    "example_checks",
+    "success-without-output",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_cols_without_the_select_names": [
+    "adapted",
+    "example_checks",
+    "column-name",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_flow_reads_a_column_the_expression_does_not_have": [
+    "adapted",
+    "example_checks",
+    "read-unknown-column",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_column_types": [
+    "adapted",
+    "example_checks",
+    "column-type",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_only_rowcount": [
+    "adapted",
+    "example_checks",
+    "only-rowcount",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_every_built_branch": [
+    "adapted",
+    "example_checks",
+    "built-ok built-input_path built-gate_g2 built-gate_g1",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_role_gate_audit": [
+    "adapted",
+    "example_checks",
+    "role-no-audit role-wrong-audit",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_login_gate_audit": [
+    "adapted",
+    "example_checks",
+    "login-no-audit",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_login_gate_may": [
+    "adapted",
+    "example_checks",
+    "login-may",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_slot_moved_without_the_numbers": [
+    "adapted",
+    "example_checks",
+    "slot-without-numbers",
+    ""
+  ],
+  "test_contract_figure_consistency.py#test_expr_base_null": [
+    "adapted",
+    "example_checks",
+    "no-expression-base",
+    ""
+  ],
+  "test_role_consistency.py#test_unchanged_and_the_whole_change_pass": [
+    "adapted",
+    "example_checks",
+    "original-assign consistent-change",
+    ""
+  ],
+  "test_role_consistency.py#test_gate_widened_write_kept": [
+    "adapted",
+    "example_checks",
+    "gate-only",
+    ""
+  ],
+  "test_role_consistency.py#test_write_narrowed_alone": [
+    "adapted",
+    "example_checks",
+    "write-fewer",
+    ""
+  ],
+  "test_role_consistency.py#test_write_wider_than_gate": [
+    "adapted",
+    "example_checks",
+    "write-more",
+    ""
+  ],
+  "test_role_consistency.py#test_statement_roles_kept": [
+    "adapted",
+    "example_checks",
+    "statement-unchanged",
+    ""
+  ],
+  "test_role_consistency.py#test_no_role_gate_means_every_role": [
+    "adapted",
+    "example_checks",
+    "notes-all-roles tickets-all-roles",
+    ""
+  ],
+  "test_ctx_role_shape.py#test_the_shipped_ctx_finds_the_role": [
+    "adapted",
+    "example_checks",
+    "role-agent role-admin role-requester",
+    ""
+  ],
+  "test_ctx_role_shape.py#test_non_list_roles_return_403_without_calling_db": [
+    "adapted",
+    "example_checks",
+    "role-value-0 role-value-1 role-value-2 role-value-3 role-value-4 role-value-5 role-value-6 role-value-7 role-value-8 role-value-9",
+    ""
+  ],
+  "test_ctx_role_shape.py#test_roles_are_a_json_list_in_the_shipped_ctx": [
+    "adapted",
+    "example_checks",
+    "context-list",
+    ""
+  ],
+  "test_ctx_role_shape.py#test_the_default_fake_ctx_has_the_declared_shape": [
+    "adapted",
+    "example_checks",
+    "default-context",
+    ""
+  ],
+  "test_ctx_role_shape.py#test_emit_refuses_roles_without_a_roles_column": [
+    "adapted",
+    "example_checks",
+    "context-column",
+    ""
+  ],
+  "test_figures_emit.py#test_add_operation_preserves_authored_fields_and_is_idempotent": [
+    "adapted",
+    "figure_refresh_checks",
+    "stamped-original missing-new-route organization-only last-route preserved-elements preserved-stamp second-emission merged-check",
+    ""
+  ],
+  "test_figures_emit.py#test_check_rejects_ambiguous_and_empty_inputs": [
+    "adapted",
+    "figure_checks",
+    "--figures and empty folder",
+    ""
+  ],
+  "test_figures_emit.py#test_project_check_names_the_unreadable_contract": [
+    "adapted",
+    "figure_checks",
+    "broken.contract.json",
+    ""
+  ],
+  "test_figures_emit.py#test_emit_from_world_only_and_distinguish_screens": [
+    "adapted",
+    "figure_checks",
+    "screen-routes screen-check duplicate-screen",
+    ""
+  ],
+  "test_figures_emit.py#test_conflicting_contracts_leave_files_alone": [
+    "adapted",
+    "figure_checks",
+    "duplicate-route input-unchanged",
+    ""
+  ],
+  "test_figures_emit.py#test_changed_value_keeps_note_and_requires_new_provenance": [
+    "adapted",
+    "figure_checks",
+    "owner-provenance",
+    ""
+  ],
+  "test_figures_emit.py#test_invalid_world_reference_leaves_existing_files_untouched": [
+    "adapted",
+    "figure_checks",
+    "missing-owner failure-preserves-input",
+    ""
+  ],
+  "test_figures_emit.py#test_second_writer_can_retry_after_first_releases_lock": [
+    "adapted",
+    "figure_refresh_checks",
+    "A separate writer handle must fail while the first writer holds the operating system lock. Reopen it after release and retry the actual update.",
+    ""
+  ],
+  "test_figures_emit.py#test_failed_second_write_rolls_back_first": [
+    "adapted",
+    "figure_refresh_checks",
+    "A missing second write source produces a real filesystem error. Compare the previous bytes, including the missing diagram, then retry with a fresh plan.",
+    ""
+  ],
+  "test_project.py#test_new_run_edit_repeat": [
+    "adapted",
+    "project_checks",
+    "new --run + dev.db.json + run",
+    ""
+  ],
+  "test_project.py#test_second_route_and_same_numbers": [
+    "adapted",
+    "recent_checks",
+    "operation recent --draft + full tree comparison + refresh + dev recent",
+    ""
+  ],
+  "test_project.py#test_missing_invalid_and_stale_sources_never_run": [
+    "adapted",
+    "project_checks",
+    "reject_input (19 changes)",
+    ""
+  ],
+  "test_project.py#test_ambiguous_json_is_rejected_consistently_before_update": [
+    "adapted",
+    "figure_refresh_checks",
+    "project_checks reject_input ambiguous and refresh on duplicate form in contract, world and org. Compare every file before and after refusal.",
+    ""
+  ],
+  "test_project.py#test_unsigned_build_and_separate_approval": [
+    "partial",
+    "project_checks",
+    "candidate and no SEAL.bin",
+    "未署名出力の再使用の拒否のみ。署名による本番用ストアの承認は未移植。"
+  ],
+  "test_project.py#test_execute_only_the_verified_snapshot": [
+    "partial",
+    "snapshot_checks",
+    "Capture each of two checked mock payloads once, change the in-memory source, replay all 74 requests and require ten changed reads to fail.",
+    "未署名のメモリー上の模擬データ。署名済みの運用ストアの試験は未移植。"
+  ],
+  "test_project.py#test_calls_and_scan_do_not_echo_input": [
+    "adapted",
+    "project_checks",
+    "--calls + scan --words",
+    ""
+  ],
+  "test_decompile.py#test_round_trip_all_operations": [
+    "adapted",
+    "parts_checks",
+    "20 view_equal",
+    ""
+  ],
+  "test_decompile.py#test_edit_comes_back_through_the_chain": [
+    "adapted",
+    "edit_chain_checks",
+    "Edit the first public operation with a branch. Compare 10 inputs per admitted change against an independent expected flow. Require exact re-emission, reject the stale image and check all 4 refusal reasons.",
+    ""
+  ],
+  "test_layer2.py#test_python_boundary_through_cli": [
+    "adapted",
+    "observation_checks",
+    "7 >= 7 and 7 > 7",
+    ""
+  ],
+  "test_layer2.py#test_extra_step_cannot_be_ignored": [
+    "adapted",
+    "observation_checks",
+    "free = False",
+    ""
+  ],
+  "test_layer2.py#test_ladder_rejects_a_coil_connected_around_the_contact": [
+    "adapted",
+    "observation_checks",
+    "missing and crossed ladder connection",
+    ""
+  ],
+  "test_layer2.py#test_cuda_thread_index_is_only_defined_for_single_block_probe": [
+    "adapted",
+    "observation_checks",
+    "one block + multiple blocks",
+    ""
+  ],
+  "test_layer2.py#test_workstation_record_rejects_stale_source_and_crossed_native_output": [
+    "adapted",
+    "observation_checks",
+    "crossed source + crossed reference",
+    ""
+  ],
+  "test_vendor_net_exports.py#test_roundtrip_from_another_dialect": [
+    "adapted",
+    "observation_checks",
+    "PL/SQL to RPG PL/I SAS + 84 values",
+    ""
+  ],
+  "test_vendor_net_exports.py#test_dialect_specific_fee_limits": [
+    "adapted",
+    "observation_checks",
+    "0 10 1073741824",
+    ""
+  ],
+  "test_vendor_net_exports.py#test_rejects_incomplete_and_noninteger_plans": [
+    "adapted",
+    "observation_checks",
+    "fee-tests.bled + 18 refusals",
+    ""
+  ],
+  "test_vendor_net_exports.py#test_original_declarations_and_filter": [
+    "adapted",
+    "observation_checks",
+    "3 exact target statements",
+    ""
+  ],
+  "test_cli.py#test_every_command_has_what_example_and_exit_code": [
+    "adapted",
+    "entry_checks",
+    "61 current top-level commands and all 31 previous paths including subcommands in both languages, with description, example arguments, exit codes and 77 argument rows. No previous service runs.",
+    ""
+  ],
+  "test_cli.py#test_bare_command_shows_the_first_five_minutes": [
+    "adapted",
+    "entry_checks",
+    "demo, new, doctor in that order",
+    ""
+  ],
+  "test_cli.py#test_scan_of_a_missing_directory": [
+    "adapted",
+    "entry_checks",
+    "scan no-such-dir-here exits 2",
+    ""
+  ],
+  "test_cli.py#test_emit_all": [
+    "adapted",
+    "cli_faults",
+    "Use --legacy-output to emit into an empty directory and check the English result, six mouths, all 13 output files, refusal of a second write and the missing-flow message with exit 2.",
+    ""
+  ],
+  "test_cli.py#test_chain_build_without_figures_is_not_ok": [
+    "adapted",
+    "cli_faults",
+    "Run the developer entry point without whole figures. Verify exit 1, exactly one missing figures message and no output.",
+    ""
+  ],
+  "test_bled.py#test_a_contract_and_flow": [
+    "adapted",
+    "public_examples",
+    "20 operations validate through sample_open",
+    ""
+  ],
+  "test_bled.py#test_b_conform": [
+    "adapted",
+    "public_examples",
+    "150 paths for 20 operations",
+    ""
+  ],
+  "test_bled.py#test_i_lib": [
+    "adapted",
+    "whole_cases",
+    "Rebuild all 143 shared procedures and check each of the 59 legacy emitter imports for name, arity and result count. Detect missing, different and duplicated entries.",
+    ""
+  ],
+  "test_bled.py#test_i_ref": [
+    "adapted",
+    "public_examples",
+    "422 to 400 in four of eighteen responses",
+    ""
+  ],
+  "test_bled.py#test_g_loop": [
+    "adapted",
+    "public_examples",
+    "missing_assignment_detected and changed_limit_detected",
+    ""
+  ],
+  "test_bled.py#test_close_unknown_key_refused_by_shape": [
+    "adapted",
+    "public_examples",
+    "319 plus 749 object positions",
+    ""
+  ],
+  "test_bled.py#test_close_every_leaf_changes_the_fingerprint": [
+    "adapted",
+    "leaf_checks",
+    "Run bled-dev leaves on all six notes operations. Check each source stamp inside the binary and all 8,226 effective changes, require more than 5,000 and no unchanged stamp.",
+    ""
+  ],
+  "test_oss_blockers.py#test_english_contract_check_names_unknown_and_missing_fields": [
+    "adapted",
+    "message_checks",
+    "dev messages + contract check unknown.json --lang en + native exit 2 retained",
+    ""
+  ],
+  "test_oss_blockers.py#test_emit_refuses_flow_failing_flow_check": [
+    "adapted",
+    "expression_checks",
+    "F11 no-end.json with no emission",
+    ""
+  ],
+  "test_oss_blockers.py#test_contract_sql_strip_and_app_table_precision": [
+    "adapted",
+    "expression_checks",
+    "S16 and S18 plus nested SQL comments",
+    ""
+  ],
+  "test_oss_blockers.py#test_emit_rich_exprs_procs_and_builtins_conform": [
+    "adapted",
+    "expression_checks",
+    "helpers, paths_equal, view_equal, four mock requests",
+    ""
+  ],
+  "test_oss_blockers.py#test_emit_methods_floats_fstr_add_neg_slice_conform": [
+    "adapted",
+    "expression_checks",
+    "known_float_add_failure, binary_equal, status 599 detected",
+    ""
+  ],
+  "test_bled.py#test_doctor_runs": [
+    "adapted",
+    "workflow_checks",
+    "doctor text and JSON, local diagnostics, Python not required",
+    ""
+  ],
+  "test_bled.py#test_run_cli": [
+    "adapted",
+    "workflow_checks",
+    "compiled POST and explicit project, call 10001 on 200 and no write on 422",
+    ""
+  ],
+  "test_demo.py#test_tickets_check_their_own_requests": [
+    "adapted",
+    "workflow_checks",
+    "tickets --no-db checks 14 operations, 56 requests and pinned trace digests",
+    ""
+  ],
+  "test_demo.py#test_never_clean_an_existing_path": [
+    "adapted",
+    "workflow_checks",
+    "existing public fixture directory survives --clean --work refusal including its original sentinel",
+    ""
+  ],
+  "test_demo.py#test_cannot_silently_replace_an_explicit_database": [
+    "adapted",
+    "workflow_checks",
+    "an explicit database option is refused with exit 2 before offline replay",
+    ""
+  ],
+  "test_demo.py#test_no_db_passes": [
+    "partial",
+    "cli_faults",
+    "Compare original and one-bit-changed bundle against the reference and check both messages in the real offline demo.",
+    "未署名の束の変更を検査。旧版の署名済み束の改変試験は未移植。"
+  ],
+  "test_bled.py#test_route_table_matches_whole_patterns": [
+    "adapted",
+    "development",
+    "8 bundles in both orders, byte-decoded routes, 32 dispatches, 2 collisions, 12 invalid paths and 4 changed headers",
+    ""
+  ],
+  "test_local_safety.py#test_both_measure_entry_points_supply_a_runnable_template": [
+    "adapted",
+    "measure_plan",
+    "bled-dev measure init and bledc measure init --dir create a five-file Bled plan in both languages. Compile and run the three assertions.",
+    ""
+  ],
+  "test_wasm_to_python.py#test_other_constants_and_both_comparisons": [
+    "partial",
+    "development",
+    "Check fee(12..14) for both comparison operators across two Bled writers, BLX4 and BLEX.",
+    "計算と選択のBled版。旧Python出力の実行は行わない。"
+  ],
+  "test_wasm_to_python.py#test_subtraction_wraps_and_local_reassignment_preserves_stack_values": [
+    "partial",
+    "development",
+    "Check 0-1, equal values and 5100-101 after overwriting a local.",
+    "Bledを出力し2経路とBLEXを照合。旧Python出力の実行は行わない。"
+  ],
+  "test_wasm_to_python.py#test_addition_export_outside_profile": [
+    "adapted",
+    "development",
+    "Check that selection rejects addition and an absent export with different diagnostics.",
+    ""
+  ],
+  "test_wasm_to_python.py#test_both_writers_preserve_unsigned_underflow_and_equality": [
+    "partial",
+    "development",
+    "Check two Bled writers on underflow and integer equality.",
+    "旧JavaScriptとPythonの両生成物の実行照合は対象外。"
+  ],
+  "test_sas_net_runtime.py#test_log_requires_one_actual_release_clean_condition_and_completion": [
+    "adapted",
+    "development",
+    "Read one version and successful SYSCC, reject missing, duplicate or failed logs including the eight original failures.",
+    ""
+  ],
+  "test_sas_net_runtime.py#test_observation_requires_one_numeric_net_column_and_one_integer": [
+    "adapted",
+    "development",
+    "Read a single signed observation from one numeric NET column, reject all seven original malformed examples.",
+    ""
+  ],
+  "test_sas_net_runtime.py#test_missing_runtime_never_replaces_a_receipt_or_creates_its_directory": [
+    "partial",
+    "receipt_checks",
+    "Prohibit output options for read-only observations, preserve an existing file and absent parent.",
+    "Bled版はローカルの記録を読む。実際のSAS起動やランタイム探索は未移植。"
+  ],
+  "test_layer3_pending.py#test_eligible_target_run_is_partial_and_other_cells_keep_their_evidence": [
+    "adapted",
+    "development",
+    "Use the public predicate pair with an unavailable source and preserve all five earlier states.",
+    ""
+  ],
+  "test_layer3_pending.py#test_rejects_wrong_target_bytes_inputs_observations_or_execution_method": [
+    "adapted",
+    "development",
+    "Reject changed target output order, inputs, values, method or empty runtime.",
+    ""
+  ],
+  "test_layer3_pending.py#test_rejects_missing_evidence_or_partial_variants": [
+    "adapted",
+    "development",
+    "Reject missing records, an altered unobserved pair and a repeated source.",
+    ""
+  ],
+  "test_layer3_pending.py#test_requires_unavailable_source_and_diagnostic": [
+    "adapted",
+    "development",
+    "Reject blank source reason, invalid source status and an available source.",
+    ""
+  ],
+  "test_layer3_pending.py#test_missing_runtime_diagnostic_must_be_unique_current_and_explicit": [
+    "adapted",
+    "development",
+    "Reject blank, stale, available or duplicate target diagnostics.",
+    ""
+  ],
+  "test_layer3_pending.py#test_reimport_without_native_target_run_can_only_add_t_or_b": [
+    "adapted",
+    "development",
+    "Check the PL/SQL and SAS results with RPG, PL/I and SAS gaps and the failure without gap keys.",
+    ""
+  ],
+  "test_layer3_pending.py#test_rejects_unpinned_bytes_and_keys_from_another_program": [
+    "adapted",
+    "development",
+    "Reject a one-byte change and reversed reimport hashes for public net-deduction targets.",
+    ""
+  ],
+  "test_osplat.py#test_windows_values_are_the_old_ones": [
+    "adapted",
+    "abi_checks",
+    "Windows naming, path normalization, legacy parent labels, image type, flags, exit codes and widths",
+    ""
+  ],
+  "test_osplat.py#test_linux_values": [
+    "adapted",
+    "abi_checks",
+    "Linux naming, paths, alias mapping, component names, ELF, launch flags, exit codes and widths",
+    ""
+  ],
+  "test_osplat.py#test_one_table_for_exit_codes": [
+    "adapted",
+    "development",
+    "Use a shared table in runtime plan and event replay. Assert counts, values and disjoint codes.",
+    ""
+  ],
+  "test_runtime_exit_codes.py#test_sandbox_and_seal_codes_do_not_overlap": [
+    "adapted",
+    "development",
+    "Check the two exit sets are disjoint and unique within 1 through 255 and reject four changed tables.",
+    ""
+  ],
+  "test_runtime_exit_codes.py#test_linux_parts_assemble_an_elf": [
+    "partial",
+    "development",
+    "Check ELF64 x86-64 console emission and a syscall instruction.",
+    "対象は計算用実行形式。旧サンドボックス本体の生成は含まない。"
+  ],
+  "test_runtime_linux_build.py#test_elf_header": [
+    "partial",
+    "development",
+    "Validate the headers of four Linux console images and reject modified machine identifiers.",
+    "4個の計算用ELFで検査。署名済みネットワーク実行系の構成別試験は未移植。"
+  ],
+  "test_runtime_linux_build.py#test_w_xor_x": [
+    "partial",
+    "development",
+    "Check writable and executable permission separation including the stack.",
+    "4個の計算用ELFで検査。署名済みネットワーク実行系の構成別試験は未移植。"
+  ],
+  "test_runtime_linux_build.py#test_w_xor_x_check_catches_the_seeded_fault": [
+    "partial",
+    "development",
+    "Make both the stack and data segment executable independently and require rejection.",
+    "4個の計算用ELFで検査。署名済みネットワーク実行系の構成別試験は未移植。"
+  ],
+  "test_runtime_linux_build.py#test_bss_covers_the_buffer": [
+    "partial",
+    "development",
+    "Check the read-write segment encompasses the frame and output area, and reject an undersized frame.",
+    "4個の計算用ELFで検査。署名済みネットワーク実行系の構成別試験は未移植。"
+  ],
+  "test_guard.py#test_rules_from_contracts": [
+    "adapted",
+    "development",
+    "Derive Notes statement numbers, required rows and audit dependencies twice and compare the text.",
+    ""
+  ],
+  "test_guard.py#test_binds_const_null_arg_col_and_keep_flags": [
+    "adapted",
+    "development",
+    "Check all four bindings, both retention flags and three invalid references without a database.",
+    ""
+  ],
+  "test_seal_figures.py#test_tree_root_and_chain_limit": [
+    "adapted",
+    "development",
+    "Reconstruct the world, reject E24 and R4_limit, and compare the canonical order and pairing.",
+    ""
+  ],
+  "test_seal_figures.py#test_new_project_passes": [
+    "adapted",
+    "development",
+    "Emit a starter project's four figures and validate them against the contract and the reconstructed world.",
+    ""
+  ],
+  "test_decompile.py#test_role_check_round_trips": [
+    "adapted",
+    "roundtrip_checks",
+    "Preserve both the role check and its negation with no raw fallback.",
+    ""
+  ],
+  "test_decompile.py#test_decompile_precision_edge_cases": [
+    "adapted",
+    "roundtrip_checks",
+    "Preserve negative zero, negative numbers and one(), read a single handler and reject five reserved or invalid parameter forms.",
+    ""
+  ],
+  "test_decompile.py#test_keys_travel_with_their_statement": [
+    "adapted",
+    "view_tree_checks",
+    "Reconstruct statements from the parsed tree. Check exact metadata before and after deleting the first or marked step in each of two layouts, including four malformed forms.",
+    ""
+  ],
+  "test_decompile.py#test_unparse_and_comment_removal_keep_the_flow": [
+    "adapted",
+    "view_tree_checks",
+    "Mark the public samples in block order, reconstruct 20 views using an alternate Bled writer and reparse with and without comments. Require the typed trees and the second rewrite to match.",
+    ""
+  ],
+  "test_seal_figures.py#test_figure_mutations": [
+    "adapted",
+    "figure_faults",
+    "Run the 79 public single changes on Notes. Accept at most five when reconstructing the world from the diagrams and compare against the stored world separately.",
+    ""
+  ],
+  "test_seal_figures.py#test_every_rule_has_a_fix": [
+    "adapted",
+    "figure_help",
+    "Compare the full 22-rule set and R0_contract_shape. Each English message has a fix and each Japanese counterpart has nonempty guidance.",
+    ""
+  ],
+  "test_cli.py#test_operation_not_in_the_org_figure": [
+    "adapted",
+    "figure_advice",
+    "Remove the DELETE route. Supply its contract to figures diagnose and assert exit 1, English advice, default and explicit language and the route in full-set JSON.",
+    ""
+  ],
+  "test_seal_figures.py#test_new_rule_messages_are_english_by_default": [
+    "adapted",
+    "figure_faults",
+    "Remove the cross-block link and add a leaf. Verify every finding has concrete English and Japanese advice, English text is ASCII and both lists agree.",
+    ""
+  ],
+  "test_cli.py#test_type_of_an_input_field": [
+    "adapted",
+    "conform_advice",
+    "Check the changed type and source location, then opt into verbose event names. The re-emission command is bledc emit. Use --diagnose and keep the ordinary exit code without the option.",
+    ""
+  ],
+  "test_cli.py#test_direction_of_a_condition": [
+    "adapted",
+    "conform_advice",
+    "Reverse equality and verify that the operands still match before suggesting an opposite condition. Use --diagnose and keep the ordinary exit code without the option.",
+    ""
+  ],
+  "test_cli.py#test_expression_not_in_the_contract": [
+    "adapted",
+    "conform_advice",
+    "Change delete_note to delete_note2 and require a diagnostic for an undeclared expression. Use --diagnose and keep the ordinary exit code without the option.",
+    ""
+  ],
+  "test_cli.py#test_type_change_is_named": [
+    "adapted",
+    "conform_advice",
+    "Show str to int in the direction from the stored operation to the current source. Use --diagnose and keep the ordinary exit code without the option.",
+    ""
+  ],
+  "test_guard.py#test_op1_list_only_own_tenant": [
+    "partial",
+    "development",
+    "List notes in two distinct tenant contexts. Match the caller, source rows and every returned id and title, including the result after a purge.",
+    "Guest and in-memory rows only. No database session or SQL row policies."
+  ],
+  "test_guard.py#test_op2_create_audited": [
+    "partial",
+    "development",
+    "Create a note as a member. Check tenant, author, affected rows, and the full audit call before publishing the new state. Refuse changed and missing calls.",
+    "No persisted transaction or database audit table."
+  ],
+  "test_guard.py#test_op3_member_cannot_delete_other_tenant_invisible": [
+    "partial",
+    "development",
+    "A member receives 403 and an administrator in the other tenant receives 404. Check calls, responses and unchanged rows. A separate authorized removal succeeds.",
+    "No direct database operation or server-side role enforcement."
+  ],
+  "test_guard.py#test_op4_to_op6_run_through": [
+    "partial",
+    "development",
+    "Validate a successful claim and edit, duplicate rejection, audit, queue and purge of two owned notes. Keep unrelated rows and check guest parameters.",
+    "No live database, transaction isolation test or external queue."
+  ],
+  "test_guard.py#test_closed_gate_for_tenant_on_hold": [
+    "partial",
+    "development",
+    "A held tenant receives 503 on the first context call, with no additional calls or state change. Release the hold and check the next list.",
+    "The context reply is simulated. No database hold table or authenticated connection."
+  ],
+  "test_demo.py#test_tickets_http": [
+    "partial",
+    "development",
+    "dev tickets-session runs all 14 handlers over offline HTTP bytes with two tenants. Check call arguments, response bodies, refusal and state.",
+    "No live HTTP or database. Queries, row visibility and role decisions use simulated data."
+  ],
+  "test_cli.py#test_the_tools_listen_on_loopback_only": [
+    "adapted",
+    "development",
+    "dev loopback checks the literal address in the three Bled sources and the generated port, database and supervisor settings. With --original DIR, read the three pinned legacy files as data and repeat the original static check.",
+    ""
+  ],
+  "test_seal_figures.py#test_sign_after_chain_build_stopped": [
+    "partial",
+    "development",
+    "seal check-build names chain build for a missing or incomplete unsigned build. Compare both languages and all absent members.",
+    "No signature or key handling. The check runs before any approval."
+  ],
+  "test_cli.py#test_change_after_the_seal": [
+    "partial",
+    "development",
+    "seal check-build detects and names bundle.bin and store.pack.json changes in an unsigned build, including an equal-size message change.",
+    "No signature is present. The signed-store verification and key lifecycle remain outside this comparison."
+  ],
+  "test_guard.py#test_binds_const_null_arg_col_enforced_live": [
+    "partial",
+    "development",
+    "Check constants, required null, tenant, user, retained arguments and columns against the projected rules. Reject missing results and cross-request reuse.",
+    "Synthetic local adapter with Bled state. No live PostgreSQL entrance in this suite."
+  ],
+  "test_guard.py#test_after_col_eq_and_after_any_enforced_live": [
+    "partial",
+    "development",
+    "Check column equality and alternatives using real projected rules, zero-row calls, a later changed result and two independent contexts.",
+    "Synthetic results and an in-process Bled interpreter. No PostgreSQL enforcement in this suite."
+  ],
+  "test_guard.py#test_roles_every_expression_every_role": [
+    "partial",
+    "development",
+    "Compare projected role checks to the six Notes and fourteen Tickets source contracts. Check 142 declared role combinations and 52 unknown-role denials.",
+    "Eligibility only, before later gates. No authenticated server roles or SQL execution in this suite."
+  ],
+  "test_guard.py#test_audit_rows_take_what_the_contract_binds": [
+    "partial",
+    "development",
+    "Check Notes deletion status, target type and target id. Require an audit after a write, allow 2048 bytes and reject 2049 and 20480 bytes in the bounded argument model.",
+    "In-process synthetic adapter. Neither database persistence nor complete PostgreSQL JSON formatting is verified here."
+  ]
+}

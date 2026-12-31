@@ -1,0 +1,40 @@
+// Preserve text fields, row boundaries and their order. No type inference.
+fn cv_json(rows) {
+    let out=buffer(0);cv_append(out,"[");
+    for row in rows {
+        if size(out)>1 { cv_append(out,","); }
+        cv_append(out,"[");let first=true;
+        for value in row {
+            if !first { cv_append(out,","); }first=false;
+            cv_append(out,quote(value));
+        }
+        cv_append(out,"]");
+    }
+    cv_append(out,"]\n");
+    return bytes(out);
+}
+fn cv_command(args) {
+    require(size(args)>=3 && !front(args[2],"--"),"text csv | csv-write FILE [--tsv] [--header] --out FILE | --compare FILE");
+    let opts=cli_options(slice(args,3,size(args)),{"--tsv":"flag","--header":"flag","--out":"maybe","--compare":"maybe"});
+    let checking=has(opts,"--compare");let header=has(opts,"--header");let tsv=has(opts,"--tsv");
+    require(checking!=has(opts,"--out"),"table: choose --out or --compare");
+    let dst=if checking { opts["--compare"] } else { opts["--out"] };
+    let writing=args[1]=="csv-write";let suffix=if !writing { ".json" } else { if tsv { ".tsv" } else { ".csv" } };
+    require(back(dst,suffix),"table: expected "+suffix+" output");
+    if !checking { require(!exists(dst),"table: output exists"); }
+    let raw=read(args[2]);require(size(raw)<=16777216,"table: input exceeds 16 MiB");
+    let delimiter=if tsv { 9 } else { 44 };let rows=null;let data="";
+    if writing {
+        rows=json(raw,args[2]);data=cv_encode(rows,delimiter,header);
+        require(cv_read(data,delimiter,header)==rows,"table: delimited text round trip");
+    } else {
+        rows=cv_read(raw,delimiter,header);data=cv_json(rows);
+        require(json(data,"table result")==rows,"table: JSON round trip");
+    }
+    let fields=0;let width=0;
+    for row in rows { fields=fields+size(row);width=big(width,size(row)); }
+    if checking { require(read(dst)==data,"table: comparison differs"); }
+    else { write(dst,data); }
+    print(dump({"format":"bled.delimited-text/1","rows":size(rows),"fields":fields,"max_columns":width,
+        "header":header,"tsv":tsv,"bytes":size(data),"sha256":fingerprint(data),"compared":checking}));return 0;
+}

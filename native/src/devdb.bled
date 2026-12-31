@@ -1,0 +1,111 @@
+// Inspect declared fixtures, or replay them once as direct mock data and
+// once after an in-memory conversion to the response form of bled.devdb.
+// Use synthetic cases only. No raw values are written to the report.
+fn dd_exchange(stream,ask,answer) {
+    let n=size(ask)+size(answer);
+    require(size(stream["bytes"])+n<=2097152,"devdb case exceeds 2 MiB");
+    append(stream["bytes"],ask);append(stream["bytes"],answer);
+    put(stream,"exchanges",stream["exchanges"]+1);
+}
+fn dd_start(mid) {
+    let stream={"mid":mid,"bytes":buffer(0),"exchanges":0,"errors":0,"truncated":0,"empty":0};
+    let first=dw_simple("BEGIN");dd_exchange(stream,first[0],first[1]);
+    let open=dd_call(stream,0,[],[0,[]]);
+    require(open==[0,["","req-00000001","2026-01-01T00:00:00"]],"synthetic fixture opening differs");
+    return stream;
+}
+fn dd_call(stream,no,args,r) {
+    require(size(args)<=16 && stream["exchanges"]<4100,"devdb call count or arity limit");
+    let q=dw_query(stream["mid"],no,args);dw_target(q,stream["mid"],no,args);
+    let body=dw_answer(no,r);let decoded=dw_decode(body);
+    dd_exchange(stream,q,body);
+    if no>0 && no<61439 {
+        let expected=[1,[]];
+        if r[0]!=0 { put(stream,"errors",stream["errors"]+1); }
+        else {
+            let cols=r[1];
+            if size(cols)>16 { put(stream,"truncated",stream["truncated"]+1);cols=slice(cols,0,16); }
+            if size(cols)==0 { put(stream,"empty",stream["empty"]+1);cols=[""]; }
+            expected=[0,cols];
+        }
+        require(decoded==expected,"fixture response differs after decoding");
+    }
+    return decoded;
+}
+fn dd_end(stream,id) {
+    let last=dd_call(stream,65536,[],[0,[]]);require(last==[0,[""]],"synthetic fixture closing differs");
+    let close=dw_simple("ROLLBACK");dd_exchange(stream,close[0],close[1]);
+    let raw=bytes(stream["bytes"]);let out=pv_except(stream,["bytes"]);
+    put(out,"id",id);put(out,"size",size(raw));put(out,"sha256",fingerprint(raw));
+    put(out,"calls",out["exchanges"]-4);return out;
+}
+fn dd_case(project,byname,x,fuel) {
+    let req=x["request"];let db=get(x,"db",{});let override=get(x,"id",null);
+    let baseline=run_case(project,req,db,override,fuel,true);
+    verify_case(project,x,baseline);
+    let item=byname[baseline["id"]];let mid=item["image"]["mid"];
+    let stream=dd_start(mid);let fixtures=mock_env(project,item,db);let through={};
+    for event in baseline["calls"] {
+        let key=text(event[0]);let args=event[1];
+        require(has(item["image"]["stmts"],key) && size(args)==item["image"]["stmts"][key],"devdb call is not declared");
+        let result=dd_call(stream,event[0],args,get(fixtures,key,[0,[]]));
+        if has(through,key) { require(through[key]==result,"fixture result changed between calls"); }
+        put(through,key,result);
+    }
+    let out=dd_end(stream,item["id"]);
+    // The fake wire protocol reduces nonzero statuses to one error, returns
+    // one empty column on empty results, and keeps at most sixteen columns.
+    let other=vm_run(item["image"],project["library"]["parsed"],request_env(req),through,fuel,true);
+    put(other,"id",item["id"]);
+    let difference=ir_first(baseline,other,"$");
+    put(out,"difference",difference);put(out,"status",baseline["status"]);
+    put(out,"instructions",baseline["fuel_used"]);return out;
+}
+fn dd_fixtures(project,item,db) {
+    let env=mock_env(project,item,db);let stream=dd_start(item["image"]["mid"]);
+    let numbers=[];
+    for k in keys(env) { push(numbers,number(k)); }
+    for n in sorted(numbers) {
+        let key=text(n);require(has(item["image"]["stmts"],key),"unknown fixture statement");
+        let args=[];while size(args)<item["image"]["stmts"][key] { push(args,""); }
+        dd_call(stream,n,args,env[key]);
+    }
+    let out=dd_end(stream,item["id"]);put(out,"statements",sorted(numbers));return out;
+}
+fn dd_sum(state,out) {
+    for k in ["size","calls","exchanges","empty","truncated","errors"] { put(state,k,state[k]+out[k]); }
+    if get(out,"difference",null)!=null { put(state,"differences",state["differences"]+1); }
+    require(state["size"]<=8388608,"devdb stream total exceeds 8 MiB");push(state["records"],out);
+}
+fn dd_command(args) {
+    let action=get(args,1,"");let replay=action=="replay";
+    require((replay || action=="check") && size(args)>=5,"devdb replay PROJECT --cases FILE | check PROJECT --db FILE");
+    let source=if replay { "--cases" } else { "--db" };
+    let spec={"--out":"maybe","--compare":"maybe"};put(spec,source,"one");
+    if replay { put(spec,"--fuel","maybe"); }
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    require(!has(opts,"--out") || !has(opts,"--compare"),"choose one of --out or --compare");
+    if has(opts,"--out") { require(back(opts["--out"],".json") && !exists(opts["--out"]),"expected new .json output"); }
+    let project=compile_folder(args[2]);let inputs=loadjson(opts[source]);let items=project["entries"];
+    let state={"format":"bled-devdb/1","action":action,"mock":true,"network":false,"approved":false,"size":0,
+        "calls":0,"exchanges":0,"empty":0,"truncated":0,"errors":0,"records":[],"differences":0,
+        "bundle":fingerprint(project["bundle"]["binary"])};
+    if replay {
+        require(kind(inputs)=="list" && size(inputs)>=1 && size(inputs)<=4096,"expected 1..4096 synthetic cases");
+        let fuel=number(get(opts,"--fuel","30000000"));require(fuel>0 && fuel<=30000000,"devdb instruction limit");
+        let byname=index_by(items,"id");
+        for x in inputs { dd_sum(state,dd_case(project,byname,x,fuel)); }
+    } else {
+        require(kind(inputs)=="map","expected a mock DB object");
+        for item in items { dd_sum(state,dd_fixtures(project,item,inputs)); }
+    }
+    let raw=dump(state)+"\n";require(size(raw)<=8388608,"devdb output exceeds 8 MiB");
+    if has(opts,"--compare") {
+        let path=ir_first(state,loadjson(opts["--compare"]),"$");
+        if path!=null { fail("devdb comparison differs at "+path); }
+    }
+    if has(opts,"--out") { write(opts["--out"],raw); }
+    let brief=pv_except(state,["records"]);
+    put(brief,"records",size(state["records"]));put(brief,"compared",has(opts,"--compare"));put(brief,"sha256",fingerprint(raw));
+    print(dump(brief));return flag(state["differences"]!=0);
+}

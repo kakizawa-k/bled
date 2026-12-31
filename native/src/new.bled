@@ -1,0 +1,101 @@
+// A complete project starts from the same public Bled shape as the original
+// /items starter. Whole diagrams are derived from the new contract and world.
+fn starter_contract(name) {
+    let id="op_0000000001";let route="/"+name;let expr="list_"+name;
+    let query="select n.id::text as id, n.title from app."+name+" n where n.tenant_id = bled.tenant() order by n.id";
+    return {
+        "form":"bled-contract/2","id":id,"rev":1,"kind":"read","title":"GET "+route,"block":name,"expr_base":10000,
+        "trigger":{"type":"http","method":"GET","path":route},
+        "origin":{"relation":"copy","ledger_id":"op:GET "+route,"ledger_digest":"0000000000000000","handler":null,
+            "file":null,"line":null,"lines":null,"run_records":[]},
+        "input":{"dialect":"strict","body":{"media":"none","required":false,"extra":"ignore","max_bytes":0},"fields":[]},
+        "gates":[{"key":"g1","kind":"login","from":["session"],"change":"same"}],"texts":{},"audits":{},
+        "exprs":[{"key":expr,"slot":1,"tx":1,"rw":"r","scope":"tenant","guards":["row"],"enforces":[],
+            "reads":["app."+name],"writes":[],"args":[{"name":"tenant","use":"key","src":{"ticket":"tenant"}}],
+            "cols":["id","title"],"col_types":["text","text"],
+            "after":[{"expr":"c.ctx","rows":true}],"after_any":[],"max_calls":1,"max_rows":100,
+            "audit_need":[],"audit_emit":[],"sql":[query]}],
+        "branches":[
+            {"key":"gate_g1","by":"gate","gate":"g1","audit":"c.unauth","must":["c.ctx"],"may":["c.audit_auth"],"built":true},
+            {"key":"ok","by":"ok","status":200,"code":null,"text":null,"audit":null,"out":"ok",
+                "must":["c.ctx",expr],"may":[],"built":true}],
+        "outputs":{"ok":{"media":"json","open":false,"fields":[{"name":"items","type":"list","nullable":false}]}},
+        "egress":[],"enqueues":[],"idempotency":{"mode":"na"},
+        "limits":{"time_ms":4000,"mem_kb":256,"req_bytes":8192,"resp_bytes":262144,"db_calls":16},"parts":[],
+        "filled":{"input":"machine","gates":"machine","exprs":"machine","branches":"machine","outputs":"machine",
+                    "effects":"machine","limits":"default"},
+        "unknown":[],"accept":[]
+    };
+}
+fn starter_flow(c) {
+    return {"form":"bled-figure/1","contract":c["id"],"contract_rev":c["rev"],"frame":"http_tx1",
+        "main":{"steps":[{"op":"set","to":"user","v":["ctx"]},
+            {"op":"set","to":"rows","v":["rows",c["exprs"][0]["key"],[["ga",["l","user"],"tenant_id"]],["text","text"]]},
+            {"op":"end","branch":"ok","v":["dict",[[["c","items"],["l","rows"]]]]}]},
+        "procs":[],"filled":"machine","unknown":[],"differs":[]};
+}
+fn starter_world(name) {
+    return {"form":"bled-world/1","blocks":[
+        {"name":"app","owner":"your team","parent":null,"purpose":{"note":"the whole service"}},
+        {"name":name,"owner":"your team","parent":"app","purpose":{"note":name+" of a tenant"}}],
+        "tables":[{"name":name,"owner_block":name,"pii":false}],"tasks":[],"timers":[],"op_deps":[],"same_groups":[],
+        "jobs":[],"parties":[],"screens":[],"limits":[{"name":"limits","max_chain_len":3,"no_cycle":true}]};
+}
+fn starter_name(name) {
+    require(rule_pattern("^[a-z][a-z0-9_]*$",name) && size(name)<=32 && !has(["app","audit_log","jobs","outbox","idempotency_keys"],name),"invalid starter resource name");
+}
+fn starter_texts(name,docs) {
+    let data={};for file in keys(docs) { put(data,file,pretty_json(docs[file],"")+"\n"); }
+    put(data,"README.md","# Bled\n\nRun 'bledc run .' here for a mock GET /"+name+". Edit request.json and dev.db.json, then run 'bledc run . --calls'. Use 'bledc check .' to validate the project. Outputs of 'bledc compile' are unsigned.\n");
+    put(data,"README.ja.md","# Bled\n\nこの場所で 'bledc run .' を実行すると模擬データで GET /"+name+" を試せます。request.json と dev.db.json を変更した場合は 'bledc run . --calls' で呼び出しも確認できます。'bledc check .' で検査できます。'bledc compile' の出力は未署名です。\n");
+    return data;
+}
+fn new_command(args) {
+    require(size(args)>=2,"new NEW_PROJECT [--resource items] [--run]");
+    if has(slice(args,2,size(args)),"--tool") { return ht_new(args); }
+    if has(slice(args,2,size(args)),"--example") { return sample_create(args); }
+    let folder=args[1];let name="items";let demo=false;let named=false;let i=2;
+    while i<size(args) {
+        if args[i]=="--run" { require(!demo,"duplicate option --run");demo=true; }
+        else if args[i]=="--resource" && i+1<size(args) { require(!named,"duplicate option --resource");named=true;i=i+1;name=args[i]; }
+        else { fail("unknown new option "+args[i]); }
+        i=i+1;
+    }
+    starter_name(name);
+    let target=scan_local(folder);let t=pathpart(target,"kind");
+    let empty=t=="directory" && !back(folder,".bled") && size(files(target))==0;
+    require(empty || (t=="unknown" && !exists(target)),"new: expected new path or empty directory");
+    let c=starter_contract(name);let f=starter_flow(c);let world=starter_world(name);
+    let db={};put(db,"list_"+name,{"status":0,"cols":["","[{\"id\":\"1\",\"title\":\"first\"},{\"id\":\"2\",\"title\":\"second\"}]"]});
+    let req={"method":"GET","path":"/"+name};
+    let docs={"request.json":req,"dev.db.json":db,"figures/world.json":world};
+    put(docs,c["id"]+".contract.json",c);put(docs,c["id"]+".flow.json",f);
+    let form=json(asset("whole"),"whole form");let ctx=world_projection([c],world,form);put(ctx,"form",form);
+    let figs={};
+    for k in keys(form["figures"]) {
+        let data=render_figure(ctx,k,{"form":form["form"],"figure":k,"elements":[]});
+        put(figs,k,data);put(docs,"figures/"+k+".json",data);
+    }
+    check_figures(ctx,figs);
+    source_schema(c,json(asset("contract"),"contract schema"),c["id"],true);
+    source_schema(f,json(asset("flow"),"flow schema"),c["id"],false);
+    validate_flow(contract_ctx(c,json(asset("common"),"common")),f);
+    if back(folder,".bled") {
+        put(figs,"world",world);
+        let entry={"id":c["id"],"contract":c,"flow":f,"numbers":default_numbers(c)};
+        let contents=svc_write({"entries":[entry],"figures":figs});
+        write(folder,contents);
+        if demo {
+            let res=run_case(compile_folder(folder),req,db,null,30000000,false);
+            put(res,"db_calls",size(res["calls"]));del(res,"calls");put(res,"mock",true);print(dump(res));
+            if res["stop"]!=0 { return 3; }return 0;
+        }
+        print("created "+folder+" (GET /"+name+")");return 0;
+    }
+    if !empty { mkdir(folder); }else { require(size(files(target))==0,"new: output changed"); }
+    mkdir(folder+"/figures");
+    let data=starter_texts(name,docs);
+    for file in keys(data) { write(folder+"/"+file,data[file]); }
+    if demo { return run_command(["run",folder,"--request",folder+"/request.json"]); }
+    print("created "+folder+" (GET /"+name+")");return 0;
+}

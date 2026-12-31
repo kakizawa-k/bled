@@ -1,0 +1,120 @@
+// Measurement entry points. No blind input lookup, signer, arbitrary commands,
+// network listeners or privilege checks. A local report is a declaration.
+fn me_initial(demo) {
+    let rows=[{"name":"P0","place":"fixture","require":true,"check":"exists","file":"fixture.txt"}];
+    if demo {
+        push(rows,{"name":"L1","place":"format","check":"pattern","file":"fixture.txt","value":"^item-[0-9]{3}$"});
+        push(rows,{"name":"L2","place":"content","check":"equal","file":"fixture.txt","value":"item-108\n"});
+        push(rows,{"name":"L3","place":"sort","check":"sort","slow":true});
+    } else {
+        push(rows,{"name":"L1","place":"product","check":"pending"});
+        push(rows,{"name":"L2","place":"checks","check":"pending"});
+        push(rows,{"name":"L3","place":"other","check":"pending","slow":true});
+    }
+    return rows;
+}
+fn me_init(args) {
+    require(size(args)>=3,"measure init NEW_DIR [--dir PARENT] [--lang en|ja] [--example] [--bled]");
+    let opts=cli_options(slice(args,3,size(args)),{"--lang":"maybe","--example":"flag","--bled":"flag","--dir":"maybe"});
+    let lang=cli_language(opts);let demo=has(opts,"--example");let root=null;
+    if has(opts,"--dir") {
+        let parent=scan_local(opts["--dir"]);let name=args[2];
+        require(pathpart(parent,"kind")=="directory" && !has(name,"/") && !front(name,"--") &&
+            !text_fault(name) && size(name)<=192,"measure init: expected a parent and one name");
+        root=scan_local(me_target(parent,name));
+        require(pathpart(root,"parent")==parent,"measure init: child path");
+    } else { root=scan_local(args[2]); }
+    require(!exists(root) && pathpart(root,"kind")=="unknown","measure init: new directory required");
+    let plan={"version":1,"lines":me_initial(demo)};
+    let mut={"file":"fixture.txt","rules":[["digit","1","9"],["prefix","item","list"]]};
+    let intro=cli_say(lang,"# Instructions\n\nUse only public fixtures in this working copy. Record the assignment and scope. Keep results outside this folder. A local run is a declaration.\n",
+        "# 作業指示\n\n公開できる試験用データだけをここに入れます。依頼と範囲を記録し、結果はこのフォルダーの外に保存します。自分で実施した結果は申告です。\n");
+    let rules=cli_say(lang,"# Criteria\n\nFix the criteria before measuring. Match each ID to checks.json. Run only on a separate copy.\n",
+        "# 判定基準\n\n測定前に条件を固定し、checks.json の各番号と対応させます。独立した作業コピーで実行します。\n");
+    if demo {
+        rules=rules+cli_say(lang,"\nP0 requires fixture.txt. L1 matches a line with item- and three digits. L2 compares the entire fixture with item-108 and a newline. L3 checks a stable sort on seeded data.\n",
+            "\nP0 は fixture.txt の存在、L1 は item- と数字3桁の行、L2 は item-108 と改行を含む全体一致、L3 は指定した種での安定整列を検査します。\n");
+    } else { rules=rules+cli_say(lang,"\nWrite P0 and L1 through L3 here. Pending checks fail.\n","\nP0 と L1 から L3 をここに書きます。未実装の項目は失敗になります。\n"); }
+    let hand=cli_say(lang,"# Handoff\n\nReport rule breaks, declarations, independent checks, limitations, the fixed digest and next steps.\n",
+        "# 引き継ぎ\n\nルールからの逸脱、申告、独立確認、制約、固定時の指紋、次の手順を記録します。\n");
+    let as_bled=has(opts,"--bled") || has(opts,"--dir");
+    if as_bled {
+        rules=replace(rules,"checks.json","run_checks.bled")+cli_say(lang,
+            "\nF1 requires an unchanged freeze that includes run_checks.bled. Keep the digest outside this folder. Use --expect to pin it.\n",
+            "\nF1 は run_checks.bled を含めて固定した全ファイルの一致が条件です。指紋は外部に保管し、--expect で照合します。\n");
+        intro=intro+cli_say(lang,
+            "\nEdit measure_plan() in run_checks.bled. Supply fixture.txt. Run bledc measure freeze DIR, then bledc measure run DIR --bled and bledc measure mutants DIR --bled. Use --seed N for a repeatable run.\n",
+            "\nrun_checks.bled の measure_plan() を編集し、fixture.txt を用意します。bledc measure freeze DIR で固定後、bledc measure run DIR --bled と bledc measure mutants DIR --bled を実行します。--seed N で種を指定できます。\n");
+    }
+    mkdir(root);
+    write(root+"/INSTRUCTIONS.md",intro);write(root+"/LINES.md",rules);
+    write(root+"/HANDOFF.md",hand);write(root+"/notes.md",cli_say(lang,"# Notes\n","# 作業記録\n"));
+    if as_bled {
+        write(root+"/run_checks.bled",mp_template(lang,plan,mut));
+        if demo { write(root+"/fixture.txt","item-108\n"); }
+        print(dump({"files":if demo { 6 } else { 5 },"example":demo,"bled":true,"pending":if demo { 0 } else { 3 },"independently_verified":false}));return 0;
+    }
+    write(root+"/checks.json",dump(plan)+"\n");
+    write(root+"/mutations.json",dump(mut)+"\n");write(root+"/fixture.txt","item-108\n");
+    print(dump({"files":7,"example":demo,"pending":if demo { 0 } else { 3 },"independently_verified":false}));return 0;
+}
+fn me_selftest(args) {
+    if size(args)>2 && has(["--files","--check-files"],args[2]) { return msg_self_command(args); }
+    if has(args,"--pair") { return mal_run(args); }
+    if has(args,"--controls") {
+        let controls=cli_options(slice(args,2,size(args)),{"--controls":"flag","--out":"maybe","--compare":"maybe"});
+        require(has(controls,"--controls"),"measure selftest --controls");stable_report(msl_run(),controls);return 0;
+    }
+    if has(args,"--sort") { return mst_command(args); }
+    let opts=cli_options(slice(args,2,size(args)),{"--seed":"maybe"});
+    print(dump(me_evaluate(me_number(opts))));return 0;
+}
+fn me_evaluate(seed) {
+    let lines=me_initial(true);let state=me_dataset("",lines);
+    put(state["cache"],"fixture.txt","item-108\n");let original=me_run(lines,state,seed,false,[]);
+    require(original["counts"]["PASS"]==4 && original["counts"]["FAIL"]==0,"measure: baseline");
+    let same=me_compare(original,original);
+    require(same["same_seed"] && !same["comparable_match"],"measure: repeated seed");
+    let alt=(seed+1)%100000000;let full=me_run(lines,state,alt,false,[]);
+    require(me_compare(original,full)["comparable_match"],"measure: repeat");
+    let short1=me_run(lines,state,alt,true,[]);
+    require(short1["skipped"]==1 && !me_compare(original,short1)["comparable_match"],"measure: skipped");
+    let trial={"file":"fixture.txt","rules":[["flip","1","4"],["key","item","word"]]};
+    let result=me_mutate(lines,state,seed,trial);require(result["ok"] && result["caught"]==2,"measure: planted faults");
+    let loose=[lines[0],lines[1]];let weak=me_mutate(loose,state,seed,trial);
+    require(!weak["ok"] && weak["survivors"]==["flip#0"],"measure: weakened detector");
+    put(state["cache"],"fixture.txt","bad\n");
+    let failure=me_run(lines,state,alt,false,[]);
+    require(size(me_compare(original,failure)["differences"])==2,"measure: comparison");
+    require(me_diff({"old":"1","gone":"1"},{"old":"2","new":"1"})=={"changed":["old"],"missing":["gone"],"added":["new"],"ok":false},"measure: file changes");
+    return {"selftest":"pass","seed":seed,"variants":result["variants"],"weak_survivors":size(weak["survivors"]),"independently_verified":false};
+}
+fn measure_command(args) {
+    require(size(args)>=2,"measure init | run | freeze | compare | split | groups | memory | ports | mutants | faults | examples | figures | review | rules | parts | languages | vectors | recordings | directions | variants | receipts | table | translations | support | selftest");
+    let cmd=args[1];
+    if cmd=="split" { return ms_command(args); }
+    if cmd=="groups" { return msg_command(args); }
+    if cmd=="memory" || cmd=="ports" { return mr_command(args); }
+    if cmd=="init" { return me_init(args); }
+    if cmd=="freeze" { return me_freeze(args); }
+    if cmd=="run" { return me_run_command(args); }
+    if cmd=="compare" { return me_compare_command(args); }
+    if cmd=="examples" { return exr_command(args); }
+    if cmd=="figures" { return fg_command(args); }
+    if cmd=="review" { return er_command(args); }
+    if cmd=="rules" { return ob_command(args); }
+    if cmd=="recordings" { return lx_recordings(args); }
+    if cmd=="variants" { return ld_variants(args); }
+    if cmd=="table" { return tb_command(args); }
+    if cmd=="receipts" { return ns_command(args); }
+    if cmd=="directions" { return lc_command(args); }
+    if cmd=="translations" { return mx_command(args); }
+    if cmd=="support" { return mx_support(args); }
+    if cmd=="vectors" { return lx_vectors(args); }
+    if cmd=="languages" { return lx_command(args); }
+    if cmd=="parts" { return sp_trial(args); }
+    if cmd=="faults" { return fx3_command(args); }
+    if cmd=="mutants" { return me_mutate_command(args); }
+    if cmd=="selftest" { return me_selftest(args); }
+    fail("unknown measure command");
+}

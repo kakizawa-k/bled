@@ -1,0 +1,70 @@
+// No Wasm import is executed. An accepted selection is compiled into the
+// same checked BLEX arithmetic environment as the library command.
+fn wa_example() {
+    // sub_floor(a,b) = select(0, a - b, a < b), where < is unsigned.
+    let x=unhex("0061736d01000000"+"01070160027f7f017f"+"03020100"+"0503010001");
+    let name="sub_floor";let exp=pack(1,1)+pack(size(name),1)+name+zeros(2);
+    let body=unhex("004100200020016b20002001491b0b");
+    return x+pack(7,1)+pack(size(exp),1)+exp+pack(10,1)+pack(size(body)+2,1)+pack(1,1)+pack(size(body),1)+body;
+}
+fn wa_output(args,at) {
+    require(size(args)==at+2 && args[at]=="--out","expected --out NEW_FILE");
+    let path=args[at+1];require(!exists(path),"output exists");return path;
+}
+fn wa_open(raw) {
+    if front(raw,"BLX4") {
+        let m=wa_check(wa_unit(raw));require(wa_pack(m)==raw,"noncanonical BLX4 unit");return m;
+    }
+    return wa_check(wa_module(raw));
+}
+fn wa_command(args) {
+    require(size(args)>=2,"wasm files | ports | test-ops | profile | example | translate | extract | bindings | verify | inspect | lift | run | compile | flow | to-bled | to-javascript | to-python");
+    let cmd=args[1];
+    if cmd=="test-ops" { return wk_command(args); }
+    if cmd=="bindings" { return wasm_bindings_command(args); }
+    if cmd=="extract" { return wm_extract(args); }
+    if cmd=="ports" { return wi_command(args); }
+    if cmd=="files" { return wf_command(args); }
+    if cmd=="policy" { return wp_command(args); }
+    if cmd=="selftest" { return wp_selftest(args); }
+    if cmd=="profile" {
+        require(size(args)==2,"wasm profile");
+        print(dump({"format":"BLX4","profile":"pure-i32","limits":wa_limits(),"memory_access":false,"imports":false,
+            "operation_ranges":[[1,1],[11,11],[15,15],[26,28],[32,34],[65,65],[69,79],[103,120],[192,193]]}));return 0;
+    }
+    if cmd=="example" {
+        let dest=wa_output(args,2);let blob=wa_example();let m=wa_open(blob);
+        write(dest,blob);print(dump(wa_summary(m)));return 0;
+    }
+    require(size(args)>=3 && has(words("translate verify inspect lift run compile flow to-bled to-javascript to-python"),cmd),"unknown wasm command or missing file");
+    let raw=read(args[2]);let m=wa_open(raw);
+    if cmd=="verify" || cmd=="inspect" {
+        require(size(args)==3,"wasm verify|inspect FILE");
+        if cmd=="verify" { require(front(raw,"BLX4"),"verify expects BLX4"); }
+        print(dump(wa_summary(m)));return 0;
+    }
+    if cmd=="translate" {
+        require(!front(raw,"BLX4"),"translate expects Wasm");
+        let dest=wa_output(args,3);let packed=wa_pack(m);let check=wa_open(packed);
+        require(check==m,"unit round trip");write(dest,packed);print(dump(wa_summary(m)));return 0;
+    }
+    require(size(args)>=4 && has(m["exports"],args[3]),"unknown exported function");
+    let name=args[3];let idx=m["exports"][name];
+    if cmd=="run" {
+        let f=m["procs"][idx];let model={"ops":m["functions"][idx],"slots":f["locals"]+f["params"]};
+        return rv_run_inline(["lib","run","","wasm_entry"]+slice(args,4,size(args)),wa_library(m,idx),model);
+    }
+    let dest=wa_output(args,4);let source="";
+    if cmd=="compile" { return wt_compile(m,name,idx,dest); }
+    if cmd=="lift" {
+        source=wa_library(m,idx);bl_compile(source,["wasm_entry"]);
+    } else if cmd=="to-bled" { source=ws_source(m,name); }
+    else {
+        let flow=wa_flow(m,name,idx);
+        if cmd=="flow" { source=dump(flow)+"\n"; }
+        if cmd=="to-javascript" { source=wa_js(flow); }
+        if cmd=="to-python" { source=pv_write(flow)["source"]; }
+    }
+    require(size(source)>0,"empty lift");write(dest,source);
+    print(dump({"entry":name,"output":cmd,"bytes":size(source),"sha256":fingerprint(source)}));return 0;
+}

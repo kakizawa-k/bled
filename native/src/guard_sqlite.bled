@@ -1,0 +1,164 @@
+// The isolated in-memory database conformance executable has no
+// general SQL API. Its high-level entry point is fixed at compile time.
+// The application compiler and the development driver keep their own
+// exact, disjoint import lists and cannot select this runtime.
+fn gdb_imports(sysv) {
+    let api=sy_os_table(sysv);
+    for item in [["open_v2",4,"i"],["close",1,"i"],["libversion_number",0,"i"],
+        ["prepare_v2",5,"i"],["sql",1,"n"],["stmt_readonly",1,"i"],
+        ["bind_parameter_count",1,"i"],["bind_int",3,"i"],["bind_text",5,"i"],
+        ["step",1,"i"],["changes",1,"i"],["column_type",2,"i"],["column_int",2,"i"],
+        ["column_count",1,"i"],["column_text",2,"n"],["column_bytes",2,"i"],
+        ["get_autocommit",1,"i"],["finalize",1,"i"]] {
+        push(api,["db_"+item[0],"sqlite3_"+item[0],item[1],item[2]]);
+    }
+    return api;
+}
+fn gdb_text() {
+    let sql=az_catalog();
+    require(fingerprint(dump(sql))=="eaa03c3f928c6f0190738678e344cf9dc39f2b76130497bc7a87de9a2c3e676a",
+        "sqlite-test: unreviewed catalog");
+    let lines=["fn gt_template(op) {"];let n=1;
+    for k in ["list","read","create","rename","remove","audit"] {
+        push(lines,"    if op=="+text(n)+" { return "+quote(sql[k]["sql"])+"; }");n=n+1;
+    }
+    push(lines,"    return os_fault(\"sqlite-test: operation\");");push(lines,"}");
+    return join(lines,"\n")+"\n";
+}
+fn gdb_program() {
+    let inputs=tool_inputs(null);
+    for k in ["rt_core","rt_json","rt_fingerprint","rt_values_basic","rt_guard_authority","rt_guard_security","rt_guard_tests"] {
+        tool_add(inputs,k+".bled",asset(k),{});
+    }
+    tool_add(inputs,"conformance.bled",gdb_entry(),{});
+    return tool_finish(inputs);
+}
+fn gdb_build(sysv) {
+    let program=gdb_program();
+    let system1=sy_private(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),false,true);
+    let result=sy_assemble(program,"sqlite-conformance",5,sysv,sy_values(sysv,null),system1);
+    let items=result[0];let meta=result[1];let app=zip_exec_name(sysv);
+    let key=if sysv { "bled-sqlite-test" } else { "bled-sqlite-test.exe" };let raw=items[app];
+    put(items,key,raw);del(items,app);
+    put(meta,"program",key);put(meta,"sha256",fingerprint(raw));
+    put(meta,"catalog_sha256",fingerprint(dump(az_catalog())));
+    put(meta,"database","private-memory");put(meta,"executed",false);
+    put(items,"project.json",dump(meta)+"\n");return [items,meta];
+}
+fn gdb_command(args) {
+    require(size(args)==5,"guard sqlite-test win64|linux64 --out NEW_DIR | --compare DIR");
+    let sysv=dk_mode(args[2]);let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dir1=dk_dest(opts);let result=gdb_build(sysv);dk_store(result[0],dir1,has(opts,"--compare"));
+    print(dump(result[1]));return 0;
+}
+fn gdb_entry() {
+    return join([
+        "// This entry point has no statement, database, tenant or filename option.",
+        "// The private emitter consumes a bounded numeric operation and typed",
+        "// values. It never receives SQL, expressions, JSON or application text",
+        "// to parse as commands. Only this fixed suite can reach it.",
+        "fn az_skip() { print(\"D\");return null; }",
+        "fn az_execute(s,a,x,calls,result) {",
+        "    let codes={\"list\":1,\"read\":2,\"create\":3,\"rename\":4,\"remove\":5};",
+        "    let op=x[\"operation\"];",
+        "    require(az_verify(s,a,x,calls),\"sqlite-test: binding check\");",
+        "    let title=get(x[\"arguments\"],\"title\",\"\");",
+        "    let frame=\"A\"+pack(codes[op],1)+pack(if s[\"role\"]==\"admin\" { 2 } else { 1 },1);",
+        "    for k in [s[\"actor\"],s[\"tenant\"],a[\"receipt\"],a[\"revision\"],x[\"limit\"],x[\"target\"],size(title)] {",
+        "        frame=frame+pack(k,4);",
+        "    }",
+        "    frame=frame+title+pack(size(result),1);",
+        "    for row in result {",
+        "        require(az_field(\"target\",row[0]) && az_field(\"title\",row[1]),\"sqlite-test: result shape\");",
+        "        frame=frame+pack(row[0],4)+pack(size(row[1]),1)+row[1];",
+        "    }",
+        "    require(size(frame)<=640,\"sqlite-test: frame limit\");print(frame);return null;",
+        "}",
+        "fn main(args) {",
+        "    require(size(args)==0,\"sqlite-test: no arguments accepted\");",
+        "    let checks=azt_suite();let r=checks[0];",
+        "    require(r[\"denied\"]==178 && r[\"allowed\"]==23 && r[\"binding_controls\"][\"refused\"]==85 &&",
+        "        r[\"audit_sha256\"]==fingerprint(dump(checks[1])+\"\\n\"),\"sqlite-test: policy controls\");",
+        "    return 0;",
+        "}"
+    ],"\n")+"\n";
+}
+
+fn kr_db_source() {
+    return join([
+        "// No provided binary can be executed. The only launch is on first",
+        "// creation after a full byte comparison in a fresh, trusted directory.",
+        "fn kr_db_step(path,verb) {",
+        "    let v=kr_args(kr_append(\"bin/\",kr_binary()));",
+        "    kr_add(v,1,\"guard\");kr_add(v,2,\"sqlite-run\");kr_add(v,3,kr_target());",
+        "    kr_add(v,4,verb);kr_add(v,5,path);",
+        "    return kr_exec(v,180,3072);",
+        "}",
+        "fn kr_db(path,review) {",
+        "    kr_ready();",
+        "    if review { return kr_db_step(path,\"--check\"); }",
+        "    if kr_file(path,0) { return os_fault(\"security: new directory required\"); }",
+        "    let rc=kr_db_step(path,\"--stage\");if rc { return rc; }",
+        "    rc=kr_db_step(path,\"--inspect\");if rc { return rc; }",
+        "    let app=kr_append(path,\"/db/bled-sqlite-test\");",
+        "    if kr_is(kr_target(),\"win64\") { app=kr_append(app,\".exe\"); }",
+        "    kr_enable(app);",
+        "    os_remember(400,sys_new(1048608));os_remember(401,sys_new(1048608));",
+        "    os_remember(402,0);os_remember(403,0);",
+        "    let line=kr_args(app);rc=kr_exec(line,90,3072);",
+        "    let n=os_state(402);let m=os_state(403);",
+        "    if m { os_print(1,os_span(os_state(401),32,m,0),m); }",
+        "    if rc { return rc; }",
+        "    if m || n<2 || n>4096 { return os_fault(\"security: invalid database report\"); }",
+        "    kr_write(kr_append(path,\"/sqlite.out\"),os_state(400),n);",
+        "    sys_free(os_state(400));sys_free(os_state(401));",
+        "    os_remember(400,0);os_remember(401,0);os_remember(402,0);os_remember(403,0);",
+        "    return kr_db_step(path,\"--record\");",
+        "}"
+    ],"\n")+"\n";
+}
+// Offline receipt inspection authenticates neither the tester nor the
+// host. The Bled driver launches only the freshly regenerated test.
+fn gdb_reference() {
+    let suite=azt_suite();
+    return {"model/audit.json":dump(suite[1])+"\n","model/summary.json":dump(suite[0])+"\n"};
+}
+fn gdb_observed(raw) {
+    require(size(raw)>0 && size(raw)<=4096,"security: database output size");
+    let data=json(raw,"database result");
+    require(kind(data)=="map" && az_number(get(data,"version",0),3000000,3999999),
+        "security: database version");
+    let result={"format":"bled.sqlite-conformance/1","version":data["version"],"statements":286,
+        "rejected":178,"committed":23,"reads":8,"writes":15,"audits":15,"tenant_checks":23,
+        "returned":9,"rollbacks":3,"text_checks":77,"database":"private-memory","approved":false,
+        "independently_verified":false};
+    let fields=[];
+    for k in keys(result) { push(fields,quote(k)+":"+dump(result[k])); }
+    require(data==result && raw=="{"+join(fields,",")+"}\n","security: database record differs");
+    return result;
+}
+fn gdb_run(args) {
+    require(size(args)==5 && has(["--stage","--inspect","--record","--check"],args[3]),
+        "guard sqlite-run win64|linux64 --stage|--inspect|--record|--check DIR");
+    let sysv=dk_mode(args[2]);let mode=args[3];let root=scan_local(args[4]);
+    let files1=gdb_reference();let product=gdb_build(sysv);
+    for k in keys(product[0]) { put(files1,"db/"+k,product[0][k]); }
+    if mode=="--stage" || mode=="--inspect" {
+        dk_store(files1,root,mode=="--inspect");return 0;
+    }
+    let raw=sv_path(root+"/sqlite.out",4096);let observed=gdb_observed(raw);
+    put(files1,"sqlite.out",raw);
+    let receipt={"format":"bled.security-replay/1","target":args[2],"engine":observed,
+        "executable_sha256":product[1]["sha256"],"database_sha256":fingerprint(raw),
+        "model_sha256":fingerprint(files1["model/summary.json"]),"audit_sha256":fingerprint(files1["model/audit.json"]),
+        "catalog_sha256":product[1]["catalog_sha256"],"model_executed":false,"external_connection":false,
+        "real_user_authenticated":false,"python_required":false,"postgres_checked":false,
+        "approved":false,"independently_verified":false};
+    let body=dump(receipt)+"\n";
+    if mode=="--record" {
+        dk_store(files1,root,true);let path=root+"/receipt.json";
+        require(!exists(path),"security: receipt exists");write(path,body);
+    }
+    put(files1,"receipt.json",body);dk_store(files1,root,true);
+    print(dump(merge(receipt,{"recorded":mode=="--record","compared":true})));return 0;
+}

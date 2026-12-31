@@ -1,0 +1,217 @@
+// Public measurement self-test. A separate stable merge implementation
+// is the subject; built-in sorting is used only as a reference.
+// Positions use the low 10 bits so stability is observable on equal keys.
+fn mst_names() {
+    return words("original cut_base mid_ceil mid_plus unstable descend skip or_loop lose_left lose_right alias wrong_side key_none");
+}
+fn mst_sort(input,tagged,fault) {
+    let n=size(input);
+    if n<=1 && (fault!=1 || n==0) {
+        if fault==10 { return input; }
+        return slice(input,0,n);
+    }
+    let mid=n>>1;
+    if fault==2 { mid=(n+1)>>1; }
+    if fault==3 { mid=mid+1; }
+    // A non-decreasing recursive call would exhaust the stack. Record
+    // that exact fault before recursing instead of relying on a crash.
+    require(mid>0 && mid<n,"sort trial: no progress");
+    let a=mst_sort(slice(input,0,mid),tagged,fault);
+    let b=mst_sort(slice(input,mid,n),tagged,fault);
+    let i=0;let j=0;let out=[];let na=size(a);let nb=size(b);
+    while i<na && j<nb {
+        let x=a[i];let y=b[j];
+        if fault==12 { require(tagged,"sort trial: key unavailable"); }
+        else if tagged { x=x>>10;y=y>>10; }
+        let take=y<x;
+        if fault==4 { take=y<=x; }
+        if fault==5 { take=y>x; }
+        if take {
+            push(out,if fault==11 { a[i] } else { b[j] });
+            j=j+if fault==6 { 2 } else { 1 };
+        } else { push(out,a[i]);i=i+1; }
+    }
+    if fault==7 { require(i>=na && j>=nb,"sort trial: exhausted side"); }
+    if fault==8 { i=i+1; }
+    if fault==9 { j=nb; }
+    while i<na { push(out,a[i]);i=i+1; }
+    while j<nb { push(out,b[j]);j=j+1; }
+    return out;
+}
+fn mst_values(rng,n,span,tagged) {
+    let data=[];let i=0;
+    while i<n {
+        let k=ms_index(rng,span);
+        push(data,if tagged { (k<<10)+i } else { k });i=i+1;
+    }
+    return data;
+}
+fn mst_trial(source,line,fault,checker) {
+    if checker==8 && line==1 { return true; }
+    if checker==7 && line==5 { return true; }
+    let input=source;
+    if checker==9 && line==3 {
+        input=[];for item in source { push(input,item&1023); }
+    }
+    let saved=if line==4 { slice(input,0,size(input)) } else { [] };
+    let out=mst_sort(input,line==3,fault);
+    if line==1 {
+        if checker==2 { return true; }
+        let i=1;
+        while i<size(out) {
+            if checker==1 { if out[i-1]<out[i] { return false; } }
+            else if out[i-1]>out[i] { return false; }
+            i=i+1;
+        }
+        return true;
+    }
+    if line==2 { return checker==5 || sorted(input)==sorted(out); }
+    if line==3 {
+        if checker==3 { return true; }
+        if checker==4 { return size(input)==size(out); }
+        return sorted(input)==out;
+    }
+    if line==4 {
+        if input!=saved { return false; }
+        if checker!=6 { push(out,-1); }
+        return input==saved;
+    }
+    require(line==5 || line==6,"sort trial: line");
+    return out==sorted(input);
+}
+fn mst_one(data,line,fault,checker) {
+    for input in data {
+        let check=attempt mst_trial(slice(input,0,size(input)),line,fault,checker);
+        if !check["ok"] {
+            require(has([1,3,7,12],fault) && front(check["error"],"sort trial:"),"sort: unexpected failure");
+            return false;
+        }
+        if !check["value"] { return false; }
+    }
+    return true;
+}
+fn mst_probes() {
+    let length=0;let limit=1;let cases=0;let trace=[];
+    while length<=5 {
+        let num=0;
+        while num<limit {
+            let xs=[];let i=0;let k=num;
+            while i<length {
+                push(xs,((k%3)<<10)+i);i=i+1;k=k/3;
+            }
+            let expected=sorted(xs);let original=mst_sort(xs,true,0);let alt=mst_sort(xs,true,2);
+            require(original==expected && alt==expected,"sort: equivalent split differs");
+            push(trace,expected);push(original,-1);push(alt,-1);
+            require(size(xs)==length && size(expected)==length,"sort: shared input");
+            num=num+1;cases=cases+1;
+        }
+        limit=limit*3;length=length+1;
+    }
+    require(cases==364,"sort: exhaustive sample");
+    return {"cases":cases,"sha256":fingerprint(dump(trace))};
+}
+fn mst_cases(rng) {
+    let groups=[[],[],[],[],[]];
+    for row in [[1,200,30,10],[2,200,30,10],[3,200,25,4],[4,50,8,5]] {
+        let line=row[0];let i=0;
+        while i<row[1] {
+            push(groups[line-1],mst_values(rng,ms_index(rng,row[2]),row[3],line==3));i=i+1;
+        }
+    }
+    for v in [[],[1],[2,1]] { push(groups[0],v); }
+    for v in [[],[7]] { push(groups[3],v); }
+    let descending=[];let i=20;
+    while i>0 { push(descending,i);i=i-1; }
+    put(groups,4,[[],[1],[3,3,3],descending,mst_values(rng,1000,50,false)]);
+    return groups;
+}
+fn mst_matrix(groups) {
+    let names=mst_names();let results={};let caught=[];let good=[];
+    let fault=0;
+    while fault<size(names) {
+        let row=[];let line=1;
+        for data in groups {
+            let passed=mst_one(data,line,fault,0);push(row,passed);line=line+1;
+        }
+        put(results,names[fault],row);
+        if has(row,false) { push(caught,names[fault]); }
+        else { push(good,names[fault]); }
+        fault=fault+1;
+    }
+    require(size(caught)==11 && good==["original","mid_ceil"],"sort: subject escaped or false positive");
+    return {"caught":caught,"survivors":[],"equivalent":["mid_ceil"],"lines":results};
+}
+// A changed checker repeats the affected line. All other lines keep
+// their original verdict on exactly the same input. The seven known bad
+// subjects match the public meta-check, including unstable ties and aliasing.
+fn mst_checkers(groups,matrix) {
+    let checks=words("order_flip order_off stab_off stab_len content_off alias_off edge_off fewer narrow");
+    let changed=[1,1,3,3,2,4,5,1,3];let caught={};let survivors=[];let ch=0;
+    let names=mst_names();let lines=matrix["lines"];
+    for candidate in checks {
+        let line=changed[ch];ch=ch+1;let reasons=[];
+        for fault in [0,4,5,6,8,9,10,11] {
+            let row=clone(lines[names[fault]]);
+            let ok=mst_one(groups[line-1],line,fault,ch);put(row,line-1,ok);
+            if (fault==0)==has(row,false) { push(reasons,names[fault]); }
+        }
+        if size(reasons)==0 { push(survivors,candidate); }
+        else { put(caught,candidate,reasons); }
+    }
+    require(size(caught)>=3 && size(caught)+size(survivors)==9 && has(caught,"order_flip") &&
+        has(caught,"stab_off") && has(caught,"stab_len") && has(caught,"alias_off"),
+        "sort: checker escaped");
+    return {"caught":caught,"survivors":survivors,"known_bad":7,"matrix_runs":72,"part":"S1-S5"};
+}
+// Hold each changed check to a direct witness even when another check
+// in the same suite would still have rejected the program.
+fn mst_isolated() {
+    let rows=[
+        ["order_flip",1,0,[2,1],true],
+        ["order_off",1,5,[2,1],false],
+        ["stab_off",3,4,[0,1],false],
+        ["stab_len",3,4,[0,1],false],
+        ["content_off",2,8,[2,1],false],
+        ["alias_off",4,10,[1],false],
+        ["edge_off",5,8,[2,1],false],
+        ["fewer",1,5,[2,1],false],
+        ["narrow",3,5,[1024,1],false]];
+    let controls={};let i=0;
+    for row in rows {
+        i=i+1;let data=[row[3]];let line=row[1];let fault=row[2];
+        let before=mst_one(data,line,fault,0);let after=mst_one(data,line,fault,i);
+        require(before==row[4] && after!=before && mst_one(data,line,fault,0)==before,
+            "sort: changed checker missed "+row[0]);
+        put(controls,row[0],{"line":line,"subject":mst_names()[fault],"before":before,"changed":after});
+    }
+    require(size(controls)==9,"sort: missing isolated check");
+    return {"detected":9,"examples":controls};
+}
+fn mst_large(rng,subject) {
+    let n=0;let values=0;let signature=[];
+    while n<3000 {
+        let xs=mst_values(rng,ms_index(rng,300),1000,false);
+        require(mst_trial(xs,6,subject,0),"sort: S6 differs at "+text(n));
+        values=values+size(xs);push(signature,[size(xs),if size(xs)>0 { xs[0] } else { -1 }]);n=n+1;
+    }
+    return {"cases":n,"values":values,"lengths_and_heads_sha256":fingerprint(dump(signature))};
+}
+fn mst_run(seed,mode) {
+    let rng=ms_random(seed);let groups=mst_cases(rng);let sizes=[];
+    for group in groups { push(sizes,size(group)); }
+    require(sizes==[203,200,200,52,5],"sort: sample counts");
+    let subjects=mst_matrix(groups);let checks=mst_checkers(groups,subjects);let equivalent=mst_probes();
+    let sixth=null;
+    if mode!="quick" { sixth=mst_large(rng,if mode=="equivalent" { 2 } else { 0 }); }
+    return {"format":"bled.measure-sort/1","seed":seed,"subject":mode,"sizes":sizes,"S6":sixth,
+        "inputs_sha256":fingerprint(dump(groups)),"subjects":subjects,"checkers":checks,"isolated":mst_isolated(),"probe":equivalent,
+        "skipped":if sixth==null { ["S6"] } else { [] },"full_baseline":mode=="original",
+        "python_required":false,"approved":false,"independently_verified":false};
+}
+fn mst_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--sort":"flag","--seed":"maybe","--quick":"flag",
+        "--equivalent":"flag","--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--sort") && !(has(opts,"--quick") && has(opts,"--equivalent")),"sort: choose --quick or --equivalent");
+    let mode=if has(opts,"--quick") { "quick" } else { if has(opts,"--equivalent") { "equivalent" } else { "original" } };
+    let report=mst_run(me_number(opts),mode);stable_report(report,opts);return 0;
+}

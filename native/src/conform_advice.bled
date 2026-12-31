@@ -1,0 +1,71 @@
+// Optional human-readable refusals for conform, based on structured events.
+// Never print expression arguments, payloads or arbitrary source fragments.
+fn coa_detail(a,b) {
+    if a[0]!=b[0] { return null; }
+    if a[0]=="param" && a[2]==b[2] && a[3]!=b[3] {
+        let tags=["str","int","float","bool"];
+        if has([0,1,2,3],a[3]) && has([0,1,2,3],b[3]) {
+            let first=tags[b[3]];let second=tags[a[3]];
+            return ex_pair("type","The input type changed from "+first+" to "+second+".",
+                "入力の型が "+first+" から "+second+" に変わりました。");
+        }
+    }
+    if a[0]=="test" && a[1][0]=="cmp" && b[1][0]=="cmp" {
+        let x=a[1];let y=b[1];let opposite={"==":"!=","!=":"==","<":">=",">=":"<",">":"<=","<=":">"};
+        if get(opposite,x[1],null)==y[1] && slice(x,2,size(x))==slice(y,2,size(y)) {
+            return ex_pair("opposite","The comparison now takes the opposite direction.",
+                "同じ値の比較で条件の向きが反対になりました。");
+        }
+    }
+    return null;
+}
+fn coa_message(d,lang,verbose) {
+    let words1=get(d,"advice",null);
+    if words1==null { words1=d["info"]; }
+    let action=cli_say(lang,"Review this change, run bledc emit in a new directory and compare the results.",
+        "変更を確認し、新しい出力先に bledc emit で再生成してください。");
+    let lines=["  what  "+cli_say(lang,words1[1],words1[2]),"  where  "+d["where"],"  fix  "+action];
+    if verbose && has(d,"source_event") {
+        push(lines,"  events  "+dump([d["source_event"],d["binary_event"]]));
+        push(lines,"  path  "+text(d["path"])+"  event  "+text(d["event"]));
+    }
+    return join(lines,"\n");
+}
+fn coa_expression(lang) {
+    let info=ex_pair("expression","The flow uses an expression which the contract does not declare.",
+        "フローで使う式が契約に宣言されていません。");
+    return coa_message({"info":info,"where":"flow.main.steps / flow.procs / contract.exprs"},lang,false);
+}
+fn coa_test(root) {
+    let ctx=rpr_context();let item=rpr_entry(ctx,rpr_fixture(root)["rows"][2]);
+    require(item["id"]=="op_0000000a03","conform advice: sample");
+    let c=item["contract"];let f=item["flow"];let common=ctx["common"];let nums=item["numbers"];let lib=ctx["lib"];
+    let change=clone(c);put(change["input"]["fields"][0],"type","int");
+    let other=json(replace(dump(f),"\"==\"","\"!=\""),"condition");
+    let bad=json(replace(dump(f),"delete_note","delete_note2"),"expression");
+    let rejects=attempt unit_validate(c,bad,common,ctx["cs"],ctx["fs"],item["id"]);
+    require(!rejects["ok"] && front(rejects["error"],"F20 unknown expression "),"conform advice: expression");
+    let results={};
+    for row in [["type",change,f],["opposite",c,other]] {
+        let checked=unit_validate(row[1],row[2],common,ctx["cs"],ctx["fs"],item["id"]);
+        require(checked==nums,"conform advice: changed numbering");
+        let actual=walk_probe(row[1],row[2],item["image"],lib,common,nums);
+        let d=actual["difference"];let advice=d["advice"];
+        require(advice[0]==row[0],"conform advice: wrong kind");
+        let brief=coa_message(d,"en",false);let extra=coa_message(d,"en",true);
+        require(size(split(brief,"\n"))==3 && !has(brief,"events  [") && front(extra,brief) && has(extra,"events  [") &&
+            has(brief,"bledc emit") && coa_message(d,"ja",false)!=brief,"conform advice: detail");
+        put(results,row[0],{"where":d["where"],"path":d["path"],"event":d["event"]});
+    }
+    require(has(coa_expression("en"),"which the contract does not declare") && has(coa_expression("ja"),"契約"),
+        "conform advice: language");
+    let a=["test",["cmp","==",["c",0],["c",7]],true];
+    let b=["test",["cmp","!=",["c",0],["c",8]],true];
+    require(coa_detail(a,b)==null,"conform advice: changed operands");
+    return {"format":"bled.conform-advice/1","refused":3,"cases":results,"languages":2,"passed":true,"approved":false};
+}
+fn coa_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let result=coa_test(scan_local(get(opts,"--root",".")));
+    stable_report(result,opts);return 0;
+}

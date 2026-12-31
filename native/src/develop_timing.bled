@@ -1,0 +1,130 @@
+// Measure the six public tasks in child processes. The elapsed times include
+// launch and source preparation. A second pass verifies each saved result.
+fn tmg_keys() { return words("contract flow conform audit_flow whole store"); }
+fn tmg_inputs(root,name) {
+    let given=sample_path(root,name);let folder=given["source"];let source=project_load(folder);
+    let images=sv_json(given["reference"],1048576)[name]["artifacts"];
+    let rows=[];let items=[];let ids=[];let parsed=[];
+    for row in rpr_fixture(root)["rows"] {
+        if row[0]!=name { continue; }
+        let target=duf_input(row);let id=target["id"];let unit=null;
+        if source==null {
+            let base1=folder+"/"+id;unit={"contract":loadjson(base1+".contract.json"),"flow":loadjson(base1+".flow.json"),
+                "numbers":loadjson(base1+".exprno.json")};
+        } else { unit=source["units"][id]; }
+        require(unit["contract"]==target["contract"] && unit["flow"]==target["flow"] &&
+            (unit["numbers"]==null || unit["numbers"]==target["numbers"]),"timing: public source differs "+id);
+        push(rows,row);push(items,target);push(ids,id);push(parsed,unit["contract"]);
+    }
+    let actual=if source==null { sorted(units(folder)) } else { sorted(keys(source["units"])) };
+    require(ids==actual && size(ids)==(if name=="notes" { 6 } else { 14 }),"timing: sample inventory");
+    let ctx=rpr_context();require(fingerprint(ctx["lib"]["binary"])==images["lib.blex"],"timing: shared library");
+    return {"name":name,"folder":folder,"source":source,"images":images,"items":items,"rows":rows,
+        "inputs":fingerprint(dump(items)),"contracts":parsed,"ctx":ctx};
+}
+fn tmg_audit(ctx,u) {
+    let walk=start_walk(u["contract"],u["flow"],null,ctx["lib"],ctx["common"],u["numbers"]);
+    let todo=[[]];let count=0;let ticks=0;
+    while size(todo)>0 {
+        let prefix=pop(todo);let state=walk_state(prefix);
+        walk_flow(walk,state);path_audit(walk,state["events"]);
+        let taken=state["taken"];let i=size(taken)-1;
+        require(size(taken)>=size(prefix),"timing: missing branch");
+        while i>=size(prefix) { push(todo,slice(taken,0,i)+[false]);i=i-1; }
+        count=count+1;ticks=ticks+state["steps"];
+        require(count<=60000 && ticks<=12000000,"timing: audit budget");
+    }
+    return count;
+}
+fn tmg_whole(input) {
+    let form=input["source"];let cs=input["contracts"];
+    let figs=if form==null { whole_figures(input["folder"],cs,false) } else { form["figures"] };
+    require(size(figs)==5 && fg_check(cs,figs["world"],pv_except(figs,["world"])),"timing: figures");
+    return {"files":size(figs),"sha256":fingerprint(dump(figs))};
+}
+fn tmg_store(input,store1,check) {
+    let folder=st_input(input["folder"]);let p=compile_using(folder,input["source"],input["ctx"]["lib"]);
+    let data=st_generate(folder,p,false);let meta=json(data["candidate.json"],"timing: candidate");
+    require(size(data)==11 && !meta["approved"] && !meta["signed"] && !meta["checker_run"] &&
+        meta["operations"]==size(input["items"]),"timing: unsigned test candidate expected");
+    for e in p["entries"] { require(fingerprint(e["raw"])==input["images"][e["id"]+".blex"],"timing: store image"); }
+    if !check {
+        require(!exists(store1) && pathpart(store1,"kind")=="unknown","timing: new store required");st_write(store1,data);
+    }
+    st_check(store1,data,true);
+    return {"files":size(data),"sha256":fingerprint(data["candidate.json"]),"signed":false,"approved":false};
+}
+fn tmg_run(input,stage,store1,check) {
+    let ctx=input["ctx"];let values1={};let count=0;let n=0;
+    if stage=="whole" { values1=tmg_whole(input); }
+    else if stage=="store" { values1=tmg_store(input,store1,check); }
+    else {
+        for u in input["items"] {
+            let id=u["id"];let c=u["contract"];let v=true;
+            if stage=="contract" { mt_contract(ctx,c); }
+            else if stage=="flow" { mt_flow(ctx,mt_contract(ctx,c),u["flow"]); }
+            else if stage=="audit_flow" { v=tmg_audit(ctx,u);count=count+v; }
+            else {
+                require(stage=="conform","timing: stage");
+                let e=rpr_entry(ctx,input["rows"][n]);v=e["paths"]["paths"];count=count+v;
+                require(fingerprint(e["raw"])==input["images"][id+".blex"],"timing: binary mismatch "+id);
+            }
+            put(values1,id,v);n=n+1;
+        }
+    }
+    return {"format":"bled.timed-stage/1","sample":input["name"],"stage":stage,"operations":size(input["items"]),
+        "input_sha256":input["inputs"],"result":values1,"paths":count,"passed":true};
+}
+fn tmg_stage(args) {
+    require(size(args)>=5 && has(tmg_keys(),args[3]),"dev repro stage contract|flow|conform|audit_flow|whole|store notes|tickets");
+    let opts=cli_options(slice(args,5,size(args)),{"--store":"maybe","--out":"maybe","--compare":"maybe","--root":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"timing: choose one output");
+    require((args[3]=="store")==has(opts,"--store"),"timing: only store stage requires --store NEW_DIR");
+    let dest=if args[3]=="store" { scan_local(opts["--store"]) } else { "" };
+    let input=tmg_inputs(scan_local(get(opts,"--root",".")),args[4]);
+    stable_report(tmg_run(input,args[3],dest,false),opts);return 0;
+}
+fn tmg_read(root,path) {
+    let names=files(path);let expected=["elapsed.json","candidate"];
+    for stage in tmg_keys() { push(expected,stage+".json"); }
+    require(names==sorted(expected) || names==sorted(expected+["summary.json"]),"timing: run directory");
+    let raw=sv_path(path+"/elapsed.json",4096);let times=json(raw,"timing: millisecond array");
+    require(kind(times)=="list" && size(times)==size(tmg_keys()) && dump(times)+"\n"==raw,"timing: expected six elapsed times");
+    let elapsed={};let i=0;
+    for stage in tmg_keys() {
+        require(lks_uint(times[i],0,2147483647),"timing: elapsed milliseconds");put(elapsed,stage,times[i]);i=i+1;
+    }
+    let name=sv_json(path+"/contract.json",1048576)["sample"];let input=tmg_inputs(root,name);
+    let records={};let proofs={};
+    for key in tmg_keys() {
+        let actual=tmg_run(input,key,path+"/candidate",true);let data=dump(actual)+"\n";
+        require(sv_path(path+"/"+key+".json",1048576)==data,"timing: recorded stage differs "+key);
+        put(proofs,key,fingerprint(data));put(records,key,actual);
+    }
+    let checks=records["conform"];
+    require(checks["result"]==records["audit_flow"]["result"] && checks["paths"]>=size(input["items"]),
+        "timing: audit and conformance paths differ");
+    let result={"format":"bled.stage-timing/1","sample":name,"stages":tmg_keys(),"operations":size(input["items"]),
+        "sha256":proofs,"paths":checks["paths"],"unit":"ms","includes_launch_and_prerequisites":true,
+        "additive":false,"rechecked":true,"python_required":false,"approved":false,"signed":false,
+        "independently_verified":false,"passed":true};
+    if has(names,"summary.json") {
+        require(sv_path(path+"/summary.json",1048576)==dump(result)+"\n","timing: recorded summary differs");
+    }
+    return [result,elapsed];
+}
+fn tmg_command(args) {
+    require(size(args)>=4,"dev repro timing RUN [--times] [--against PRIOR]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe","--against":"maybe",
+        "--times":"flag","--root":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"timing: choose one output");
+    let root=scan_local(get(opts,"--root","."));let dir1=scan_local(args[3]);let current=tmg_read(root,dir1);
+    let result=current[0];
+    if has(opts,"--against") {
+        let prior=scan_local(opts["--against"]);
+        require(dir1!=prior && exists(prior+"/summary.json"),"timing: previous run required");
+        require(iu_equal(result,tmg_read(root,prior)[0]),"timing: different results");
+    }
+    if has(opts,"--times") { put(result,"elapsed_ms",current[1]); }
+    stable_report(result,opts);return 0;
+}

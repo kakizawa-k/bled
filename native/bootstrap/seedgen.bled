@@ -1,0 +1,15 @@
+// A transition tool usable by an older single/seed translator. It only
+// emits source text. Compare the generated files with the final compiler.
+fn main(args) {
+    require(size(args)==2,"seedgen NATIVE_SOURCE_DIR NEW_DIRECTORY");
+    let src=scan_local(args[0]);let dst=scan_local(args[1]);
+    require(pathpart(src,"kind")=="directory" && !exists(dst),"seedgen: expected a source tree and a new directory");
+    let built=c17_source(seed_program(src));
+    let impl=wv_generate(tool_files(src+"/values/src"));
+    require(size(built[0])<=33554432 && size(impl[0])<=16777216,"seedgen: source output limit");
+    mkdir(dst);
+    write(dst+"/seed.c",built[0]);write(dst+"/values.inc",impl[0]);
+    print(dump({"functions":built[1],"instructions":built[2],"bytes":size(built[0]),
+        "seed_sha256":fingerprint(built[0]),"value_sha256":fingerprint(impl[0])}));
+    return 0;
+}

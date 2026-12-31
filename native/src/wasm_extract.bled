@@ -1,0 +1,40 @@
+// Explicit projection into the existing pure-i32 profile. The ordinary
+// reader still rejects section 6. No global instruction is legal here.
+// Section 6/7 and static initializers follow WebAssembly Core 1.0.
+fn wm_declarations(part,meta) {
+    let n=wa_count(part,128);let entries=meta["globals"];
+    while size(entries)<n {
+        require(wa_byte(part)==127,"extract: expected i32 global");
+        let mut=wa_byte(part);require(mut<=1,"extract: invalid mutability");
+        require(wa_byte(part)==65,"extract: expected i32.const initializer");
+        let value=wa_leb(part,true);
+        require(wa_byte(part)==11,"extract: expected end of initializer");
+        push(entries,{"index":size(entries),"mutable":mut==1,"initial_u32":value});
+    }
+}
+fn wm_export(meta,name,i) {
+    require(i<size(meta["globals"]),"extract: missing global index");
+    put(meta["excluded_global_exports"],name,i);
+}
+fn wm_extract(args) {
+    require((size(args)==3 || size(args)==5) && !front(args[2],"--"),
+        "wasm extract INPUT.wasm [--out NEW.blx4 | --compare FILE.blx4]");
+    let meta={"globals":[],"excluded_global_exports":{},"excluded_memory_exports":[]};
+    let mode=get(args,3,"");let dest="";
+    if size(args)==5 {
+        require((mode=="--out" || mode=="--compare") && !front(args[4],"--"),"wasm extract: choose output or comparison");
+        dest=scan_local(args[4]);
+        if mode=="--out" { require(!exists(dest),"wasm extract: output exists"); }
+    }
+    let raw=sv_path(args[2],1048576);let m=wa_check(wa_parse_module(raw,meta));
+    let unit=wa_pack(m);require(size(unit)<=1048576,"wasm extract: unit exceeds 1 MiB");
+    let checked=wa_open(unit);require(checked==m,"wasm extract: unit round trip");
+    if mode=="--compare" { require(sv_path(dest,1048576)==unit,"wasm extract: unit bytes differ"); }
+    let report={"format":"bled.wasm-extract/1","profile":"pure-i32","source_sha256":fingerprint(raw),
+        "source_bytes":size(raw),"bytes":size(unit),"sha256":fingerprint(unit),"exports":m["exports"],
+        "procedures":size(m["procs"]),"excluded":meta,"excluded_globals":size(meta["globals"]),
+        "global_access":false,"memory_access":false,"executed":false,"approved":false,
+        "compared":mode=="--compare","written":mode=="--out"};
+    if mode=="--out" { write(dest,unit); }
+    print(dump(report));return 0;
+}

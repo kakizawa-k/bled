@@ -1,0 +1,157 @@
+// Dynamic x86-64 System V backend. All displacements use file-relative
+// virtual addresses. Start from the Linux process stack and supply a C main
+// callback to glibc. No command processor, assembler or linker is invoked.
+fn dl_name() { return "libbledvalues1.so"; }
+fn dl_entry(d,im,addr,len) {
+    let code=d["code"];
+    // rtld_fini from the loader, argc/argv and the original stack boundary.
+    if !get(d,"object",false) {
+        append(code,unhex("4989d18b3424488d5424084889e04883ec1048890424"));
+        append(code,unhex("31ed31c94531c0488d3d08000000"));
+        dx_import(d,"startup");append(code,unhex("0f0b"));
+    }
+    // Callback receives (argc,argv). Pass those in positions five and six.
+    append(code,d["prologue"]+unhex("4189f84989f1"));
+    append(code,unhex("488d3d")+pack(addr-d["start"]-size(code)-7,4));
+    append(code,d["arg2"]+pack(len,4)+d["arg3"]+pack(size(im["pool"]),4)+unhex("b901000000"));
+    du_start(d,size(im["pool"]));append(code,unhex("85c07805"));dx_call(d,im["entry"]);
+    du_stop(d);append(code,d["epilogue"]);dx_finish(d,0);
+}
+fn dl_pair(k,v) { return pack(k,8)+pack(v,8); }
+fn dl_section(names,tag,kind1,flags,offset,n,link,info,alignment,entry) {
+    let index1=find(names,"\0"+tag+"\0",0)+1;
+    require(index1>0,"direct: missing ELF section name");
+    let addr=if flags==0 { 0 } else { offset };
+    return xp_pair(index1,kind1)+dl_pair(flags,addr)+dl_pair(offset,n)+xp_pair(link,info)+dl_pair(alignment,entry);
+}
+fn dl_imports(u) {
+    let names=if u==null { dx_abi() } else { du_names() };push(names,"startup");
+    let host=if u==null { dl_name() } else { du_host(true) };
+    let prefix=if u==null { "BledV1" } else { "BledWord_" };
+    let strings="\0"+host+"\0";let libc=size(strings);strings=strings+"libc.so.6\0";
+    let origin=size(strings);strings=strings+"$ORIGIN\0";
+    let symbols=zeros(24);let count=size(names);
+    // A single SysV hash bucket for a fixed small list of imports.
+    let table=xp_pair(1,count+1)+xp_pair(1,0);let j=0;
+    for key in names {
+        let name=if key=="startup" { "__libc_start_main" } else { prefix+key };
+        symbols=symbols+xp_pair(size(strings),18)+zeros(16);strings=strings+name+"\0";
+        j=j+1;
+        if j==count { table=table+zeros(4); } else { table=table+pack(j+1,4); }
+    }
+    return {"names":names,"strings":strings,"libc":libc,"origin":origin,"symbols":symbols,"hash":table};
+}
+fn dl_headers(code_at,code_n,shoff,interp_n,rw,dy_n) {
+    let result=xe_header(3,code_at,64,shoff,8,11,10);
+    result=result+xe_segment(6,4,64,64,448,448,8)+xe_segment(3,4,512,512,interp_n,interp_n,1);
+    result=result+xe_segment(1,4,0,0,rw,rw,4096)+xe_segment(1,6,rw,rw,4096,4096,4096)+
+        xe_segment(1,5,code_at,code_at,code_n,code_n,4096);
+    result=result+xe_segment(2,6,rw,rw,dy_n,dy_n,8)+xe_segment(1685382481,6,0,0,0,0,16)+
+        xe_segment(1685382482,4,rw,rw,4096,4096,1);
+    require(size(result)==512,"direct: ELF program header size");
+    return result;
+}
+fn dl_elf(im,data,u) {
+    let pool=slice(data,16,im["functions"][0]["offset"]-12);
+    let constants=du_ro(pool,u,true);
+    let imp=dl_imports(u);let names=imp["names"];let n=size(names);
+    let interp="/lib64/ld-linux-x86-64.so.2\0";let ht=512+size(xp_pad(interp,8));
+    let sym=xp_align(ht+size(imp["hash"]),8);let str=sym+size(imp["symbols"]);
+    let rel=xp_align(str+size(imp["strings"]),8);let literal=rel+24*n;
+    let dyn=xp_align(literal+size(constants),4096);let code_at=dyn+4096;
+    require(dyn<=8388608,"direct: literal table limit");
+    // Required libraries, local search path, hash, strings, symbols, rela.
+    // Resolve everything at load time and protect the relocation page.
+    let props=dl_pair(1,1)+dl_pair(1,imp["libc"])+dl_pair(29,imp["origin"])+dl_pair(4,ht)+
+        dl_pair(5,str)+dl_pair(6,sym)+dl_pair(10,size(imp["strings"]))+dl_pair(11,24)+
+        dl_pair(7,rel)+dl_pair(8,n*24)+dl_pair(9,24)+dl_pair(30,9)+dl_pair(1879048187,134217857)+dl_pair(0,0);
+    let got=dyn+size(props);let slots={};let reloc="";let j=0;
+    for name in names {
+        let addr=got+j*8;j=j+1;put(slots,name,addr);
+        reloc=reloc+pack(addr,8)+xp_pair(6,j)+zeros(8);
+    }
+    let ro={"iat":slots,"unwind":0,"pool":literal,"sysv":true};
+    let built=du_section(im,ro,code_at,size(pool),u,true);let code=built["code"];let length=size(code);
+    let shstr=code_at+length;
+    let labels="\0.interp\0.hash\0.dynsym\0.dynstr\0.rela.dyn\0.rodata\0.dynamic\0.got\0.text\0.shstrtab\0";
+    let shoff=xp_align(shstr+size(labels),8);
+    require(shoff+704<=33554432 && got+n*8<=code_at,"direct: ELF size");
+    let sections=zeros(64)+dl_section(labels,".interp",1,2,512,size(interp),0,0,1,0)+
+        dl_section(labels,".hash",5,2,ht,size(imp["hash"]),3,0,4,4)+
+        dl_section(labels,".dynsym",11,2,sym,size(imp["symbols"]),4,1,8,24)+
+        dl_section(labels,".dynstr",3,2,str,size(imp["strings"]),0,0,1,0)+
+        dl_section(labels,".rela.dyn",4,2,rel,24*n,3,0,8,24)+
+        dl_section(labels,".rodata",1,2,literal,size(constants),0,0,8,0)+
+        dl_section(labels,".dynamic",6,3,dyn,size(props),4,0,8,16)+
+        dl_section(labels,".got",1,3,got,n*8,0,0,8,8)+
+        dl_section(labels,".text",1,6,code_at,length,0,0,16,0)+
+        dl_section(labels,".shstrtab",3,0,shstr,size(labels),0,0,1,0);
+    let head=dl_headers(code_at,length,shoff,size(interp),dyn,size(props));
+    let read_only=head+xp_pad(interp,8)+xp_pad(imp["hash"],8)+imp["symbols"]+xp_pad(imp["strings"],8)+reloc;
+    require(size(read_only)==literal && size(sections)==704,"direct: ELF layout");
+    let raw=xp_pad(read_only+constants,4096)+xp_pad(props,4096)+xp_pad(code+labels,8)+sections;
+    require(size(raw)==shoff+704,"direct: ELF file size");
+    return [raw,{"format":"Bled direct ELF64 1","architecture":"x86-64","approved":false,"host":if u==null { dl_name() } else { du_host(true) },
+        "functions":size(im["functions"]),"literals":size(im["pool"]),"instructions":im["instructions"],
+        "bytes":size(raw),"text":length,"direct_calls":built["direct_calls"],"relocations":n,
+        "vm_required":false,"python_required":false}];
+}
+// Only inspect the named runtime as data. Check all required ABI functions
+// against the dynamic symbol table, never load a library supplied for output.
+fn dl_span(data,offset,len) {
+    require(offset>=0 && offset<=size(data) && len>=0 && len<=size(data)-offset,"direct: runtime ELF span");
+    return slice(data,offset,offset+len);
+}
+fn dl_contents(data,pos) {
+    return dl_span(data,unpack(data,pos+24,8),unpack(data,pos+32,8));
+}
+fn dl_runtime(dir1) { return dl_check_library(dir1,dl_name(),"BledV1",dx_abi()); }
+fn dl_check_library(dir1,filename,prefix,expected) {
+    let path=scan_local(dir1+"/"+filename);let len=pathpart(path,"length");
+    require(pathpart(path,"kind")=="file" && len>=1024 && len<=4194304,"direct: expected "+filename+" from the Bled distribution");
+    let data=read(path);
+    require(size(data)==len,"direct: changed library");
+    return dl_export_table(data,prefix,expected);
+}
+fn dl_export_table(data,prefix,expected) {
+    let len=size(data);
+    require(len>=1024 && len<=4194304 && front(data,unhex("7f454c46020101")) && has([0,3],byte(data,7)) &&
+        unpack(data,16,2)==3 && unpack(data,18,2)==62 && unpack(data,20,4)==1 &&
+        unpack(data,24,8)==0 && unpack(data,52,2)==64 && unpack(data,58,2)==64,"direct: runtime ELF header");
+    let sh=unpack(data,40,8);let n=unpack(data,60,2);
+    require(n>=4 && n<=2048 && sh>=64 && sh<=len-n*64,"direct: runtime ELF sections");
+    let i=1;let sym=null;
+    while i<n {
+        let p=sh+i*64;
+        if unpack(data,p+4,4)==11 {
+            require(sym==null && unpack(data,p+56,8)==24,"direct: runtime ELF symbols");
+            sym=p;
+        }
+        i=i+1;
+    }
+    require(sym!=null,"direct: missing runtime ELF symbols");
+    let si=unpack(data,sym+40,4);
+    require(si>0 && si<n && unpack(data,sh+si*64+4,4)==3,"direct: runtime ELF string table");
+    let table=dl_contents(data,sh+si*64);let symbols=dl_contents(data,sym);
+    require(size(symbols)%24==0 && size(symbols)<=24*8192,"direct: runtime ELF symbol count");
+    let exports={};i=24;
+    while i<size(symbols) {
+        let id=unpack(symbols,i,4);let sc=unpack(symbols,i+6,2);
+        if sc>0 && sc<n && byte(symbols,i+4)==18 && byte(symbols,i+5)==0 {
+            let tip=sh+sc*64;let start=unpack(data,tip+16,8);let addr=unpack(symbols,i+8,8);
+            let length=unpack(symbols,i+16,8);let total1=unpack(data,tip+32,8);
+            require(id>0 && id<size(table),"direct: runtime ELF symbol name");
+            if size(table)-id>=size(prefix) && slice(table,id,id+size(prefix))==prefix {
+                let stop=find(table,"\0",id);
+                require(stop>id && stop-id<=64 && (unpack(data,tip+8,8)&7)==6 &&
+                    start>=0 && addr>=start && total1>0 && total1<=len && length>0 &&
+                    length<=total1 && addr-start<=total1-length,"direct: runtime ELF function");
+                let name=slice(table,id+size(prefix),stop);
+                require(!has(exports,name),"direct: duplicate value function");put(exports,name,true);
+            }
+        }
+        i=i+24;
+    }
+    for name in expected { require(has(exports,name),"direct: missing "+prefix+name); }
+    return data;
+}

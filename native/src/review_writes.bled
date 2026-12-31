@@ -1,0 +1,119 @@
+// Distinguish recoverable row-count patterns without changing the input.
+// For the normal compiler the independent symbolic audit checks always apply.
+fn rev_null_exit(d,b,x,e) {
+    let i=rev_row_arg(e);
+    if i<0 || i>=size(x[2]) { return false; }
+    let arg=x[2][i];
+    if arg[0]!="ga" || arg[1][0]!="l" { return false; }
+    let name=arg[1][1];let sources=[];
+    for rec in b["list"] {
+        let s=rec["step"];
+        if s["op"]=="if" && rev_terminal(s["then"],false) && has(rev_null_names(s["cond"],false),name) { return true; }
+        if s["op"]=="set" && s["to"]==name && s["v"][0]=="callfn" { push(sources,s["v"][1]); }
+    }
+    for pn in sources {
+        if !has(d["bodies"],pn) { continue; }
+        let got=0;let proc1=d["bodies"][pn];
+        for rec in proc1["list"] {
+            let s=rec["step"];
+            if s["op"]!="if" || size(s["then"])!=1 || s["then"][0]["op"]!="fail" || !rev_null_names(s["cond"],false) { continue; }
+            let child=proc1["index"][rec["at"]+".then[0]"];let local=false;
+            for k in child["events"] {
+                if k=="l" || k=="callfn" || rev_db(k) { local=true; }
+            }
+            if !local { got=got+1; }
+        }
+        if got==1 { return true; }
+    }
+    return false;
+}
+fn rev_carried(d,b,rec) {
+    if b["audit"] { return true; }
+    if b["name"]=="main" || !rec["top"] || size(b["returns"])!=1 { return false; }
+    let ret=b["returns"][0];
+    if !ret["top"] || ret["i"]<rec["i"] { return false; }
+    let calls=get(d["calls"],b["name"],[]);
+    if size(calls)!=1 || !calls[0]["assign"] { return false; }
+    return d["bodies"][calls[0]["body"]]["audit"];
+}
+fn rev_writes(d,b,rec) {
+    if !d["audits"] { return; }
+    let s=rec["step"];let at=rec["at"];
+    for item in rec["entries"] {
+        let x=item["x"];
+        if x[0]!="write" || item["via"]=="count" { continue; }
+        let direct=item["direct"] && item["slot"]=="v";
+        if direct && s["op"]=="set" && has(b["counts"],s["to"]) { continue; }
+        let e=get(d["ex"],x[1],null);let action=direct && s["op"]=="do";
+        if rev_row_arg(e)>=0 {
+            if action && rev_null_exit(d,b,x,e) { rev_hit(d,"N02a",at); }
+            else { rev_hit(d,"N02c",at); }
+        } else if !d["row"] {
+            if action && rev_carried(d,b,rec) { rev_hit(d,"N02b",at); }
+            else { rev_hit(d,"N02x",at); }
+        }
+    }
+}
+fn rev_gate_shape(cond) {
+    if cond==null || cond[0]!="cmp" || cond[1]!="<" || cond[3][0]!="c" || kind(cond[3][1])!="int" { return false; }
+    let v=cond[2];
+    if v[0]=="ga" && v[2]=="clearance_lv" { return true; }
+    return v[0]=="callfn" && back(v[1],"admin_tier_rank") && size(v[2])==1 && v[2][0][0]=="ga" && v[2][0][2]=="roles";
+}
+fn rev_permission(d,s) {
+    return s["op"]=="fail" && get(get(d["branches"],get(s,"branch",""),{}),"status",null)==403;
+}
+fn rev_try(d,b,rec) {
+    let s=rec["step"];let at=rec["at"];let body=false;let effects=false;
+    for item in b["list"] {
+        if front(item["at"],at+".do[") && has(item["events"],"audit") { body=true; }
+        if front(item["at"],at+".catch[") {
+            for k in item["events"] { if rev_db(k) || k=="callfn" { effects=true; } }
+        }
+    }
+    let external=get(d["c"],"egress",[]) || has(d["c"]["unknown"],"/egress");
+    for h in s["catch"] {
+        if rev_terminal(h["do"],true) { continue; }
+        if body && !effects { rev_hit(d,"N01a",at); }
+        else if body || (has(h["types"],"egress") && !external) || has(h["types"],"any") || has(h["types"],"other") {
+            rev_hit(d,"N01b",at);
+        }
+    }
+}
+fn rev_unneeded_text(d,s,at) {
+    let m=s["msg"];
+    if m[0]!="or" || size(m[1])!=2 || m[1][0][0]!="text" || m[1][1][0]!="c" { return; }
+    let key=get(get(d["branches"],s["branch"],{}),"text",null);
+    if key==null { return; }
+    let table=d["c"]["texts"];
+    if front(key,"c.") { key=slice(key,2,size(key));table=d["spec"]["common"]["texts"]; }
+    if has(table,key) && table[key]["s"]!="" { rev_hit(d,"N10d",at); }
+}
+fn rev_inspect(d,b,rec) {
+    let s=rec["step"];let at=rec["at"];let k=s["op"];
+    if k=="try" { rev_try(d,b,rec); }
+    rev_writes(d,b,rec);
+    if rev_permission(d,s) {
+        if rev_gate_shape(rec["guard"]) { put(d["lift"],at,true);rev_hit(d,"N06a",at); }
+        else { rev_hit(d,"N06c",at); }
+    }
+    let calls=false;let effects=false;let commit1=k=="commit";
+    for item in rec["entries"] {
+        let x=item["x"];
+        if rev_compare_id(x,"tenant_id") {
+            let ok=k=="if" && x[1]=="!=" && item["slot"]=="cond" && (item["direct"] || item["via"]=="or-term") && rev_terminal(s["then"],false);
+            if ok { rev_hit(d,"N08b",at); } else { rev_hit(d,"N08c",at); }
+        }
+        if x==["commit"] { commit1=true; }
+        if item["slot"]=="v" {
+            if rev_db(x[0]) || x[0]=="callfn" { calls=true; }
+            if x[0]=="meth" || x[0]=="commit" { effects=true; }
+        }
+    }
+    if k=="if" && !s["then"] && !s["else"] { rev_hit(d,"N16",at); }
+    if k=="raise" { rev_hit(d,"N09a",at); }
+    if k=="do" && !calls && !effects { rev_hit(d,"N10c",at); }
+    if k=="set" && kind(s["to"])=="str" && !calls && !front(s["to"],"__") && !has(b["used"],s["to"]) { rev_hit(d,"N10c",at); }
+    if k=="fail" && has(s,"branch") { rev_unneeded_text(d,s,at); }
+    if commit1 { rev_hit(d,"N11",at); }
+}

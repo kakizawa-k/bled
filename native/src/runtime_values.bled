@@ -1,0 +1,193 @@
+// Structured Bled functions in the BLEX library. All operands are u32.
+// Adapted from bled/lib/rvc.py. A tool expression tree is parsed by Bled,
+// but no host calls are available in the library's target environment.
+fn rv_scope(names) {
+    let out={};for name in names { put(out,name,name); }return out;
+}
+fn rv_syntax(file,src,scope,prec) {
+    let s=tokenize(file,src);put(s,"prec",prec);put(s,"host",{});put(s,"calls",[]);
+    put(s,"scope",[scope]);return s;
+}
+fn rv_language() {
+    let prec=tool_inputs(null)["prec"];
+    let address={"NONE":64,"FALSE":80,"TRUE":96,"LIBL":0};
+    let constants=rv_constants();let scope=rv_scope(keys(address)+keys(constants));let macros=rv_templates();
+    for name in keys(macros) {
+        let row=macros[name];let scope1=merge(merge({},scope),rv_scope(row[0]));
+        let s=rv_syntax(name,row[1],scope1,prec);
+        let expr=expression(s,1);require(peek(s)=="","extra tokens in BLEX template "+name);
+        put(macros,name,[row[0],expr]);
+    }
+    return {"prec":prec,"address":address,"constants":constants,"scope":scope,"macros":macros,
+        "ops":{"+":12,"-":13,"*":14,"/":15,"%":16,"&":17,"|":18,"^":19,"<<":20,">>":21}};
+}
+fn rv_expand(x,subst) {
+    if kind(x)!="list" { return x; }
+    if size(x)==2 && x[0]=="var" && has(subst,x[1]) { return subst[x[1]]; }
+    let out=[];for y in x { push(out,rv_expand(y,subst)); }return out;
+}
+fn rv_invoke(s,x) {
+    let f=x[1];let a=x[2];let row=s["lang"]["macros"][f];
+    require(size(row[0])==size(a),s["at"]+"template arity "+f);
+    let subst={};let i=0;
+    for n in row[0] { put(subst,n,a[i]);i=i+1; }
+    return rv_expand(row[1],subst);
+}
+fn rv_emit(s,op,arg) {
+    let code=s["proc"]["ins"];
+    // A label is a barrier. Never optimize through a branch target.
+    if op==2 || op==3 {
+        let n=0;
+        while n<2 && size(code)>s["barrier"] && code[-1][0]==25 {
+            pop(code);op=5-op;n=n+1;
+        }
+    }
+    require(size(code)<65535,s["at"]+"procedure too long");
+    push(code,[op,arg]);
+}
+fn rv_op(s,op) { rv_emit(s,op,0); }
+fn rv_label(s,prefix) {
+    put(s,"serial",s["serial"]+1);return prefix+text(s["serial"]);
+}
+fn rv_bind(s,label) {
+    let p=s["proc"];let n=size(p["ins"]);
+    put(p["labels"],label,n);put(s,"barrier",n);
+}
+fn rv_constant(s,x) {
+    if x[0]=="value" {
+        let n=x[1];if kind(n)=="bool" { return flag(n); }
+        if kind(n)!="int" { return null; }
+        require(n>=0 && n<=4294967295,s["at"]+"u32 literal outside range");return n;
+    }
+    if x[0]=="var" && !has(s["proc"]["vars"],x[1]) { return get(s["lang"]["constants"],x[1],null); }
+    return null;
+}
+fn rv_fold(op,a,b) {
+    if op==12 { return u32(a+b); }
+    if op==13 { return u32(a-b); }
+    if op==14 { return u32((a&65535)*b+(((a>>16)*(b&65535))<<16)); }
+    if op==17 { return a&b; }
+    if op==18 { return a|b; }
+    if op==19 { return a^b; }
+    if op==20 { return u32(a<<(b&31)); }
+    return null;
+}
+fn rv_boolean(x) {
+    if x[0]=="op" && (x[1]=="&&" || x[1]=="||") { return [x[1]=="&&",[x[2],x[3]]]; }
+    if x[0]=="call" && (x[1]=="and_then" || x[1]=="or_else") {
+        require(size(x[2])>=2,"short-circuit operation needs two operands");
+        return [x[1]=="and_then",x[2]];
+    }
+    return null;
+}
+fn rv_pair(s,x) {
+    let op=x[1];let lhs=x[2];let rhs=x[3];let b=rv_constant(s,rhs);
+    if has(s["lang"]["ops"],op) {
+        let code=s["lang"]["ops"][op];let a=rv_constant(s,lhs);
+        if a!=null && b!=null {
+            let val=rv_fold(code,a,b);
+            if val!=null { rv_emit(s,6,val);return; }
+        }
+        rv_value(s,lhs);rv_value(s,rhs);rv_op(s,code);return;
+    }
+    require(has(["==","!=","<","<=",">",">="],op),s["at"]+"unsupported operator "+op);
+    if b==0 && (op=="==" || op=="!=") {
+        rv_value(s,lhs);rv_op(s,25);
+        if op=="!=" { rv_op(s,25); }return;
+    }
+    let swap=op==">" || op=="<=";
+    if swap && b!=null { rv_value(s,rhs);rv_value(s,lhs); }
+    else {
+        rv_value(s,lhs);rv_value(s,rhs);
+        if swap { rv_op(s,9); }
+    }
+    rv_op(s,if op=="==" || op=="!=" { 23 } else { 24 });
+    if op=="!=" || op==">=" || op=="<=" { rv_op(s,25); }
+}
+fn rv_memory(s,f,args) {
+    let load1=front(f,"ld");let n=if load1 { 1 } else { 2 };
+    require(size(args)==n || size(args)==n+1,s["at"]+"memory arity "+f);
+    let base=args[0];let offset=0;let auto1=size(args)==n;
+    if !auto1 { offset=rv_constant(s,args[1]); }
+    else if base[0]=="op" && base[1]=="+" {
+        for i in [3,2] {
+            if base[i][0]=="value" {
+                let c=rv_constant(s,base[i]);
+                if c!=null && c<4096 { base=base[5-i];offset=c;break; }
+            }
+        }
+    }
+    let width=if back(f,"8") { 1 } else { 4 };
+    let data=size(s["module"]["data"]);
+    require(offset!=null && offset+width<=big(data,64),s["at"]+"invalid immediate offset "+f);
+    if base==["var","LIBL"] && (auto1 || !load1) {
+        rv_emit(s,6,data+offset);offset=0;
+    } else { rv_value(s,base); }
+    if !load1 { rv_value(s,args[-1]); }
+    rv_emit(s,{"ld8":26,"ld32":27,"st8":28,"st32":29}[f],offset);
+    return flag(load1);
+}
+fn rv_call(s,x) {
+    let name=x[1];let args=x[2];let n=size(args);
+    let m=s["module"];let at=s["at"];
+    if has(s["lang"]["macros"],name) {
+        let sub=rv_invoke(s,x);
+        if sub[0]=="call" && rv_boolean(sub)==null { return rv_call(s,sub); }
+        rv_value(s,sub);return 1;
+    }
+    if has(["ld8","ld32","st8","st32"],name) { return rv_memory(s,name,args); }
+    if name=="cpy" || name=="meq" {
+        require(n==3,at+"expected three operands "+name);
+        for arg in args { rv_value(s,arg); }
+        if name=="cpy" { rv_op(s,34);return 0; }
+        rv_op(s,35);return 1;
+    }
+    if name=="V" || name=="setV" {
+        require(n==1+flag(name=="setV"),at+"shared variable arity");
+        let off=rv_constant(s,args[0]);
+        require(off!=null && off%4==0 && off<=131068,at+"invalid shared variable offset");
+        rv_emit(s,6,size(m["data"])+off);
+        if name=="V" { rv_op(s,27);return 1; }
+        rv_value(s,args[1]);rv_op(s,29);return 0;
+    }
+    if name=="S" || name=="SL" {
+        require(n==1 && args[0][0]=="value" && kind(args[0][1])=="str",at+"expected data symbol");
+        let key=args[0][1];require(has(m["symbols"],key),at+"unknown data "+key);
+        if name=="S" { rv_emit(s,6,m["symbols"][key]); }
+        else { rv_emit(s,6,m["lengths"][key]); }
+        return 1;
+    }
+    require(has(m["procs"],name),at+"unknown BLEX procedure "+name);
+    let target=m["procs"][name];
+    require(target["in"]==n,at+"wrong argument count "+name);
+    for arg in args { rv_value(s,arg); }
+    put(s["proc"]["calls"],name,true);rv_emit(s,41,name);return target["out"];
+}
+fn rv_value(s,x) {
+    let c=rv_constant(s,x);
+    if c!=null { rv_emit(s,6,c);return; }
+    let k=x[0];let test=rv_boolean(x);
+    if test!=null {
+        let end=rv_label(s,"B");let vals=test[1];
+        for v in slice(vals,0,-1) {
+            rv_value(s,v);rv_op(s,8);rv_emit(s,if test[0] { 2 } else { 3 },end);rv_op(s,7);
+        }
+        rv_value(s,vals[-1]);rv_bind(s,end);return;
+    }
+    if k=="var" {
+        if has(s["proc"]["vars"],x[1]) { rv_emit(s,10,s["proc"]["vars"][x[1]]); }
+        else { rv_emit(s,6,size(s["module"]["data"])+s["lang"]["address"][x[1]]); }
+    } else if k=="op" { rv_pair(s,x); }
+    else if k=="unary" {
+        if x[1]=="-" { rv_emit(s,6,0); }
+        rv_value(s,x[2]);
+        if x[1]=="-" { rv_op(s,13); }
+        else if x[1]=="~" { rv_emit(s,6,4294967295);rv_op(s,19); }
+        else { rv_op(s,25); }
+    } else if k=="choice" {
+        let alt=rv_label(s,"T");let end=rv_label(s,"U");
+        rv_value(s,x[1]);rv_emit(s,2,alt);rv_value(s,x[2]);rv_emit(s,1,end);
+        rv_bind(s,alt);rv_value(s,x[3]);rv_bind(s,end);
+    } else if k=="call" { require(rv_call(s,x)==1,s["at"]+"expected one result "+x[1]); }
+    else { fail(s["at"]+"expected u32 value"); }
+}

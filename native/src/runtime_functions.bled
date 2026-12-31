@@ -1,0 +1,104 @@
+// Statements of a structured u32 function. Values are lowered into the
+// same procedure graph as low-level proc bodies, including all dead roots.
+fn rv_jump(s,x,label,yes) {
+    if x[0]=="unary" && x[1]=="!" { rv_jump(s,x[2],label,!yes);return; }
+    let test=rv_boolean(x);
+    if test!=null {
+        let vals=test[1];
+        if test[0]!=yes {
+            for v in vals { rv_jump(s,v,label,yes); }
+        } else {
+            let skip=rv_label(s,"K");
+            for v in slice(vals,0,-1) { rv_jump(s,v,skip,!yes); }
+            rv_jump(s,vals[-1],label,yes);rv_bind(s,skip);
+        }
+        return;
+    }
+    if x[0]=="op" && (x[1]=="==" || x[1]=="!=") && rv_constant(s,x[3])==0 {
+        rv_value(s,x[2]);if x[1]=="==" { yes=!yes; }
+    } else { rv_value(s,x); }
+    rv_emit(s,if yes { 3 } else { 2 },label);
+}
+fn rv_rhs(s,count,multiple) {
+    let vals=[];
+    if peek(s)!=";" {
+        while true {
+            push(vals,expression(s,1));
+            if !eat(s,",") { break; }
+        }
+    }
+    expect(s,";");
+    if multiple && count>1 && size(vals)==1 && vals[0][0]=="call" {
+        require(rv_call(s,vals[0])==count,s["at"]+"multiple assignment result arity");return;
+    }
+    require(size(vals)==count,s["at"]+"value count mismatch");
+    for v in vals { rv_value(s,v); }
+}
+fn rv_block(s,depth) {
+    require(depth<=48,s["at"]+"statement depth");
+    let terminal=false;
+    while peek(s)!="" && peek(s)!="}" {
+        put(s,"at",loc(s)+" ");
+        if terminal { syntax_error(s,"unreachable statement"); }
+        if eat(s,"return") {
+            rv_rhs(s,s["proc"]["out"],false);rv_op(s,42);terminal=true;
+        } else if eat(s,"if") {
+            let alt=rv_label(s,"E");let end=rv_label(s,"N");
+            rv_jump(s,expression(s,1),alt,false);expect(s,"{");
+            let done1=rv_block(s,depth+1);expect(s,"}");
+            if eat(s,"else") {
+                if !done1 { rv_emit(s,1,end); }
+                rv_bind(s,alt);expect(s,"{");
+                let done2=rv_block(s,depth+1);expect(s,"}");
+                rv_bind(s,end);terminal=done1 && done2;
+            } else { rv_bind(s,alt); }
+        } else if eat(s,"while") {
+            let top=rv_label(s,"W");let end=rv_label(s,"X");
+            rv_bind(s,top);let test=expression(s,1);let n=rv_constant(s,test);
+            let infinite=n!=null && n!=0;
+            if !infinite { rv_jump(s,test,end,false); }
+            let loop={"top":top,"end":end,"escape":false};push(s["stack"],loop);
+            expect(s,"{");let done1=rv_block(s,depth+1);expect(s,"}");pop(s["stack"]);
+            if !done1 { rv_emit(s,1,top); }
+            rv_bind(s,end);terminal=infinite && !loop["escape"];
+        } else if peek(s)=="break" || peek(s)=="continue" {
+            let k=take(s);expect(s,";");
+            require(size(s["stack"])>0,s["at"]+k+" outside loop");
+            let loop=s["stack"][-1];
+            if k=="break" { put(loop,"escape",true);rv_emit(s,1,loop["end"]); }
+            else { rv_emit(s,1,loop["top"]); }
+            terminal=true;
+        } else if get(s["tokens"],s["i"]+1,"")=="(" {
+            let x=expression(s,1);expect(s,";");
+            require(x[0]=="call",s["at"]+"expected a call");
+            let n=rv_call(s,x);while n>0 { rv_op(s,7);n=n-1; }
+        } else {
+            let vars=s["proc"]["vars"];let dest=[];
+            while true {
+                let name=ident(s);require(has(vars,name),s["at"]+"undeclared local "+name);
+                push(dest,vars[name]);if !eat(s,",") { break; }
+            }
+            expect(s,"=");rv_rhs(s,size(dest),true);
+            for v in reverse(dest) { rv_emit(s,11,v); }
+        }
+    }
+    return terminal;
+}
+fn rv_function(m,p) {
+    if !has(m,"lang") { put(m,"lang",rv_language()); }
+    let lang=m["lang"];
+    for v in keys(p["vars"]) {
+        require(!reserved(v) && !has(lang["address"],v),p["where"]+"reserved local "+v);
+    }
+    require(!reserved(p["name"]) && !has(lang["macros"],p["name"]) && !has(words("ld8 ld32 st8 st32 cpy meq V setV S SL and_then or_else"),p["name"]),p["where"]+"reserved function name");
+    // Names map to immutable strings. Copy the table, then shadow any
+    // constant of the same name in the private per-procedure scope.
+    let scope=merge(merge({},lang["scope"]),rv_scope(keys(p["vars"])));
+    let s=rv_syntax("library/"+p["name"],join(p["body"],"\n"),scope,lang["prec"]);
+    merge(s,{"proc":p,"module":m,"lang":lang,"barrier":0,"serial":0,"stack":[],"at":p["where"]});
+    let done1=rv_block(s,0);
+    if peek(s)!="" { syntax_error(s,"unexpected closing brace"); }
+    if !done1 {
+        require(p["out"]==0,p["where"]+"missing return in "+p["name"]);rv_op(s,42);
+    }
+}

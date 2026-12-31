@@ -1,0 +1,91 @@
+// Construct a fixed list of public operation names for the isolated
+// development driver. The compiler still enumerates the actual controls.
+fn rpr_keys() {
+    let out=[];let n=1;
+    while n<=6 { push(out,"notes/op_0000000a"+hex(pack(n,1)));n=n+1; }
+    n=1;
+    while n<=14 { push(out,"tickets/op_0000000c"+hex(pack(n,1)));n=n+1; }
+    for k in [3,5,9] { push(out,"range/op_0000000c"+hex(pack(k,1))); }
+    return out;
+}
+fn kr_repro_source(series) {
+    let lines=[
+        "fn kr_repro_decimal(value) {",
+        "    let tmp=os_alloc(8);let i=7;",
+        "    if value<1 || value>65536 { return os_fault(\"reproduction position outside plan\"); }",
+        "    io_write8(tmp+7,0);",
+        "    while value>0 { i=i-1;io_write8(tmp+i,48+value%10);value=value/10; }",
+        "    return tmp+i;",
+        "}",
+        "fn kr_repro_read() {",
+        "    let count=os_state(402);",
+        "    if count<2 || count>7 { return os_fault(\"expected reproduction cursor\"); }",
+        "    let p=os_span(os_state(400),32,count,0);",
+        "    if io_read8(p+count-1)!=10 { return os_fault(\"invalid reproduction cursor\"); }",
+        "    count=count-1;",
+        "    if count>1 && io_read8(p+count-1)==13 { count=count-1; }",
+        "    let i=0;",
+        "    while i<count {",
+        "        if io_read8(p+i)<48 || io_read8(p+i)>57 { return os_fault(\"unexpected reproduction output\"); }",
+        "        i=i+1;",
+        "    }",
+        "    return kr_natural(kr_copy(p,count));",
+        "}",
+        "fn kr_repro_one(key,mode,quick,dir1,file,first,last) {",
+        if series {
+            "    let start=first;let pages=0;let stride=1;\n"+
+            "    if !quick && !last && kr_is(mode,\"closure\") { stride=8; }"
+        } else { "    let start=first;let pages=0;" },
+        "    while start>0 {",
+        "        let cursor=kr_repro_decimal(start);let prefix=kr_append(kr_append(dir1,file),cursor);",
+        "        let line=kr_args(kr_append(\"bin/\",kr_binary()));",
+        "        kr_add(line,1,\"dev\");kr_add(line,2,\"repro\");kr_add(line,3,\"page\");kr_add(line,4,mode);",
+        "        kr_add(line,5,key);kr_add(line,6,\"--out\");kr_add(line,7,kr_append(prefix,\".json\"));",
+        "        kr_add(line,8,\"--from\");kr_add(line,9,cursor);",
+        "        if quick { kr_add(line,10,\"--quick\"); }",
+        "        if last { kr_add(line,10,\"--until\");kr_add(line,11,kr_repro_decimal(last)); }",
+        (if series { "        if stride==8 { kr_add(line,10,\"--series\"); }\n" } else { "" })+
+            "        os_remember(402,0);",
+        "        let r=kr_exec(line,360,5120);",
+        "        if r { os_print(1,key,os_length(key));os_print(1,\" failed\\n\",8);return r; }",
+        if series { "        let next=kr_repro_read();pages=pages+stride;" }
+        else { "        let next=kr_repro_read();pages=pages+1;" },
+        "        if next==0 { return 0; }",
+        "        if next<=start || next>65536 || pages>=1024 { return os_fault(\"invalid reproduction progress\"); }",
+        "        start=next;",
+        "    }",
+        "    return os_fault(\"expected reproduction batch\");",
+        "}",
+        "fn kr_portion() {",
+        "    kr_ready();let path=kr_arg(5);",
+        "    if kr_file(path,0)!=0 { return os_fault(\"expected new portion directory\"); }",
+        "    kr_file(path,2);let dir1=kr_append(path,\"/reports\");kr_file(dir1,2);",
+        "    os_remember(400,sys_new(1048608));",
+        "    let rc=kr_repro_one(kr_arg(2),kr_arg(1),0,dir1,\"/page-\",kr_natural(kr_arg(3)),kr_natural(kr_arg(4)));",
+        "    sys_free(os_state(400));os_remember(400,0);os_remember(402,0);",
+        "    if rc { return rc; }",
+        "    let msg=\"{\\\"portion\\\":true,\\\"merged\\\":false,\\\"approved\\\":false}\\n\";",
+        "    os_print(0,msg,os_length(msg));return 0;",
+        "}",
+        "fn kr_repro(path,mode,quick) {",
+        "    kr_ready();",
+        "    if kr_file(path,0)!=0 { return os_fault(\"expected new reproduction directory\"); }",
+        "    kr_file(path,2);let dir1=kr_append(path,\"/reports\");kr_file(dir1,2);",
+        "    os_remember(400,sys_new(1048608));let rc=0;"
+    ];
+    for key in rpr_keys() {
+        let file="/"+replace(key,"/","-")+"-";
+        push(lines,"    if rc==0 { rc=kr_repro_one("+quote(key)+",mode,quick,dir1,"+quote(file)+",1,0); }");
+    }
+    return join(lines+[
+        "    sys_free(os_state(400));os_remember(400,0);os_remember(402,0);",
+        "    if rc { return rc; }",
+        "    let v=kr_args(kr_append(\"bin/\",kr_binary()));",
+        "    kr_add(v,1,\"dev\");kr_add(v,2,\"repro\");kr_add(v,3,\"merge\");",
+        "    kr_add(v,4,mode);kr_add(v,5,dir1);kr_add(v,6,\"--out\");",
+        "    kr_add(v,7,kr_append(path,\"/summary.json\"));",
+        "    if quick { kr_add(v,8,\"--quick\"); }",
+        "    return kr_exec(v,360,5120);",
+        "}"
+    ],"\n")+"\n"+kr_views_source();
+}
