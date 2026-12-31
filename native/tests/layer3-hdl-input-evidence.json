@@ -1,0 +1,92 @@
+[
+  {
+    "language": "verilog",
+    "kind": "subtract",
+    "source_runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "source_sha256": [
+      "093812e9db81eaef692d3b9bb1465c43cd37a59eb9044f59a0ec28f4c9ff01d6",
+      "c96702f76eba55cdf3835ef2b882d0b425453b2606b6ee4e7aa4c919efb6e5c6"
+    ],
+    "unit_sha256": [
+      "c2eab7a530249e724f67594aeca33b924d1c3768ae7ab943c84296b05df99ff9",
+      "bfd4b00dacc8fe71c66dd89eafa73c0b8b26439f0ff4bc7e99d825f1417874e6"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "systemverilog",
+    "kind": "subtract",
+    "source_runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "source_sha256": [
+      "47136d7623d2cfdecbdfe663e56132d87cb3cd857c3ffe2e1adfc08ac324a1e9",
+      "554b9454a4003d84a67c9a7b7b5c83f1a71c9a4784b56c5ba987d66ddced0d41"
+    ],
+    "unit_sha256": [
+      "359fb6c1d81de4d35217707eeafd40995445d2e40c9d52fef94b07a96e37e3cf",
+      "3da7ba40cbed1701dab6d31867e026cc824920289b38f0f4de361f9362fa5cb3"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "vhdl",
+    "kind": "subtract",
+    "source_runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "source_sha256": [
+      "86bb470da37697f88f4564c87c1954a82d54aafc5cbf79e5fad5c6d99e954993",
+      "d6040aff4336d4e11b2edf3652f13f450d606c3d868bd8bf6f1ef55c4076ad82"
+    ],
+    "unit_sha256": [
+      "9e47ef54efaae904e493405c6bd2d886dab73bd104e43d933d4bb5a24649b487",
+      "2c5d0605ebbdd49d56418ed7d9be514675623b0e92d9d21fefad73c203aa9fc6"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  }
+]

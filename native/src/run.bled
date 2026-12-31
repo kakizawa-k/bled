@@ -1,0 +1,204 @@
+// Only dispatch code rebuilt from the supplied project. The mock DB is a map
+// of responses. It never evaluates SQL or connects to a server.
+fn request_json(v) {
+    if kind(v)=="map" {
+        let parts=[];
+        for k in keys(v) { push(parts,quote(k)+":"+request_json(v[k])); }
+        return "{"+join(parts,",")+"}";
+    }
+    if kind(v)=="list" {
+        let parts=[];
+        for x in v { push(parts,request_json(x)); }
+        return "["+join(parts,",")+"]";
+    }
+    return dump(v);
+}
+fn request_env(req) {
+    require(kind(req)=="map","request must be a JSON object");
+    let headers=get(req,"headers",{});let h={};
+    require(kind(headers)=="map","headers must be an object");
+    for k in keys(headers) {
+        require(hw_token(k),"invalid header name");
+        require(kind(headers[k])=="str","header values must be strings");let normalized=lower(k);
+        require(!has(h,normalized),"duplicate header name");put(h,normalized,headers[k]);
+    }
+    let env={"0":get(req,"path","/"),"1":get(req,"ticket","ticket"),"4":get(req,"method","GET"),
+            "6":get(h,"x-forwarded-for","127.0.0.1"),"7":"req-00000001","8":"2026-01-01T00:00:00"};
+    let body=get(req,"body",null);
+    if body!=null {
+        if kind(body)!="str" { body=request_json(body); }
+        put(env,"2",body);put(env,"5",get(h,"content-type","application/json"));
+    }
+    for k in ["idempotency-key","x-bled-idem"] { if has(h,k) { put(env,"3",h[k]); } }
+    if env["1"]==null { del(env,"1"); }
+    for k in keys(env) { require(kind(env[k])=="str","invalid mock request value"); }
+    return env;
+}
+fn mock_env(project,item,db) {
+    require(kind(db)=="map","mock DB must be an object");
+    let names={"ctx":10,"audit_auth":11,"audit_perm":12};
+    let known=merge({},names);let all={"10":true,"11":true,"12":true};
+    for it in project["entries"] {
+        merge(known,it["numbers"]);
+        for k in keys(it["numbers"]) { put(all,text(it["numbers"][k]),true); }
+    }
+    merge(names,item["numbers"]);
+    let out={"10":[0,["","u1","t1","[\"admin\"]"]]};
+    let used={};
+    for k in keys(db) {
+        let r=db[k];
+        require(kind(r)=="map" && subset(keys(r),["status","cols"]),"unexpected DB response field");
+        let status=get(r,"status",0);let cols=get(r,"cols",[]);
+        require(kind(status)=="int" && status>=0 && status<=4294967295 && kind(cols)=="list","invalid DB response");
+        let values=[];
+        for v in cols {
+            require(has(["null","str","int","float","bool"],kind(v)),"invalid DB field type");
+            if v==null { push(values,null); }
+            else if kind(v)=="bool" { if v { push(values,"True"); } else { push(values,"False"); } }
+            else { push(values,text(v)); }
+        }
+        let id="";
+        if has(names,k) { id=text(names[k]); }
+        else if has(known,k) { continue; }
+        else if nonempty_set(k,"0123456789") && has(all,text(number(k))) {
+            id=text(number(k));if !has(item["image"]["stmts"],id) { continue; }
+        } else { fail("unknown mock expression "+k); }
+        require(!has(used,id),"duplicate expression result "+id);put(used,id,true);
+        put(out,id,[status,values]);
+    }
+    return out;
+}
+fn run_case(project,req,db,id,fuel,trace) {
+    let env=request_env(req);
+    if id==null { id=dispatch(project["bundle"]["routes"],env["4"],env["0"]); }
+    let byname=index_by(project["entries"],"id");
+    require(has(byname,id),"unknown operation "+id);
+    let item=byname[id];let fixtures=mock_env(project,item,db);
+    let res=vm_run(item["image"],project["library"]["parsed"],env,fixtures,fuel,trace);
+    put(res,"id",id);return res;
+}
+fn verify_case(project,x,res) {
+    let name=get(x,"name",res["id"]);let id=res["id"];
+    let nums=index_by(project["entries"],"id")[id]["numbers"];
+    let called=[];for call in res["calls"] { push(called,call[0]); }
+    require(res["stop"]==get(x,"stop",0),"unexpected VM stop on "+name);
+    if has(x,"status") { require(res["status"]==x["status"],"unexpected response status on "+name); }
+    if has(x,"contains") { require(has(get(res,"body",""),x["contains"]),"unexpected response body on "+name); }
+    for k in get(x,"must",[]) { require(has(called,nums[k]),"missing DB call "+k+" on "+name); }
+    for k in get(x,"never",[]) { require(!has(called,nums[k]),"forbidden DB call "+k+" on "+name); }
+}
+fn replay_cases(project,cases,fuel,trace) {
+    let results=[];let ticks=0;let calls=0;
+    require(kind(cases)=="list" && size(cases)>0 && size(cases)<=4096,"expected 1..4096 cases");
+    for x in cases {
+        let res=run_case(project,x["request"],get(x,"db",{}),get(x,"id",null),fuel,trace);
+        verify_case(project,x,res);
+        ticks=ticks+res["fuel_used"];calls=calls+size(res["calls"]);
+        if trace { push(results,res); }
+    }
+    return {"cases":size(cases),"instructions":ticks,"calls":calls,"mock":true,"results":results};
+}
+fn run_command(args) {
+    require(size(args)>=2,"run PROJECT --request FILE.json [--db MOCK.json] [--fuel N] [--trace]");
+    if args[0]=="run" && size(args)>=3 && args[2]=="--tool" { return tpr_command(args); }
+    let replay=args[0]=="replay";if !replay && back(args[1],".blex") { return rc_binary(args); }
+    let options=run_options(slice(args,2,size(args)),replay);let source=rc_source(args[1]);
+    if !replay && dir(source) && !has(options,"--input") && !has(options,"--request") &&
+       !has(options,"--method") && !has(options,"--path") && exists(source+"/request.json") {
+        put(options,"--input",source+"/request.json");
+    }
+    return run_project(compile_folder(source),source,options,replay,null);
+}
+fn rn_spec() {
+    return {"--request":"maybe","--input":"maybe","--calls":"flag","--db":"maybe",
+        "--trace":"flag","--fuel":"maybe","--method":"maybe","--path":"maybe"};
+}
+fn run_options(tokens,replay) {
+    let spec=rn_spec();
+    if replay { spec={"--cases":"one","--trace":"flag","--fuel":"maybe"}; }
+    return cli_options(tokens,spec);
+}
+// The public CLI also accepts an inline JSON object through --input.
+fn rn_sources(options,inputs) {
+    let paths={};
+    if has(options,"--fuel") {
+        let n=number(options["--fuel"]);require(n>=0 && n<=30000000,"fuel outside 0 .. 30000000");
+    }
+    require(!has(options,"--calls") || !has(options,"--trace"),"choose --calls or --trace");
+    if has(options,"--input") {
+        require(!has(options,"--request"),"choose --request or --input");
+        let arg=options["--input"];let i=0;
+        while i<size(arg) && space(byte(arg,i)) { i=i+1; }
+        if i<size(arg) && (byte(arg,i)==123 || byte(arg,i)==91) {
+            put(inputs,"--request",json(arg,"--input"));
+        } else { put(paths,"--request",arg); }
+    }
+    for k in ["--request","--db","--cases"] { if has(options,k) { put(paths,k,options[k]); } }
+    return paths;
+}
+fn rn_files(options) {
+    // The public run CLI follows bled/cli.py. The lower-level test
+    // program and case replay can deliberately exercise an empty budget.
+    if !has(options,"--cases") && has(options,"--fuel") {
+        require(number(options["--fuel"])>0,"fuel must be positive");
+    }
+    let inputs={};let paths=rn_sources(options,inputs);
+    for k in keys(paths) { put(inputs,k,json(sv_path(paths[k],33554432),k)); }
+    return inputs;
+}
+fn rn_input(options,inputs) {
+    if has(options,"--input") {
+        let req=inputs["--request"];require(kind(req)=="map","request must be a JSON object");
+        let method=get(req,"method",null);let path=get(req,"path",null);
+        require(kind(method)=="str" && nonempty_set(upper(method),"ABCDEFGHIJKLMNOPQRSTUVWXYZ") &&
+            kind(path)=="str" && front(path,"/"),"expected method and path starting with /");
+        put(req,"method",upper(method));
+    }
+}
+fn rn_calls(project,result) {
+    let row=index_by(project["entries"],"id")[result["id"]];let records=[];
+    for pair in result["calls"] {
+        push(records,{"number":pair[0],"arguments":row["image"]["stmts"][text(pair[0])]});
+    }
+    return records;
+}
+// Reuse the checked request path from both the compiler and the linked mock.
+// The caller supplies the only input files. No file is opened in run_ready.
+fn run_ready(project,options,replay,selected,inputs) {
+    rn_input(options,inputs);
+    let trace=get(options,"--trace",false);let fuel=number(get(options,"--fuel","30000000"));
+    if replay {
+        require(has(options,"--cases") && subset(keys(options),["--trace","--cases","--fuel"]),"replay PROJECT --cases FILE.json [--trace]");
+        let report=replay_cases(project,inputs["--cases"],fuel,trace);
+        if trace { return [0,report["results"]]; }
+        del(report,"results");return [0,report];
+    }
+    require(!has(options,"--cases"),"use replay for cases");
+    let req={};
+    if has(inputs,"--request") {
+        require(!has(options,"--method") && !has(options,"--path"),"do not mix request and route options");
+        req=inputs["--request"];
+    } else {
+        let first=project["entries"][0]["contract"]["trigger"];
+        if selected!=null { first=index_by(project["entries"],"id")[selected]["contract"]["trigger"]; }
+        put(req,"method",get(options,"--method",first["method"]));put(req,"path",get(options,"--path",first["path"]));
+    }
+    if selected!=null {
+        let env=request_env(req);
+        require(dispatch(project["bundle"]["routes"],env["4"],env["0"])==selected,"request does not select edited operation "+selected);
+    }
+    let db=get(inputs,"--db",{});
+    let result=run_case(project,req,db,null,fuel,trace);
+    if has(options,"--calls") { put(result,"call_summary",rn_calls(project,result)); }
+    if !trace { put(result,"db_calls",size(result["calls"]));del(result,"calls"); }
+    put(result,"mock",true);
+    return [if result["stop"]!=0 { 3 } else { 0 },result];
+}
+fn run_project(project,folder,options,replay,selected) {
+    let inputs=rn_files(options);
+    if !replay && !has(inputs,"--db") && dir(folder) && exists(folder+"/dev.db.json") {
+        put(inputs,"--db",op_json(folder+"/dev.db.json"));
+    }
+    let answer=run_ready(project,options,replay,selected,inputs);
+    print(dump(answer[1]));return answer[0];
+}

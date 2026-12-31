@@ -1,0 +1,166 @@
+// Frozen public method metadata, never executable code. The optional
+// source check reads local files as bytes and only accepts the pinned tree.
+fn cvg_index(raw) {
+    let normalized=replace(raw,"\r\n","\n");
+    require(fingerprint(normalized)=="75f80466e5657574ed07a71424036a68230f0ac6ae5e4eb7dbaabe064fa0a3ab",
+        "coverage: public index differs");
+    let data=json(normalized,"public index");
+    require(data["format"]=="bled.public-index/1" && data["source"]=="08be9c297ddbb8506c470a961e3717ee51219378"
+        && size(data["files"])==26 && size(data["labels"]["example_checks"])==43 &&
+        size(data["labels"]["figure_checks"])==16,"coverage: unexpected index");
+    return data;
+}
+fn cvg_original(index,root) {
+    let names=[];let budget=33554432;
+    for file in files(root) { if front(file,"test_") && back(file,".py") { push(names,file); } }
+    require(names==sorted(keys(index["files"])),"coverage: original file list differs");
+    let count=0;
+    for file in names {
+        let raw=sv_path(root+"/"+file,small(1048576,budget));budget=budget-size(raw);
+        let record=index["files"][file];
+        require(fingerprint(raw)==record["sha256"],"coverage: original file changed "+file);
+        let lines=split(raw,"\n");let prior=0;let owner="";let line=0;let pos=0;
+        for t in lines {
+            line=line+1;
+            if front(t,"class ") {
+                let start=6;let end=start;while end<size(t) && gr_ident(byte(t,end)) { end=end+1; }
+                owner=slice(t,start,end);
+            }
+            if front(t,"    def test_") {
+                let ref=record["methods"][pos];
+                require(line==ref[0] && prior<line && owner==ref[1] && front(t,"    def "+ref[2]+"("),
+                    "coverage: original method differs "+file);
+                pos=pos+1;prior=line;count=count+1;
+            }
+        }
+        require(pos==size(record["methods"]),"coverage: original methods missing");
+    }
+    require(count==219,"coverage: public method count");return count;
+}
+fn cvg_inputs(root) {
+    let base=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let data=cvg_index(sv_path(base+"/public-index.json",1048576));
+    let plan=sv_json(base+"/public-ports.json",1048576);
+    if dir(root+"/native/src") {
+        for suite in data["suites"] {
+            require(pathpart(base+"/"+suite+".cmake","kind")=="file","coverage: missing comparison suite "+suite);
+        }
+    }
+    return [data,plan];
+}
+// These public checks never sign anything. A coverage map must not
+// turn checks of candidate bytes into a claim of signature verification.
+fn usp_keys() {
+    return ["test_bled.py#test_e_chain_and_seal",
+        "test_runtime_seal.py#test_fz4_floor_above_version_is_refused_in_words"];
+}
+fn usp_limits(plan) {
+    for key in usp_keys() {
+        let row=get(plan,key,[]);
+        require(size(row)==4 && row[0]=="partial" && row[1]=="public_examples" &&
+            size(words(row[2]))>0 && size(words(row[3]))>0,"coverage: unsigned evidence must remain partial");
+    }
+    return true;
+}
+fn usp_controls(plan) {
+    usp_limits(plan);let refused=0;
+    for key in usp_keys() {
+        let old=plan[key];
+        for bad in [null,["adapted",old[1],old[2],""],["partial","development",old[2],old[3]]] {
+            let copy=cx_shallow(plan);
+            if bad==null { del(copy,key); } else { put(copy,key,bad); }
+            let trial=attempt usp_limits(copy);
+            require(!trial["ok"] && has(trial["error"],"unsigned evidence"),"coverage: inflated claim");
+            refused=refused+1;
+        }
+    }
+    require(refused==6 && usp_limits(plan),"coverage: changed original limitations");
+    return refused;
+}
+fn cvg_classify(index,plan) {
+    let statuses={"adapted":0,"partial":0,"pending":0};let files1={};let all=[];let seen={};
+    let groups={"example_checks":{},"figure_checks":{}};let totals={};
+    for file in sorted(keys(index["files"])) {
+        let record=index["files"][file];let prev=0;let rows=record["methods"];
+        put(files1,file,size(rows));require(size(rows)>0,"coverage: empty method list");
+        for method in rows {
+            let name=method[2];let key=file+"#"+name;
+            require(!has(seen,key) && method[0]>prev,"coverage: duplicate method");
+            put(seen,key,true);prev=method[0];
+            let item=get(plan,key,["pending","","",""]);
+            require(kind(item)=="list" && size(item)==4,"coverage: invalid row");
+            for field in item { require(kind(field)=="str","coverage: expected text"); }
+            let state=item[0];let suite=item[1];let evidence=item[2];let note=item[3];
+            require(has(statuses,state),"coverage: invalid status");
+            if state=="pending" { require(suite=="" && evidence=="","coverage: pending evidence"); }
+            else {
+                require(has(index["suites"],suite) && size(words(evidence))>0,"coverage: unknown suite or missing evidence");
+                require((state=="partial" && size(words(note))>0) || (state=="adapted" && note==""),
+                    "coverage: limitation differs");
+                cx_count(totals,suite);
+                // The update case still runs the fixed eight read-only checks in
+                // addition to the live writer. Account for exactly the same labels.
+                let group=suite;
+                if suite=="figure_refresh_checks" && key=="test_figures_emit.py#test_add_operation_preserves_authored_fields_and_is_idempotent" { group="figure_checks"; }
+                if group=="example_checks" || (group=="figure_checks" && !has(
+                        ["test_check_rejects_ambiguous_and_empty_inputs","test_project_check_names_the_unreadable_contract"],name)) {
+                    for label in words(evidence) { put(groups[group],label,true); }
+                }
+            }
+            cx_count(statuses,state);
+            push(all,["tests/"+file,method[0],method[1],name,state,suite,evidence,note,record["sha256"]]);
+        }
+    }
+    for key in keys(plan) { require(has(seen,key),"coverage: unknown method"); }
+    for k in keys(groups) {
+        require(sorted(keys(groups[k]))==sorted(index["labels"][k]),"coverage: evidence labels "+k);
+    }
+    require(size(all)==219 && statuses["adapted"]+statuses["partial"]+statuses["pending"]==219,
+        "coverage: incomplete mapping");
+    gct_scope(plan);usp_limits(plan);pvt_scope(plan);kdp_limit(plan);tsm_limit(plan);sbp_scope(plan);
+    let fields=words("path line class method status suite checks limitation source_sha256");
+    let result={"format":"bled.public-tests/1","source":"08be9c29","fields":fields,"files":files1,
+        "methods":size(all),"counts":statuses,"rows":all,"executed":false};
+    return [result,totals];
+}
+fn cvg_serialize(index,plan) {
+    let found=cvg_classify(index,plan);let report=found[0];let csv=buffer(0);
+    append(csv,join(report["fields"],",")+"\r\n");
+    for row in report["rows"] {
+        let fields=[];
+        for v in row { push(fields,"\""+replace(text(v),"\"","\"\"")+"\""); }
+        append(csv,join(fields,",")+"\r\n");
+    }
+    let a=dump(report)+"\n";let b=bytes(csv);
+    require(size(a)<=2097152 && size(b)<=2097152,"coverage: output limit");
+    let summary={"format":"bled.public-coverage/1","source":index["source"],"files":size(report["files"]),
+        "methods":report["methods"],"counts":report["counts"],"evidence":found[1],
+        "csv_sha256":fingerprint(b),"json_sha256":fingerprint(a),"python_required":false,
+        "executed_original_tests":false,"independently_verified":false,"approved":false};
+    return [summary,{"tests.json":a,"tests.csv":b,"summary.json":dump(summary)+"\n"}];
+}
+fn cvg_suite(root) {
+    let input=cvg_inputs(root);let data=input[0];let plan=input[1];let proof=cvg_serialize(data,plan);
+    let sample=sorted(keys(plan))[0];let bad=attempt cvg_index("not an index");
+    require(!bad["ok"] && has(bad["error"],"public index differs"),"coverage: index not checked");
+    let count=1;
+    for row in [["unknown",plan[sample],"unknown method"],[sample,["bad","","",""],"invalid status"],
+        [sample,["adapted","unknown","x",""],"unknown suite"],[sample,["partial","development","x",""],"limitation"],
+        [sample,["pending","","x",""],"pending evidence"],[sample,["adapted","example_checks","extra_case",""],"evidence labels"],
+        [sample,["partial","development"],"invalid row"]] {
+        let work=cx_shallow(plan);put(work,row[0],row[1]);let result=attempt cvg_classify(data,work);
+        require(!result["ok"] && has(result["error"],row[2]),"coverage: malformed map not rejected "+row[2]);
+        count=count+1;
+    }
+    require(pvt_scope_trials(plan)==4 && cvg_serialize(data,plan)==proof,"coverage: original changed");
+    return merge(proof[0],{"refusals":count,"unsigned_controls":usp_controls(plan),"guard_controls":gct_scope_trials(plan)});
+}
+fn cvg_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--original-tests":"maybe",
+        "--out":"maybe","--compare":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let input=cvg_inputs(root);let n=0;
+    if has(opts,"--original-tests") { n=cvg_original(input[0],scan_local(opts["--original-tests"])); }
+    let results=cvg_serialize(input[0],input[1]);
+    if has(opts,"--out") || has(opts,"--compare") { dk_store(results[1],dk_dest(opts),has(opts,"--compare")); }
+    print(dump(merge(results[0],{"original_methods_checked":n,"compared":has(opts,"--compare")})));return 0;
+}

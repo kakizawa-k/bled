@@ -1,0 +1,55 @@
+// Value ownership, snapshots, deep data and numeric boundary checks.
+fn choose_word(x) {
+    if x { fail("stop"); }return [x,0];
+}
+fn make_tower(n) {
+    let root=[];let i=0;
+    while i<n { root=[i,root];i=i+1; }
+    return root;
+}
+fn collection_checks(n) {
+    let map1={};let i=0;
+    while i<n { put(map1,pack(i,4),[i]);i=i+1; }
+    let saved=keys(map1);let j=0;
+    for k in saved {
+        require(map1[k]==[j],"map entry");
+        if j==5 { require(del(map1,k),"delete"); }
+        j=j+1;
+    }
+    require(!del(map1,pack(5,4)) && size(map1)==n-1 && size(saved)==n,"map delete");
+    require(keys(map1)[5]==pack(6,4) && saved[-1]==pack(n-1,4),"order");
+    let xs=[[1],[2],[3]];let out=[];
+    for v in xs {
+        push(out,v[0]);put(xs,1,[7]);push(xs,[17]);
+        if v[0]==1 { put(xs[2],0,11); }
+    }
+    require(out==[1,2,11] && size(xs)==6 && xs[1]==[7],"snapshot");
+    let b=buffer(0);append(b,"123456");copybytes(b,1,b,0,5);
+    require(bytes(b)=="112345","overlap");
+    let str1="??/\"\\\0終";require(chars(str1)==7 && byte(str1,5)==0,"literal");
+    let unit="🙂字";require(chars(unit)==2 && size(unit)==7,"multibyte");
+    let low=number("-9223372036854775808");let high=number("9223372036854775807");
+    require(text(low)=="-9223372036854775808" && text(high)=="9223372036854775807","integer range");
+    require(base("7fffffffffffffff",16)==high && low>>63==1,"bit range");
+    require(text(decimal("-0.0"))=="-0.0" && text(decimal("3.125"))=="3.125","real text");
+    require(attempt choose_word(0)=={"ok":true,"value":[0,0]},"attempt success");
+    require(attempt choose_word(1)=={"ok":false,"error":"stop"},"attempt cleanup");
+    return size(map1);
+}
+fn main(args) {
+    if size(args) {
+        if args[0]=="deep" {
+            let tower=make_tower(20000);
+            require(tower[0]==19999 && tower[1][0]==19998,"tower");
+            tower=[];print("released");return 0;
+        }
+        if args[0]=="overflow" { return number("9223372036854775807")+1; }
+        if args[0]=="negative" { return -number("-9223372036854775808"); }
+        if args[0]=="quotient" { return number("-9223372036854775808")/ -1; }
+        if args[0]=="product" { return number("9223372036854775807")*3; }
+        if args[0]=="bad-index" { return [0][1]; }
+        fail("unknown option");
+    }
+    let n=collection_checks(20000);require(n==19999,"map result");
+    print("Bled collection checks passed");return 0;
+}

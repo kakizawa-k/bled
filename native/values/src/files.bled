@@ -1,0 +1,101 @@
+// Platform paths are validated as UTF-8 bytes. Path structure, entry
+// conversion and memory-report keys belong to the Bled runtime.
+fn vf_unpack(id) {
+    let s=v_literal(id);sys_free(id);return s;
+}
+fn vf_windows() { return sys_file(0,0,5); }
+fn vf_name(path) {
+    vs_valid(path);
+    let n=v_size(path);
+    v_must(n>0 && sys_find(path>>2,32,n,0,0)<0,"invalid file name");
+    return path>>2;
+}
+fn vf_sep(c,dos) { return c==47 || (dos && c==92); }
+fn vf_root(p,n,dos) {
+    if dos && n>1 && v_byte(p,1)==58 {
+        if n>2 && vf_sep(v_byte(p,2),dos) { return 3; }
+        return 2;
+    }
+    if n>0 && vf_sep(v_byte(p,0),dos) {
+        if dos && n>2 && vf_sep(v_byte(p,1),dos) && !vf_sep(v_byte(p,2),dos) {
+            let i=2;
+            while i<n && !vf_sep(v_byte(p,i),dos) { i=i+1; }
+            if i<n { i=i+1; }return i;
+        }
+        return 1;
+    }
+    return 0;
+}
+fn vf_absolute(p,dos) {
+    let base=vf_unpack(sys_file(p>>2,v_size(p),3));
+    if dos { return base; }
+    let sep=v_literal("/");let both=v_share(p);
+    if v_byte(p,0)!=47 {
+        v_drop(both);let prefix=v_cat(base,sep);both=v_cat(prefix,p);v_drop(prefix);
+    }
+    let items=vs_split(both,sep,0,0);let parts=v_list();
+    let i=0;let trail=v_byte(both,v_size(both)-1)==47;
+    while i<v_size(items) {
+        let piece=v_item(items,i);i=i+1;
+        if !v_size(piece) { continue; }
+        if v_const_bytes(piece,".") { if i==v_size(items) { trail=1; }continue; }
+        if v_const_bytes(piece,"..") {
+            if v_size(parts) { v_drop(v_pop(parts)); }
+            if i==v_size(items) { trail=1; }
+            continue;
+        }
+        v_add(parts,piece);
+    }
+    let tail=vs_join(parts,sep);let output=v_cat(sep,tail);
+    if trail && v_size(parts) {
+        let s=v_cat(output,sep);v_drop(output);output=s;
+    }
+    v_drop(tail);v_drop(parts);v_drop(items);v_drop(both);v_drop(base);v_drop(sep);
+    return output;
+}
+fn vf_part(p,op) {
+    let h=vf_name(p);let n=v_size(p);v_string(op);
+    if v_const_bytes(op,"kind") {
+        let mode=sys_file(h,n,0);
+        if mode==1 { return v_literal("file"); }
+        if mode==2 { return v_literal("directory"); }
+        if mode==3 { return v_literal("link"); }
+        return v_literal("unknown");
+    }
+    if v_const_bytes(op,"length") { return v_int(sys_file(h,n,1)); }
+    let dos=vf_windows();
+    if v_const_bytes(op,"absolute") { return vf_absolute(p,dos); }
+    let root=vf_root(p,n,dos);let i=n;
+    while i>root && !vf_sep(v_byte(p,i-1),dos) { i=i-1; }
+    if v_const_bytes(op,"parent") {
+        while i>root && vf_sep(v_byte(p,i-1),dos) { i=i-1; }
+        return v_copy(4,h,32,i);
+    }
+    if v_const_bytes(op,"name") { return v_copy(4,h,32+i,n-i); }
+    v_must(v_const_bytes(op,"stem"),"invalid path operation");
+    let k=n;
+    if !(n-i==2 && v_byte(p,i)==46 && v_byte(p,i+1)==46) {
+        let j=n;while j>i+1 { j=j-1;if v_byte(p,j)==46 { k=j;break; } }
+    }
+    return v_copy(4,h,32+i,k-i);
+}
+fn vf_entries(p) {
+    let raw=sys_dir(vf_name(p),v_size(p));let n=sys_len(raw);let out=v_list();let i=0;
+    while i<n {
+        let j=sys_find(raw,i,n-i,0,0);v_must(j>0,"directory name length");
+        let name=v_copy(4,raw,i,j);vs_valid(name);v_take(out,name);i=i+j+1;
+    }
+    sys_free(raw);return out;
+}
+fn vf_read(p) {
+    let h=vf_name(p);if sys_file(h,v_size(p),0)!=1 { vd_data("expected regular file: ",p,v_size(p)); }
+    return vf_unpack(sys_open(h,v_size(p)));
+}
+fn vf_memory() {
+    let av=sys_memory(0);if av==vn_min() { return 0; }
+    let commit=sys_memory(1);let factor=sys_cast(0,1073741824);
+    let x=vn_real(sys_math(47,sys_cast(0,av),factor));let y=0;
+    if commit!=vn_min() { y=vn_real(sys_math(47,sys_cast(0,commit),factor)); }
+    let out=v_map();vm_field(out,"avail_gb",x);vm_field(out,"commit_free_gb",y);
+    v_drop(x);v_drop(y);return out;
+}

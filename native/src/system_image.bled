@@ -1,0 +1,203 @@
+// The compiler links three separately checked namespaces. An application
+// may call the 23 value operations. Only the embedded system module can
+// name the OS interface. No executable or library bytes are read as input.
+fn sy_constants(pool,unit,system1,sysv) {
+    let data=xp_pad(pool,8);let values_at=size(data);
+    data=xp_pad(data+unit["ro"],8);let system_at=size(data);
+    data=xp_pad(data+system1["ro"],4);let value_uw=size(data);
+    if !sysv { data=data+unit["unwind"]; }
+    let system_uw=size(data);
+    if !sysv { data=data+system1["unwind"]; }
+    require(size(data)<=8388608,"compile: read-only data limit");
+    return {"bytes":data,"word":values_at,"host":system_at,"wu":value_uw,"su":system_uw};
+}
+fn sy_sym(name) {
+    require(front(name,"BledWord_"),"compile: unexpected value import");
+    let key=slice(name,9,size(name));
+    if key=="load" { return "os_load"; }
+    if key=="literal" { return "os_literal"; }
+    if key=="fault" { return "os_panic"; }
+    return key;
+}
+fn sy_frame_rows(unit,start,table,total) {
+    let input=unit["pdata"];let out=buffer(0);let at=0;let last=0;
+    require(size(input)==12*total,"compile: wrong procedure record count");
+    while at<size(input) {
+        let a=unpack(input,at,4);let b=unpack(input,at+4,4);let index1=unpack(input,at+8,4);
+        require(a>=last && b>a && b<=size(unit["text"]) && index1%4==0 &&
+            index1+8<=size(unit["unwind"]),"compile: procedure record outside a section");
+        append(out,xp_pair(start+a,start+b)+fits(table+index1,4));last=b;at=at+12;
+    }
+    return bytes(out);
+}
+fn sy_link(im,addr,len,unit,system1,sysv,constants) {
+    let base=addr["text"];let pool=addr["pool"];
+    let host=base+16;let word=xp_align(host+size(system1["text"]),16);
+    let program=xp_align(word+size(unit["text"]),16);
+    let exports=system1["addresses"];let os_code=buffer(0);append(os_code,system1["text"]);
+    for r in system1["refs"] {
+        let target=0;
+        if r[1]=="api" { target=addr["iat"][r[2]]; }
+        else if r[1]=="data" { target=addr["state"]; }
+        else {
+            require(r[1]=="const" && r[2]>=0 && r[2]<size(system1["ro"]),"compile: system constant");
+            target=pool+constants["host"]+r[2];
+        }
+        dx_fix(os_code,r[0],target-host);
+    }
+    let words1=buffer(0);append(words1,unit["text"]);
+    for r in unit["refs"] {
+        if r[1]==".lookup-span" {
+            lr_span(unit,r,sysv);dx_fix(words1,r[0],host+system1["frame_span"]-word);continue;
+        }
+        if r[1]==".drop-span" {
+            wd_span(unit,r,sysv);dx_fix(words1,r[0],host+system1["frame_span"]-word);continue;
+        }
+        if r[1]==".slot-write" || r[1]==".slot-read" {
+            let address=ws_target(unit["text"],r,addr["state"]);
+            dx_fix(words1,r[0],address-word);continue;
+        }
+        require(r[2]==0,"compile: unsupported value reference");
+        let target=0;
+        if r[1]==".rodata" { target=pool+constants["word"]; }
+        else { target=host+exports[sy_sym(r[1])]; }
+        dx_fix(words1,r[0],target-word);
+    }
+    let public={};
+    if sysv { put(public,"startup",addr["iat"]["__libc_start_main"]); }
+    for item in unit["exports"] {
+        let name=item[0];
+        require(item[1]>=0 && item[2]>0 && item[1]+item[2]<=size(words1),"compile: function span");
+        if name=="BledWordInit" { put(public,"init",word+item[1]); }
+        else {
+            let key=slice(name,9,size(name));
+            require(front(name,"w_fn_api_") && has(dx_abi(),key) && !has(public,key),"compile: unexpected word entry");
+            put(public,key,word+item[1]);
+        }
+    }
+    for name in dx_abi() { require(has(public,name),"compile: missing "+name); }
+    require(has(public,"init"),"compile: missing value initializer");
+    let bound={"open":host+exports["os_open"],"close":host+exports["os_close"],"builtin":true};
+    let ro={"iat":public,"pool":pool,"unwind":addr["unwind"],"core":bound,"sysv":sysv};
+    let selected=get(im,"byte_ops",{});let active=[];
+    for name in sorted(keys(selected)) {
+        if has(im["names"],name) {
+            let offset=selected[name];require(offset>=0 && offset<size(words1),"compile: private word entry range");
+            put(public,"private."+name,word+offset);push(active,name);
+        }
+    }
+    if get(im,"integer_loops",false) && program-base+size(im["functions"])*90+im["instructions"]*33+524544<=25165824 {
+        put(ro,"loops",{"state":addr["state"],"get":host+exports["sys_get"],"length":host+exports["sys_len"],
+            "resize":host+exports["sys_resize"],"span":host+system1["frame_span"],
+            "vector":!system1["driver"] && !system1["dbtest"]});
+    }
+    let pair=get(unit,"pair_entry",-1);
+    if pair>=0 {
+        require(pair<size(words1) && !system1["driver"] && !system1["dbtest"],"pair: private entry");
+        put(public,".checked-pair",word+pair);
+        let hist=unit["histogram_entry"];require(hist>=0 && hist<size(words1),"histogram: private entry");
+        put(public,".checked-histogram",word+hist);
+    }
+    let shared="";let at=program;
+    if has(ro,"loops") && ro["loops"]["vector"] && size(im["functions"])>=2 &&
+        size(im["functions"])<=128 && im["instructions"]<=4096 &&
+        program-base+size(im["functions"])*90+im["instructions"]*33+525056<=25165824 {
+        let plan=attempt rnk_plan(im);
+        if plan["ok"] {
+            shared=rnk_code(at,addr["state"]);
+            put(ro["loops"],"ranks",plan["value"]);put(ro["loops"],"rank_at",at);
+            program=xp_align(at+size(shared),16);
+        } else {
+            let two=attempt rnk_sources(im,true);
+            if two["ok"] {
+                shared=dr_code(at,addr["state"]);
+                put(ro["loops"],"column_ranks",two["value"]);put(ro["loops"],"rank_at",at);
+                program=xp_align(at+size(shared),16);
+            } else {
+                let ranges=attempt rfs_plan(im);
+                if ranges["ok"] {
+                    shared=rfs_code(at,false);
+                    let word_at=at+size(shared);shared=shared+rfs_code(word_at,true);
+                    require(size(shared)<=512,"range: code limit");
+                    put(ro["loops"],"net_ranges",ranges["value"]);
+                    if get(unit,"private_u32",false) && pair>=0 {
+                        let cols=attempt pcw_plan(im,ranges["value"]);
+                        if cols["ok"] { put(ro["loops"],"private_u32",cols["value"]); }
+                    }
+                    put(ro["loops"],"range_list",at);put(ro["loops"],"range_word",word_at);
+                    program=xp_align(at+size(shared),16);
+                }
+            }
+        }
+    }
+    let tool=dx_emit(im,ro,program,len);
+    if has(ro,"loops") && has(ro["loops"],"private_u32") {
+        // Selection is atomic across producers and readers. The ordinary
+        // layout remains available if even one routine runs out of space.
+        let cols=ro["loops"]["private_u32"];let stats=tool["reductions"];
+        if !pcw_ready(cols,stats) {
+            del(ro["loops"],"private_u32");tool=dx_emit(im,ro,program,len);
+        }
+    }
+    if size(shared)>0 {
+        if (!has(tool["reductions"],"list_rank") && !has(tool["reductions"],"column_rank") &&
+            !has(tool["reductions"],"net_ranges")) || tool["loop_bytes"]+program-at>524288 {
+            if has(ro["loops"],"net_ranges") {
+                if has(ro["loops"],"private_u32") { del(ro["loops"],"private_u32"); }
+                del(ro["loops"],"net_ranges");del(ro["loops"],"range_list");del(ro["loops"],"range_word");
+            } else {
+                if has(ro["loops"],"ranks") { del(ro["loops"],"ranks"); }
+                else { del(ro["loops"],"column_ranks"); }
+                del(ro["loops"],"rank_at");
+            }
+            shared="";program=at;
+            tool=dx_emit(im,ro,program,len);
+        }else{
+            put(tool,"loop_bytes",tool["loop_bytes"]+program-at);
+        }
+    }
+    put(tool,"byte_functions",active);
+    let entry=sc_entry(tool,program,addr,sysv);
+    let pre=xp_pad(unhex("e9")+fits(entry-base-5,4),16)+xp_pad(bytes(os_code),16)+xp_pad(bytes(words1),16)+xp_pad(shared,16);
+    require(base+size(pre)==program && size(pre)+size(tool["code"])<=25165824,"compile: program limit");
+    put(tool,"code",pre+tool["code"]);
+    if !sysv {
+        let rows=sy_frame_rows(system1,host,pool+constants["su"],system1["functions"]);
+        rows=rows+sy_frame_rows(unit,word,pool+constants["wu"],unit["functions"]+1);
+        if size(shared)>0 {
+            let first=at;
+            if has(ro["loops"],"net_ranges") {
+                first=ro["loops"]["range_word"];
+                rows=rows+xp_pair(at,first)+fits(addr["unwind"],4);
+            }
+            rows=rows+xp_pair(first,at+size(shared))+fits(addr["unwind"],4);
+        }
+        put(tool,"pdata",rows+tool["pdata"]);
+    }
+    return tool;
+}
+fn sy_metadata(im,unit,system1,sysv,raw,built) {
+    let libs=if sysv { ["libc.so.6"] } else { ["KERNEL32.dll","SHELL32.dll"] };
+    if !sysv && get(system1,"kernel_only",false) { libs=["KERNEL32.dll"]; }
+    if !sysv && get(system1,"driver",false) { push(libs,"WS2_32.dll"); }
+    if get(system1,"dbtest",false)=="postgres" { push(libs,"libpq.so.5"); }
+    else if get(system1,"dbtest",false) { push(libs,if sysv { "libsqlite3.so.0" } else { "winsqlite3.dll" }); }
+    let imports=[];
+    for row in system1["imports"] { push(imports,row[1]); }
+    if sysv { push(imports,"__libc_start_main"); }
+    let meta={"format":if sysv { "Bled native ELF64 1" } else { "Bled native PE32+ 1" },
+        "architecture":"x86-64","bytes":size(raw),"text":size(built["code"]),"byte_functions":built["byte_functions"],
+        "functions":size(im["functions"]),"instructions":im["instructions"],"direct_calls":built["direct_calls"],
+        "literals":size(im["pool"]),"word_functions":unit["functions"],"word_sources":unit["source_files"],
+        "word_text":size(unit["text"]),"word_calls":unit["calls"],"system_functions":system1["functions"],
+        "system_bytes":size(system1["text"]),"system_calls":system1["calls"],"libraries":libs,
+        "imports":imports,"unwind_records":size(built["pdata"])/12,"approved":false,
+        "c_required":false,"link_required":false,"vm_required":false,"python_required":false,"bled_library_required":false};
+    if get(built,"pairs",0)>0 { put(meta,"value_pairs",built["pairs"]); }
+    if size(get(built,"reductions",{}))>0 { put(meta,"reductions",built["reductions"]); }
+    if get(built,"array_count",0)>0 { put(meta,"array_loops",built["array_count"]); }
+    if get(built,"loop_count",0)>0 {
+        put(meta,"integer_loops",built["loop_count"]);put(meta,"integer_loop_bytes",built["loop_bytes"]);
+    }
+    return meta;
+}

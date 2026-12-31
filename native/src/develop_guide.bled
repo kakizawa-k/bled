@@ -1,0 +1,98 @@
+// A local, read-only guide. Examples are data and never dispatched here.
+fn dkh_commands() {
+    let rules=gth_rules();let total=0;
+    for key in keys(rules) { total=total+size(rules[key]); }
+    let changes=text(total*size(gth_variants()));let fields=text(total);let suites=text(size(dk_names()));
+    return [
+        ["check","test --only compiler","Check the compiler before editing.","編集前にコンパイラーを検査します。"],
+        ["check","run doctor --json","Inspect the local environment.","実行環境を調べます。"],
+        ["check","platform","Show the selected platform.","起動中のOSに合わせた設定を表示します。"],
+        ["service","run new shop.bled --run","Create a small service and run its first mock request.","小さなサービスを作り、最初のリクエストを模擬実行します。"],
+        ["service","run check shop.bled","Check the service after editing.","編集したサービスを検査します。"],
+        ["service","run run shop.bled --calls","Print the mock response and call details.","模擬応答と呼び出し記録を表示します。"],
+        ["build","run dev build win64 --driver --bled-only --out ../KitWin","Build the Windows compiler and driver.","Windows用のコンパイラーとランナーを作ります。"],
+        ["build","run dev build linux64 --driver --bled-only --out ../KitLinux","Build the Linux compiler and driver.","Linux用のコンパイラーとランナーを作ります。"],
+        ["build","rebuild First","Rebuild from the current sources and compare generations.","現在のソースから再構築し、世代間で照合します。"],
+        ["modules","run dev catalog --root . --out review.bled","List changes to the source files for review.","追加・削除したソースの一覧案を作ります。"],
+        ["modules","rebuild Next --catalog review.bled","After reviewing the list, rebuild without replacing the original.","一覧案を確認後、元の一覧を残して再構築します。"],
+        ["test","test --list","List the "+suites+" local suites.","手元で実行できる"+suites+"組を表示します。"],
+        ["test","test --out all.json","Run every local suite.","全"+suites+"組の試験結果を保存します。"],
+        ["test","run dev thresholds all.json","Check "+fields+" expected values and "+changes+" altered records.","判定値"+fields+"件と変更した記録"+changes+"件を検査します。"],
+        ["test","test --compare all.json","Repeat the tests and compare to the saved report.","保存した結果と再実行結果を比較します。"],
+        ["test","groups Parts","Repeat all tests in nine groups and compare.","一括実行と9分割での実行を比較します。"],
+        ["test","detailed Details","Run 13 detailed checks and verify the saved reports.","詳細13組を実行し、保存した結果を照合します。"],
+        ["test","detailed --check Details","Recalculate the detailed checks from their inputs.","入力を読み直して詳細試験の結果を再計算します。"],
+        ["measure","measure init Trial --example --lang en","Create the worked measurement example.","測定用の実行例を作ります。"],
+        ["measure","measure freeze Trial","Record the current inputs.","現在の入力を固定します。"],
+        ["measure","measure run Trial --seed 111","Run the frozen Bled plan.","固定したBledの試験計画を実行します。"],
+        ["measure","measure mutants Trial --seed 111","Check whether both deliberate changes were detected.","意図した変更2件の検出を確認します。"],
+        ["release","validate Run1","Compare the generations, both ZIPs and all detailed checks.","世代と両OSの配布ZIPを比較し、詳細試験を実行します。"],
+        ["release","validate --check Run1","Recheck the saved run using this trusted kit.","信頼済みのキットで保存結果を再検査します。"],
+        ["release","validate Run2 --full","Also include all 35,459 reproduction candidates. Allow several hours.","再現試験の全35,459候補も確認します。数時間かかります。"],
+        ["source","run dev sources pack --out Bled-project.zip","Save only source and supporting text. Record the SHA-256.","ソースと関連資料だけを保存します。SHA-256を記録してください。"],
+        ["source","run dev sources open Bled-project.zip SHA256 --out Sources","Replace SHA256 with a trusted digest and extract without executing.","SHA256を信頼できる指紋に置き換え、実行せずに展開します。"],
+        ["source","from-source Bled-project.zip SHA256 Restored","Use a trusted ZIP and digest. Build and launch the first generation.","信頼済みZIPと指紋から第1世代を構築して起動します。"],
+        ["status","coverage --out Coverage","Show the migration status of the 219 public tests.","公開試験219件の移植状況を保存します。"],
+        ["status","run dev migration --out Migration","List the porting status of the original source files.","元のソースファイルの移行状況を一覧にします。"],
+        ["tool","run new Freight --tool-project","Create a small Bled CLI project with tests.","テスト付きの小さなBledツールを作ります。"],
+        ["tool","run test Freight --tool --out freight-tests.json","Run the project tests and save their results.","プロジェクトのテストを実行して結果を保存します。"],
+        ["tool","run build Freight --tool --out FreightDist","Test and package the current sources for both systems.","現在のソースを試験し、両OS用にまとめます。"],
+        ["tool","run build Freight --tool --compare FreightDist","Rebuild from the same sources and compare both archives.","同じソースから作り直して両方のZIPを比較します。"],
+        ["tool","run package check FreightDist/win64.zip","Inspect the Windows program archive without running it.","Windows用のZIPを実行せずに検査します。"],
+        ["tool","run package check FreightDist/linux64.zip","Inspect the Linux program archive without running it.","Linux用のZIPを実行せずに検査します。"],
+        ["delivery","verify Win","Save this host's verification result in Win on Windows or Linux on Linux.","WindowsではWin、LinuxではLinuxに検証結果を保存します。"],
+        ["delivery","distribute Win Linux Delivery","Bring both verification folders together and record distribution_sha256 from the output.","両OSの結果を同じ場所に集め、一式を作成して出力の distribution_sha256 を記録します。"],
+        ["delivery","distribute --check Win Linux Delivery","Repeat the tests and compare all files to the two verification runs.","試験を再実行し、両OSの検証結果と配布内容を照合します。"],
+        ["delivery","run dev receive Delivery SHA256","Supply the trusted distribution.json digest. No received executable is started.","別途確認した distribution.json の指紋を指定し、受け取った実行形式を起動せずに照合します。"],
+        ["delivery","run dev receive Delivery SHA256 --details","Check five archive contents, results and the porting tables with the same kit revision.","同じ版のキットで5つのZIPの中身、記録、移行表を検査します。"],
+        ["delivery","starter Delivery/Bled-start-x64.zip START_SHA256 FirstStart","Replace START_SHA256 with the matching startup ZIP digest. Use this host's archive.","このOS用の起動ZIPの指紋を START_SHA256 に指定して展開します。"],
+        ["delivery","run dev receive Delivery SHA256 --rebuild","Check the digest and rebuild the four programs from this trusted kit without starting received code.","配布一覧の指紋を指定し、受取物を実行せず、信頼する同じ版のソースから4本を再構築します。"],
+        ["integration","projects FeesWin","Build and launch two fixed examples locally. Use FeesLinux on Linux.","2本の見本を作って起動します。LinuxではFeesLinuxを指定します。"],
+        ["integration","run dev projects compare FeesWin FeesLinux","Compare the two project runs and the regenerated archives.","両OSで得たフォルダーを指定し、試験結果と再生成したアーカイブを照合します。"],
+        ["integration","run dev shipping --self","Test rates, orders and one-yen changes in memory.","送料と注文、1円の変更をメモリー上で検査します。"],
+        ["integration","shipping OrdersWin","Run the published order example. Use OrdersLinux on Linux.","注文の公開例を起動します。LinuxではOrdersLinuxを指定します。"],
+        ["integration","run dev shipping compare OrdersWin OrdersLinux","Compare the two order runs and both targets.","両OSで得たフォルダーを指定し、注文結果と両方の実行形式を照合します。"]];
+}
+fn dkh_topics() { return words("check service build modules test measure release source status tool delivery integration"); }
+fn dkh_report(lang,topic,os) {
+    let names=dkh_topics();let used={};let seen={};let rows=[];
+    require(topic=="all" || has(names,topic),"guide: expected all or "+join(names," "));
+    require(has(["win64","linux64","any"],os),"guide: expected win64 or linux64");
+    let prefix="bled-dev ";
+    if os=="win64" { prefix=".\\bin\\bled-dev.exe "; }
+    if os=="linux64" { prefix="./bin/bled-dev "; }
+    for row in dkh_commands() {
+        let key=row[0];let command=row[1];let label=cli_say(lang,row[2],row[3]);
+        if key=="delivery" && os=="linux64" {
+            if command=="verify Win" { command="verify Linux"; }
+            command=replace(command,"Bled-start-x64.zip","Bled-start-linux-x64.zip");
+        }
+        if key=="integration" && os=="linux64" {
+            if command=="projects FeesWin" { command="projects FeesLinux"; }
+            if command=="shipping OrdersWin" { command="shipping OrdersLinux"; }
+        }
+        if lang=="ja" && key=="measure" { command=replace(command,"--lang en","--lang ja"); }
+        require(size(row)==4 && has(names,key) && !has(seen,command) && size(label)>0 &&
+            !has(command,"\n") && !has(command,"\r") && !has(command,"|"),"guide: bad command");
+        put(seen,command,true);put(used,key,true);
+        if topic=="all" || topic==key { push(rows,{"topic":key,"what":label,"command":prefix+command}); }
+    }
+    require(size(seen)==48 && size(used)==12 && size(rows)>0,"guide: missing example");
+    let start=cli_say(lang,"Start in the trusted kit root. Choose a new name for each output.",
+        "信頼済みキットのルートで実行します。出力先には未使用の名前を選んでください。");
+    let status=cli_say(lang,"Exit code 0 indicates success. Stop on any other code and inspect the diagnostic.",
+        "終了値0が成功です。0以外はそこで止めて診断を確認してください。");
+    return {"format":"bled.developer-guide/1","topics":names,"topic":topic,"examples":rows,"lang":lang,
+        "platform":os,"start":start,"status":status,"executed":false,"approved":false,"python_required":false};
+}
+fn dkh_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--topic":"maybe","--lang":"maybe","--os":"maybe","--json":"flag"});
+    let data=dkh_report(cli_language(opts),get(opts,"--topic","all"),get(opts,"--os","any"));
+    if has(opts,"--json") { print(dump(data));return 0; }
+    print(data["start"]);let current="";
+    for row in data["examples"] {
+        if current!=row["topic"] { current=row["topic"];print("\n["+current+"]"); }
+        print(row["what"]);print("  "+row["command"]);
+    }
+    print("\n"+data["status"]);return 0;
+}

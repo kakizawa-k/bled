@@ -1,0 +1,69 @@
+// Read-only name projection for a generated Bled guard plan.
+// Based on bled/guard/pg.py::set_names, own_mouth and _x at 08be9c29.
+// No free SQL input, session, role change or credential is accepted here.
+fn gn_settings(input) {
+    let base1={"owner":"bled_owner","exec_":"bled_exec","port":"bled_port","entry":"bled_in",
+        "bled_schema":"bled","api_schema":"api"};
+    require(kind(input)=="map" && subset(keys(input),keys(base1)+["split","suffix"]),"guard names: unknown setting");
+    let split1=get(input,"split",false);let suffix=get(input,"suffix","");
+    require(kind(split1)=="bool" && kind(suffix)=="str" && size(suffix)<=32 &&
+        (suffix=="" || charset(suffix,"abcdefghijklmnopqrstuvwxyz_0123456789")),"guard names: invalid split or suffix");
+    let defaults={};let used={};let out={};
+    for key in keys(base1) { put(defaults,base1[key],key); }
+    for key in keys(base1) {
+        let v=get(input,key,base1[key]);
+        require(kind(v)=="str" && sql_identifier(v) && size(v)<=63 && !front(v,"pg_"),
+            "guard names: invalid identifier for "+key);
+        if (key=="port" || key=="entry") && suffix!="" { v=v+"_"+suffix; }
+        require(size(v)<=63 && !has(used,v) && get(defaults,v,key)==key,"guard names: collision or length");
+        put(used,v,true);put(out,base1[key],v);
+    }
+    return {"names":out,"split":split1};
+}
+fn gn_word(b) { return az(b) || digit(b) || b>=128; }
+// Match exact role tokens, schema qualifiers and the schema constants in
+// generated material. Never turn the projection into an executable script.
+fn gn_project(source,settings) {
+    require(size(source)<=8388608,"guard names: projection size");
+    let names=settings["names"];let out=buffer(0);let i=0;let start=0;let count={};
+    for key in keys(names) { put(count,key,0); }
+    while i<size(source) {
+        if !gn_word(byte(source,i)) { i=i+1;continue; }
+        let left=i;
+        while i<size(source) && gn_word(byte(source,i)) { i=i+1; }
+        let word=slice(source,left,i);if !has(names,word) { continue; }
+        if word=="bled" || word=="api" {
+            let dotted=i+1<size(source) && byte(source,i)==46 && az(byte(source,i+1));
+            let schema=left>=7 && slice(source,left-7,left)=="SCHEMA ";
+            let quoted=left>0 && i<size(source) && byte(source,left-1)==39 && byte(source,i)==39;
+            if !dotted && !schema && !quoted { continue; }
+        }
+        let val=names[word];
+        let marker="SET SESSION AUTHORIZATION ";
+        if settings["split"] && word=="bled_port" && left>=size(marker) && slice(source,left-size(marker),left)==marker {
+            val=names["bled_in"]+"; SET ROLE "+val;
+        }
+        append(out,slice(source,start,left));append(out,val);start=i;
+        put(count,word,count[word]+1);
+        require(size(out)<=8388608,"guard names: projected size");
+    }
+    append(out,slice(source,start,size(source)));require(size(out)<=8388608,"guard names: projected size");
+    let content=bytes(out);
+    return {"sha256":fingerprint(content),"bytes":size(content),"references":count};
+}
+fn gn_command(args) {
+    require(size(args)>=3,"guard names PROJECT [--config NAMES.json] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--config":"maybe","--out":"maybe","--compare":"maybe"});
+    let input={};if has(opts,"--config") { input=sv_json(opts["--config"],16384); }
+    let settings=gn_settings(input);
+    let p=compile_folder(st_input(args[2]));let rules=gd_project(p);
+    require(size(rules["rows"])>0,"guard names: no rules");
+    let sql=gd_render(rules);let view=gn_project(sql,settings);
+    let session=gn_project("SET SESSION AUTHORIZATION bled_port;",settings);
+    let names=settings["names"];
+    let login=if settings["split"] { names["bled_in"] } else { names["bled_port"] };
+    let report={"format":"bled.guard.names/1","settings":settings,"login":login,"role":names["bled_port"],
+        "rules":view,"session":session,"original_sha256":fingerprint(sql),"statements":size(rules["rows"]),
+        "applied":false,"approved":false,"database":false};
+    sv_emit(report,opts);return 0;
+}

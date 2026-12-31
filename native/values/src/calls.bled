@@ -1,0 +1,383 @@
+// State slots: initialized, depth, stack block and count, frame block,
+// literal block and count, budget, pending rejection, bytes cache, trace.
+// All counts except the budget are bounded by the checked image limits.
+fn vt_stack() { return sys_state(2); }
+fn vt_frame() {
+    let d=sys_state(1);v_must(d>0,"direct: missing call frame");return 3*(d-1);
+}
+fn vt_floor() {
+    let d=sys_state(1);if !d { return 0; }
+    return sys_get(sys_state(4),3*d-1);
+}
+fn vt_first(n) {
+    let pos=sys_state(3)-n;
+    if pos<vt_floor() { vd_literal("direct: operand stack underflow"); }return pos;
+}
+fn vt_slot(i) {
+    let d=sys_state(1);
+    if d<=0 { vd_literal("direct: missing call frame"); }
+    let h=sys_state(4);let base=sys_get(h,d*3-2);let roof=sys_get(h,d*3-1);
+    if i<0 || i>=roof-base { vd_literal("direct: variable outside frame"); }
+    return base+i;
+}
+fn vt_room(n) {
+    let a=vt_stack();let reserved=sys_len(a)>>3;
+    if n>reserved {
+        v_must(n<=4194304,"direct: stack limit");
+        while reserved<n { reserved=reserved*2; }
+        sys_resize(a,reserved*8);
+    }
+    return 0;
+}
+fn vt_push(x) {
+    let pos=sys_state(3);let stack=vt_stack();
+    if pos>=(sys_len(stack)>>3) { vt_room(pos+1); }
+    sys_put(stack,pos,x);sys_set(3,pos+1);return 0;
+}
+fn vt_take() {
+    let pos=vt_first(1);let x=sys_get(vt_stack(),pos);
+    sys_set(3,pos);return x;
+}
+fn vt_erase(pos) {
+    let count=sys_state(3);let stack=vt_stack();
+    while count>pos { count=count-1;v_drop(sys_get(stack,count)); }
+    sys_set(3,pos);return 0;
+}
+fn vt_set(pos,x) {
+    let a=vt_stack();let old=sys_get(a,pos);sys_put(a,pos,x);v_drop(old);return 0;
+}
+fn vt_result(pos,x) {
+    // A nonempty operand range already has room for its result.
+    // Zero-argument primitives and empty maps may still grow the stack.
+    let count=sys_state(3);
+    if count==pos { return vt_push(x); }
+    v_must(pos>=0 && pos<count,"direct: result range");
+    let stack=vt_stack();
+    while count>pos { count=count-1;v_drop(sys_get(stack,count)); }
+    sys_put(stack,pos,x);sys_set(3,pos+1);return 0;
+}
+fn vt_constant(i) {
+    if i<0 || i>=sys_state(6) { vd_literal("direct: literal outside table"); }
+    return sys_get(sys_state(5),i);
+}
+fn vt_clear_frame() {
+    let j=vt_frame();vt_erase(sys_get(sys_state(4),j+1));sys_set(1,sys_state(1)-1);return 0;
+}
+fn vt_trace() {
+    let d=sys_state(1);let i=0;let buf=v_block(7,0);let h=sys_state(4);
+    while d>0 && i<5 {
+        d=d-1;
+        let prefix=if i { " <- " } else { "\n  at " };
+        v_append_bytes(buf,prefix,0,sys_len(prefix));
+        let name=sys_get(h,d*3);v_append_bytes(buf,v_string(name),32,v_size(name));i=i+1;
+    }
+    sys_put(buf>>2,0,4);return buf;
+}
+fn vt_reject(x) {
+    v_string(x);v_must(!sys_state(8),"pending rejection");
+    sys_set(8,v_share(x));sys_set(10,vt_trace());return 0;
+}
+fn vt_tick() {
+    let remaining=sys_state(7);
+    if !remaining { vd_literal("direct: tool instruction limit"); }
+    sys_set(7,remaining-1);return 0;
+}
+fn vt_field(raw,i,n) {
+    v_must(i+n<=sys_len(raw),"direct: short literal");
+    let x=0;
+    while n { n=n-1;x=(x<<8)|sys_byte(raw,i+n); }
+    return x;
+}
+fn vt_constants(raw,count) {
+    let len=sys_len(raw);
+    v_must(count>=3 && count<=262144 && len<=33554432,"direct: invalid pool shape");
+    let pool=sys_new(count*8);sys_set(5,pool);sys_set(6,count);
+    sys_put(pool,1,1);sys_put(pool,2,2);
+    let table=vh_primitives();
+    // Derive the eligible lengths from this runtime's own primitive names.
+    // No other literal can bind. Map keys still compute their hash on demand.
+    let minlen=3500;let maxlen=0;let key=0;
+    while key<v_size(table) {
+        let width=v_size(v_item(table,key*2));
+        if width<minlen { minlen=width; }
+        if width>maxlen { maxlen=width; }
+        key=key+1;
+    }
+    let i=3;let pos=0;
+    while i<count {
+        let head=vt_field(raw,pos,1);pos=pos+1;let x=0;
+        if head==105 { x=v_int(vt_field(raw,pos,8));pos=pos+8; }
+        else {
+            v_must(head==115,"direct: unexpected literal tag");
+            let n=vt_field(raw,pos,4);pos=pos+4;
+            v_must(n<=3499 && n<=len-pos,"direct: invalid string length");
+            x=v_copy(4,raw,pos,n);vs_valid(x);pos=pos+n;
+            if n>=minlen && n<=maxlen { vh_bind(table,x); }
+        }
+        sys_put(pool,i,x);i=i+1;
+    }
+    v_drop(table);v_must(pos==len,"direct: trailing literal data");return 0;
+}
+fn main(unused) {
+    sys_set(0,1);sys_set(2,sys_new(8192));sys_set(4,sys_new(384*24));
+    sys_set(7,3000000000);
+    let id=sys_new(256*8);let i=0;
+    while i<256 {
+        let x=v_block(4,1);v_store(x,0,i);sys_put(id,i,x);i=i+1;
+    }
+    sys_set(9,id);return 0;
+}
+fn api_Begin(raw,count,version) {
+    v_must(version==1 && !sys_state(0),"direct: runtime version or initialization");
+    main(0);vt_constants(raw,count);
+    let args=v_reserve(sys_count());let i=0;
+    while i<sys_count() {
+        let word=v_literal(sys_arg(i));vs_valid(word);v_take(args,word);i=i+1;
+    }
+    return vt_push(args);
+}
+fn api_End() {
+    let error1=sys_state(8);
+    if error1 {
+        sys_emit(1,"bledc: ",0,7);vs_emit(error1,1);
+        vs_emit(sys_state(10),1);sys_emit(1,"\n",0,1);return 2;
+    }
+    v_must(sys_state(1)==0 && sys_state(3)==1,"direct: missing result");
+    let value=vt_take();if !value { return 0; }
+    return v_number(value);
+}
+fn api_Enter(name,args,count) {
+    let id=vt_constant(name);v_string(id);let d=sys_state(1);let h=sys_state(4);
+    v_must(d<384,"call depth exceeded");
+    v_must(count<=4096 && args<=count && args<=128,"direct: variable count");
+    let base=vt_first(args);let n=base+count;
+    vt_room(n);sys_fill(vt_stack(),8*(base+args),8*(count-args),0);
+    sys_set(3,n);sys_put(h,3*d,id);sys_put(h,3*d+1,base);sys_put(h,3*d+2,n);
+    sys_set(1,d+1);return 0;
+}
+fn api_Abort() {
+    if sys_state(1)>0 { vt_clear_frame(); }
+    return -1;
+}
+fn api_Return() {
+    vt_tick();let pos=sys_state(3)-1;let floor=vt_floor();
+    v_must(pos>=floor,"direct: operand stack underflow");v_must(pos==floor,"direct: result count");
+    let x=sys_get(vt_stack(),pos);sys_set(3,pos);vt_clear_frame();return vt_push(x);
+}
+fn api_Attempt() {
+    let err=sys_state(8);let obj=v_map();
+    if err {
+        vm_field(obj,"ok",1);vm_field(obj,"error",err);v_drop(err);sys_set(8,0);
+        v_drop(sys_state(10));sys_set(10,0);
+    } else {
+        let val=vt_take();vm_field(obj,"ok",2);vm_field(obj,"value",val);v_drop(val);
+    }
+    return vt_push(obj);
+}
+fn api_Tick() { return vt_tick(); }
+fn api_Const(i) { vt_tick();return vt_push(v_share(vt_constant(i))); }
+fn api_Load(i) { vt_tick();return vt_push(v_share(sys_get(vt_stack(),vt_slot(i)))); }
+fn api_Store(i) { vt_tick();let j=vt_slot(i);return vt_set(j,vt_take()); }
+fn api_Drop() { vt_tick();return v_drop(vt_take()); }
+fn api_Array(n) {
+    vt_tick();let base=vt_first(n);let x=v_reserve(n);let i=0;
+    while i<n { v_take(x,sys_get(vt_stack(),base+i));i=i+1; }
+    sys_set(3,base);return vt_push(x);
+}
+fn api_Map(n) {
+    vt_tick();v_must(n%2==0,"direct: odd map length");
+    let base=vt_first(n);let out=v_map();let i=0;let stack=vt_stack();
+    while i<n {
+        vm_set(out,sys_get(stack,base+i),sys_get(stack,base+i+1),1);i=i+2;
+    }
+    return vt_result(base,out);
+}
+// Both operands are immediate signed integers tagged with low bits 11.
+// The tag preserves signed order. Reuse the checked arithmetic for
+// non-comparison results, including values that need a heap allocation.
+fn vi_pair(op,a,b) {
+    let c=v_byte(op,0);let n=v_size(op);
+    if n==1 {
+        if c==60 { return v_bool(a<b); }
+        if c==62 { return v_bool(a>b); }
+        return v_int(vn_checked(v_number(a),v_number(b),c));
+    }
+    if n==2 && v_byte(op,1)==61 {
+        if c==61 { return v_bool(a==b); }
+        if c==33 { return v_bool(a!=b); }
+        if c==60 { return v_bool(a<=b); }
+        if c==62 { return v_bool(a>=b); }
+    }
+    return vo_binary(op,a,b);
+}
+// vt_first(2) has already checked the operand count. Keep the returned
+// reference alive while releasing the two input owners in stack order.
+fn vt_pair(t,base,a,b,x) {
+    v_drop(b);v_drop(a);sys_put(t,base,x);sys_set(3,base+1);return 0;
+}
+fn api_At() {
+    vt_tick();let base=vt_first(2);let t=vt_stack();
+    let a=sys_get(t,base);let b=sys_get(t,base+1);
+    return vt_pair(t,base,a,b,v_at(a,b,0,0));
+}
+fn api_Binary(n) {
+    vt_tick();let base=vt_first(2);let t=vt_stack();
+    let op=vt_constant(n);let a=sys_get(t,base);let b=sys_get(t,base+1);
+    if (a&b&3)==3 {
+        let value=vi_pair(op,a,b);
+        sys_put(t,base,value);sys_set(3,base+1);return 0;
+    }
+    return vt_pair(t,base,a,b,vo_binary(op,a,b));
+}
+fn api_Unary(n) {
+    vt_tick();let base=vt_first(1);
+    return vt_result(base,vo_unary(vt_constant(n),sys_get(vt_stack(),base)));
+}
+fn api_Host(n,count) {
+    vt_tick();let base=vt_first(count);let t=vt_stack();
+    let code=sys_get(v_string(vt_constant(n)),3)&65535;
+    v_must(code>0 && (code&7)==count && count<=5,"invalid host call");
+    let a=if count>0 { sys_get(t,base) } else { 0 };
+    let b=if count>1 { sys_get(t,base+1) } else { 0 };
+    let c=if count>2 { sys_get(t,base+2) } else { 0 };
+    let d=if count>3 { sys_get(t,base+3) } else { 0 };
+    let e=if count>4 { sys_get(t,base+4) } else { 0 };
+    let x=vh_call(code>>3,a,b,c,d,e);
+    if sys_state(8) { return -1; }
+    return vt_result(base,x);
+}
+fn api_False() {
+    vt_tick();let value=vt_take();let branch= !v_truth(value);v_drop(value);return branch;
+}
+fn vt_shortcut(target) {
+    vt_tick();let value=vt_take();let stop=v_truth(value)==target;v_drop(value);
+    if stop { vt_push(v_bool(target)); }
+    return stop;
+}
+fn api_And() { return vt_shortcut(0); }
+fn api_Or() { return vt_shortcut(1); }
+fn api_Bool() {
+    vt_tick();let value=vt_take();let r=v_bool(v_truth(value));v_drop(value);
+    return vt_push(r);
+}
+fn api_Snapshot(i) {
+    vt_tick();let x=vt_take();v_check(x,5);
+    let copy=v_seq(x,0,v_size(x));v_drop(x);
+    vt_set(vt_slot(i),copy);vt_set(vt_slot(i+1),v_int(0));return 0;
+}
+fn api_Next(i) {
+    vt_tick();let block=vt_stack();let values=sys_get(block,vt_slot(i));v_check(values,5);
+    let j=vt_slot(i+1);let index=v_number(sys_get(block,j));let n=v_size(values);
+    v_must(index>=0 && index<=n,"direct: invalid iterator index");
+    if index<n {
+        vt_set(vt_slot(i+2),v_share(v_item(values,index)));vt_set(j,v_int(index+1));
+    }
+    return vt_push(v_bool(index<n));
+}
+
+// Integer operations that cannot overflow a signed 64-bit result. Zero is
+// the nil *tag*, so even the integer zero and boolean false are results.
+fn vb_pair32(symbol,a,b) {
+    if (a&b&3)!=3 || v_tag(symbol)!=4 { return 0; }
+    let x=v_number(a);let y=v_number(b);
+    if x< -2147483648 || x>2147483647 || y< -2147483648 || y>2147483647 { return 0; }
+    let len=v_size(symbol);
+    if len!=1 && len!=2 { return 0; }
+    let c=v_byte(symbol,0);
+    if len==2 {
+        if v_byte(symbol,1)!=61 { return 0; }
+        if c==61 { return v_bool(x==y); }
+        if c==33 { return v_bool(x!=y); }
+        if c==60 { return v_bool(x<=y); }
+        if c==62 { return v_bool(x>=y); }
+        return 0;
+    }
+    if c==43 { return v_int(x+y); }
+    if c==45 { return v_int(x-y); }
+    if c==42 { return v_int(x*y); }
+    if c==37 && y { return v_int(x%y); }
+    if c==47 && y { return v_int(x/y); }
+    if c==60 { return v_bool(x<y); }
+    if c==62 { return v_bool(x>y); }
+    if c==38 { return v_int(x&y); }
+    if c==124 { return v_int(x|y); }
+    if c==94 { return v_int(x^y); }
+    return 0;
+}
+// This private entry is available only for the reviewed syntax of
+// tv_window. It has no file, process, network or code-generation API.
+// Reject unsuitable frames before touching any argument. After that,
+// return the exact continuation even for a zero-length prefix.
+fn vb_tv_window() {
+    let args=vt_stack();let code=sys_get(args,vt_slot(0));let pool=sys_get(args,vt_slot(1));
+    let slots=sys_get(args,vt_slot(2));let stack=sys_get(args,vt_slot(3));
+    let start=sys_get(args,vt_slot(4));let amount=sys_get(args,vt_slot(5));
+    let leaves=sys_get(args,vt_slot(6));
+    if leaves && (v_tag(leaves)!=5 || leaves==stack || leaves==slots) { return 0; }
+    if v_tag(code)!=4 || v_tag(pool)!=5 || v_tag(slots)!=5 || v_tag(stack)!=5 ||
+        (start&amount&3)!=3 || pool==slots || slots==stack || pool==stack { return 0; }
+    let bytes1=v_size(code);let stop=bytes1/5;let pc=v_number(start);let quota=v_number(amount);
+    if pc<0 || pc>=stop || quota<=0 || bytes1%5!=0 { return 0; }
+    if quota>4096 { quota=4096; }
+    vt_push(v_int(vb_walk(code,pool,slots,stack,pc,quota,leaves)));return 1;
+}
+// A leaf can only touch private slots and its own operand stack. A miss
+// releases both and leaves the caller at the original call instruction.
+// The nested walk receives no descriptor table, so its depth is one.
+fn vb_leaf(target,pool,stack,room) {
+    if room<1 || v_tag(target)!=5 || v_size(target)!=3 || target==stack { return 0; }
+    let code=v_item(target,0);let arg=v_item(target,1);let loc=v_item(target,2);
+    if v_tag(code)!=4 || (arg&loc&3)!=3 { return 0; }
+    let argc=v_number(arg);let count=v_number(loc);let n=v_size(stack);let first=n-argc;let len=v_size(code);
+    if first<0 || first>=8192 || argc<0 || count<argc || count>32 ||
+        len==0 || len>320 || len%5!=0 { return 0; }
+    if room>64 { room=64; }
+    let slots=v_reserve(count);let sub=v_reserve(8);let i=first;
+    while i<n { v_add(slots,v_item(stack,i));i=i+1; }
+    while i<first+count { v_take(slots,0);i=i+1; }
+    let state=vb_walk(code,pool,slots,sub,0,room,0);
+    let at=(state>>14)*5;let done=state&8191;
+    v_drop(slots);
+    if at>=len || v_byte(code,at)!=11 || v_size(sub)!=1 { v_drop(sub);return 0; }
+    // The return itself may be the first instruction beyond the window.
+    if done==room { vt_tick(); }
+    while n>first { v_drop(v_pop(stack));n=n-1; }
+    v_take(stack,v_pop(sub));v_drop(sub);
+    return done+1;
+}
+fn vb_walk(code,pool,slots,stack,pc,quota,leaves) {
+    let bytes1=v_size(code);let stop=bytes1/5;let called=0;
+    let used=0;let symbols=v_size(pool);let count=v_size(slots);
+    while used<quota && pc<stop {
+        let at=pc*5;let op=v_byte(code,at);let x=vn_read4(code,at+1,bytes1);
+        let next=pc+1;let n=v_size(stack);vt_tick();
+        if op==0 {
+            if x>=symbols || n>=8192 { break; }
+            v_add(stack,v_item(pool,x));
+        } else if op==1 {
+            if x>=count || n>=8192 { break; }
+            v_add(stack,v_item(slots,x));
+        } else if op==2 {
+            if x>=count || n==0 { break; }
+            let old=v_item(slots,x);sys_put(slots>>2,4+x,v_pop(stack));v_drop(old);
+        } else if op==7 {
+            if x>=symbols || n<2 { break; }
+            let value=vb_pair32(v_item(pool,x),v_item(stack,n-2),v_item(stack,n-1));
+            if !value { break; }
+            // vb_pair32 consumed two immediates and returns an owned value.
+            sys_put(stack>>2,2,n-1);sys_put(stack>>2,n+2,value);
+        } else if op==9 {
+            if !leaves || x>=v_size(leaves) { break; }
+            let done=vb_leaf(v_item(leaves,x),pool,stack,quota-used-2);
+            if !done { break; }
+            used=used+done;called=1;
+        } else if op==12 {
+            if x>=stop { break; }next=x;
+        } else if op==13 {
+            if x>=stop || n==0 { break; }
+            let flag1=v_pop(stack);if !v_truth(flag1) { next=x; }v_drop(flag1);
+        } else { break; }
+        pc=next;used=used+1;
+    }
+    return pc*16384+called*8192+used;
+}

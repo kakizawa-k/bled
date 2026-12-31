@@ -1,0 +1,127 @@
+// Read an existing Bled parse tree without trusting a supplied operation,
+// operands or language tag. Re-parse a spelling and compare the entire unit,
+// including scalar types, before selecting any target emitter.
+fn iu_equal(a,b) { return dump(a)==dump(b); }
+fn iu_frag_tokens(tree,out,depth) {
+    require(depth<=72 && kind(tree)=="list" && size(tree)==3 && kind(tree[0])=="str" &&
+        tree[1]==null,"ingest: invalid fragment node");
+    if kind(tree[2])=="list" {
+        for node in tree[2] { iu_frag_tokens(node,out,depth+1); }
+    } else {
+        require(kind(tree[2])=="str" && size(tree[2])>0 && size(out)<32768,"ingest: invalid terminal");
+        push(out,tree[2]);
+    }
+}
+fn iu_spelling(tree) {
+    let pieces=[];iu_frag_tokens(tree,pieces,0);
+    let out=buffer(0);let first=true;
+    for value in pieces {
+        if !first && !space(byte(value,0)) { append(out," "); }
+        append(out,value);
+        if first && lower(value)=="**free" { append(out,"\n"); }
+        first=false;
+    }
+    require(!first,"ingest: empty fragment");return bytes(out);
+}
+fn iu_fragment(lang,tree) {
+    if lang=="gcode" && tree[0]=="program" {
+        let lines=[];
+        for block in tree[2] { push(lines,iu_spelling(block)); }
+        return join(lines,"\n");
+    }
+    return iu_spelling(tree);
+}
+fn iu_pattern(profiles,lang,tree,original) {
+    let token=tree[2][0][2];require(kind(token)=="str" && size(token)>=1 && size(token)<=128,"ingest: operand shape");
+    for row in get(profiles["patterns"],lang,[]) {
+        if row["module"]!=tree[1] || row["field"]!=tree[2][0][1] { continue; }
+        let src=row["before"]+token+row["after"];
+        let back1=pat_unit(profiles["patterns"],lang,src);
+        if back1!=null && iu_equal(original,back1) { return src; }
+    }
+    fail("ingest: pattern or typed operand mismatch");
+}
+// Namespace prefixes are local to the reconstructed temporary spelling.
+// Reject unknown namespaces here. No XML is loaded from an external source.
+fn iu_xml_name(tag) {
+    let prefix="";let name=tag;
+    if front(tag,"{") {
+        let at=find(tag,"}",1);require(at>0,"ingest: bad namespace");
+        let uri=slice(tag,1,at);name=slice(tag,at+1,size(tag));
+        if uri=="http://www.w3.org/1999/XSL/Transform" { prefix="x:"; }
+        else if uri=="http://www.plcopen.org/xml/tc6_0201" { prefix="p:"; }
+        else { fail("ingest: unsupported XML namespace"); }
+    }
+    require(size(name)>0 && xml_ncname_end(name,0)==size(name),"ingest: bad XML name");return prefix+name;
+}
+fn iu_xml_quote(value) {
+    require(kind(value)=="str","ingest: XML scalar");
+    return replace(replace(replace(replace(wb_escape(value),"\"","&quot;"),"\r","&#13;"),"\n","&#10;"),"\t","&#9;");
+}
+fn iu_xml(out,node,depth) {
+    require(depth<=48 && kind(node)=="list" && size(node)==3 && node[1]==null &&
+        kind(node[2])=="list","ingest: XML element");
+    let tag=iu_xml_name(node[0]);append(out,"<"+tag);
+    if depth==0 {
+        append(out," xmlns:x=\"http://www.w3.org/1999/XSL/Transform\" xmlns:p=\"http://www.plcopen.org/xml/tc6_0201\"");
+    }
+    let started=false;
+    for child in node[2] {
+        require(kind(child)=="list" && size(child)==3,"ingest: XML child");
+        if child[0]=="attribute" || child[0]=="xpath" {
+            require(!started,"ingest: XML attribute order");
+            let value=child[2];let key=iu_xml_name(child[1]);
+            if child[0]=="xpath" {
+                require(kind(value)=="list" && size(value)==1 && key=="select","ingest: XPath field");
+                value=iu_spelling(value[0]);
+            }
+            append(out," "+key+"=\""+iu_xml_quote(value)+"\"");
+        } else {
+            if !started { append(out,">");started=true; }
+            if child[0]=="text" { append(out,iu_xml_quote(child[2])); }
+            else { iu_xml(out,child,depth+1); }
+        }
+    }
+    if started { append(out,"</"+tag+">"); }
+    else { append(out,"/>"); }
+}
+fn iu_restore(profiles,unit) {
+    require(kind(unit)=="map" && sorted(keys(unit))==["backend","format","language","tree"] &&
+        unit["format"]=="bled.source/1","ingest: expected a Bled source unit");
+    let lang=unit["language"];let backend=unit["backend"];let tree=unit["tree"];let src="";
+    require(kind(lang)=="str" && kind(backend)=="str","ingest: language and backend names");
+    if backend=="bled-pattern" { src=iu_pattern(profiles,lang,tree,unit); }
+    else if backend=="bled-flow" && lang=="python" { src=pv_write(tree)["source"]; }
+    else if backend=="xml" && has(["ladder","xslt"],lang) {
+        let out=buffer(0);iu_xml(out,tree,0);src=bytes(out);
+    } else if backend=="bled-fragment" && has(profiles["grammar"],lang) { src=iu_fragment(lang,tree); }
+    else { fail("ingest: unsupported backend or language, read the source again with this compiler"); }
+    let restored=ingest_unit(profiles,lang,src);
+    require(iu_equal(unit,restored),"ingest: saved unit differs after re-reading");
+    return restored;
+}
+fn iu_command(args,profiles) {
+    let action=args[1];let forms=json(asset("observations"),"observation forms");
+    if action=="observe" {
+        require(size(args)==5,"ingest observe PROFILE SOURCE INPUT.json");
+        let data=sv_json(args[4],262144);let src=sv_path(args[3],262144);
+        let row=obs_request(profiles,forms,args[2],src,[data]);
+        print(dump(row["values"][0]));return 0;
+    }
+    require(size(args)>=3,"ingest check UNIT.json | export UNIT.json --to TARGET --output NEW_FILE");
+    let unit=iu_restore(profiles,sv_json(args[2],8388608));let lang=unit["language"];
+    if action=="check" {
+        require(size(args)==3,"ingest check UNIT.json");
+        print(dump({"format":"bled.source.check/1","backend":unit["backend"],"language":lang,
+            "reparsed":true,"source_compared":false,"executed":false}));return 0;
+    }
+    let options=cli_options(slice(args,3,size(args)),{"--to":"one","--out":"maybe","-o":"maybe","--output":"maybe"});
+    require(size(options)==2,"ingest: choose one new output file");
+    let dest=get(options,"-o",get(options,"--out",get(options,"--output","")));
+    let cfg=json(asset("targets"),"translation table");let target=options["--to"];
+    require(has(cfg["targets"],lang) && has(cfg["targets"],target),"ingest: unsupported source or target");
+    let plan=obs_plan(unit,forms);let generated=xt_target(cfg,lang,plan,target);
+    require(generated!=null,target+" has no output for this "+plan[0]+" profile");
+    require(!exists(dest) && pathpart(dest,"kind")=="unknown","ingest: output exists");
+    write(dest,generated);return 0;
+}

@@ -1,0 +1,109 @@
+// A small ar reader for the BledValues static libraries built by this
+// project. Index records name objects by their actual header positions.
+// Never unpack member paths or pass them to a process.
+fn ar_num(field) {
+    let n=0;let i=0;
+    require(size(field)>0 && size(field)<=10 && digit(byte(field,0)),"archive: expected decimal field");
+    while i<size(field) && digit(byte(field,i)) { n=10*n+byte(field,i)-48;i=i+1; }
+    while i<size(field) { require(field[i]==" ","archive: decimal padding");i=i+1; }
+    return n;
+}
+fn ar_be(data,pos) {
+    return (byte(data,pos)<<24)|(byte(data,pos+1)<<16)|(byte(data,pos+2)<<8)|byte(data,pos+3);
+}
+fn ar_members(raw,linux1) {
+    require(front(raw,"!<arch>\n") && size(raw)<=16777216,"archive: expected a static library");
+    let cursor=8;let index=[];let names=null;let objects=[];let offsets=[];
+    let total=if linux1 { 1 } else { 2 };
+    while cursor<size(raw) {
+        let start=cursor+60;
+        require(start<=size(raw) && matchat(raw,cursor+58,unhex("600a")),"archive: expected a member header");
+        let len=ar_num(slice(raw,cursor+48,cursor+58));let end=start+len;
+        require(len>0 && end<=size(raw) && len<=8388608,"archive: member size");
+        let field=slice(raw,cursor,cursor+16);let width=16;
+        while width>0 && field[width-1]==" " { width=width-1; }
+        let name=slice(field,0,width);let data=slice(raw,start,end);
+        if size(index)<total {
+            require(name=="/" && len<=1048576,"archive: expected a linker index");push(index,data);
+        } else if name=="//" {
+            require(size(objects)==0 && names==null && len<=65536,"archive: long name table");names=data;
+        } else {
+            require(size(objects)<2 && width>=2,"archive: unexpected member count or name");
+            if name[0]=="/" {
+                let offset=ar_num(slice(name,1,width));
+                require(names!=null && offset<size(names),"archive: bad long name reference");
+                require(offset==0 || names[offset-1]=="\n" || names[offset-1]=="\0","archive: incomplete name");
+                let finish=find(names,if linux1 { "/\n" } else { "\0" },offset);
+                require(finish>offset && finish-offset<=4096,"archive: missing long name terminator");
+            } else { require(back(name,"/"),"archive: member name"); }
+            push(objects,data);push(offsets,cursor);
+        }
+        if len%2==1 {
+            require(end<size(raw) && raw[end]=="\n","archive: expected alignment byte");end=end+1;
+        }
+        cursor=end;
+    }
+    require(size(objects)>0 && size(index)==total,"archive: missing objects or index");
+    return {"index":index,"offsets":offsets,"objects":objects};
+}
+fn ar_lookup(offsets,pos) {
+    if offsets[0]==pos { return 0; }
+    require(size(offsets)==2 && offsets[1]==pos,"archive: symbol references a missing member");
+    return 1;
+}
+fn ar_symbols(data,at,indices) {
+    let map={};let list=[];
+    for idx in indices {
+        let end=find(data,"\0",at);
+        require(end>at && end-at<=4096,"archive: invalid index entry");
+        let name=slice(data,at,end);at=end+1;
+        require(!has(map,name),"archive: repeated exported symbol");
+        put(map,name,idx);push(list,name);
+    }
+    require(at==size(data) || (at+1==size(data) && data[at]=="\0"),"archive: extra index bytes");
+    return [map,list];
+}
+fn ar_index(input) {
+    let offsets=input["offsets"];let data=input["index"][0];
+    require(size(data)>=4,"archive: truncated linker index");
+    let n=ar_be(data,0);
+    require(n>=23 && n<=8192 && 4+6*n<=size(data),"archive: export count");
+    let i=0;let order=[];
+    while i<n {
+        push(order,ar_lookup(offsets,ar_be(data,4+i*4)));i=i+1;
+    }
+    let pair=ar_symbols(data,4+4*n,order);
+    if size(input["index"])==2 {
+        let other=input["index"][1];let count=size(offsets);let cursor=8+count*4;
+        require(size(other)>=cursor+4*n && unpack(other,0,4)==count && unpack(other,cursor-4,4)==n,"archive: second index sizes");
+        i=0;
+        while i<count {
+            require(unpack(other,4+4*i,4)==offsets[i],"archive: member location mismatch");i=i+1;
+        }
+        i=0;let index=[];
+        while i<n {
+            let k=unpack(other,cursor+2*i,2);
+            require(k>=1 && k<=count,"archive: bad symbol index");push(index,k-1);i=i+1;
+        }
+        let checked=ar_symbols(other,cursor+n*2,index);
+        require(checked[0]==pair[0] && checked[1]==sorted(pair[1]),"archive: linker indices disagree");
+    }
+    let map=pair[0];let os1=get(map,"BledV1Begin",-1);
+    require(os1>=0,"archive: expected BledValues-1");
+    for symbol in dx_abi() {
+        require(get(map,"BledV1"+symbol,-1)==os1,"archive: missing BledValues entry");
+    }
+    if size(offsets)==2 {
+        require(get(map,"BledWordInit",-1)==1-os1,"archive: missing Bled word initialization");
+        for key in dx_abi() {
+            require(get(map,"w_fn_api_"+key,-1)==1-os1,"archive: missing Bled word binding");
+        }
+        for suffix in ["load","literal","fault"] {
+            require(get(map,"BledWord_"+suffix,-1)==os1,"archive: missing platform glue");
+        }
+        for name in keys(wv_imports()) {
+            require(get(map,"BledWord_"+name,-1)==os1,"archive: missing platform binding");
+        }
+    } else { require(!has(map,"BledWordInit"),"archive: unexpected word definition"); }
+    return {"symbols":map,"adapter":os1,"names":pair[1]};
+}

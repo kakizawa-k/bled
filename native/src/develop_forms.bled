@@ -1,0 +1,152 @@
+// The 64 public inputs from repro/_decompile_forms.py (08be9c29).
+// The last column records both published tables. Inputs remain plain data.
+// They go through Bled's parser, BLEX output and mock interpreter only.
+fn vf_cases() {
+    return [
+        ["const.none","value = None","","null",true],
+        ["const.bool","value = False","","false",true],
+        ["const.int","value = 17","","17",true],
+        ["const.text","value = 'notes'","","\"notes\"",true],
+        ["const.float","value = 1.5","","1.5",true],
+        ["const.list","value = flow.c([3, 1])","","[3,1]",false],
+        ["local","x = 11\nvalue = x","","11",true],
+        ["attribute","value = user.tenant_id","","\"t1\"",true],
+        ["subscript","value = ['a', 'b'][1]","","\"b\"",true],
+        ["list","value = [2, 'x']","","[2,\"x\"]",true],
+        ["dict","value = {'n': 4}","","{\"n\":4}",true],
+        ["setitem","value = {'n': 1}\nvalue['n'] = 3","","{\"n\":3}",true],
+        ["cmp.eq","value = 2 == 2","","true",true],
+        ["cmp.ne","value = 2 != 2","","false",true],
+        ["cmp.lt","value = 3 < 2","","false",true],
+        ["cmp.le","value = 3 <= 3","","true",true],
+        ["cmp.gt","value = 3 > 2","","true",true],
+        ["cmp.ge","value = 2 >= 3","","false",true],
+        ["cmp.in","value = 'a' in ['b', 'a']","","true",true],
+        ["cmp.not_in","value = 'a' not in ['a']","","false",true],
+        ["identity.none","value = user is None","","false",true],
+        ["identity.not_none","value = user is not None","","true",true],
+        ["identity.object","xs = [1]\nvalue = xs is xs","","true",false],
+        ["identity.not_object","xs = [1]\nys = [1]\nvalue = xs is not ys","","true",false],
+        ["bool.and","value = 'left' and 'right'","","\"right\"",true],
+        ["bool.or","value = '' or 'right'","","\"right\"",true],
+        ["bool.not","value = not (3 == 3)","","false",true],
+        ["conditional","value = 'yes' if 1 < 3 else 'no'","","\"yes\"",true],
+        ["if.truthy","if [1]:\n    value = 'yes'\nelse:\n    value = 'no'","","\"yes\"",true],
+        ["if.compare","if 3 < 2:\n    value = 'yes'\nelse:\n    value = 'no'","","\"no\"",true],
+        ["method.lower","value = 'Ab'.lower()","","\"ab\"",true],
+        ["method.strip","value = ' ab '.strip()","","\"ab\"",true],
+        ["method.split","value = 'a:b'.split(':')","","[\"a\",\"b\"]",true],
+        ["method.replace","value = 'aba'.replace('a', 'x')","","\"xbx\"",true],
+        ["method.startswith","value = 'abc'.startswith('ab')","","true",false],
+        ["method.endswith","value = 'abc'.endswith('bc')","","true",true],
+        ["method.count","value = 'ababa'.count('a')","","3",true],
+        ["method.removesuffix","value = 'abc'.removesuffix('bc')","","\"a\"",true],
+        ["method.get","value = {'a': 4}.get('a')","","4",true],
+        ["method.items_value","value = list({'a': 4}.items())","","[[\"a\",4]]",false],
+        ["method.pop","xs = [2, 7]\nlast = xs.pop()\nvalue = [last, xs]","","[7,[2]]",true],
+        ["method.clear","xs = [2]\nr = xs.clear()\nvalue = [xs, r]","","[[],null]",true],
+        ["method.setdefault","d = {'a': 4}\nx = d.setdefault('b', 7)\nvalue = [x, d]","","[7,{\"a\":4,\"b\":7}]",true],
+        ["method.append","xs = [2]\nr = xs.append(7)\nvalue = [xs, r]","","[[2,7],null]",true],
+        ["builtin.len","value = len(['a', 'b'])","","2",true],
+        ["builtin.int","value = int('17')","","17",true],
+        ["builtin.bool","value = bool('')","","false",true],
+        ["builtin.sorted","value = sorted([3, 1, 2])","","[1,2,3]",true],
+        ["builtin.sum","value = sum([2, 5])","","7",true],
+        ["builtin.sum_start","value = sum([2, 5], 4)","","11",false],
+        ["for.name","value = 0\nfor x in [2, 7]:\n    value = x","","7",true],
+        ["for.items","value = []\nfor pair in {'a': 3}.items():\n    value = [pair[0], pair[1]]","","[\"a\",3]",true],
+        ["for.unpack","value = 0\nfor a, b in [[2, 7]]:\n    value = b","","7",true],
+        ["try.except","try:\n    value = {'a': 3}['missing']\nexcept (KeyError,):\n    value = 'caught'","","\"caught\"",false],
+        ["main.return","return {'items': [rows, 7]}","","7",false],
+        ["proc.call","value = fns.echo('ok')","def echo(x):\n    return x","\"ok\"",true],
+        ["proc.return_bare","value = fns.empty()","def empty():\n    return","null",true],
+        ["commit","flow.commit()\nvalue = 'after'","","\"after\"",false],
+        ["ctx","value = flow.ctx().tenant_id","","\"t1\"",true],
+        ["rows","value = db.rows('list_notes', [user.tenant_id], ['text', 'text'])","","[{\"id\":\"1\",\"title\":\"fixture\"}]",true],
+        ["builtin.min","value = min([7, 2])","","2",true],
+        ["builtin.max","value = max([2, 7])","","7",true],
+        ["builtin.abs","value = abs(flow.c(-3))","","3",true],
+        ["builtin.all","value = all([True, False])","","false",true]];
+}
+fn vf_source(row) {
+    let body="user = flow.ctx()\n";
+    if row[0]=="rows" { body=body+row[1]+"\nrows = value"; }
+    else { body=body+"rows = db.rows('list_notes', [user.tenant_id], ['text', 'text'])\n"+row[1]; }
+    if row[0]!="main.return" { body=body+"\nflow.end(branch='ok', v={'items': [rows, value]})"; }
+    let source="def main():\n    "+replace(body,"\n","\n    ")+"\n";
+    if row[2]!="" { source=source+"\n"+row[2]+"\n"; }
+    return source;
+}
+fn vf_parts(x,parts) {
+    if kind(x)=="map" { for k in keys(x) { vf_parts(x[k],parts); } }
+    else if kind(x)=="list" {
+        if size(x)>1 && x[0]=="builtin" { put(parts,"lib.bi."+x[1],true); }
+        if size(x)>1 && x[0]=="meth" {
+            for family in fv_families(x[1]) { put(parts,"lib."+family+"."+x[1],true); }
+        }
+        for val in x { vf_parts(val,parts); }
+    }
+}
+fn vf_read(row,meta) {
+    let source=vf_source(row);let f=pv_read(source,meta);
+    let view=pv_write(f);let reread=pv_read(view["source"],view["meta"]);
+    require(iu_equal(f,reread),"forms: typed round trip");
+    return reread;
+}
+fn vf_emit(ctx,c,f) {
+    let parts={};vf_parts(f,parts);put(c,"parts",sorted(keys(parts)));
+    let nums=default_numbers(c);
+    let raw=emit_operation(c,f,nums,ctx["lib"],ctx["common"]);
+    return {"raw":raw,"nums":nums};
+}
+fn vf_execute(ctx,item,row) {
+    let first={"id":"1","title":"fixture"};
+    let db={"list_notes":{"status":0,"cols":["",st_json([first])]}};
+    let result=run_case({"entries":[item],"library":ctx["lib"]},{"method":"GET","path":"/notes"},
+        db,item["id"],30000000,true);
+    require(result["stop"]==0 && result["status"]==200,"forms: stop="+text(result["stop"])+" status="+text(result["status"]));
+    let calls=result["calls"];
+    require(size(calls)==2 && calls[0][0]==10 && calls[1]==[item["numbers"]["list_notes"],[hex("t1")]],
+        "forms: call trace "+dump(calls));
+    let want={"items":[[first],json(row[3],"expected value")]};
+    require(iu_equal(json(result["body"],"mock response"),want),"forms: response differs");
+    return fingerprint(result["body"]);
+}
+fn vf_measure(ctx,base,meta,row) {
+    let r={"name":row[0],"published":row[4],"read":false,"emit":false,"prepare":false,"run":false};
+    let flow=attempt vf_read(row,meta);
+    if !flow["ok"] { put(r,"reason",flow["error"]);return r; }
+    put(r,"read",true);let c=clone(base);let f=flow["value"];
+    let data=attempt vf_emit(ctx,c,f);
+    let prepared=attempt op_prepare(c,f,null,ctx["lib"],ctx);
+    put(r,"emit",data["ok"]);put(r,"prepare",prepared["ok"]);
+    if !prepared["ok"] { put(r,"prepare_reason",prepared["error"]); }
+    if !data["ok"] { put(r,"reason",data["error"]);return r; }
+    put(r,"sha256",fingerprint(data["value"]["raw"]));
+    if !prepared["ok"] { put(r,"reason",prepared["error"]);return r; }
+    require(prepared["value"]["raw"]==data["value"]["raw"] && prepared["value"]["numbers"]==data["value"]["nums"],
+        "forms: different bytes at "+row[0]);
+    let trial=attempt vf_execute(ctx,prepared["value"],row);
+    if !trial["ok"] { put(r,"reason",trial["error"]);return r; }
+    put(r,"run",true);put(r,"body_sha256",trial["value"]);return r;
+}
+fn vf_report(root) {
+    let ctx=rpr_context();let first=rpr_fixture(root)["rows"][0];
+    require(first[1]=="op_0000000a01","forms: wrong base");
+    let base=json(first[2],"Notes contract");let meta=pv_write(json(first[3],"Notes flow"))["meta"];
+    let results={};let diff=[];let counts={"read":0,"emit":0,"prepare":0,"run":0};
+    for row in vf_cases() {
+        require(!has(results,row[0]),"forms: duplicate");
+        let r=vf_measure(ctx,base,meta,row);put(results,row[0],r);
+        for k in keys(counts) { if r[k] { put(counts,k,counts[k]+1); } }
+        if !r["read"] || r["emit"]!=row[4] || r["prepare"]!=row[4] || r["run"]!=row[4] { push(diff,row[0]); }
+    }
+    require(size(results)==64,"forms: inventory");
+    return {"format":"bled.view-forms/1","forms":64,"counts":counts,"results":results,"differences":diff,
+        "approved":false,"live":false,"cli_executed":false,"python_required":false,"independently_verified":false};
+}
+fn vf_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let report=vf_report(scan_local(get(opts,"--root",".")));
+    stable_report(report,opts);if size(report["differences"])>0 { return 1; }return 0;
+}

@@ -1,0 +1,624 @@
+// A counted outer loop can use the same checked interval computation as
+// a leaf function. Match the whole verified callee, never its name. A
+// successful iteration commits its locals and exact instruction budget
+// together. A failed guard returns to the ordinary outer header.
+fn nc_leaf(im,id) {
+    let f=im["functions"][id];let argc=f["argc"];let n=f["size"];
+    require(argc>=1 && argc<=6 && (f["locals"]==argc+1 || f["locals"]==argc+2) && n>=19 && n<=30 &&
+        !has(get(im,"byte_ops",{}),f["name"]),"nested: frame");
+    let body=il_read(im,f,0,n-1);
+    require(body[0]==[0,0] && body[1]==[2,argc] && body[n-4]==[1,argc] && body[n-3]==[11,0] &&
+        body[n-2]==[0,null] && body[n-1]==[11,0],"nested: function shape");
+    let q=il_plan(im,f,2,n-5);
+    // Only the sum escapes this frame. A saved choice is the one
+    // extra local, initially null and never read after the loop.
+    if has(q,"choice_temp") {
+        require(q["choice_temp"]==argc+1 && f["locals"]==argc+2,"nested: choice local");
+    } else { require(f["locals"]==argc+1,"nested: extra local"); }
+    require(q["sum"]==argc && q["then"]!=null && (q["else"]==null || has(q,"choice")) && il_interval(q) &&
+        !has(q,"math") && !has(q,"callee") && q["then"][1]!=[1,q["index"]],"nested: unsupported reduction");
+    put(q,"argc",argc);return q;
+}
+fn nc_arguments(p,seq,right) {
+    let args=[];let i=4;
+    while i<right {
+        let entry=seq[i];i=i+1;
+        if entry[0]==7 {
+            require(size(args)>=2 && has(["+","-","*","/","%","&","|","^"],entry[1]),"nested: argument expression");
+            let b=pop(args);let a=pop(args);
+            require(size(a)+size(b)<24,"nested: expression length");
+            push(args,a+b+[entry]);
+        } else {
+            push(args,[al_operand(p,entry)]);
+            require(size(args)<=8,"nested: argument stack");
+        }
+    }
+    for arg in args {
+        let height=0;
+        for op in arg {
+            if op[0]==7 { height=height-1; }else { height=height+1; }
+            require(height>=1 && height<=4,"nested: expression height");
+        }
+        require(height==1,"nested: argument count");
+    }
+    return args;
+}
+// A single operand is already in the caller's unmodified frame (or
+// is a constant). The caller publishes writes only after the reduction.
+fn nc_pos(ref,base,args) {
+    if ref==null || ref[0]==0 { return ref; }
+    let arg=args[ref[1]];if size(arg)==1 { return arg[0]; }
+    return [1,base+ref[1]];
+}
+fn nc_slot(code,op,field,slot) {
+    append(code,unhex(op));
+    if slot<16 { append(code,pack(67+8*field,1)+pack(8*slot,1)); }
+    else { append(code,pack(131+8*field,1)+pack(8*slot,4)); }
+}
+fn nc_plan(im,f,pc,end1,call) {
+    let n=end1-pc;let k=call-pc;let seq=il_read(im,f,pc,end1);
+    require(n>=11 && n<=56 && k>4 && k+1<n-4 && seq[0][0]==1 &&
+        seq[2]==[7,"<"] && seq[3]==[13,end1+1] && seq[n-4]==seq[0] && seq[n-3]==[0,1] &&
+        seq[n-2]==[7,"+"] && seq[n-1]==[2,seq[0][1]] && seq[n]==[12,pc] &&
+        seq[k][0]==9 && seq[k+1][0]==2,"nested: outer loop");
+    let leaf=nc_leaf(im,seq[k][1]);let argc=leaf["argc"];let base=f["locals"];
+    let p={"start":pc,"end":end1,"index":seq[0][1],"slots":{},"sum": -1,"callee":seq[k][1],
+        "list": -1,"writes":[],"regs":{},"fresh":{},"branch":false,"targets":[],"body":[],
+        "reserve":argc+4,"scratch":argc,"nested":true,"cost":n+1+8};
+    al_operand(p,seq[0]);put(p,"limit",al_operand(p,seq[1]));
+    let args=nc_arguments(p,seq,k);
+    require(size(args)==argc,"nested: arity");put(p,"args",args);
+    al_target(p,seq[k+1][1]);
+    let i=k+2;
+    while i<n-4 {
+        let row=al_statement(p,seq,i,n-4);
+        require(row[2]==2 && p["list"]== -1,"nested: straight-line updates");
+        push(p["body"],row);i=row[0];
+    }
+    if seq[1][0]==1 {
+        require(seq[0]!=seq[1] && !has(p["regs"],text(seq[1][1])),"nested: mutable bound");
+    }
+    let index=leaf["index"];put(leaf,"source",index);
+    let first=nc_pos([1,index],base,args);
+    put(leaf,"index",if first[0]==0 { base+index } else { first[1] });
+    for key in ["limit","threshold","mod"] { put(leaf,key,nc_pos(leaf[key],base,args)); }
+    put(leaf,"then",[leaf["then"][0],nc_pos(leaf["then"][1],base,args)]);
+    if leaf["else"]!=null {
+        put(leaf,"else",[leaf["else"][0],nc_pos(leaf["else"][1],base,args)]);
+        // Both arms still pay their own costs. A zero second amount
+        // needs no product. For two terms, the initial sum is zero.
+        if leaf["else"][1]!=[0,0] { put(leaf,"pair_total",true); }
+    }
+    put(p,"inner",leaf);return p;
+}
+// In a one-element interval the answer is zero or the fixed addend.
+// Cache its signed remainder once only for a loop-invariant addend.
+// Longer intervals always compute the remainder of the full product.
+fn nc_invariant(p,f) {
+    if has(p["inner"],"pair_total") { return null; }
+    let term=p["inner"]["then"];let ref=term[1];let result=p["writes"][0];
+    if ref[0]==1 && (ref[1]>=f["locals"] || ref[1]==p["index"] || has(p["regs"],text(ref[1]))) { return null; }
+    for row in p["body"] {
+        let e=row[1];
+        if size(e)>=5 && e[0][0]==1 && e[1]==[1,result] && e[2][0]==0 && e[3]==[7,"%"] &&
+            e[4]==[7,"+"] && e[2][1]>1 && (e[2][1]&(e[2][1]-1))!=0 {
+            return [e[2][1],f["locals"]+p["scratch"]];
+        }
+        if row[3]==result { return null; }
+    }
+    return null;
+}
+fn nc_cache(d,p) {
+    let code=d["code"];let pair=p["single"];let term=p["inner"]["then"];
+    il_op(code,term[1],"48c7c0","498b83");
+    append(code,unhex("48c1f8024899b9")+pack(pair[0],4)+unhex("48f7f9"));
+    if term[0]=="-" { append(code,unhex("48f7da")); }
+    append(code,unhex("48c1e202"));nc_slot(code,"4989",2,pair[1]);put(d,"single",pair);
+}
+fn nc_remainder(d,k) {
+    let code=d["code"];
+    if !has(d,"single") || k!=d["single"][0] { nc_scaled(code,k);return; }
+    let general=[];let done=[];let slot=d["single"][1];
+    nc_slot(code,"4983",7,slot+1);append(code,pack(1,1));il_jump(d,"0f85",general);
+    append(code,unhex("31c04d85c9"));nc_slot(code,"490f45",0,slot);il_jump(d,"e9",done);
+    il_patch(d,general);nc_scaled(code,k);il_patch(d,done);
+}
+// R9 contains 4*x after the reduction. For a positive non-power of
+// two, cd_ratio gives the signed multiplier for x/k. Multiplying
+// 4*x instead and shifting two more places keeps the exact quotient
+// and the same negative correction. Subtract 4*k*q to obtain 4*(x%k)
+// directly, including for the smallest immediate where 4*x is INT64_MIN.
+fn nc_scaled(code,k) {
+    let ratio=cd_ratio(k);
+    require(ratio[0]>0 && k<=536870911,"nested: scaled divisor");
+    append(code,unhex("48b8")+pack(ratio[0],8)+unhex("49f7e94c89c848c1e83f48c1fa")+pack(ratio[1]+2,1));
+    append(code,unhex("4801d04869c0")+pack(-4*k,4)+unhex("4c01c8"));
+}
+// Evaluate an addition without unpacking and repacking the left
+// operand. Only pure local reads can be delayed. The right operand
+// still passes through the checked expression evaluator. The sum of
+// a tagged integer and four times the right operand overflows exactly
+// when the mathematical sum falls outside the immediate range.
+fn nc_sum(d,p,expr,slow) {
+    let n=size(expr);
+    if n<3 || expr[0][0]!=1 || expr[1][0]!=1 { return false; }
+    let i=2;
+    if expr[i][0]==0 { i=4; }
+    if i>=n || expr[i]!=[7,"+"] { return false; }
+    let j=i+1;
+    while j<n {
+        if j+1>=n || expr[j][0]!=0 || expr[j+1][0]!=7 { return false; }
+        let op=expr[j+1][1];
+        if op!="+" && op!="-" && !(op=="%" && expr[j][1]>0 && j+2==n && d["multiply_divisor"]) { return false; }
+        j=j+2;
+    }
+    let code=d["code"];let slot=expr[0][1];let key=text(slot);
+    let product=expr[1][1]==get(d,"product",-1);
+    if product && i==2 { append(code,unhex("4c89c8")); }
+    else if product && i==4 && expr[3]==[7,"%"] && expr[2][1]>1 &&
+        (expr[2][1]&(expr[2][1]-1))!=0 && d["multiply_divisor"] { nc_remainder(d,expr[2][1]); }
+    else { al_calculate(d,p,slice(expr,1,i),slow);append(code,unhex("48c1e002")); }
+    if slot==p["index"] { append(code,unhex("4c01c0")); }
+    else if slot==get(d,"carry",-1) { append(code,unhex("4c01c8")); }
+    else if has(p["regs"],key) {
+        append(code,unhex("66480f7e")+pack(193+8*p["regs"][key],1)+unhex("4801c8"));
+    } else { nc_slot(code,"4903",0,slot); }
+    il_jump(d,"0f80",slow);i=i+1;
+    while i<n {
+        let op=expr[i+1][1];let arg=expr[i][1];i=i+2;
+        if op=="%" {
+            // An unsigned comparison includes the lower bound. All
+            // negative dividends still take the exact signed path.
+            let skip=[];append(code,unhex("483d")+pack(4*arg+3,4));il_jump(d,"0f82",skip);
+            append(code,unhex("48c1f802"));
+            require(cd_emit(code,op,arg,false),"nested: remainder");
+            append(code,unhex("488d048503000000"));il_patch(d,skip);
+        } else {
+            append(code,unhex(if op=="+" { "4805" } else { "482d" })+pack(4*arg,4));
+            il_jump(d,"0f80",slow);
+        }
+    }
+    return true;
+}
+fn nc_calc(d,p,expr,slow) {
+    if nc_sum(d,p,expr,slow) { return; }
+    al_calculate(d,p,expr,slow);append(d["code"],unhex("488d048503000000"));
+}
+// R11 holds the checked caller frame. The spare slots after it are
+// outside the logical stack and hold only immediates. They can never
+// retain an owner. No call is made during a speculative iteration.
+fn nc_args(d,f,p,slow) {
+    let code=d["code"];let i=0;let bound=p["inner"]["limit"];
+    for expr in p["args"] {
+        if size(expr)>1 && bound!=[1,f["locals"]+i] {
+            nc_calc(d,p,expr,slow);
+            nc_slot(code,"4989",0,f["locals"]+i);
+        } else if i==p["inner"]["source"] && expr[0][0]==0 {
+            il_op(code,expr[0],"48c7c0","498b83");nc_slot(code,"4989",0,f["locals"]+i);
+        }
+        i=i+1;
+    }
+    if bound[0]==1 && bound[1]>=f["locals"] {
+        nc_calc(d,p,p["args"][bound[1]-f["locals"]],slow);
+        let q=p["inner"];
+        if q["mod"]==null || q["mod"]==bound || q["threshold"]==bound || q["then"][1]==bound ||
+            (q["else"]!=null && q["else"][1]==bound) {
+            nc_slot(code,"4989",0,bound[1]);
+        }
+    } else { il_op(code,bound,"48c7c0","498b83"); }
+    append(code,unhex("66490f6ee8"));
+}
+// Caller locals remain live in XMM0..3 up to the return from the
+// speculative call. Reuse them even if they are also the first index.
+fn nc_first(code,p,reg) {
+    let slot=p["inner"]["index"];let key=text(slot);
+    if has(p["regs"],key) {
+        append(code,unhex("66480f7e")+pack(192+8*p["regs"][key]+reg,1));
+    } else { nc_slot(code,"498b",reg,slot); }
+}
+// For a positive modulus and 0 <= first < end <= UINT32_MAX, both
+// prefixes and every term of each fit unsigned 32 bits. The low half
+// of IMUL agrees with the unsigned product. Test the full divisor too
+// before the first DIV, so a truncation to zero cannot occur.
+fn nc_prefix(d,retry) {
+    let code=d["code"];let p=d["caller"];
+    append(code,unhex("48c1e8024c89ca4809c248c1ea20"));il_jump(d,"0f85",retry);
+    // Build the alternatives first. Their only local edges go forward
+    // and never cross a relocation. Check every signed byte before use.
+    let formula=unhex("31d241f7f10fafc139ca0f47d101d0");
+    let both=buffer(0);append(both,formula+unhex("4989c0"));
+    nc_first(both,p,0);append(both,unhex("48c1e802")+formula);
+    let tail=bytes(both);
+    require(size(tail)<=127,"nested: long path size");
+    if get(d,"short_interval",false) {
+        // 1 < count <= modulus. Divide the end once. Subtract count
+        // from the remainder and correct the borrow by one period.
+        // Keep the partial prefix in R8 until il_matches subtracts the
+        // initial prefix and charges the original cost for each branch.
+        let few=unhex("31d241f7f189d04429c04519c039ca0f47d14521c14121c84401c839c80f47c14901d0");
+        require(size(few)+2<=127,"nested: period path size");
+        tail=unhex("4539c877")+pack(size(few)+2,1)+few+unhex("eb")+pack(size(tail),1)+tail;
+    }
+    // R8 is one on entry to this block. SETB updates the full count
+    // by writing only the low byte.
+    let one=unhex("ffc831d241f7f139ca410f92c031c0");
+    require(size(one)+2<=127 && size(tail)<=127,"nested: singleton path size");
+    append(code,unhex("4983f80175")+pack(size(one)+2,1)+one+unhex("eb")+pack(size(tail),1)+tail);
+}
+fn nc_reduce(d,p,slow) {
+    let q=p["inner"];let code=d["code"];let delta=q["then"];
+    // The call instruction is part of p.cost. Also count the leaf's
+    // initial zero assignment, final false test, load and return (8).
+    // Keep the end point in RAX through the first unsigned division.
+    // R8 holds the count and RDX is scratch for the cost.
+    if q["mod"]!=null { put(d,"caller",p); }
+    if get(d,"carry",-1)>=0 { append(code,unhex("4c89c9")); }
+    else { nc_first(code,p,1); }
+    append(code,unhex("4989c04929c8"));
+    il_jump(d,"0f80",slow);il_jump(d,"0f8e",slow);
+    append(code,unhex("49c1e8024d39d0"));il_jump(d,"0f87",slow);
+    if has(d,"single") { nc_slot(code,"4d89",0,d["single"][1]+1); }
+    let cost=q["base"]+if q["condition"]==null || q["else"]!=null { 4 } else { 0 };
+    append(code,unhex("496bd0")+pack(cost,1)+unhex("4929d2"));il_jump(d,"0f88",slow);
+    if q["condition"]!=null { il_matches(d,q,slow); }
+    if has(q,"pair_total") { il_both(d,q,slow); }
+    else {
+        il_op(code,delta[1],"48c7c0","498b83");
+        append(code,unhex("4883e0fc"));
+        if delta[0]=="-" { append(code,unhex("48f7d8"));il_jump(d,"0f80",slow); }
+        append(code,unhex("490fafc0"));il_jump(d,"0f80",slow);
+    }
+    // XMM0 is the first assignment's destination.
+    append(code,unhex("4989c14883c80366480f6ec066490f7ee8"));
+}
+// A strict outer counter increments by one. For a nonnegative start
+// and a fixed positive modulus, the next residue is either r+1 or zero.
+// Share at most two residues among all argument and update expressions.
+// Their private slots are inside the checked span and outside the frame.
+fn nc_cycles(p,base) {
+    let out={};let list=slice(p["args"],0,size(p["args"]));
+    for row in p["body"] { push(list,row[1]); }
+    for expr in list {
+        let i=2;
+        while i<size(expr) {
+            if expr[i-2]==[1,p["index"]] && expr[i-1][0]==0 && expr[i]==[7,"%"] {
+                let k=expr[i-1][1];
+                if k>1 && !has(out,text(k)) {
+                    put(out,text(k),[k,base+size(out)]);
+                    if size(out)==2 { return out; }
+                }
+            }
+            i=i+1;
+        }
+    }
+    return out;
+}
+fn nc_seed(d,slow) {
+    let code=d["code"];append(code,unhex("4d85c0"));il_jump(d,"0f88",slow);
+    for key in sorted(keys(d["cycles"])) {
+        let pair=d["cycles"][key];
+        append(code,unhex("4c89c048c1e80231d2b9")+pack(pair[0],4)+unhex("48f7f1"));
+        nc_slot(code,"4989",2,pair[1]);
+    }
+}
+fn nc_advance(d) {
+    let code=d["code"];append(code,unhex("31d2"));
+    for key in sorted(keys(d["cycles"])) {
+        let pair=d["cycles"][key];nc_slot(code,"418b",0,pair[1]);
+        append(code,unhex("ffc03d")+pack(pair[0],4)+unhex("0f44c2"));nc_slot(code,"4989",0,pair[1]);
+    }
+}
+fn nc_emit(d,f,p) {
+    let cycles=nc_cycles(p,f["locals"]+p["scratch"]);
+    let copy=cx_shallow(p);
+    if size(cycles)>0 { put(copy,"cycles",cycles);put(copy,"scratch",p["scratch"]+size(cycles)); }
+    let single=nc_invariant(copy,f);
+    if single!=null {
+        let extra=cx_shallow(copy);put(extra,"single",single);put(extra,"scratch",copy["scratch"]+2);
+        require(extra["scratch"]<=p["reserve"],"nested: scratch");
+        if nc_variant(d,f,extra,2) { return true; }
+    }
+    if size(cycles)>0 && nc_variant(d,f,copy,2) { return true; }
+    // Prefer exact reciprocals. If the code does not fit, first use
+    // shorter division in arguments, then in the carried updates.
+    if nc_variant(d,f,p,2) || nc_variant(d,f,p,1) { return true; }
+    return nc_variant(d,f,p,0);
+}
+// A nested equality test can reuse the last residue. The interval was
+// already checked to be nonempty, nonnegative and at most 3e9 elements.
+// When it spans at most one period, the distance to the last qualifying
+// element is ((end-1) % m - t) modulo m. A single borrow suffices.
+fn nc_equal(d) {
+    let code=d["code"];let p=d["caller"];
+    let first=buffer(0);nc_first(first,p,0);append(first,unhex("48c1e802"));
+    let at=bytes(first);let div=unhex("31d241f7f1");
+    let wide=unhex("31d249f7f14839d14883d000");
+    let full=wide+unhex("4989c0")+at+wide+unhex("4929c0");
+    let probe=div+unhex("39d183d000");
+    // The narrow division uses end-1. Add one to its quotient when
+    // t <= r using SBB EAX,-1 (borrow means r < t). The beginning
+    // remains exclusive for its prefix and uses the original ADC.
+    let both=unhex("39ca83d8ff4189c0")+at+probe+unhex("4129c0");
+    let few=unhex("29ca19c94421c901ca4439c24519c041f7d8");
+    let one=unhex("39ca410f94c0");
+    // Each alternative has a local forward edge. Calculate displacement
+    // from the exact encoded size of the operands, including high slots.
+    let tail=both+unhex("eb")+pack(size(full),1);
+    let single=unhex("4539c877")+pack(size(few)+2,1)+few+unhex("eb")+pack(size(tail)+size(full),1);
+    let many=single+tail;
+    let part=unhex("ffc8")+div+unhex("4183f80175")+pack(size(one)+2,1)+one+unhex("eb")+pack(size(many)+size(full),1)+many;
+    require(size(one)+2<=127 && size(few)+2<=127 && size(many)+size(full)<=127 &&
+        size(part)<=127,"nested: equality spans");
+    // Guard t in [0,m) using the full unsigned comparison. Keep the
+    // full-width division on wider endpoints rather than narrowing them.
+    let done=[];append(code,unhex("48c1f9024c39c972084531c0"));il_jump(d,"e9",done);
+    append(code,unhex("48c1e8024c89ca4809c248c1ea2075")+pack(size(part),1)+part+full);
+    il_patch(d,done);
+}
+fn nc_variant(d,f,p,mul) {
+    if p["inner"]["mod"]!=null && nc_path(d,f,p,mul,true) { return true; }
+    return nc_path(d,f,p,mul,false);
+}
+fn nc_path(d,f,p,mul,short1) {
+    let code=buffer(0);let slow=[];
+    let w={"loops":d["loops"],"code":code,"start":d["start"]+size(d["code"]),"sysv":d["sysv"]};
+    let alternate=if has(["==","!="],p["inner"]["condition"]) { "residue_equal" }else{ "short_interval" };
+    if short1 {put(w,alternate,true);}
+    il_frame(w,f,p,slow);
+    append(code,unhex("4989c8"));
+    if has(p,"cycles") { put(w,"cycles",p["cycles"]);nc_seed(w,slow); }
+    if has(p,"single") { nc_cache(w,p); }
+    let r=0;
+    for slot in p["writes"] {
+        if has(p["fresh"],text(slot)) {
+            nc_slot(code,"4983",7,slot);append(code,pack(0,1));il_jump(w,"0f85",slow);
+        } else { nc_slot(code,"66490f6e",r,slot); }
+        r=r+1;
+    }
+    // R9 is free during pure argument evaluation. When the last
+    // store supplies the next first index, retain its tagged value.
+    let first=p["inner"]["index"];let carry=size(p["body"])>0 && p["body"][-1][3]==first;
+    if carry { nc_slot(code,"4d8b",1,first);put(w,"carry",first); }
+    let head=size(code);
+    il_op(code,p["limit"],"4981f8","4d3b83");il_jump(w,"0f8d",slow);
+    append(code,unhex("4983ea")+pack(p["cost"],1));il_jump(w,"0f88",slow);
+    put(w,"multiply_divisor",mul==2);nc_args(w,f,p,slow);
+    nc_reduce(w,p,slow);put(w,"multiply_divisor",mul>0);
+    // After the reduction R9 holds the scaled result (four times
+    // the returned integer) until the first overwrite of that local.
+    put(w,"carry",-1);put(w,"product",p["writes"][0]);
+    for row in p["body"] {
+        nc_calc(w,p,row[1],slow);
+        if row[3]==w["product"] { put(w,"product",-1); }
+        let at=p["regs"][text(row[3])];
+        append(code,unhex("66480f6e")+pack(192+8*at,1));
+    }
+    if carry { append(code,unhex("4989c1")); }
+    if has(p,"cycles") { nc_advance(w); }
+    // A strict comparison with an immediate bound proves i+1 fits.
+    // Publish only complete iterations. Failure at any earlier branch
+    // leaves the ordinary loop with its original operands and budget.
+    append(code,unhex("4983c004"));nc_slot(code,"4d89",0,p["index"]);r=0;
+    for slot in p["writes"] {
+        nc_slot(code,"66490f7e",r,slot);r=r+1;
+    }
+    il_state(w,"4c8915",7);append(code,d["jmp"]);dx_fix(code,size(code)-4,head);il_patch(w,slow);
+    if size(code)>1024 { return false; }
+    append(d["code"],bytes(code));
+    put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+size(code));
+    let stats=get(d,"reductions",{});put(stats,"nested",get(stats,"nested",0)+1);
+    if short1 {put(stats,alternate,get(stats,alternate,0)+1);}
+    put(d,"reductions",stats);
+    return true;
+}
+
+// Combining the two low bits in every slot gives 3 exactly when
+// every referenced value is an immediate integer.
+fn nc_tags(d,p,n,slow) {
+    let code=d["code"];append(code,unhex("b803000000"));
+    for key in sorted(keys(p["slots"])) {
+        let slot=p["slots"][key];require(slot>=0 && slot<n,"nested: frame");
+        if slot<16 { append(code,unhex("412343")+pack(slot*8,1)); }
+        else { append(code,unhex("412383")+pack(slot*8,4)); }
+    }
+    append(code,unhex("3c03"));il_jump(d,"0f85",slow);
+}
+
+fn nc_sample(leaf,tail) {
+    let im=ti_load(dk_image("fn part(x,y,m,t,u){"+leaf+"}fn main(args){"+
+        "let a=11;let n=4;let len=19;let m=53;let t=18;let u=37;let j=0;let s=0;let v=null;"+
+        "while j<n {v=part(a,a+len,m+j%5,t+j%7,u);"+tail+"j=j+1;}return s;}"));
+    for f in im["functions"] {
+        if f["name"]=="main" {
+            let plans=al_find(im,f,il_find(im,f));
+            for key in keys(plans) {
+                if has(plans[key],"nested") { return [f,plans[key]]; }
+            }
+            return null;
+        }
+    }
+    fail("nested: missing entry");
+}
+fn nc_trial(linux) {
+    return {"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+        "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+}
+// Independent check of the local branch targets, including exits that
+// skip both divisions. The first operand load can use an XMM register,
+// a short frame offset or a long frame offset. Both copies must agree.
+fn nc_eq_positions(b) {
+    let g=find(b,unhex("48c1f9024c39c972084531c0e9"),0);
+    require(g>=0,"nested: equality target guard");
+    let width=g+17;let done=width+unpack(b,g+13,4);
+    require(done<=size(b) && slice(b,width,width+15)==unhex("48c1e8024c89ca4809c248c1ea2075"),
+        "nested: equality width");
+    let narrow=width+16;let wide=narrow+byte(b,narrow-1);
+    require(wide<done && slice(b,narrow,narrow+12)==unhex("ffc831d241f7f14183f80175"),
+        "nested: equality narrow division");
+    let one=narrow+13;let more=one+byte(b,one-1);
+    require(more==one+8 && slice(b,one,more-1)==unhex("39ca410f94c0eb") && more+byte(b,more-1)==done,
+        "nested: equality singleton");
+    require(slice(b,more,more+4)==unhex("4539c877"),"nested: equality length");
+    let both=more+5+byte(b,more+4);let n=wide-both-23;
+    require(both==more+25 && both+byte(b,both-1)==done && has([8,9,11],n) &&
+        slice(b,more+5,both-1)==unhex("29ca19c94421c901ca4439c24519c041f7d8eb"),"nested: equality period");
+    require(slice(b,both,both+8)==unhex("39ca83d8ff4189c0") &&
+        slice(b,both+8+n,wide-1)==unhex("31d241f7f139d183d0004129c0eb") &&
+        wide+byte(b,wide-1)==done,"nested: equality two prefixes");
+    let full=unhex("31d249f7f14839d14883d000");
+    require(done==wide+30+n && slice(b,wide,wide+15)==full+unhex("4989c0") &&
+        slice(b,wide+15,wide+15+n)==slice(b,both+8,both+8+n) &&
+        slice(b,done-15,done)==full+unhex("4929c0"),"nested: equality wide division");
+    return [g+8,g+13,narrow-1,one-1,more-1,more+4,both-1,wide-1];
+}
+fn nc_eq_trials(b) {
+    let positions=nc_eq_positions(b);
+    for at in positions {
+        let changed=slice(b,0,at)+pack(byte(b,at)^1,1)+slice(b,at+1,size(b));
+        let tried=attempt nc_eq_positions(changed);
+        require(!tried["ok"] && has(tried["error"],"nested: equality"),"nested: equality displacement");
+    }
+    require(nc_eq_positions(b)==positions,"nested: original branch targets");
+    return size(positions);
+}
+// Count the actual instructions of each path and the exact callee
+// frame. Two independently varying amounts cannot share a remainder.
+fn iq_calls() {
+    let tail="s=s+v;a=(a+v%13+7)%52561;";
+    let eligible=0;let generated=0;let saved=0;let dual=0;let skipped=0;let costs=0;
+    for row in [
+        ["let w=if x%m<t { u } else { 0 };s=s+w;",21,true,false],
+        ["let w=if x%m>=t { u } else { 3 };s=s-w;",21,true,true],
+        ["s=s+if x%m==t { u } else { t };",19,false,true],
+        ["s=(if x%m!=t { u } else { 9 })+s;",19,false,true],
+        ["let w=if x<=t { 0 } else { u };s=w+s;",19,true,true],
+        ["let w=if x%m>t { u } else { y };s=s+w;",21,true,true],
+        ["s=s+if x%m==t { u } else { 0 };",19,false,false],
+        ["s=s-if x!=t { u } else { 0 };",17,false,false]
+    ] {
+        let got=nc_sample("let s=0;while x<y {"+row[0]+"x=x+1;}return s;",tail);
+        require(got!=null,"choice call: missing "+row[0]);let p=got[1];let f=got[0];let q=p["inner"];
+        require(q["choice"] && q["else"]!=null && p["reserve"]>=q["argc"]+4 &&
+            has(q,"choice_temp")==row[2] && has(q,"pair_total")==row[3],"choice call: shape");
+        require(p["cost"]==48 && q["base"]+4==row[1] &&
+            q["end"]-q["start"]==row[1]+1,"choice call: steps");
+        if row[2] { require(q["choice_temp"]==q["argc"]+1,"choice call: temp");saved=saved+1; }
+        if row[3] {
+            require(nc_invariant(p,f)==null,"choice call: unproved constant");dual=dual+1;
+        } else { require(nc_invariant(p,f)!=null,"choice call: missing constant"); }
+        eligible=eligible+1;
+        for linux in [true,false] {
+            let d=nc_trial(linux);
+            require(nc_emit(d,f,p) && d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024 &&
+                d["reductions"]["nested"]==1,"choice call: generation");
+            let b=bytes(d["code"]);let cost=find(b,unhex("496bd0")+pack(row[1],1)+unhex("4929d20f88"),0);
+            let extra=find(b,unhex("4d29c20f88"),cost+1);
+            require(cost>=0 && extra>cost,"choice call: jump not charged");
+            if row[3] {
+                require(find(b,unhex("4c890424"),cost)>cost &&
+                    find(b,unhex("488b14244c29c2"),extra)>extra,"choice call: missing second count");
+            }
+            generated=generated+1;costs=costs+1;
+        }
+    }
+    for body in [
+        "let s=4;while x<y {s=s+if x<t {u}else{0};x=x+1;}return s;",
+        "let s=0;let a=null;while x<y {s=s+if x<t {u}else{0};x=x+1;}return s;",
+        "let s=0;while x<y {let w=if x<t {u}else{0};s=s+w;x=x+1;}return y;",
+        "let s=0;while x<y {t=if x<t {u}else{0};s=s+t;x=x+1;}return s;",
+        "let s=0;while x<y {s=s+if x<t {u}else{s};x=x+1;}return s;",
+        "let s=0;while x<y {s=s+if x<t {u}else{0};x=x+2;}return s;"
+    ] {
+        require(nc_sample(body,tail)==null,"choice call: unsafe");skipped=skipped+1;
+    }
+    return {"selected":eligible,"generated":generated,"saved":saved,"two":dual,"rejected":skipped,"costs":costs};
+}
+fn nc_self() {
+    let cases=[["s=s+u;",9]];
+    for cmp in ["<","<=",">",">=","==","!="] {
+        for sign in ["+","-"] {
+            push(cases,["if x"+cmp+"t {s=s"+sign+"u;}",13]);
+            push(cases,["if x%m"+cmp+"t {s=s"+sign+"u;}",15]);
+        }
+    }
+    let head="let s=0;while x<y {";let end1="x=x+1;}return s;";
+    let tail="s=s+v;a=(a+v%13+7)%52561;";
+    let selected=0;let checked=0;let emitted=0;let excluded=0;let omitted=0;
+    let cycles=0;let stable=0;let invalidated=0;let equal=0;let short1=0;let compact=0;let changed=0;let general=0;
+    for item in cases {
+        let row=nc_sample(head+item[0]+end1,tail);
+        require(row!=null,"nested: missed "+item[0]);let p=row[1];selected=selected+1;
+        // Header (4), inputs (15), call and store (2), updates (14),
+        // counter and back edge (5), plus the eight fixed leaf steps.
+        require(p["cost"]==48 && p["inner"]["base"]==item[1],"nested: instruction count");
+        checked=checked+1;
+        let base=row[0]["locals"]+p["scratch"];
+        require(nc_cycles(p,base)=={"5":[5,base],"7":[7,base+1]},"nested: cycle slots");
+        cycles=cycles+1;
+        let wider=cx_shallow(p);put(wider,"scratch",p["scratch"]+2);
+        require(nc_invariant(wider,row[0])==[13,base+2] && wider["scratch"]+2<=p["reserve"],
+            "nested: stable residue slots");
+        stable=stable+1;
+        for linux in [false,true] {
+            let d=nc_trial(linux);
+            require(nc_emit(d,row[0],p) && d["loop_count"]==1 && d["reductions"]["nested"]==1 &&
+                d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"nested: emission");
+            let q=p["inner"];let fast=get(d["reductions"],"short_interval",0);
+            if has(["==","!="],q["condition"]) {
+                require(fast==0,"nested: equality");
+                if q["mod"]==null { require(il_equal_check(d,q),"nested: plain equality"); }
+                else {
+                    require(get(d["reductions"],"residue_equal",0)==1,"nested: missing residue path");
+                    changed=changed+nc_eq_trials(bytes(d["code"]));compact=compact+1;
+                    let fallback=nc_trial(linux);
+                    require(nc_path(fallback,row[0],p,2,false) && il_equal_check(fallback,q),
+                        "nested: full precision fallback");
+                    general=general+1;
+                }
+                equal=equal+1;
+            } else if q["mod"]!=null {
+                let b=bytes(d["code"]);let a=find(b,unhex("4539c877"),0);
+                let one=find(b,unhex("4983f80175"),0);
+                require(fast==1 && a>=0 && one>=0 && byte(b,a+4)==37 &&
+                    slice(b,a+5,a+10)==unhex("31d241f7f1"),"nested: period guard");
+                let longer=a+5+byte(b,a+4);let done=longer+byte(b,longer-1);
+                require(one+6+byte(b,one+5)==a && byte(b,a-2)==235 && a+byte(b,a-1)==done &&
+                    byte(b,longer-2)==235 && slice(b,longer,longer+5)==unhex("31d241f7f1") &&
+                    slice(b,done,done+3)==unhex("4929c0"),"nested: forward edges");
+                short1=short1+1;
+            } else { require(fast==0,"nested: no divisor"); }
+            emitted=emitted+1;
+        }
+    }
+    let add="s=s+u;";let simple=head+add+end1;
+    for leaf in [
+        head+"s=s+x;"+end1,head+"s=s*u;"+end1,head+"if x%m==t {s=s+x;}"+end1,
+        head+"if x%m<t {s=s+u;}else{s=s-u;}"+end1,head+add+"print(s);"+end1,
+        head+add+add+end1,head+add+"x=x+2;}return s;","let s=1;while x<y {"+add+end1,
+        head+add+"x=x+1;}return x;"
+    ] {
+        require(nc_sample(leaf,tail)==null,"nested: invalid leaf");excluded=excluded+1;
+    }
+    for extra in ["n=n+1;","j=j+1;","if v>0 {return v;}","s=part(j,n,m,t,u);","print(v);",
+        "s=s+v;m=m+1;t=t+1;u=u+1;","s=s+v[0];"] {
+        require(nc_sample(simple,extra)==null,"nested: invalid caller");excluded=excluded+1;
+    }
+    for extra in ["u=u+1;a=a+v%13;","v=v+1;a=a+v%13;","a=a+v%16;","a=a+v%1;","a=a+v%t;"] {
+        let row=nc_sample(simple,extra);
+        require(row!=null && nc_invariant(row[1],row[0])==null,"nested: invalid reuse");
+        invalidated=invalidated+1;
+    }
+    let more=nc_sample(simple,"s=s+j%5;a=a+j%11;");
+    require(more!=null && nc_cycles(more[1],16)=={"5":[5,16],"7":[7,17]},"nested: cycle cutoff");
+    let wide=nc_sample(simple,"s=s/t/m/len/n/a/u/t/m/len/n/a/u/t/m;");
+    require(wide!=null,"nested: long candidate");
+    for linux in [false,true] {
+        let d=nc_trial(linux);
+        require(!nc_emit(d,wide[0],wide[1]) && !has(d,"reductions") && d["loop_count"]==0 &&
+            d["loop_bytes"]==0 && size(d["code"])==0,"nested: oversized loop");
+        omitted=omitted+1;
+    }
+    return {"selected":selected,"cost":checked,"emitted":emitted,"excluded":excluded,"omitted":omitted,
+        "cycles":cycles,"invariants":stable,"invalidated":invalidated,"limited":1,"equal":equal,"short":short1,
+        "compact":compact,"moves_refused":changed,"wide":general};
+}

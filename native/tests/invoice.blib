@@ -1,0 +1,21 @@
+// Example: subtotal, tax and total in whole units. All numbers wrap at 32 bits.
+library 18
+export invoice 3 3
+
+fn invoice(price, quantity, rate) -> 3
+    vars subtotal tax
+    subtotal = price * quantity;
+    tax = (subtotal * rate) / 100;
+    return subtotal, tax, subtotal + tax;
+end
+
+fn triangular(limit) -> 1
+    vars n total
+    n = 0;
+    total = 0;
+    while n < limit {
+        n = n + 1;
+        total = total + n;
+    }
+    return total;
+end

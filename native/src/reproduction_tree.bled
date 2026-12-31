@@ -1,0 +1,89 @@
+// Public source fixtures, adapted from Bled repro/layer1.py at 08be9c29.
+// This checks the structure and one operand. It does not use execution to
+// infer what should have been parsed.
+fn lx_children(node,tag) {
+    let out=[];
+    if kind(node[2])=="list" {
+        for item in node[2] { if item[0]==tag { push(out,item); } }
+    }
+    return out;
+}
+fn lx_attributes(node,name) {
+    let out=[];
+    for attr in lx_children(node,"attribute") { if attr[1]==name { push(out,attr[2]); } }
+    return out;
+}
+fn lx_ladder(tree,contact) {
+    let ns="{http://www.plcopen.org/xml/tc6_0201}";
+    if tree[0]!=ns+"LD" { return false; }
+    let wiring=[];
+    for part in tree[2] {
+        if part[0]==ns+"leftPowerRail" {
+            let pins=lx_children(part,ns+"connectionPointOut");
+            if size(pins)!=1 || lx_attributes(pins[0],"formalParameter")!=["OUT"] { return false; }
+        }
+        let names=[];let refs=[];
+        for variable in lx_children(part,ns+"variable") {
+            for token in lx_children(variable,"text") { push(names,token[2]); }
+        }
+        for point in lx_children(part,ns+"connectionPointIn") {
+            for connection in lx_children(point,ns+"connection") { refs=refs+lx_attributes(connection,"refLocalId"); }
+        }
+        push(wiring,[part[0],lx_attributes(part,"localId"),names,refs]);
+    }
+    return wiring==[[ns+"leftPowerRail",["1"],[],[]],[ns+"contact",["2"],[contact],["1"]],[ns+"coil",["3"],["Motor"],["2"]]];
+}
+fn lx_scope(node,scope,expected,depth) {
+    require(depth<=80,"profiles: tree depth limit");
+    if split(node[0],"}")[-1]==scope {
+        let leaves=[];obs_tokens(node,leaves);
+        let next=0;
+        for token in leaves {
+            if token==expected[next] {
+                next=next+1;
+                if next==size(expected) { return true; }
+            }
+        }
+    }
+    if kind(node[2])=="list" {
+        for child in node[2] { if lx_scope(child,scope,expected,depth+1) { return true; } }
+    }
+    return false;
+}
+fn lx_observes(row,unit,v) {
+    let tree=unit["tree"];let id=row["id"];
+    if id=="ladder" { return lx_ladder(tree,v); }
+    if id=="python" {
+        return tree["main"]["steps"]==[{"op":"in","field":"amount","to":"amount"},
+            {"op":"set","to":"free","v":["cmp",">=",["l","amount"],["c",number(v)]]}];
+    }
+    let expected=[];
+    for t in row["tokens"] { push(expected,if t=="~" { v } else { t }); }
+    require(size(expected)>0,"profiles: missing operands");
+    return lx_scope(tree,row["scope"],expected,0);
+}
+fn lx_diff(a,b,out,path,depth) {
+    if size(out)>=2 { return; }
+    require(depth<=88,"profiles: excessive depth");
+    let k=kind(a);
+    if k==kind(b) {
+        if k=="map" && sorted(keys(a))==sorted(keys(b)) {
+            for key in keys(a) { lx_diff(a[key],b[key],out,path+"."+key,depth+1); }
+            return;
+        }
+        if k=="list" && size(a)==size(b) {
+            let i=0;while i<size(a) {
+                lx_diff(a[i],b[i],out,path+"["+text(i)+"]",depth+1);i=i+1;
+            }
+            return;
+        }
+        if a==b { return; }
+    }
+    if has(["map","list"],k) || has(["map","list"],kind(b)) { push(out,[path,null,null]); }
+    else { push(out,[path,text(a),text(b)]); }
+}
+fn lx_one(old,new,row) {
+    let out=[];lx_diff(old,new,out,"$",0);
+    if size(out)==1 && out[0][1]==row["old"] && out[0][2]==row["changed"] { return out[0][0]; }
+    return null;
+}

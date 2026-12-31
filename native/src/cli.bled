@@ -1,0 +1,279 @@
+// Option arity and multiplicity adapted from Blood std/cli/spec.blood
+// lines 134–148, at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly, MIT, see licenses/Blood-MIT.txt.
+// This subset uses exact long names, no environment lookups or negations.
+fn cli_value(k) { return k!="flag" && k!="toggle"; }
+fn cli_once(k) { return k=="one" || k=="maybe"; }
+fn cli_required(k) { return k=="one"; }
+fn cli_options(tokens,spec) {
+    let out={};let i=0;
+    while i<size(tokens) {
+        let k=tokens[i];i=i+1;
+        if !has(spec,k) { fail("unknown option "+k+spelling_hint(k,keys(spec))); }
+        let form=spec[k];
+        require(has(["flag","one","maybe","many"],form),"unknown option form");
+        if cli_once(form) || form=="flag" { require(!has(out,k),"duplicate option "+k); }
+        if !cli_value(form) { put(out,k,true);continue; }
+        require(i<size(tokens) && tokens[i]!="" && !front(tokens[i],"--"),"missing value for "+k);
+        if form=="many" {
+            if !has(out,k) { put(out,k,[]); }
+            push(out[k],tokens[i]);
+        } else { put(out,k,tokens[i]); }
+        i=i+1;
+    }
+    for k in keys(spec) { if cli_required(spec[k]) { require(has(out,k),"missing option "+k); } }
+    return out;
+}
+fn cli_language(opts) {
+    let lang=get(opts,"--lang","en");
+    require(has(["ja","en"],lang),"expected --lang en or --lang ja");return lang;
+}
+fn cli_say(lang,en,ja) { if lang=="ja" { return ja; }return en; }
+fn cli_help_ja() {
+    return [
+        "Bled 専用コンパイラ 0.1.0   BLEX 3   研究版",
+        "  bledc demo --no-db --example notes        見本を動かす",
+        "  bledc new shop.bled --run                 サービスを作成して試す",
+        "  bledc doctor --lang ja                    動作を検査する",
+        "  bledc new fee.bled --tool --run           試験付きツールを作る",
+        "  bledc new 新規フォルダー --tool-project [--shipping [--rates ファイル.blx4]]   ソースと試験を分けて作成",
+        "  bledc test フォルダー --tool [--out 新規.json | --compare 結果.json]",
+        "  bledc build フォルダー --tool --out 新規フォルダー | --compare 配布先",
+        "  bledc help list --lang ja                 命令の一覧を表示",
+        "  bledc help compile --lang ja              指定した命令の詳細と実行例",
+        "  bledc help previous [旧命令] --lang ja     旧版の実行例と移行先を確認",
+        "  bledc help --json --lang ja               すべての命令をJSONで取得",
+        "",
+        "  doctor --native win64|linux64 [--root 配布先] --lang ja   単体の実行ファイルを再生成して照合",
+        "  doctor [--root 配布先] --lang ja               実行機能と配布物を確認",
+        "  demo --no-db [--example notes|tickets] [--work NEW [--clean] | --compare DIR] --lang ja   公開見本を模擬実行",
+        "  explain 規則番号 --lang ja                    規則と修正案を表示",
+        "  explain paths 入力 操作.blex --lang ja         照合結果と不一致の箇所を表示",
+        "  explain seal 番号 --lang ja                   従来の署名検査のエラー番号を説明",
+        "  契約・流れは .bled または .json で渡せます。単体からの分割は source split を使います。",
+        "  convert sample --out 新規 | --compare 既存",
+        "  convert cobol 入力.cob --out 計画.json | --compare 計画.json",
+        "  convert emit 計画.json --out 出力.cob | --compare 出力.cob",
+        "  convert run 計画.json --inputs 入力.txt [--against 期待.txt] [--out 報告.json | --compare 報告.json]",
+        "  convert build 計画.json --inputs 入力.txt --against 期待.txt [--source 元.cob] [--variant 変更.json] --out 新規 | --compare 既存",
+        "  convert compare 配布物 Windows記録 Linux記録 ブラウザー.json",
+        "  convert native win64|linux64 配布物 --verify 実行記録",
+        "  contract check 契約.json [--against 以前の契約.json | --lang en|ja] | flow check 契約.json 流れ.json   操作単位の検査",
+        "  flow review 契約.json 流れ.json [--lang en|ja]    移行に必要な確認事項を一覧にする",
+        "  emit 契約.json 流れ.json | emit --all 入力 [--out 新規 | --compare 照合先]",
+        "  conform 契約.json 流れ.json 操作.blex --names 名前.json --exprno 番号.json [--verbose]",
+        "  chain build フォルダー [--emitted 操作] [--figures 図] [--lib ライブラリ] --out 新規 | --compare 照合先",
+        "      [--since 以前の一式] [--verbose]   全件を再検査し、変更項目を表示",
+        "  build 入力 --out 新規 | --compare 照合先 | --against 旧版のデータ   未署名の一式を出力・照合",
+        "  test 入力 --cases 試験.json [--cases 追加.json] [--min-success 件数] [--min-other 件数] [--min-4xx 件数]",
+        "  operation check 単体.bled | extract 入力 ID --out 単体.bled",
+        "  operation prepare 契約.json 流れ.json [--exprno 番号.json] --out 単体.bled",
+        "  operation add|replace 入力 単体.bled --out 新しいサービス.bled または新しいフォルダー",
+        "  operation fold 操作.bled [--out 新規.bled | --compare 照合先.bled]  小数定数の加算を確認・置換",
+        "  operation inspect 操作.bled [--strict] [--out 新規.json | --compare 照合先.json]",
+        "  operation example 入力 helpers|methods|integer|float-add --out 新規.bled | --compare 照合先.bled",
+        "  operation recent 入力 [--limit 件数] [--run] --out 新規 | --compare 照合先",
+        "  operation recent 入門フォルダー --draft --out 新規 | --compare 照合先",
+        "  new shop.bled [--resource items] [--run]       1ファイルのサービスを作成",
+        "  new shop [--run]                              新規または空の場所に JSON プロジェクトを作成",
+        "  inspect native 実行ファイル [--out 新規.json | --compare 比較.json]",
+        "  compile win64|linux64 tool ソース... | mock 入力 [--values 値ソース] --out 新規フォルダー | --compare 既存フォルダー",
+        "  package native 対象OS キット | executable 対象OS tool ソース... | mock 入力",
+        "  package core 対象OS キット | binary 対象OS tool ソース.bled ... | mock 入力 [--kit キット]",
+        "  package service プロジェクト | source ソース一式 | compiler 対象OS 配布フォルダー",
+        "  package app 対象OS tool ソース.bled ... | mock 入力 [--kit 配布フォルダー]",
+        "       --list | --out 新規.zip | --compare 既存.zip    対象OS は win64 または linux64",
+        "  package check 入力.zip    展開せずに配布形式を検査",
+        "  source wrap tool|unit|service|contract|flow|numbers 入力.bled [--columns 幅] --out 新規.bled | --compare 照合先.bled",
+        "  source split 単体.bled --out 新規フォルダー | source join フォルダー --out 新規.bled",
+        "  source contract|flow|numbers 入力 --out 新規.bled|新規.json   --compare で照合",
+        "  source export フォルダー --out 新規.bled         サービスの定義をまとめる",
+        "  source import 入力.bled --out 新規フォルダー     JSON に戻す",
+        "  eval ソース.bled ... [--files 仮想.json] [--out 新規.json] [--fuel 上限] [-- 引数 ...]",
+        "  graph --indexed 依存.json --closure 番号 | --closures 一覧.json [--out 新規.json | --compare 既存.json]",
+        "  graph --indexed 依存.json --causes ビット和 [--from 番号] [--out 新規.json]",
+        "  standalone seed ソース一式 --out 新規フォルダー | --compare 照合先",
+        "  standalone tool ソース.bled ... | tool --source-dir 入力 | mock 入力 --out 新規フォルダー",
+        "  standalone source --source-dir 入力 [--data-dir 資源] --out 新規.c | --compare 照合先",
+        "  direct core win64|linux64 tool ソース.bled ... | mock 入力 [--kit キット] --out 新規フォルダー | --compare 照合先",
+        "  direct obj win64|linux64 tool ソース.bled ... | tool --source-dir 入力 | mock 入力 --out 新規フォルダー",
+        "  direct [win64|linux64] tool ソース.bled ... | tool --source-dir フォルダー | mock 入力",
+        "      [--runtime フォルダー] --out 新規フォルダー | --compare 照合先    省略時は Windows x64",
+        "  native tool ソース.bled ... | tool --source-dir フォルダー | mock 入力",
+        "      --out 新規フォルダー | --compare 照合先          C++20とBTO1を同時に生成・検査",
+        "  lint tool ソース... | --source-dir フォルダー [--entry 関数 ...] [--strict] [--out 新規.json | --compare 結果.json]",
+        "  bto check 入力.bto [--out 新規.json]             ツールの命令・分岐・依存を検査",
+        "  bto show 入力.bto 関数名 | link 入力.bto --out 新規.bto",
+        "  bto test ソース... | --source-dir フォルダー [--only test_名前] [--list] [--files 仮想.json] [--fuel 上限] [--out 新規.json | --compare 結果.json]",
+        "  bto eval 入力.bto [--files 仮想.json] [--out 新規.json] [--fuel 上限] [-- 引数 ...]",
+        "  conform plan 入力 操作名 [--out 新規.json]        変更試験の項目を数える",
+        "  conform binding|source|binary 入力 操作名        変更前後の判定を試す",
+        "      [--from 先頭番号] [--limit 件数] [--trace] [--out 新規.json]",
+        "  dev repro export | plan | binding|source|rewrite 操作 | merge 方式 入力 [--quick]",
+        "  dev catalog | bootstrap win64|linux64 [--root 入力] --out 新規 | --compare 照合先",
+        "  dev parity [--root 入力] --export 新規 | --reference 参照先 [--out 結果.json | --compare 記録.json]",
+        "  dev runner win64|linux64 --out 新規 | --compare 照合先    開発用ランナーを作る",
+        "  dev prepare | build win64|linux64 [--driver] | release [--driver] [--root 入力] --out 新規 | --compare 照合先",
+        "  dev test [--only 名前] [--root 入力] [--out 結果.json | --compare 記録.json] | --list",
+        "  dev trial 入力 --cases 試験.json [--config 設定.json]   模擬応答・経路・実行を照合",
+        "  devdb check 入力 --db 模擬.json                  操作別に模擬応答の形式を照合",
+        "  devdb replay 入力 --cases 試験.json               メモリ上での変換前後を比較",
+        "      [--out 新規.json | --compare 比較元.json]",
+        "  manifest export 入力 --out 新規.json              経路と許可する式の表を生成",
+        "  manifest verify 入力 表.json [--candidate 生成先]   再生成して照合",
+        "      [--ticket 券の見出し名] [--idem 冪等鍵の見出し名]",
+        "  guard security --out 新規 | --compare 既存      合成例の権限・承認・値を検査",
+        "  guard examples --out 新規 | --compare 既存      文書と操作案の見本を作成",
+        "  guard simulate 条件 提案.json ...               承認範囲を模擬。外部操作なし",
+        "  guard pg-fixture --out 新規                   一時PostgreSQL専用の試験器を生成",
+        "  guard pg-trial --out 新規                     モデル提案を試す一時PostgreSQL専用試験器",
+        "  guard pg-replay-inputs 証跡.zip --out 新規    固定した96組の入力を準備",
+        "  guard pg-replay-check 証跡.zip ログ --out 新規.json   状態、権限、監査を再照合",
+        "  guard pg-review 試験定義|--index 試験器|--regenerate 記録 --out 新規.json   24項目の記録を照合",
+        "  guard trial win64|linux64 --out 新規            任意の提案を実SQLiteで試す専用実行器",
+        "  guard trial-check 条件 記録 フォルダ 提案.json ...   試験の記録と入力を再照合",
+        "  guard model-input 資料 応答 --out 新規.json     承認から独立した提案を生成",
+        "  guard model-check 条件 事例 出力 形式 記録       1試行の応答と実行結果を比較",
+        "  guard evidence-build 証跡フォルダー --out 新規.zip | --compare 既存.zip",
+        "  guard evidence-check 証跡.zip [--out 新規.json | --compare 既存.json]   DB・モデルの全記録を照合",
+        "  guard model-pack 計画 入力 応答 記録 --out 新規.json   実行ファイルを含めずに保存",
+        "  guard model-proof 証跡.json --out 新規.json | --compare 既存.json   記録を再検査",
+        "  guard model-audit 計画 入力 応答 記録 [--rebuild] --out 新規.json   4条件・両OSを照合",
+        "  guard sqlite-test win64|linux64 --out 新規       隔離試験の実行器だけを生成",
+        "  guard plan 入力 --out 新規.json                  契約から DB の検査条件を生成",
+        "  guard verify 入力 計画.json | mutants 入力        計画を照合、または変更を検出",
+        "  guard catalog 入力 --out 新規.json              式の本文を含む照合用の表を作成",
+        "  guard drift 入力 保管した表.json                 列や式・関数の差を一覧で表示",
+        "  guard gen-checks 入力 --out 新規.sql            確認用の SQL を生成。実行はしません",
+        "  guard verify-sql 入力 ファイル.sql               SQL を再生成して照合",
+        "  measure split ID一覧.json --seed 種 --out 新規.json   試験用のIDを層別に振り分け",
+        "  measure memory 観測値.json|--now [--flag 印] [--warn-gb 閾値]   メモリの余裕を判定",
+        "  measure ports 計画.json [--out 新規.json]         指定した利用状況から割り当てを計算",
+        "  measure init 新規 [--dir 親フォルダー] [--bled] [--example] [--lang ja]   試験ひな型を作成",
+        "  measure run フォルダー | mutants フォルダー [--bled [--expect 指紋]]   検出能力を確認",
+        "  measure freeze フォルダー [--check]             ファイルの一覧・内容を記録または比較",
+        "  measure examples notes tickets   見本の契約、応答と役割の一致を確認",
+        "  measure figures  図の生成、確認者と手書きの注記の保持、重複の拒否を検査",
+        "  measure recordings tests               外部実行の公開記録7種を照合",
+        "  measure variants tests --out FILE   追加71例を2通りずつ生成",
+        "  measure table tests --lang ja --out 新規.md | --check 文書.md     全変換方向の表を生成・再読",
+        "  measure receipts --sas-log ログ 列情報 値   公開した観測データの形式を検査",
+        "  measure receipts tests 追加記録.json     控除額の記録を調べ、条件付きで集計",
+        "  measure directions tests [--all] [--from ID] [--to ID]   出力と過去の実行記録を照合",
+        "  measure translations tests --out FILE   全入力と出力先を照合",
+        "  measure support FILE --to 出力先         保存した変換結果の検索",
+        "  measure vectors tests --out NEW_DIR   公開記録から試験データを再生成",
+        "  measure languages tests [--case 名前]   公開82種の構文・値・入力の変更を照合",
+        "  measure parts notes tickets    20操作を60個のBledソースに分けて再生成し、型・経路・バイナリを照合",
+        "  measure rules notes tickets    全132規則を通常経路・個別検査・移行診断に分けて確認",
+        "  measure review notes tickets   公開例20件と変更67件で移行の診断を確認",
+        "  measure faults プロジェクト 変更.json [--from 開始] [--limit 件数]   変更を1件ずつ検査",
+        "  measure compare 申告.json 別の実行.json          判定の差を確認",
+        "  scan 対象 [--words 定義.json] --lang ja        公開前に注意が必要な箇所を検出",
+        "  http encode 要求.json --out 新規.http | --compare 既存.http",
+        "  http run プロジェクト --request 入力.http [--db 模擬DB.json] [--out 新規.http|--compare 既存.http]",
+        "  http replay プロジェクト --cases 入力.json [--chunk 数] | events プロジェクト --events 入力.json [--rate 設定.json]",
+        "  http rate 計画.json [--out 新規.json | --compare 既存.json]    送信せずに時間と回数で試験",
+        "  seal check-build プロジェクト 未署名フォルダー [--lang en|ja]   再生成して照合",
+        "  seal inspect ファイル | signature 公開鍵 本文 署名   形式の確認または公開署名の照合",
+        "  seal payload プロジェクト --version N --floor N --out 新規.bsl1   未署名の内容だけを生成",
+        "  seal compare プロジェクト ファイル --version N --floor N [--minimum N]",
+        "  runtime profile --abi N [--config 設定.json] [--out 新規.json | --compare 比較.json]   Linux 制限の計画",
+        "  guard names 入力 [--config 名前.json] [--out 新規.json | --compare 比較.json]    DB 名と役の照合",
+        "  seal review 入力 記録 --public 公開鍵 --minimum N [--build 一式]   公開記録と再生成結果を照合",
+        "  runtime rebuild win64|linux64 ライブラリ 値処理フォルダー --out 新規ファイル | --compare 照合先",
+        "  runtime archive win64|linux64 ライブラリ --out 新規ファイル | --compare 照合先",
+        "  runtime values-object win64|linux64 ソースフォルダー --out 新規フォルダー | --compare 照合先",
+        "  runtime values ソースフォルダー --out 新規.inc | --compare 比較.inc   値の処理をC17へ変換",
+        "  runtime table [--out 新規.bin | --compare 比較.bin]       命令表を出力・照合",
+        "  runtime inspect ファイル.blex | check 入力 [--build 一式] [--out 新規.json | --compare 比較.json]",
+        "  runtime plan プロジェクト | log ログ [--strict] | events 事象.json     起動計画と起動終了の記録をオフラインで調査",
+        "  program wasm32 定義.blib 関数 [--example A,B] [--labels X,Y] --out 新規フォルダー   単独で開けるHTMLを生成",
+        "  program win64|linux64 定義.blib 関数 --out 新規フォルダー   整数計算用のコンソール実行ファイルを生成",
+        "  object win64|linux64|wasm32 定義.blib 関数 --out 新規フォルダー   計算関数を直接生成",
+        "  text locate ファイル --byte 位置 | --line 行 --column 列 | --row 行 --utf16 位置",
+        "  text csv | csv-write 入力 [--tsv] [--header] --out 新規ファイル | --compare 照合先",
+        "  text excerpt ファイル 位置 [--radius 文字数] [--ascii | --json]",
+        "  text review ファイル [--strict] [--out 新規.json | --compare 照合先.json]",
+        "  text inspect ファイル... | check ファイル... | normalize ファイル --out 新規ファイル | --compare ファイル",
+        "  names check 対象 名前... | plan 仕様.json [--out 新規.json]   予約語・重複を点検し改名案を作成",
+        "  names project 対象 プロジェクト | tool 対象 フォルダー   ソースから名前を抽出",
+        "  pattern check 試験.json                       パターンの一致を試験",
+        "  check 入力                                    契約、流れ、図とバイナリを検査",
+        "  compile 入力 --out 新規フォルダー                未署名の候補を出力",
+        "  compile 入力 --mock 新規.bto|新規.bled           単独の模擬プログラムを作成",
+        "  compare 入力 --mock ファイル.bto|ファイル.bled     再生成して全バイトを照合",
+        "  compare 入力 候補フォルダー                      全ファイルを再生成して比較",
+        "  decompile to-bled 流れ [-o 新規.bled] | to-flow 流れ.bled [-o 新規.json]",
+        "  decompile to-python 流れ.json [-o 編集.txt] | to-flow 編集.txt --like 流れ.json [-o 新規.json]",
+        "  decompile run 編集 --contract 契約 [--exprno 番号] [--req 要求] [--db 模擬]   読み直してBLEXで模擬実行",
+        "  view extract 入力 操作ID --out 新規.bled|新規.txt         処理を編集用に取り出す",
+        "  view run 入力 操作ID 編集テキスト                再検査して模擬実行",
+        "  view apply 入力 操作ID 編集テキスト --out 新規.bled 反映したサービスを保存",
+        "  ir show 入力 操作ID | export 入力 --out 新規.json  権限・監査を展開して表示",
+        "  ir verify 入力 記録.json                        中間表現を再生成して照合",
+        "  paths 入力 [操作.blex]                         記号的な経路を比較",
+        "  figures check --figures 図の場所 契約.json ...   指定した契約と全体図を照合",
+        "  run 入力 [--input JSONまたはファイル] [--db 模擬.json] [--calls]  模擬実行",
+        "  run 操作.mouth.blex --project ソース --input 要求.json [--lib 共有.blex]",
+        "  replay 入力 --cases 例.json                    複数の要求を再現",
+        "  figures check 入力                            図を検査",
+        "  graph 入力 | impact 変更前 変更後 [--contracts]     依存関係と契約への影響を確認",
+        "  lower 言語 入力 --out 新規.bled|新規.bto         Bled ソースか実行用の像を生成",
+        "  ingest syntax tests 言語 ソース --out 新規.json  追加例の旧版向け構文木を組み立てる",
+        "  ingest read 言語 ソース -o 構文.json | verify 言語 ソース 構文.json",
+        "  ingest check 構文.json | export 構文.json --to 出力言語 -o 新規ファイル",
+        "  ingest observe 言語 ソース 入力.json            1件の観測を実施",
+        "  translate 言語 入力 --targets                   この入力から生成できる言語を表示",
+        "  translate 言語 入力 --to 言語 --out 新規ファイル   変換して保存",
+        "  new 新規出力 --example notes|tickets [--run]    見本から複製",
+        "  sample generate tickets [--world ファイル | --root 配布先] --out 新規フォルダー | --compare 既存フォルダー",
+        "  sample list | cases 名前 | run 名前 [--case 番号]  見本の一覧・個別の試験",
+        "  wasm files build 目録.json --out 新規.bin       読取り用ファイルをメモリ上で構成",
+        "  wasm files check 入力.bin | compare 目録.json 入力.bin",
+        "  wasm ports list | audit 入力.wasm | shim 入力.wasm    入出力関数の宣言を照合",
+        "  wasm policy 条件.json | selftest              外部機能の利用条件と整数演算の試験",
+        "  wasm test-ops [--only i32.命令] [--out 新規.json | --compare 照合先.json | --cases 新規.json]",
+        "  wasm test-ops --module 新規.wasm   整数演算の試験用モジュールを作る",
+        "  wasm bindings 入力 [--prefix 接頭辞] --out 新規.bled   呼び出せる関数を作る",
+        "  wasm extract 入力.wasm [--out 新規.blx4 | --compare 照合先.blx4] 純粋な整数処理を取り出す",
+        "  wasm compile 入力 関数 --out 新規.bled|新規.bto   単独で動作するBledに変換",
+        "  wasm to-bled 入力 関数 --out 新規.bled    比較・減算・選択をBled関数に変換",
+        "  wasm lift 入力 関数 --out 新規.blib           外部操作を含まない整数処理を変換",
+        "  wasm run 入力 関数 [数値 ...]                  BLEX で実行",
+        "  lib table 定義.blib 関数 --bits 8,8 --out 新規.bin   入力ごとの結果表を生成",
+        "  lib run 定義.blib 関数 [数値 ...]                共有手続きを単独で実行",
+        "  lib abi | listing [定義.blib] --out 新規.json   共有手続きの定数と全命令を表示",
+        "  lib plan | ingest list | selftest | licenses  定義一覧、自己試験、権利表示",
+        "  selftest examples|expressions|receipts [--root 配布先] [--out 新規.json | --compare 照合先.json]",
+        "  selftest shapes 入力 [--operation 操作ID] [--out 新規.json | --compare 照合先.json]",
+        "  selftest changes 入力 操作ID [--from 開始] [--limit 件数] [--out 新規.json | --compare 照合先.json]",
+        "全オプションは help を参照。実 DB、ネットワーク接続、署名、承認は行いません。"
+    ];
+}
+fn cli_rule_rows(code,lang) {
+    let rules=json(asset("rules"),"rule catalogue");let rows=[];
+    for k in sorted(keys(rules)) {
+        if code=="list" || lower(code)==lower(k) {
+            let entry=rules[k][lang];
+            push(rows,{"code":k,"what":entry[0],"fix":entry[1],"source":rules[k]["source"]});
+        }
+    }
+    require(size(rows)>0,cli_say(lang,"unknown rule ","未知の規則 ")+code+spelling_hint(code,keys(rules)));
+    return rows;
+}
+fn cli_explain(args) {
+    if size(args)>1 && has(["paths","seal"],args[1]) { return ex_command(args); }
+    require(size(args)>=2,"explain CODE | list [--lang ja|en] [--json]");
+    let opts=cli_options(slice(args,2,size(args)),{"--lang":"maybe","--json":"flag"});
+    let lang=cli_language(opts);let as_json=has(opts,"--json");
+    let code=args[1];let rows=cli_rule_rows(code,lang);
+    if as_json {
+        if code=="list" { print(dump(rows)); }else { print(dump(rows[0])); }return 0;
+    }
+    for row in rows {
+        print(row["code"]+"  "+row["what"]);
+        if code!="list" { print(cli_say(lang,"Fix  ","直し方　")+row["fix"]); }
+    }
+    return 0;
+}

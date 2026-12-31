@@ -1,0 +1,159 @@
+// Bled tool compiler for Windows and Linux x86-64. Constants and frame values live in
+// the Bled value library. Control flow, direct calls and error edges are
+// resolved here, while the verified intermediate code is still in memory.
+// Win64 register and argument setup follows Bled runtime/winos.py.
+fn dx_fix(code,pos,dest) {
+    let rel=dest-pos-4;
+    require(pos>=0 && pos+4<=size(code) && rel>=-2147483648 && rel<2147483648,"direct: branch span");
+    copybytes(code,pos,pack(rel,4),0,4);
+}
+fn dx_import(d,name) {
+    let code=d["code"];let end=d["start"]+size(code)+6;
+    let mode=if name=="startup" && has(d,"core") { unhex("ff15") } else { d["import"] };
+    append(code,mode+pack(d["iat"][name]-end,4));
+}
+fn dx_call(d,id) {
+    let code=d["code"];push(d["targets"],[size(code)+1,id]);append(code,d["call"]);
+}
+fn dx_bad(d,sites) {
+    let code=d["code"];push(sites,size(code)+4);append(code,d["failed"]);
+}
+fn dx_finish(d,begin) {
+    let code=d["code"];let start=d["start"];
+    require(size(code)>begin+4 && size(code)<=25165824,"direct: machine code limit");
+    if d["sysv"] { return null; }
+    append(d["pdata"],xp_pair(begin+start,size(code)+start)+fits(d["unwind"],4));
+}
+fn dx_entry(d,im,addr,len) {
+    let code=d["code"];append(code,d["prologue"]);
+    append(code,unhex("488d0d")+pack(addr-d["start"]-size(code)-7,4));
+    append(code,unhex("ba")+pack(len,4)+unhex("41b8")+pack(size(im["pool"]),4)+unhex("41b901000000"));
+    du_start(d,size(im["pool"]));
+    // Skip main if initialization failed. End owns status reporting.
+    append(code,unhex("85c07805"));dx_call(d,im["entry"]);
+    du_stop(d);append(code,d["epilogue"]);dx_finish(d,0);
+}
+fn dx_function(d,im,f) {
+    let code=d["code"];let begin=size(code);let start=[];let bad=[];let local=[];
+    push(d["begin"],begin);append(code,d["prologue"]);
+    append(code,d["arg1"]+pack(f["symbol"],4)+d["arg2"]+pack(f["argc"],4)+d["arg3"]+pack(f["locals"],4));
+    dx_import(d,"Enter");
+    let missed=size(code)+4;append(code,d["failed"]);
+    fp_entry(d,f);
+    let plans={};if has(d,"loops") && d["loop_count"]<512 && d["loop_bytes"]<=522240 && f["size"]>=9 { plans=al_find(im,f,il_find(im,f)); }
+    let points=null;if has(d["iat"],".checked-pair") && f["size"]>=3 { points=vp_targets(f); }
+    let spans={};
+    if points!=null && has(d,"loops") && f["size"]>=9 && d["loop_bytes"]<=522240 &&
+        get(get(d,"reductions",{}),"straight",0)<64 {
+        spans=sx_find(im,f,points,plans);
+    }
+    let body=f["code"];let i=0;let modes=d["modes"];let fields=d["fields"];let entry_guards={};
+    while i<f["size"] {
+        let at=5*i;let op=byte(body,at);let n=unpack(body,at+1,4);
+        // An ordinary back edge skips speculative reductions. A sequence
+        // writer may retry after the ordinary primitive grew its buffer.
+        let retry= -1;
+        if op==1 && size(plans)>0 && d["loop_count"]<512 && d["loop_bytes"]<=522240 && has(plans,text(i)) {
+            let plan=plans[text(i)];let guard=size(code);
+            if has(plan,"histogram") {
+                if has(d["iat"],".checked-histogram") { mc_emit(d,plan); }
+            } else if has(plan,"output") {
+                let before=size(code);if wr_emit(d,f,plan) { retry=before; }
+            } else if has(plan,"list") { al_emit(d,f,plan); }
+            else { il_emit(d,f,plan,local); }
+            // A preceding branch or completed loop can arrive here without
+            // falling through. Forward entries must try the same guards.
+            // The ordinary backward jump must not retry a failed guard.
+            if retry<0 && size(code)>guard { put(entry_guards,text(i),guard); }
+        }
+        if op<=1 && size(spans)>0 && has(spans,text(i)) && !has(plans,text(i)) &&
+            d["loop_bytes"]<=522240 && get(get(d,"reductions",{}),"straight",0)<64 {
+            let before=size(code);
+            let part=spans[text(i)];
+            if zg_emit(d,f,part,local) || sx_emit(d,f,part,local) {
+                if has(part,"test") { put(entry_guards,text(i),before); }
+                else { retry=before; }
+            }
+        }
+        if points!=null && op<=1 {
+            if op==1 && i+3<f["size"] && byte(body,at+5)==10 && has(d,"loops") &&
+                d["loop_bytes"]<=522240 && get(get(d,"reductions",{}),"freeze",0)<64 {
+                let move=fr_plan(im,f,points,i);
+                if move!=null {
+                    // A preceding loop may exit directly to this Load.
+                    // Its target must include the owner and budget guards.
+                    if retry<0 { retry=size(code); }
+                    fr_emit(d,f,move,i,local);
+                }
+            }
+            let plan=vp_plan(im,f,points,i);
+            if plan!=null {
+                let pos=size(code);let n1=vp_emit(d,plan,local,bad);
+                while n1 { push(start,if retry>=0 { retry } else { pos });i=i+1;n1=n1-1; }
+                continue;
+            }
+        }
+        push(start,if retry>=0 { retry } else { size(code) });i=i+1;
+        if op==11 {
+            dx_import(d,"Return");append(code,d["epilogue"]);continue;
+        }
+        if fields[op] {
+            append(code,d["arg1"]+pack(n,4));
+            if op==10 { append(code,d["arg2"]+pack(im["primitives"][im["pool"][n]],4)); }
+        }
+        dx_import(d,modes[op]);dx_bad(d,bad);
+        if op==9 || op==19 {
+            dx_call(d,n);
+            if op==19 { dx_import(d,"Attempt"); }
+            dx_bad(d,bad);
+        } else if op>=12 && op<=15 {
+            if op==12 { append(code,d["jmp"]); } else { append(code,d["jne"]); }
+            push(local,[size(code)-4,n]);
+        }
+    }
+    let redirected=0;
+    for link in local {
+        let dest=start[link[1]];
+        if size(entry_guards)>0 && link[0]<dest {
+            let candidate=get(entry_guards,text(link[1]),dest);
+            if candidate<dest {
+                require(link[0]+4<=candidate,"direct: edge crosses its target");
+                dest=candidate;redirected=redirected+1;
+            }
+        }
+        dx_fix(code,link[0],dest);
+    }
+    if redirected>0 {
+        let stats=get(d,"reductions",{});put(stats,"forward_edges",get(stats,"forward_edges",0)+redirected);
+        put(d,"reductions",stats);
+    }
+    // After any failure unwind this scope and pass the status up the
+    // call chain. A failed Enter did not acquire a scope.
+    let failure=size(code);for off in bad { dx_fix(code,off,failure); }
+    dx_import(d,"Abort");dx_fix(code,missed,size(code));append(code,d["epilogue"]);
+    dx_finish(d,begin);
+}
+fn dx_emit(im,ro,code_at,len) {
+    let d={"code":buffer(0),"pairs":0,"iat":ro["iat"],"start":code_at,"unwind":ro["unwind"],"pdata":buffer(0),
+        "targets":[],"begin":[],"import":unhex("ff15"),"call":unhex("e800000000"),
+        "failed":unhex("85c00f8800000000"),"jmp":unhex("e900000000"),"jne":unhex("0f8500000000"),
+        "sysv":false,"arg1":unhex("b9"),"arg2":unhex("ba"),"arg3":unhex("41b8"),"arg4":unhex("41b9"),"prologue":unhex("4883ec28"),"epilogue":unhex("4883c428c3"),
+        "modes":words("Const Load Store Drop Array Map At Binary Unary Tick Host Return Tick False And Or Bool Snapshot Next Tick"),
+        "fields":[1,1,1,0,1,1,0,1,1,0,1,0,0,0,0,0,0,1,1,0]};
+    if has(ro,"loops") { put(d,"loops",ro["loops"]);put(d,"loop_count",0);put(d,"loop_bytes",0); }
+    if has(ro,"core") { put(d,"core",ro["core"]);put(d,"import",unhex("90e8")); }
+    if get(ro,"object",false) { put(d,"import",unhex("90e8"));put(d,"object",true); }
+    if get(ro,"sysv",false) {
+        put(d,"sysv",true);
+        put(d,"arg1",unhex("bf"));put(d,"arg2",unhex("be"));put(d,"arg3",unhex("ba"));put(d,"arg4",unhex("b9"));
+        put(d,"prologue",unhex("4883ec08"));put(d,"epilogue",unhex("4883c408c3"));
+        dl_entry(d,im,ro["pool"],len);
+    } else { dx_entry(d,im,ro["pool"],len); }
+    let entry_n=size(d["code"]);
+    for f in im["functions"] { dx_function(d,im,f); }
+    let shared=ac_link(d);
+    let code=d["code"];let starts=d["begin"];
+    for t in d["targets"] { dx_fix(code,t[0],starts[t[1]]); }
+    return {"code":bytes(code),"pdata":bytes(d["pdata"]),"direct_calls":size(d["targets"]),"main_size":entry_n,
+        "loop_shared":shared,"pairs":d["pairs"],"array_count":get(d,"array_count",0),"reductions":get(d,"reductions",{}),"loop_count":get(d,"loop_count",0),"loop_bytes":get(d,"loop_bytes",0)};
+}

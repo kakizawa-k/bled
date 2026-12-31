@@ -1,0 +1,162 @@
+// Diagnostic projection for failed checks. It never authorizes a build.
+// See bled/figures/wf_rules.py at 08be9c29. Cross-block permissions are
+// reported per direction, with writes counted separately from pure reads.
+fn fgd_record(state,code,key) {
+    let tag=dump([code,key]);let hints=state["findings"];
+    if has(hints,tag) { return; }
+    let row=state["rules"][lower(code)];
+    require(size(hints)<4096,"figures: too many findings");
+    put(hints,tag,merge({"where":key},row));
+}
+fn fgd_list(figs,section,typ) {
+    let out={};
+    for el in figs[section]["elements"] {
+        if el["type"]==typ {
+            let id=el["id"];let cells=el["fields"];
+            require(!has(out,id) && element_id(typ,el["keys"])==id,"figures: duplicate or invalid "+typ);
+            let record={};
+            for k in keys(cells) { put(record,k,figure_value(cells[k])); }
+            put(out,id,record);
+        }
+    }
+    return out;
+}
+fn fgd_access(state,c) {
+    let block=c["block"];let tables=state["tables"];let links=state["links"];
+    for expr in c["exprs"] {
+        let wr=[];let rd=[];
+        for name in expr["writes"] { push(wr,split(name,".")[-1]); }
+        for name in expr["reads"] { push(rd,split(name,".")[-1]); }
+        for name in unique(wr+rd) {
+            let loc=c["id"]+"/"+name;
+            if !has(tables,name) { fgd_record(state,"R2_unknown_table",loc);continue; }
+            put(state["uses"],name,true);let owner=tables[name]["owner_block"];
+            if owner==null || owner==block { continue; }
+            let id=block+"->"+owner;let link=get(links,id,{});
+            let write=get(link,"write_allowed",false)==true;let read1=get(link,"read_allowed",false)==true;
+            if has(wr,name) {
+                put(state["writes"],id,true);
+                if expr["rw"]=="w" { fgd_record(state,"R2_own_write",loc); }
+                if !write { fgd_record(state,"R2_write_owner",loc);fgd_record(state,"R2_write_link",id); }
+            } else {
+                put(state["reads"],id,true);
+                if !write && !read1 { fgd_record(state,"R2_read_owner",loc);fgd_record(state,"R2_read_link",id); }
+            }
+        }
+    }
+}
+fn fgd_details(cs,figs,state) {
+    let blocks=fgd_list(figs,"org","block");let ops=fgd_list(figs,"org","op");
+    let tables=fgd_list(figs,"relation","table");let links=fgd_list(figs,"relation","link");
+    put(state,"tables",tables);put(state,"links",links);
+    let parents={};let taken={};let used={};
+    for k in keys(blocks) {
+        let parent=blocks[k]["parent"];if parent!=null { put(parents,parent,true); }
+    }
+    for k in keys(tables) {
+        let owner=tables[k]["owner_block"];if owner!=null { put(taken,owner,true); }
+    }
+    for c in cs {
+        let tr=c["trigger"];let id=element_id("op",tr);let block=c["block"];
+        put(used,id,true);put(taken,block,true);
+        if !has(blocks,block) { fgd_record(state,"R1_exists",block); }
+        else if has(parents,block) { fgd_record(state,"R1_leaf",block); }
+        if !has(ops,id) { fgd_record(state,"R1_op_listed",id); }
+        else if ops[id]["block"]!=block { fgd_record(state,"R1_consistent",id); }
+        fgd_access(state,c);
+    }
+    for k in keys(ops) { if !has(used,k) { fgd_record(state,"R1_op_has_contract",k); } }
+    for k in keys(blocks) {
+        if !has(taken,k) && !has(parents,k) { fgd_record(state,"R1_block_used",k); }
+    }
+    for k in keys(tables) { if !has(state["uses"],k) { fgd_record(state,"R2_table_used",k); } }
+    for k in keys(links) {
+        if links[k]["read_allowed"]==true && !has(state["reads"],k) { fgd_record(state,"R2_link_used",k+"/read_allowed"); }
+        if links[k]["write_allowed"]==true && !has(state["writes"],k) { fgd_record(state,"R2_link_used",k+"/write_allowed"); }
+    }
+    return true;
+}
+fn fgd_report(cs,world,figs,lang) {
+    let trial=attempt fg_check(cs,world,figs);
+    let rows=[];let reason="";
+    if !trial["ok"] {
+        let rules=fgh_rows(lang);
+        let state={"rules":rules,"findings":{},"uses":{},"writes":{},"reads":{}};
+        let check=attempt fgd_details(cs,figs,state);
+        if !check["ok"] { put(state,"findings",{}); }
+        reason=split(trial["error"]," ")[0];let label=lower(reason);
+        if has(rules,label) && (size(state["findings"])==0 || front(reason,"R3_") || front(reason,"R4_")) {
+            fgd_record(state,reason,"world");
+        }
+        for key in sorted(keys(state["findings"])) { push(rows,state["findings"][key]); }
+        if size(rows)==0 {
+            push(rows,{"code":"figures","where":"world","what":cli_say(lang,"The figures and the declared world do not match.","図と全体定義が一致しません。"),
+                "fix":cli_say(lang,"Use figures check with all contracts and inspect the reported field before rebuilding.","全契約を指定して figures check を実行し、指摘された項目を確認してください。")});
+        }
+    }
+    return {"format":"bled.figure-diagnostics/1","operations":size(cs),"figures":size(figs),"passed":trial["ok"],
+        "findings":rows,"reason":reason,"signed":false,"approved":false};
+}
+fn fgd_command(args) {
+    let lang="en";let as_json=false;let options=[];let inputs=slice(args,0,2);let i=2;
+    while i<size(args) {
+        let p=args[i];i=i+1;
+        if p=="--json" { push(options,p); }
+        else if p=="--lang" {
+            require(i<size(args),"figures: --lang en|ja");push(options,p);push(options,args[i]);i=i+1;
+        } else { push(inputs,p); }
+    }
+    let opts=cli_options(options,{"--lang":"maybe","--json":"flag"});
+    lang=cli_language(opts);as_json=has(opts,"--json");
+    let input=fgd_inputs(inputs);let dir1=scan_local(input[0]);let cs=input[1];let figs={};
+    require(pathpart(dir1,"kind")=="directory","E01 missing figures directory");
+    let world=op_json(dir1+"/world.json");
+    for k in ["org","relation","correlation","dependency"] { put(figs,k,op_json(dir1+"/"+k+".json")); }
+    let result=fgd_report(cs,world,figs,lang);
+    if as_json { print(dump(result)); }
+    else if result["passed"] { print(cli_say(lang,"OK  All four figures match.","OK  4図が一致しました。")); }
+    else { for row in result["findings"] { print("NG "+quote(row["where"])+" "+fgh_line(row,lang)); } }
+    if result["passed"] { return 0; }
+    return 1;
+}
+
+fn fgd_omit(figs,group,typ,name) {
+    let list1=figs[group]["elements"];let kept=[];
+    for item in list1 {
+        if item["type"]!=typ || item["id"]!=name { push(kept,item); }
+    }
+    require(size(kept)+1==size(list1),"diagram diagnostics: sample element");
+    put(figs[group],"elements",kept);
+}
+fn fgd_test(cs,world,figs) {
+    let missing=clone(figs);let route="DELETE /notes/{id}";
+    fgd_omit(missing,"org","op",route);
+    let contracts=[];
+    for c in cs { if element_id("op",c["trigger"])==route { push(contracts,c); } }
+    require(size(contracts)==1,"diagram diagnostics: sample contract");
+    let extra=clone(figs);fgd_omit(extra,"relation","link","notes->platform");
+    let empty=null;
+    for entry in extra["org"]["elements"] {
+        if entry["type"]=="block" && entry["id"]=="notes" { empty=clone(entry); }
+    }
+    put(empty,"id","empty");put(empty["keys"],"name","empty");push(extra["org"]["elements"],empty);
+    let results={};
+    for lang in ["en","ja"] {
+        let normal=fgd_report(cs,world,figs,lang);
+        let partial=fgd_report(contracts,world,missing,lang);
+        let compound=fgd_report(cs,world,extra,lang);
+        let x=column(partial["findings"],"code");let y=column(compound["findings"],"code");
+        require(normal["passed"] && normal["findings"]==[] && !partial["passed"] && has(x,"R1_op_listed"),
+            "diagram diagnostics: missing route");
+        require(!compound["passed"] && has(y,"R1_block_used") && has(y,"R2_write_owner") && has(y,"R2_write_link"),
+            "diagram diagnostics: missing link and extra leaf");
+        for row in partial["findings"]+compound["findings"] {
+            let line=fgh_line(row,lang);
+            require(has(line,cli_say(lang,"[fix: ","[直し方　")),"diagram diagnostics: missing guidance");
+            if lang=="en" { let i=0;while i<size(line) { require(byte(line,i)<128,"diagram diagnostics: mixed languages");i=i+1; } }
+        }
+        put(results,lang,{"missing":x,"compound":y,"passed":true});
+    }
+    require(results["en"]==results["ja"],"diagram diagnostics: language changes result");
+    return results;
+}

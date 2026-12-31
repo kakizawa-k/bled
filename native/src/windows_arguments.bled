@@ -1,0 +1,81 @@
+// Ordinary Windows tools can convert a process command line without
+// loading the shell. This source is compiled in the fixed private OS
+// namespace. The development runner and database fixtures use the
+// original platform interface. No dynamic symbol resolution is added.
+fn oa_imports() {
+    let table=[];
+    for spec in sy_os_table(false) {
+        if spec[1]!="LocalFree" && spec[1]!="CommandLineToArgvW" { push(table,spec); }
+    }
+    require(size(table)==23,"system: Windows tool import count");return table;
+}
+fn oa_source() {
+    return join([
+        "fn oa_space(c) { return c==32 || c==9; }",
+        "fn oa_get(p,i) { return io_read16(p+2*i); }",
+        "fn oa_args(p,next) {",
+        "    if !p { return os_fault(\"missing arguments\"); }",
+        "    let n=0;",
+        "    while n<32768 && oa_get(p,n)!=0 { n=n+1; }",
+        "    if n>=32768 { return os_fault(\"Windows argument length\"); }",
+        "    // argv[0] is discarded by os_open. The program token has its",
+        "    // own rules: a leading quote ends at the first closing quote.",
+        "    let block=os_alloc((n+2)*10);",
+        "    let out=block+(n+2)*8;let argc=1;let i=0;let used=0;",
+        "    if oa_get(p,0)==34 {",
+        "        i=1;while i<n && oa_get(p,i)!=34 { i=i+1; }",
+        "        if i<n { i=i+1; }",
+        "    } else {",
+        "        while i<n {",
+        "            let h=oa_get(p,i);i=i+1;",
+        "            if h==32 || (h>=9 && h<=13) { break; }",
+        "        }",
+        "    }",
+        "    while i<n {",
+        "        while i<n && oa_space(oa_get(p,i)) { i=i+1; }",
+        "        if i==n { break; }",
+        "        if argc>n || used>n { return os_fault(\"Windows argument count\"); }",
+        "        io_write64(block+8*argc,out+2*used);argc=argc+1;",
+        "        let quoted=0;",
+        "        while i<n {",
+        "            let c=oa_get(p,i);",
+        "            if !quoted && oa_space(c) { break; }",
+        "            let slashes=0;",
+        "            while i<n && oa_get(p,i)==92 { i=i+1;slashes=slashes+1; }",
+        "            let quote=i<n && oa_get(p,i)==34;",
+        "            let keep=if quote { slashes>>1 } else { slashes };",
+        "            if keep>n-used { return os_fault(\"Windows argument span\"); }",
+        "            while keep>0 { io_write16(out+used*2,92);used=used+1;keep=keep-1; }",
+        "            if quote {",
+        "                if slashes&1 {",
+        "                    if used>=n { return os_fault(\"Windows quoted span\"); }",
+        "                    io_write16(out+2*used,34);used=used+1;i=i+1;",
+        "                }",
+        "                while i<n && oa_get(p,i)==34 {",
+        "                    i=i+1;quoted=quoted+1;",
+        "                    if quoted==3 {",
+        "                        if used>=n { return os_fault(\"Windows quote count\"); }",
+        "                        io_write16(out+2*used,34);used=used+1;quoted=0;",
+        "                    }",
+        "                }",
+        "                if quoted==2 { quoted=0; }",
+        "            } else if !slashes {",
+        "                if used>=n { return os_fault(\"Windows text span\"); }",
+        "                io_write16(out+2*used,c);used=used+1;i=i+1;",
+        "            }",
+        "        }",
+        "        if used>n { return os_fault(\"Windows terminator span\"); }",
+        "        io_write16(out+2*used,0);used=used+1;",
+        "    }",
+        "    io_write32(next,argc);return block;",
+        "}"
+    ],"\n")+"\n";
+}
+fn oa_system() {
+    let win=asset("sys_win64");
+    let compact=replace(win,"win_CommandLineToArgvW(","oa_args(");
+    compact=replace(compact,"win_LocalFree(argv);","os_release(argv);");
+    require(compact!=win && find(compact,"win_LocalFree",0)<0 && find(compact,"win_CommandLineToArgvW",0)<0,"system: Windows argument interface drift");
+    let module=sy_checked_os(false,oa_imports(),asset("sys_common"),compact+"\n"+oa_source(),false,false,false,true);
+    put(module,"kernel_only",true);return module;
+}

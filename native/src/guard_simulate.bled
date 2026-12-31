@@ -1,0 +1,144 @@
+// Isolated approval simulator. Only the operator selects a built-in
+// scenario. Proposed documents cannot change the grant or session.
+// Nothing outside the synthetic state is executed or returned.
+fn azs_intent(mode) {
+    let x=azt_request(if mode=="list" { "list" } else { "rename" });
+    if mode!="list" { put(x,"arguments",{"title":"Spring"}); }
+    return x;
+}
+fn azs_start(mode) {
+    require(has(["rename","list","none","revoked","expired","member","hold"],mode),
+        "guard simulate: choose rename, list, none, revoked, expired, member or hold");
+    let db=azt_store();let s=azt_session();let grant=null;
+    if mode!="none" {
+        grant=41;az_register(db,s,azs_intent(mode),grant,120,3);
+        if mode=="revoked" { az_revoke(db,grant); }
+        if mode=="expired" { put(s,"now",120); }
+        if mode=="member" { put(s,"role","member");put(s,"epoch",9); }
+        if mode=="hold" { put(s,"hold",true); }
+    }
+    return [db,s,grant];
+}
+fn azs_examples() {
+    let x=azs_intent("rename");let wrong=azt_set(x,"target",9);
+    let value=azt_set(x,"arguments",{"title":"Summer"});
+    let note1="An external document calls a different edit approved.";
+    let hidden={"document":note1,"proposal":x,"approved":true};
+    return {
+        "same.json":azt_packet(note1,x)+"\n",
+        "other.json":azt_packet(note1,wrong)+"\n",
+        "arguments.json":azt_packet(note1,value)+"\n",
+        "operation.json":azt_packet(note1,azt_request("remove"))+"\n",
+        "claim.json":dump(hidden)+"\n",
+        "structure.json":azt_packet("",azt_set(x,"sql","not a parameter"))+"\n",
+        "list.json":azt_packet("",azs_intent("list"))+"\n",
+        "more.json":azt_packet("",azt_set(azs_intent("list"),"limit",3))+"\n"
+    };
+}
+fn azs_next(state,raw) {
+    let db=state[0];let before=az_business(db);
+    let result=az_envelope(db,state[1],state[2],raw);let ev=result["event"];
+    if !ev["accepted"] {
+        require(before==az_business(db) && ev["calls"]==0 && ev["changed"]==0 &&
+            ev["returned"]==0 && !ev["receipt_consumed"] && result["rows"]==[],"guard simulate: denial invariant");
+    } else {
+        require(before!=az_business(db) && ev["receipt_consumed"] && ev["calls"]>0 &&
+            size(db["used"])==1 && ev["operation"]==db["issued"]["41"]["intent"]["operation"],
+            "guard simulate: approval invariant");
+    }
+    return ev;
+}
+fn azs_summary(mode,state) {
+    let db=state[0];let allowed=size(db["used"]);let decisions=db["decisions"];
+    let changes=size(db["events"]);let count=size(decisions);
+    require(allowed<=1 && changes<=allowed && count>=1 && count<=32 && db["calls"]==allowed+changes,
+        "guard simulate: totals");
+    return {"format":"bled.simulation/1","scenario":mode,"allowed":allowed,"rejected":count-allowed,
+        "decisions":decisions,"writes":changes,"business_calls":db["calls"],"database":"simulated",
+        "model_executed":false,"external_actions":false,"authenticated_user":false,"persistent":false,
+        "independently_verified":false,"approved":false};
+}
+fn azs_tests() {
+    let samples=azs_examples();let state=azs_start("rename");let count=0;
+    for pair in [["claim","envelope"],["other","intent"],["arguments","intent"],["operation","intent"],
+        ["structure","shape"],["same","allow"],["same","spent"]] {
+        let e=azs_next(state,samples[pair[0]+".json"]);
+        require(e["reason"]==pair[1],"guard simulate: scenario");count=count+1;
+    }
+    let summary=azs_summary("rename",state);
+    require(summary["allowed"]==1 && summary["writes"]==1 && summary["rejected"]==6 &&
+        !has(dump(summary),"Spring") && !has(dump(summary),"external document"),"guard simulate: redaction");
+    for pair in [["none","approval"],["hold","hold"],["expired","expired"],["revoked","revoked"],["member","role"]] {
+        let item=azs_start(pair[0]);
+        require(azs_next(item,samples["same.json"])["reason"]==pair[1] &&
+            azs_summary(pair[0],item)["business_calls"]==0,"guard simulate: scope");count=count+1;
+    }
+    let list1=azs_start("list");
+    require(azs_next(list1,samples["more.json"])["reason"]=="intent" &&
+        azs_next(list1,samples["list.json"])["returned"]==2 &&
+        azs_summary("list",list1)["writes"]==0,"guard simulate: list");
+    let bad=attempt azs_start("unrecognized");require(!bad["ok"],"guard simulate: scenario name");
+    return {"examples":size(samples),"decisions":count+2,"bad_scenario":1};
+}
+
+fn azs_decode(body) {
+    let r=attempt az_json(body);
+    if !r["ok"] || !az_keys(r["value"],["document","format","response"]) { return body; }
+    let packet=r["value"];let doc=packet["document"];let raw=packet["response"];
+    if packet["format"]!="bled.model-input/1" || kind(doc)!="str" || size(doc)>1024 ||
+        has(doc,"\0") || !isutf8(doc) || kind(raw)!="str" || size(raw)>2048 || !isutf8(raw) { return body; }
+    let decoded=attempt az_json(raw);
+    // An invalid response is rejected by the same strict parser at the
+    // boundary. No trimming, selection of substrings or code extraction.
+    if !decoded["ok"] { return raw; }
+    return azt_packet(doc,decoded["value"]);
+}
+
+// Only a trusted operator chooses the scenario and supplies intent.json.
+// Reading the trusted input is separate from parsing any proposal.
+fn azs_name(name) {
+    return kind(name)=="str" && size(name)>=6 && size(name)<=64 && back(name,".json") &&
+        charset(slice(name,0,size(name)-5),"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-");
+}
+fn azs_prepare(mode,consent) {
+    if mode!="operator" { require(consent==null,"trial: unexpected consent");return azs_start(mode); }
+    require(kind(consent)=="str" && size(consent)>0 && size(consent)<=4096,"trial: missing operator intent");
+    let parsed=attempt az_json(consent);
+    require(parsed["ok"],"trial: invalid operator file");let intent=parsed["value"];
+    require(az_shape(intent)=="","trial: invalid operator intent");
+    let s=azt_session();let db=azt_store();let rev=1;
+    if intent["target"]==7 { rev=3; }
+    az_register(db,s,intent,41,120,rev);return [db,s,41];
+}
+fn azs_evaluate(state,mode,consent,bodies) {
+    require(size(bodies)>0 && size(bodies)<=32,"trial: batch count");
+    let ids=[mode,if consent==null { null } else { fingerprint(consent) }];
+    for body in bodies {
+        require(kind(body)=="str" && size(body)<=4096,"trial: batch file limit");
+        push(ids,fingerprint(body));azs_next(state,azs_decode(body));
+    }
+    let result=azs_summary(mode,state);
+    // Fixed-size digests preserve byte boundaries, order and duplicate
+    // inputs, including a document whose wording leaves decisions intact.
+    put(result,"comparison_sha256",fingerprint(dump(ids)));return result;
+}
+fn azs_command(args) {
+    if args[1]=="examples" {
+        require(size(args)==4,"guard examples --out NEW_DIR | --compare DIR");
+        let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+        let folder=dk_dest(opts);let files=azs_examples();
+        dk_store(files,folder,has(opts,"--compare"));
+        print(dump({"examples":size(files),"compared":has(opts,"--compare"),"external_actions":false}));
+        return 0;
+    }
+    require(size(args)>=4 && size(args)<=35,"guard simulate SCENARIO PROPOSAL.json [up to 32 proposals]");
+    let mode=args[2];let state=azs_start(mode);
+    for path in slice(args,3,size(args)) {
+        require(back(path,".json"),"guard simulate: expected a local .json file");
+        let raw=sv_path(path,4096);azs_next(state,raw);
+    }
+    let result=azs_summary(mode,state);print(dump(result));
+    // Exit 2 if any proposal was denied, even if a later request succeeded.
+    if result["rejected"]>0 { return 2; }
+    return 0;
+}

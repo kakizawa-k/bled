@@ -1,0 +1,60 @@
+// Run the full suite and then a new process for each individual suite.
+// A replay is accepted only when a fresh aggregate also agrees. Captured
+// data never supplies a path, a suite selector or an exit code to launch.
+fn rpl_processes() {
+    let plan=[["compiler",["dev","test"],0,""]];let seen={};
+    for name in dk_names() {
+        require(size(name)>0 && !has(seen,name),"replay: invalid suite name");
+        put(seen,name,true);push(plan,["compiler",["dev","test","--only",name],0,name]);
+    }
+    require(size(seen)>0,"replay: no suites");return plan;
+}
+fn rpl_read(path,i) {
+    let base=path+"/logs/"+text(i);
+    require(sv_path(base+".rc",8)=="0","replay: wrong exit "+text(i));
+    require(sv_path(base+".err",1048576)=="","replay: unexpected diagnostic "+text(i));
+    let out=sv_path(base+".out",1048576);let value=json(out,"suite log "+text(i));
+    require(kind(value)=="map" && dump(value)+"\n"==out,"replay: noncanonical log "+text(i));
+    return [value,fingerprint(out),size(out)];
+}
+fn rpl_verify(path,target,plan) {
+    require(pathpart(path,"kind")=="directory" && pathpart(path+"/logs","kind")=="directory" && files(path)==["logs"],
+        "replay: missing or unexpected directory");
+    let files1=[];let k=0;
+    while k<size(plan) {
+        for ext in [".out",".err",".rc"] { push(files1,text(k)+ext); }
+        k=k+1;
+    }
+    require(files(path+"/logs")==sorted(files1),"replay: missing or extra log");
+    let all=null;let digests=[];let i=0;let total=0;
+    for row in plan {
+        let read1=rpl_read(path,i);let value=read1[0];let name=row[3];total=total+read1[2]+1;
+        require(total<=33554432,"replay: log budget");
+        if i==0 {
+            all=value;
+            require(get(all,"passed",false)==true && get(all,"failed",null)==[] && get(all,"selected",null)=="" &&
+                get(all,"suites",0)==size(plan)-1 && sorted(keys(get(all,"results",{})))==sorted(dk_names()),
+                "replay: incomplete aggregate");
+        } else {
+            let expected=cx_shallow(all);let entries={};put(entries,name,all["results"][name]);
+            put(expected,"results",entries);put(expected,"suites",1);put(expected,"selected",name);
+            require(value==expected && get(entries[name],"ok",false)==true,"replay: suite differs "+name);
+        }
+        push(digests,[name,read1[1]]);i=i+1;
+    }
+    let now=dk_run(scan_local("."),"");
+    require(now["passed"] && now==all,"replay: fresh test results differ");
+    return {"format":"bled.test-replay/1","target":target,"suites":size(dk_names()),"actions":i,
+        "aggregate_sha256":digests[0][1],"logs_sha256":fingerprint(dump(digests)),"bytes":total,
+        "matched":true,"fresh_run":true,"python_required":false,"independently_verified":false,"approved":false};
+}
+fn rpl_command(args) {
+    require(size(args)==5 && has(["--out","--verify"],args[3]),"dev replay TARGET --out NEW | --verify DIR");
+    let target=args[2];dk_mode(target);let path=scan_local(args[4]);let plan=rpl_processes();
+    if args[3]=="--out" {
+        require(!exists(path) && pathpart(path,"kind")=="unknown","replay: new directory expected");
+        mkdir(path);mkdir(path+"/logs");
+        print(dump({"target":target,"actions":size(plan),"executed":false,"prepared":true}));return 0;
+    }
+    print(dump(rpl_verify(path,target,plan)));return 0;
+}

@@ -1,0 +1,114 @@
+// Bled test discovery and execution. Never execute main as a side effect.
+// Each invocation gets its own BTO1 virtual namespace, streams and counters.
+fn tu_plan(paths,opts) {
+    let st=tool_inputs(null);put(st,"lint",true);
+    let sources=[];
+    for file in paths {
+        require(back(file,".bled"),"bto test: expected .bled source");
+        let raw=sv_path(file,8388608);tool_add(st,file,raw,null);push(sources,fingerprint(raw));
+    }
+    return tu_collect(st,paths,sources,opts);
+}
+fn tu_collect(st,paths,sources,opts) {
+    let synthetic=!has(st["names"],"main");
+    if synthetic { tool_add(st,"<test-entry>","fn main(_args) { return 0; }",null); }
+    let program=tool_finish(st);let choices={};
+    for f in program {
+        let n=f["name"];
+        if !front(n,"test_") { continue; }
+        require(size(n)>5 && f["arity"]==0,"bto test: expected test_NAME() at "+f["file"]+":"+text(f["line"]));
+        put(choices,n,{"name":n,"line":f["line"],"file":f["file"],"issues":[]});
+    }
+    let all=sorted(keys(choices));let names=all;
+    require(size(all)>0 && size(all)<=1024,"bto test: expected 1 to 1024 tests");
+    if has(opts,"--only") {
+        let chosen=opts["--only"];require(has(choices,chosen),"bto test: unknown test "+chosen+spelling_hint(chosen,all));
+        names=[chosen];
+    }
+    let lint=tl_report(st,paths,all);
+    for issue in lint["findings"] {
+        let n=issue["function"];let k=issue["code"];
+        if has(choices,n) && has(["TL04","TL05","TL06"],k) {
+            push(choices[n]["issues"],{"code":k,"line":issue["line"]});
+        }
+    }
+    let raw=bytes(bto_program(program));let im=ti_load(raw);
+    return {"program":im,"choices":choices,"names":names,"total":size(all),"synthetic_main":synthetic,
+        "source_sha256":fingerprint(dump(sources)),"image_sha256":fingerprint(raw)};
+}
+fn tu_error(msg) {
+    if kind(msg)!="str" || !isutf8(msg) { return "non-text failure"; }
+    if size(msg)>512 { return "failure message exceeds 512 bytes"; }
+    return msg;
+}
+fn tu_run(im,item,files1,fuel) {
+    let env=tv_environment(files1,fuel);put(env,"assertions",0);
+    let def=im["functions"][im["names"][item["name"]]];
+    let result=attempt tv_call(im,def,[],env,1);
+    let status="passed";let error=null;
+    if !result["ok"] { status="error";error=tu_error(result["error"]); }
+    else {
+        let call=result["value"];
+        if !call["ok"] { status="failed";error=tu_error(call["error"]); }
+        else if call["value"]!=null && (kind(call["value"])!="int" || call["value"]!=0) {
+            status="failed";error="test must return null or 0";
+        } else if env["assertions"]==0 { status="failed";error="no direct require executed"; }
+    }
+    put(item,"steps",env["steps"]);put(item,"assertions",env["assertions"]);
+    put(item,"status",status);put(item,"error",error);
+    put(item,"outputs",size(env["created"]));put(item,"depth",env["peak"]);
+    return env["steps"];
+}
+fn tu_report(paths,opts) {
+    let only_list=has(opts,"--list");
+    let files1={};let fuel=number(get(opts,"--fuel","100000"));
+    require(fuel>0 && fuel<=1000000,"bto test: --fuel range 1..1000000 per test");
+    require(!only_list || (!has(opts,"--fuel") && !has(opts,"--files")),"bto test: --list takes no fixtures or fuel");
+    if has(opts,"--files") {
+        let raw=sv_path(opts["--files"],2097152);
+        files1=json(utf8(raw),"test fixtures");
+        let checked=tv_environment(files1,fuel);
+        require(checked["volume"]<=2097152,"bto test: virtual input exceeds 2 MiB");
+    }
+    return tu_evaluate(tu_plan(paths,opts),only_list,files1,fuel);
+}
+fn tu_evaluate(plan,only_list,files1,fuel) {
+    let im=plan["program"];
+    let counts={"listed":0,"passed":0,"failed":0,"error":0,"invalid":0,"exhausted":0};
+    let results=[];let steps=0;let assertions=0;let ran=0;
+    for name in plan["names"] {
+        let item=plan["choices"][name];
+        if only_list { put(item,"status","listed"); }
+        else if size(item["issues"])>0 { put(item,"status","invalid"); }
+        else if steps>=10000000 { put(item,"status","exhausted"); }
+        else {
+            steps=steps+tu_run(im,item,files1,small(fuel,10000000-steps));
+            assertions=assertions+item["assertions"];ran=ran+1;
+        }
+        let status=item["status"];
+        put(counts,status,counts[status]+1);push(results,item);
+    }
+    return {"format":"bled.tool-tests/1","virtual":true,"discovered":plan["total"],"selected":size(results),
+        "executed":ran,"steps":steps,"assertions":assertions,"counts":counts,"details":results,
+        "list_only":only_list,"fuel":fuel,"tests_passed":counts["passed"]==size(results),
+        "synthetic_main":plan["synthetic_main"],"source_sha256":plan["source_sha256"],"image_sha256":plan["image_sha256"],
+        "fixture_sha256":fingerprint(dump(files1)),"approved":false,"independently_verified":false};
+}
+fn tu_command(args) {
+    let i=2;
+    while i<size(args) && !front(args[i],"--") { i=i+1; }
+    let paths=slice(args,2,i);
+    let opts=cli_options(slice(args,i,size(args)),{"--source-dir":"maybe","--files":"maybe","--fuel":"maybe",
+        "--list":"flag","--only":"maybe","--out":"maybe","--compare":"maybe"});
+    if has(opts,"--source-dir") {
+        require(!paths,"bto test: choose files or --source-dir");
+        let root=opts["--source-dir"];
+        require(pathpart(scan_local(root),"kind")=="directory","bto test: expected a source directory");
+        paths=tool_files(root);
+    }
+    require(size(paths)>0 && size(paths)<=4096,"bto test: expected 1 to 4096 Bled source files");
+    require(!has(opts,"--out") || !has(opts,"--compare"),"bto test: choose --out or --compare");
+    let report=tu_report(paths,opts);
+    stable_report(report,opts);
+    return if report["list_only"] || report["tests_passed"] { 0 } else { 1 };
+}

@@ -1,0 +1,140 @@
+// Enumerate expressions at their occurrence, keeping the immediate parent.
+// Equal-looking writes in two subtrees are distinct. No execution or rewriting.
+fn rev_db(k) { return has(["rows","write","audit","outbox","enqueue"],k); }
+fn rev_expr(k) {
+    return rev_db(k) || has(["text","c","l","ctx","ga","gad","gi","sl","bin","neg","not","cmp","and","or","ife",
+        "isinst","str","fstr","list","dict","builtin","range","meth","callfn","first","one","col0","lc","opt","commit","role"],k);
+}
+fn rev_add_nodes(d) {
+    let n=d["nodes"]+1;
+    require(n<=100000,"review: traversal limit");
+    put(d,"nodes",n);
+}
+fn rev_nodes(d,x,depth,via,root,out) {
+    if kind(x)!="list" || !x { return; }
+    require(depth<=96,"review: expression depth");rev_add_nodes(d);
+    let k=x[0];let i=0;
+    if kind(k)=="str" && rev_expr(k) {
+        push(out,{"x":x,"direct":depth==0,"via":via,"slot":root});
+        i=1;
+    }
+    while i<size(x) {
+        let next="other";
+        if i==1 && k=="ga" && get(x,2,null)=="rowcount" { next="count"; }
+        if i==1 && k=="or" && depth==0 { next="or-list"; }
+        if via=="or-list" { next="or-term"; }
+        rev_nodes(d,x[i],depth+1,next,root,out);
+        i=i+1;
+    }
+}
+fn rev_entries(d,s) {
+    let out=[];
+    for k in keys(s) {
+        if has(["v","cond","in","on","key","msg","det"],k) { rev_nodes(d,s[k],0,"step",k,out); }
+    }
+    return out;
+}
+fn rev_row_arg(e) {
+    if e==null { return -1; }
+    let i=0;
+    for a in e["args"] {
+        if a["use"]=="key" && has(a["src"],"col") { return i; }
+        i=i+1;
+    }
+    return -1;
+}
+fn rev_compare_id(x,name) {
+    return x[0]=="cmp" && has(["==","!="],x[1]) && x[2]!=x[3] && inh_id_expr(x[2],name) && inh_id_expr(x[3],name);
+}
+fn rev_index(d,b,seq,path,depth,guard,in_catch) {
+    let i=0;
+    require(depth<=64,"review: step depth");
+    for s in seq {
+        rev_add_nodes(d);
+        let at=path+"["+text(i)+"]";let op1=s["op"];
+        let entries=rev_entries(d,s);let events=[];
+        for item in entries {
+            let x=item["x"];let k=x[0];push(events,k);
+            if k=="callfn" {
+                let name=x[1];let calls=get(d["calls"],name,[]);
+                push(calls,{"body":b["name"],"assign":op1=="set" && item["direct"] && item["slot"]=="v"});
+                put(d["calls"],name,calls);put(b["called"],name,true);
+            }
+            if k=="write" {
+                push(d["writes"],x[1]);
+                if rev_row_arg(get(d["ex"],x[1],null))>=0 { put(d,"row",true); }
+            }
+            if k=="audit" { push(d["audits"],x);put(b,"audit",true); }
+            if k=="rows" { put(b,"reads",true); }
+            if k=="ga" && x[2]=="rowcount" && x[1][0]=="l" { put(b["counts"],x[1][1],true); }
+            if k=="l" { put(b["used"],x[1],true); }
+            if rev_compare_id(x,"user_id") && x[2][0]=="ga" && x[2][1][0]=="l" { put(d,"ownership",true); }
+        }
+        if op1=="todo" { put(d,"todo",true); }
+        if op1=="norm" && depth==0 && b["name"]=="main" { put(b["called"],s["proc"],true); }
+        if op1=="return" {
+            push(b["returns"],{"i":i,"top":depth==0,"value":get(s,"v",["c",null])});
+        }
+        let rec={"step":s,"at":at,"i":i,"top":depth==0,"entries":entries,"events":events,"guard":guard,"caught":in_catch};
+        push(b["list"],rec);put(b["index"],at,rec);
+        for key in ["then","else","do"] {
+            let branch=get(s,key,null);
+            if kind(branch)=="list" {
+                let gate=null;
+                if key=="then" && op1=="if" && size(branch)==1 { gate=s["cond"]; }
+                rev_index(d,b,branch,at+"."+key,depth+1,gate,in_catch);
+            }
+        }
+        let hi=0;
+        for h in get(s,"catch",[]) {
+            rev_index(d,b,h["do"],at+".catch["+text(hi)+"]",depth+1,null,true);
+            hi=hi+1;
+        }
+        i=i+1;
+    }
+}
+fn rev_body(d,name,path,steps) {
+    require(!has(d["bodies"],name),"review: duplicate procedure");
+    let b={"name":name,"path":path,"steps":steps,"list":[],"index":{},"used":{},"called":{},"counts":{},
+        "audit":false,"reads":false,"returns":[]};
+    rev_index(d,b,steps,path,0,null,false);
+    let row=false;let empty=false;
+    for r in b["returns"] {
+        let v=r["value"];
+        if v==["c",null] { empty=true; }
+        else if !has(["c","dict","list"],v[0]) { row=true; }
+    }
+    if empty && row { put(d["maybe"],name,true); }
+    put(d["bodies"],name,b);
+}
+fn rev_collect(d) {
+    let f=d["f"];rev_body(d,"main","main",f["main"]["steps"]);
+    for p in f["procs"] { rev_body(d,p["name"],"proc:"+p["name"],p["steps"]); }
+    let pending=["main"];let i=0;put(d["used"],"main",true);
+    while i<size(pending) {
+        let k=pending[i];i=i+1;
+        if !has(d["bodies"],k) { continue; }
+        for n in keys(d["bodies"][k]["called"]) {
+            if !has(d["used"],n) { put(d["used"],n,true);push(pending,n); }
+        }
+    }
+}
+fn rev_terminal(steps,fail_only) {
+    if !steps { return false; }
+    let s=steps[-1];let k=s["op"];
+    if k=="if" { return rev_terminal(s["then"],fail_only) && rev_terminal(s["else"],fail_only); }
+    return has(["fail","raise","reraise","todo"],k) || (!fail_only && has(["return","end","break","continue"],k));
+}
+fn rev_null_name(e,positive) {
+    if e[0]=="cmp" && e[1]==(if positive { "isnot" } else { "is" }) && e[3]==["c",null] && e[2][0]=="l" { return e[2][1]; }
+    if positive && e[0]=="l" { return e[1]; }
+    if !positive && e[0]=="not" && e[1][0]=="l" { return e[1][1]; }
+    return null;
+}
+fn rev_null_names(e,positive) {
+    let terms=[e];
+    if e[0]==(if positive { "and" } else { "or" }) { terms=e[1]; }
+    let names=[];
+    for x in terms { let key=rev_null_name(x,positive);if key!=null { push(names,key); } }
+    return unique(names);
+}

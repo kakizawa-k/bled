@@ -1,0 +1,56 @@
+// Repeat the two-prefix, one-yen and floor examples without the old host VM.
+// Only change the two public integer constants. Verify both independent
+// bindings in the same compiled program and keep the original input intact.
+fn shf_fixture() {
+    let src=shx_module();let old=unhex("41d804");let next=unhex("41d704");
+    let parts=split(src,old);
+    require(size(parts)==3 && !has(src,next),"shipping rates: input constants");
+    let data=join(parts,next);
+    require(size(data)==size(src) && join(split(data,next),old)==src,"shipping rates: control input");
+    return data;
+}
+fn shf_driver() {
+    return join([
+        "fn main(args) {",
+        "    print(text(rates_shipping_fee(4999)));",
+        "    print(text(alternate_shipping_fee(4999)));",
+        "    print(text(alternate_discounted_shipping_fee(5100,101)));",
+        "    print(receipt(5100,101,rates_discounted_shipping_fee(5100,101)));",
+        "    print(receipt(5100,101,alternate_discounted_shipping_fee(5100,101)));",
+        "    return 0;",
+        "}",""
+    ],"\n");
+}
+fn shf_eval(named,answer) {
+    let stage=tool_inputs(null);
+    for pair in named { tool_add(stage,pair[0],pair[1],null); }
+    let program=tool_finish(stage);let raw=bytes(bto_program(program));
+    let result=tv_eval(ti_load(raw),[],{},1000000);
+    require(result["stdout"]==answer && result["stderr"]=="" && result["exit"]==0 &&
+        result["files"]=={} && result["directories"]==[],"shipping rates: wrong result or side effect");
+    return {"image_sha256":fingerprint(raw),"output_sha256":fingerprint(answer),"functions":size(program)};
+}
+fn shf_changes(job) {
+    let data=shf_fixture();let meta={"globals":[],"excluded_global_exports":{},"excluded_memory_exports":[]};
+    let unit=wa_pack(wa_check(wa_parse_module(data,meta)));let files1=job["files"];
+    let first=files1["src/rates.bled"];let changed=wb_generate(wa_open(unit),"rates");
+    require(unit!=job["unit"] && changed["source"]!=first && changed["report"]["sha256"]!=job["binding"]["sha256"] &&
+        size(meta["globals"])==3 && !has(files1["src/receipt.bled"],"5000"),"shipping rates: unchanged binding");
+    let bad=cx_shallow(files1);put(bad,"src/rates.bled",changed["source"]);
+    let plan=tp_plan(json(bad["bled.json"],"project"),bad);
+    require(!plan["report"]["tests_passed"] && !tpr_eval(plan,[],{},1000000)["executed_main"],
+        "shipping rates: changed amount did not stop project");
+    let other=wb_generate(wa_open(unit),"alternate");
+    let rows=[["fees.bled",first],["alternate.bled",other["source"]],["fee.bled",files1["src/fee.bled"]],
+        ["receipt.bled",files1["src/receipt.bled"]],["driver.bled",shf_driver()]];
+    let expected="600\n599\n599\nfee_yen=600 total_yen=5599\nfee_yen=599 total_yen=5598\n";
+    let compared=shf_eval(rows,expected);let duplicate=attempt shf_eval(rows+[["rates.bled",first]],expected);
+    require(!duplicate["ok"] && has(duplicate["error"],"duplicate function"),"shipping rates: accepted duplicate");
+    require(shx_module()==job["input"] && wb_generate(wa_open(job["unit"]),"rates")["source"]==first,
+        "shipping rates: original changed");
+    let floor1=wb_generate(wa_open(wa_example()),"calc");
+    let example=shf_eval([["calc.bled",floor1["source"]],
+        ["order.bled","fn main(args) { print(text(calc_sub_floor(5100,101)));return 0; }\n"]],"4999\n");
+    return {"changed_constants":2,"one_yen":true,"duplicate_refused":true,"changed_project_blocked":true,
+        "paired":compared,"floor":example,"unit_sha256":fingerprint(unit),"input_preserved":true};
+}

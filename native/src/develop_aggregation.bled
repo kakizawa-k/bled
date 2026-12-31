@@ -1,0 +1,89 @@
+// Compare independently recorded build directories. Read the logs, the
+// original source archive and actual compiler images, not just summaries.
+// All directories are supplied by the caller. This is still a local test.
+fn apr_case(root,prefix,retry,count) {
+    let present=cvl_read(root,prefix,false,retry);
+    let raw=sv_path(root+"/"+prefix+"ctest-total.json",1048576);
+    let previous=json(raw,"aggregate: previous test results");
+    for key in ["ctest","summary","logs","self_test"] {
+        require(previous[key]==present[key],"aggregate: test receipt differs "+key);
+    }
+    let runs=present["ctest"];let names=[];let id=1;
+    require(runs["tests"]==count && size(runs["passed"])==count && !runs["independently_verified"],
+        "aggregate: unexpected test count");
+    while id<=count { push(names,runs["passed"][text(id)]["name"]);id=id+1; }
+    let info={"tests":count,"runs":size(runs["runs"]),"summary":present["summary"],"names":fingerprint(dump(names)),
+        "elapsed_centiseconds":present["elapsed_centiseconds"],"logs":fingerprint(dump(present["logs"])),
+        "previous":fingerprint(raw),"prior_failures":get(present,"prior_failures",{})};
+    return [names,info];
+}
+fn apr_check(w,l,wcase,lcase,binaries,archive,n) {
+    require(w["same_bto"]==true && l["same_bto"]==true && l["self_test"]==true,"aggregate: build status");
+    require(w["ctest"]==wcase["summary"] && l["ctest"]==lcase["summary"] &&
+        w["test_log_sha256"]==wcase["previous"],"aggregate: build and tests differ");
+    let src=w["source"];
+    require(src["name"]=="Bled-source.zip" && src["bytes"]==n && n>0 && src["sha256"]==archive &&
+        l["source_sha256"]==archive,"aggregate: source archive differs");
+    require(size(binaries)==4 && binaries[0]==w["bto"] && w["bto"]==l["bto"],"aggregate: compiler receipts");
+    for sha in binaries { require(sha==w["bto"],"aggregate: compiler image differs"); }
+    return true;
+}
+fn apr_compare(names,clean,other) {
+    require(names==clean && clean==other,"aggregate: selected tests differ");
+    return fingerprint(dump(names));
+}
+fn apr_self() {
+    let row={"summary":"passed","previous":"logs"};
+    let w={"same_bto":true,"test_log_sha256":"logs","ctest":"passed","bto":"compiler",
+        "source":{"name":"Bled-source.zip","bytes":120,"sha256":"source"}};
+    let l={"same_bto":true,"self_test":true,"ctest":"passed","source_sha256":"source","bto":"compiler"};
+    let a=["compiler","compiler","compiler","compiler"];let refused=0;
+    require(apr_check(w,l,row,row,a,"source",120),"aggregate: positive control");
+    for item in [[0,"same_bto",false],[1,"same_bto",false],[1,"self_test",false],[0,"ctest","no"],
+        [1,"ctest","no"],[0,"test_log_sha256","stale"],[0,"bto","old"],[1,"bto","old"],
+        [1,"source_sha256","old"],[2,"bytes",121],[2,"name","other"],[2,"sha256","old"]] {
+        let left=clone(w);let right=clone(l);let areas=[left,right,left["source"]];
+        put(areas[item[0]],item[1],item[2]);
+        let bad=attempt apr_check(left,right,row,row,a,"source",120);
+        require(!bad["ok"] && front(bad["error"],"aggregate:"),"aggregate: accepted receipt change");refused=refused+1;
+    }
+    for i in [0,1,2,3] {
+        let changed=clone(a);put(changed,i,"other");
+        let bad=attempt apr_check(w,l,row,row,changed,"source",120);
+        require(!bad["ok"] && front(bad["error"],"aggregate:"),"aggregate: accepted image change");refused=refused+1;
+    }
+    for other in [["b","a"],["a"],["a","a"]] {
+        let bad=attempt apr_compare(["a","b"],["a","b"],other);
+        require(!bad["ok"],"aggregate: accepted name change");refused=refused+1;
+    }
+    require(refused==19,"aggregate: incomplete controls");return refused;
+}
+fn apr_report(working,win,linux,count,retry) {
+    require(working!=win && win!=linux && working!=linux,"aggregate: expected three distinct paths");
+    let initial=apr_case(working,"",retry,count);let clean=apr_case(win,"",null,count);
+    let second=apr_case(linux,"linux-",null,count);
+    let names=apr_compare(initial[0],clean[0],second[0]);
+    let w=sv_json(win+"/result.json",1048576);let l=sv_json(linux+"/linux-result.json",1048576);
+    let images=[];
+    for path in [win+"/Bled-x64/bin/bledc.bto",linux+"/bledc.bto",linux+"/stage3.bto",linux+"/installed/bin/bledc.bto"] {
+        let data=sv_path(path,33554432);require(size(data)>0,"aggregate: empty compiler");push(images,fingerprint(data));
+    }
+    let raw=sv_path(win+"/Bled-source.zip",33554432);let archive=fingerprint(raw);
+    apr_check(w,l,clean[1],second[1],images,archive,size(raw));
+    return {"format":"bled.comparison-builds/1","working":initial[1],"windows":clean[1],"linux":second[1],
+        "tests":count,"names_sha256":names,"source":archive,"source_bytes":size(raw),"compiler":images[0],
+        "compiler_files":size(images),"refused":apr_self(),"self_test":true,"executed":false,
+        "independently_verified":false,"python_required":false,"approved":false};
+}
+fn apr_command(args) {
+    if size(args)==3 && args[2]=="--self" { print(dump({"refused":apr_self(),"executed":false}));return 0; }
+    require(size(args)>=7,"dev aggregate WORK CLEAN LINUX --tests N [--retry FIRST=N] [--out FILE|--compare FILE]");
+    let opts=cli_options(slice(args,5,size(args)),{"--tests":"one","--retry":"maybe","--out":"maybe","--compare":"maybe"});
+    let count=cvl_nat(opts["--tests"]);require(count>=77,"aggregate: expected full suite");
+    let output=apr_report(scan_local(args[2]),scan_local(args[3]),scan_local(args[4]),count,get(opts,"--retry",null));
+    if has(opts,"--compare") {
+        require(!has(opts,"--out") && sv_path(opts["--compare"],1048576)==dump(output)+"\n","aggregate: report mismatch");
+        print(dump(output));return 0;
+    }
+    sv_emit(output,opts);return 0;
+}

@@ -1,0 +1,79 @@
+// Keep the same suite names and comparisons when reducing the duration
+// of a single test process. A group cannot be used as a full test result.
+fn gts_plan() {
+    let groups={
+        "base":words("health compiler tests limits data measure archive bytes"),
+        "handlers":words("examples changes diagnostics routes"),
+        "catalog":words("coverage origins ports whole records migration environment"),
+        "safety":words("repro local platform evidence"),
+        "transcripts":words("rows amounts scalar markup predicates"),
+        "values":words("devices reference vendor drift"),
+        "mock":words("mock"),
+        "wasm":words("wasm"),
+        "published":words("published")};
+    let names=[];
+    for group in keys(groups) {
+        let suites=groups[group];require(size(suites)>0,"groups: empty group");
+        for name in suites { push(names,name); }
+    }
+    require(size(groups)==9 && size(names)==35 && sorted(names)==sorted(dk_names()) &&
+        size(unique(names))==size(names),"groups: incomplete or repeated suite");
+    return groups;
+}
+fn gts_envelope(group,names,results) {
+    require(sorted(keys(results))==sorted(names),"groups: wrong suites "+group);
+    for name in names {
+        let row=results[name];
+        require(kind(row)=="map" && size(row)==2 && row["ok"]==true && has(row,"value"),
+            "groups: incomplete result "+name);
+        gth_one(name,row["value"]);
+    }
+    return {"format":"bled.test-group/1","group":group,"suites":size(names),"results":results,
+        "passed":true,"partial":true,"python_required":false,"external_tools":false,
+        "independently_verified":false,"approved":false};
+}
+fn gts_run(root,group) {
+    let groups=gts_plan();require(has(groups,group),"groups: unknown group "+group);
+    let checked={};let results={};
+    for name in groups[group] {
+        let r=attempt dk_one(name,root,checked);
+        if !r["ok"] { fail("groups: "+name+" failed: "+r["error"]); }
+        put(results,name,r);
+    }
+    return gts_envelope(group,groups[group],results);
+}
+fn gts_read(raw,group,names) {
+    let item=json(raw,"group "+group);let rows=item["results"];
+    require(raw==dump(gts_envelope(group,names,rows))+"\n","groups: unexpected report "+group);
+    return rows;
+}
+fn gts_compare(folder,file) {
+    let plan=gts_plan();let names=[];let count=0;
+    let full=sv_path(file,8388608);let baseline=dcl_tests(full);let matched={};
+    for group in sorted(keys(plan)) {
+        let name=group+".json";push(names,name);
+        let raw=sv_path(folder+"/"+name,2097152);
+        let rows=gts_read(raw,group,plan[group]);
+        for id in plan[group] {
+            require(rows[id]==baseline["results"][id],"groups: differs from full test "+id);
+            count=count+1;
+        }
+        put(matched,group,fingerprint(raw));
+    }
+    require(files(folder)==names && count==baseline["suites"] && sv_path(file,8388608)==full,
+        "groups: changed or incomplete run");
+    return {"format":"bled.test-group-comparison/1","suites":count,"groups":matched,
+        "tests_sha256":fingerprint(full),"compared":true,"executed":false,"python_required":false,
+        "independently_verified":false,"approved":false};
+}
+fn gts_command(args) {
+    if size(args)==3 && args[2]=="--list" { print(dump(gts_plan()));return 0; }
+    if (size(args)==6 || size(args)==8) && args[2]=="--check" && args[4]=="--against" {
+        let opts=cli_options(slice(args,6,size(args)),{"--out":"maybe","--compare":"maybe"});
+        stable_report(gts_compare(scan_local(args[3]),scan_local(args[5])),opts);return 0;
+    }
+    require(size(args)>=4 && args[2]=="--only",
+        "dev groups --list | --only GROUP [--root DIR] [--out FILE | --compare FILE] | --check DIR --against ALL.json");
+    let opts=cli_options(slice(args,4,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(gts_run(scan_local(get(opts,"--root",".")),args[3]),opts);return 0;
+}

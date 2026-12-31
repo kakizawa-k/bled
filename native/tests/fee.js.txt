@@ -1,0 +1,1 @@
+function free(amount) { return amount >= 100; }

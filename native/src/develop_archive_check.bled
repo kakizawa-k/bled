@@ -1,0 +1,142 @@
+// Inventory the five stored ZIP files from a pinned Bled distribution.
+// This is a read-only comparison across compiler revisions. It never installs,
+// rebuilds or executes an input. The current-version receipt and extraction
+// paths continue to use the full zip_read_verified checks.
+fn akr_names() {
+    return {"Bled-dev-x64.zip":"Bled-dev","Bled-dev-linux-x64.zip":"Bled-dev-linux",
+        "Bled-project.zip":"Bled-project","Bled-start-x64.zip":"Bled-start","Bled-start-linux-x64.zip":"Bled-start-linux"};
+}
+fn akr_type(path) {
+    let s=lower(path);let name=split(s,"/")[-1];let ext=split(name,".")[-1];
+    if has(words("python python3 python.exe python3.exe pythonw.exe py.exe"),name) ||
+        has(words("py pyw pyc pyo pyd pyi pyz whl"),ext) { return "python"; }
+    if name=="cmakelists.txt" || has(words("c h cpp cc cxx hpp hxx cmake"),ext) { return "c"; }
+    if has(words("ps1 psm1 cmd bat sh bash vbs js mjs ts"),ext) { return "scripts"; }
+    if has(words("LICENSE NOTICE licenses/LICENSE licenses/NOTICE licenses/Bled-NOTICE"),path) { return "notice"; }
+    if back(s,".bled") { return "bled"; }
+    if has(words("blg blib json html md txt"),ext) && has(name,".") { return "data"; }
+    return "unknown";
+}
+fn akr_policy(root,files1) {
+    let main1=root=="Bled-project";let sysv=back(root,"-linux");let starter=front(root,"Bled-start");
+    let meta={"files":size(files1),"bled":0,"compiler_sources":0,"native":0,"python":0,"c":0,"scripts":0,"bytes":0};
+    let app=zip_system_program(sysv);let driver=zip_driver_name(sysv);
+    let source={};
+    for name in keys(files1) {
+        let raw=files1[name];put(meta,"bytes",meta["bytes"]+size(raw));
+        if front(name,"bin/") {
+            require(!main1 && (name==app || name==driver) && size(raw)>0,"inventory: unexpected program");
+            cx_count(meta,"native");continue;
+        }
+        let family=akr_type(name);
+        require(has(["notice","bled","data"],family),"inventory: unexpected "+family+" file");
+        if family=="bled" {
+            cx_count(meta,"bled");if front(name,"src/") && size(split(name,"/"))==2 { cx_count(meta,"compiler_sources"); }
+        }
+        put(source,name,raw);
+    }
+    if !main1 { require(has(files1,app) && has(files1,driver) && meta["native"]==2,"inventory: missing program"); }
+    for key in words("LICENSE NOTICE licenses/Bled-NOTICE licenses/Blood-MIT.txt licenses/LICENSE licenses/NOTICE") {
+        require(has(files1,key) && size(files1[key])>0,"inventory: missing notice");
+    }
+    if starter { require(sorted(keys(files1))==bst_names(sysv),"inventory: starter file list differs"); }
+    else {
+        require(meta["compiler_sources"]>0 && has(files1,"src/embedded.bled") &&
+            has(split(replace(files1["src/embedded.bled"],"\r\n","\n"),"\n"),"embed bled;"),
+            "inventory: expected Bled-only source");
+    }
+    return [meta,source];
+}
+fn akr_layout(name,raw) {
+    let layout=zip_read_layout(raw);let root=layout[0];let files1=layout[2];
+    require(root==akr_names()[name],"inventory: archive root differs");
+    let result=akr_policy(root,files1);put(result[0],"zip_bytes",size(raw));put(result[0],"sha256",fingerprint(raw));
+    return [result[0],result[1],files1];
+}
+fn akr_pair(data,sysv,project,summary) {
+    let suffix=if sysv { "-linux-x64.zip" } else { "-x64.zip" };
+    let full="Bled-dev"+suffix;let small1="Bled-start"+suffix;
+    let kit=akr_layout(full,data[full]);let start=akr_layout(small1,data[small1]);
+    require(kit[1]==project[1],"inventory: project and developer sources differ");
+    let files1=kit[2];let boot=start[2];
+    for key in keys(boot) {
+        if key!="START.md" && key!="start.json" { require(files1[key]==boot[key],"inventory: starter differs"); }
+    }
+    let record=bst_record(sysv,project[0]["sha256"],files1[zip_system_program(sysv)],files1[zip_driver_name(sysv)]);
+    require(boot["start.json"]==dump(record)+"\n","inventory: starter record differs");
+    put(summary,full,kit[0]);put(summary,small1,start[0]);return true;
+}
+fn akr_report(data,info,pin) {
+    let main1="Bled-project.zip";let project=akr_layout(main1,data[main1]);let summary={};
+    put(summary,main1,project[0]);
+    for sysv in [false,true] { akr_pair(data,sysv,project,summary); }
+    require(sorted(keys(summary))==sorted(keys(akr_names())),"inventory: missing archive");
+    return {"format":"bled.archive-inventory/1","pin":pin,"files":size(data),"listed_bytes":info["listed_bytes"],
+        "archives":summary,"sources_equal":true,"starter_programs_equal":true,"extracted":false,"executed":false,
+        "python_required":false,"signed":false,"approved":false,"independently_verified":false};
+}
+fn akr_fixture() {
+    let input={};
+    for name in words("LICENSE NOTICE licenses/Bled-NOTICE licenses/Blood-MIT.txt licenses/LICENSE licenses/NOTICE") {
+        put(input,name,"notice");
+    }
+    put(input,"src/embedded.bled","embed bled;\n");put(input,"src/example.bled","// test\n");
+    let project=zip_build(zip_payloads("Bled-project",input));let data={"Bled-project.zip":project};
+    for sysv in [false,true] {
+        let suffix=if sysv { "-linux-x64.zip" } else { "-x64.zip" };
+        let kit=cx_shallow(input);let full="Bled-dev"+suffix;let first="Bled-start"+suffix;
+        put(kit,zip_system_program(sysv),"compiler fixture");put(kit,zip_driver_name(sysv),"runner fixture");
+        let startup=bst_make(sysv,fingerprint(project),kit);
+        put(data,full,zip_build(zip_payloads(akr_names()[full],kit)));
+        put(data,first,zip_build(zip_payloads(akr_names()[first],startup)));
+    }
+    return data;
+}
+fn akr_controls() {
+    let data=akr_fixture();let info={"listed_bytes":0};let clean=akr_report(data,info,"fixture");
+    let main1="Bled-project.zip";let base=clean["archives"][main1];
+    require(base["files"]==8 && base["compiler_sources"]==2 && base["native"]==0 &&
+        clean["archives"]["Bled-dev-x64.zip"]["native"]==2 &&
+        clean["archives"]["Bled-start-linux-x64.zip"]["files"]==10,"inventory: positive record");
+    let refused=0;let src=zip_read_layout(data[main1])[2];
+    let bad={"test.Py":"python","tool.pyc":"python","nested/x.PYW":"python","python.exe":"python",
+        "sample.CPP":"c","build.cmake":"c","header.h":"c","run.sh":"scripts","start.CMD":"scripts",
+        "scripts/dev.ps1":"scripts","launch.js":"scripts","tool.exe":"unknown","archive.zip":"unknown",
+        "bin/bledc":"program"};
+    for path in keys(bad) {
+        let input=cx_shallow(src);put(input,path,"fixture");
+        let result=attempt akr_policy("Bled-project",input);
+        require(!result["ok"] && has(result["error"],"unexpected "+bad[path]),"inventory: accepted "+path);
+        refused=refused+1;
+    }
+    let cases=[["Bled-dev-x64.zip","src/example.bled","sources differ"],
+        ["Bled-start-x64.zip","bin/bledc.exe","starter differs"],
+        ["Bled-start-linux-x64.zip","start.json","record differs"],
+        ["Bled-dev-linux-x64.zip","bin/bled-dev","missing program"],
+        [main1,"licenses/LICENSE","missing notice"],[main1,"src/embedded.bled","Bled-only source"]];
+    for row in cases {
+        let files1=zip_read_layout(data[row[0]])[2];
+        if has(["missing program","missing notice"],row[2]) { del(files1,row[1]); }
+        else { put(files1,row[1],"changed"); }
+        let changed=cx_shallow(data);put(changed,row[0],zip_build(zip_payloads(akr_names()[row[0]],files1)));
+        let result=attempt akr_report(changed,info,"fixture");
+        require(!result["ok"] && has(result["error"],row[2]),"inventory: bad archive "+row[1]);refused=refused+1;
+    }
+    let swapped=attempt akr_layout("Bled-dev-x64.zip",data[main1]);
+    let broken=attempt akr_layout(main1,dk_mutate(data[main1],30+size("Bled-project/LICENSE")));
+    let install=attempt zip_read_verified(data[main1]);
+    require(!swapped["ok"] && has(swapped["error"],"archive root differs") &&
+        !broken["ok"] && has(broken["error"],"CRC-32") && !install["ok"],"inventory: structural controls");
+    require(akr_report(data,info,"fixture")==clean && refused==20,"inventory: recovery");
+    return {"archives":size(clean["archives"]),"files_refused":size(bad),"changes_refused":size(cases),
+        "structure_refused":3,"full_profile_required":true,"extracted":false,"executed":false};
+}
+fn akr_command(args) {
+    if size(args)==3 && args[2]=="--self" { print(dump(akr_controls()));return 0; }
+    require(size(args)>=4,"dev archive-inventory DIRECTORY SHA256 [--out NEW | --compare FILE]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let root=scan_local(args[2]);let pin=bst_pin(lower(args[3]));
+    let pair=rcv_read(root,pin);let report=akr_report(pair[0],pair[1],pin);
+    dk_store(pair[0],root,true);
+    stable_report(report,opts);return 0;
+}

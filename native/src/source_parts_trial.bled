@@ -1,0 +1,40 @@
+// Rebuild all 20 public operations from three Bled parts. Check typed data,
+// compiled output, the alternative text view and both checked paths.
+fn sp_trial_entry(entry,lib) {
+    let record=oe_record(entry);let sources={};let docs={};let hashes={};
+    for name in ["contract","flow","numbers"] {
+        let raw=sp_write(record[name],name);let decoded=sp_parse(raw,entry["id"],name);
+        require(sp_write(decoded,name)==raw && iu_equal(decoded,record[name]),"parts: unstable "+name);
+        put(docs,name,decoded);put(hashes,name,fingerprint(raw));put(sources,name,size(raw));
+    }
+    let f=docs["flow"];let view=pv_write(f);
+    let again=pv_parse(view["source"],view["meta"]);
+    let twin=iu_equal(again,f) && keys(again)==keys(f);
+    let next=oe_validate(docs["contract"],f,entry["id"],docs["numbers"],lib);
+    let same=entry["raw"]==next["raw"];
+    let paths=iu_equal(entry["paths"],next["paths"]);
+    let data=iu_equal(record,oe_record(next));
+    return {"id":entry["id"],"parts_bytes":sources,"parts_sha256":hashes,"original_sha256":fingerprint(entry["raw"]),
+        "rebuilt_sha256":fingerprint(next["raw"]),"binary_equal":same,"paths_equal":paths,"typed_equal":data,
+        "view_equal":twin,"match":same && paths && data && twin};
+}
+fn sp_trial(args) {
+    require(size(args)>=4,"measure parts NOTES TICKETS [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let notes=compile_folder(scan_local(args[2]));let tickets=compile_folder(scan_local(args[3]));
+    require(size(notes["entries"])==6 && size(tickets["entries"])==14,"parts: expected notes and tickets");
+    let ctx=exr_prepare(notes,tickets);let digest=fingerprint(dump(ctx["records"]));
+    require(digest=="1cb99ee2e3a17af819ee2ed769d029b0fdf3e265b30d7e69e1346596830ffdb7","parts: expected public operations");
+    let items=[];let matched=0;
+    for p in [notes,tickets] {
+        for entry in p["entries"] {
+            let row=sp_trial_entry(entry,p["library"]);
+            push(items,row);if row["match"] { matched=matched+1; }
+        }
+    }
+    require(size(items)==20 && size(index_by(items,"id"))==20,"parts: denominator");
+    let summary={"format":"bled.source-parts/1","operations":20,"parts":60,"matched":matched,
+        "details":items,"source_sha256":digest,"service_run":false,"approved":false,"independently_verified":false};
+    stable_report(summary,opts);
+    return if matched==20 { 0 } else { 1 };
+}

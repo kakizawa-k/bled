@@ -1,0 +1,53 @@
+// Public integer fixtures adapted from tests/test_wasm_to_python.py. No
+// interpreter for the legacy target is involved, and no Wasm host is needed.
+fn ws_fixture(hex1,n) {
+    let body=pack(0,1)+unhex(hex1)+pack(11,1);
+    let sig=unhex("0160")+pack(n,1)+unhex(if n==1 { "7f" } else { "7f7f" })+unhex("017f");
+    return wa_open(unhex("0061736d01000000")+wo_part(1,sig)+wo_part(3,unhex("0100"))+
+        wo_part(5,unhex("010001"))+wo_part(7,unhex("01036665650000"))+wo_part(10,pack(1,1)+wo_vec(body)));
+}
+fn ws_image(source) {
+    return ti_load(dk_image(source+"\nfn main(_args) { return 0; }\n"));
+}
+fn ws_value(im,name,args) {
+    let def=im["functions"][im["names"][name]];
+    require(def["argc"]==size(args),"selection: arity");
+    let call=tv_call(im,def,slice(args,0,size(args)),tv_environment({},100000),1);
+    require(call["ok"],"selection: function rejected input");
+    return call["value"];
+}
+fn ws_cases() {
+    let examples=[
+        ["412541082000410d491b",1,[[[12],37],[[13],8],[[14],8]]],
+        ["412541082000410d461b",1,[[[12],8],[[13],37],[[14],8]]],
+        ["20002001210020006b",2,[[[0,1],4294967295],[[5000,5000],0],[[5100,101],4999]]],
+        ["200020016b",2,[[[0,1],4294967295],[[4294967295,0],4294967295]]]
+    ];
+    let count=0;let refusals=0;
+    for row in examples {
+        let m=ws_fixture(row[0],row[1]);let unit=wa_open(wa_pack(m));
+        let source=ws_source(m,"fee");require(source==ws_source(unit,"fee"),"selection: different source");
+        let selection=ws_image(source);let bindings=ws_image(wb_generate(unit,"calc")["source"]);
+        let model={"ops":unit["functions"][0],"slots":row[1]};
+        let lib=bl_compile(wa_library(unit,0),["wasm_entry"]);
+        for item in row[2] {
+            let args=item[0];let expected=item[1];
+            let direct=wa_checked(model,args,rv_test_one(lib,"wasm_entry",args,1000000));
+            require(direct["stop"]==0 && direct["values"]==[expected],"selection: integer model or BLEX");
+            require(ws_value(selection,"fee",args)==expected && ws_value(bindings,"calc_fee",args)==expected,
+                "selection: Bled writers disagree with expected answer");
+            count=count+1;
+        }
+        for v in [-1,4294967296,"12"] {
+            let bad=attempt ws_value(selection,"fee",if row[1]==1 { [v] } else { [0,v] });
+            require(!bad["ok"],"selection: bad u32");refusals=refusals+1;
+        }
+    }
+    let plus=ws_fixture("200041016a",1);let op=attempt ws_source(plus,"fee");let name=attempt ws_source(plus,"absent");
+    require(!op["ok"] && front(op["error"],"selection.opcode") && !name["ok"] && name["error"]=="selection.export",
+        "selection: missing export or addition");
+    let old=ws_source(ws_fixture("412541082000410d461b",1),"fee");
+    let changed=ws_image(replace(old,"== 13","< 13"));
+    require(ws_value(changed,"fee",[13])==8,"selection: comparison fault missed");
+    return {"modules":size(examples),"cases":count,"writers":2,"rejections":refusals+2,"changed_answer":true};
+}

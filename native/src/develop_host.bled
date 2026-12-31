@@ -1,0 +1,87 @@
+// Runtime configuration shared by the planner and installed-kit inspection.
+// The target describes the executing ABI, including emulated processes.
+fn plt_select(os,machine,bits) {
+    require(has(["windows","linux"],os) && kind(machine)=="str" && has(["amd64","x86_64"],lower(machine)) &&
+        kind(bits)=="int" && bits==64,"runtime: expected Windows or Linux x86-64");
+    let linux=os=="linux";
+    return {"name":os,"machine":"x86_64","bits":64,"target":if linux { "linux64" } else { "win64" },
+        "image":if linux { "ELF64" } else { "PE32+" },"suffix":if linux { "" } else { ".exe" },
+        "isolation":if linux { "process-group" } else { "job" },"codes":sv_codes(os)};
+}
+fn plt_normal(plat,path) {
+    if plat["name"]=="windows" { return replace(lower(path),"/","\\"); }return path;
+}
+fn plt_callers(root) {
+    let names=words("cli driver doctor supervisor_plan supervisor_events develop_tests develop_ports runner_common develop_platform");
+    let base1=if exists(root+"/native/src/cli.bled") { root+"/native/src" } else { root+"/src" };
+    for name in names {
+        let raw=sv_path(base1+"/"+name+".bled",1048576);
+        for key in ["os.name","powershell","tasklist","taskkill"] {
+            require(!has(lower(raw),key),"platform: OS-specific process tool in "+name);
+        }
+        for key in ["win_","posix_"] {
+            require(!has(raw,key),"platform: OS-specific imports in "+name);
+        }
+    }
+    return names;
+}
+fn plt_actual(sysv,raw,driver) {
+    require(size(raw)>=16384 && size(raw)<=33554432,"platform: executable size");
+    let info=null;
+    if sysv {
+        require(front(raw,unhex("7f454c46")),"platform: ELF required");info=nv_elf_for(raw,driver);
+    } else {
+        require(front(raw,"MZ"),"platform: PE required");info=nv_pe_for(raw,driver);
+    }
+    let expected=if driver { kr_imports(sysv) } else { sy_os_table(sysv) };
+    let symbols=[];for spec in expected { push(symbols,spec[1]); }
+    if sysv { push(symbols,"__libc_start_main"); }
+    require(symbols==info["imports"] && !info["writable_executable"],"platform: layout or imports differ");
+    return {"target":info["target"],"container":info["container"],"imports":size(symbols),"libraries":info["libraries"],
+        "bytes":size(raw),"sha256":fingerprint(raw),"driver":driver,"writable_executable":false};
+}
+fn plt_rejections(sysv,raw,driver) {
+    let swapped=attempt plt_actual(sysv,raw,!driver);
+    let other=attempt plt_actual(!sysv,raw,driver);
+    let bad=attempt plt_actual(sysv,dk_mutate(raw,if sysv { 18 } else { 68 }),driver);
+    require(!swapped["ok"] && !other["ok"] && !bad["ok"],"platform: missed role, target or machine change");return 3;
+}
+fn plt_self(root) {
+    let callers=plt_callers(root);let windows=plt_select("windows","AMD64",64);let linux=plt_select("linux","x86_64",64);
+    require(plt_normal(windows,"A/Bin")=="a\\bin" && plt_normal(linux,"/a/Bin")=="/a/Bin","platform: path comparison");
+    let controls=pf_events();let bad=attempt plt_select("other","AMD64",64);
+    require(!bad["ok"],"platform: unknown target");let reports={};let refused=1;
+    for sysv in [false,true] {
+        let table=if sysv { linux } else { windows };
+        let built=kr_build(sysv);let key=built[1]["program"];let raw=built[0][key];let info=plt_actual(sysv,raw,true);
+        require(key=="bled-dev"+table["suffix"] && table["target"]==info["target"] && table["image"]==info["container"] &&
+            info["sha256"]==built[1]["sha256"],"platform: generated target mismatch");
+        refused=refused+plt_rejections(sysv,raw,true);put(reports,table["target"],info);
+    }
+    return {"format":"bled.platform-tests/1","controls":controls,"callers":callers,"driver":reports,"refused":refused,
+        "layout_only":true,"passed":true,"python_required":false,"approved":false};
+}
+fn plt_installed(root,target) {
+    let sysv=dk_mode(target);let os=if sysv { "linux" } else { "windows" };let table=plt_select(os,"x86_64",64);
+    let name1=zip_system_program(sysv);let name2=zip_driver_name(sysv);
+    let names=sorted([pathpart(name1,"name"),pathpart(name2,"name")]);
+    require(pathpart(root+"/bin","kind")=="directory" && files(root+"/bin")==names,"platform: expected two kit programs");
+    let rows={};let refused=0;
+    for name in [name1,name2] {
+        let raw=sv_path(root+"/"+name,33554432);let driver=name==name2;
+        let info=plt_actual(sysv,raw,driver);
+        require(info["target"]==target && info["container"]==table["image"],"platform: installed target");
+        refused=refused+plt_rejections(sysv,raw,driver);put(rows,name,info);
+    }
+    let callers=plt_callers(root);
+    return {"format":"bled.platform/1","abi":table,"files":rows,"callers":callers,"refused":refused,
+        "layout_only":true,"rebuilt":false,"approved":false,"verified_publisher":false,"python_required":false};
+}
+fn plt_command(args) {
+    require(size(args)>=3,"dev platform win64|linux64|--self [--root KIT]");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"platform: choose one output");
+    let root=scan_local(get(opts,"--root","."));
+    let data=if args[2]=="--self" { plt_self(root) } else { plt_installed(root,args[2]) };
+    stable_report(data,opts);return 0;
+}

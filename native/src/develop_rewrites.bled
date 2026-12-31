@@ -1,0 +1,107 @@
+// A separate local measurement for legitimate source edits. Never use a
+// success here to admit the old binary. Always emit again and check figures.
+fn rcr_strings(v,table) {
+    if kind(v)=="map" { for k in keys(v) { rcr_strings(v[k],table); } }
+    else if kind(v)=="list" { for el in v { rcr_strings(el,table); } }
+    else if kind(v)=="str" && size(v)>0 { cx_count(table,v); }
+}
+fn rcr_location(item,control,table) {
+    let path=[];let shape=[];let value=item[control[0]];
+    for k in control[2] {
+        push(path,text(k));push(shape,if kind(k)=="int" { "*" } else { text(k) });value=value[k];
+    }
+    let dup=control[0]=="contract" && kind(value)=="str" && get(table,value,0)>1;
+    return {"which":control[0],"kind":control[1],"path":join(path,"/"),"shape":join(shape,"/"),"dup":dup};
+}
+fn rcr_base(root,input,key,item) {
+    let group=if front(key,"notes/") { "notes" } else { "tickets" };
+    let base=[];let slot=-1;let table={};
+    for row in input["rows"] {
+        if row[0]!=group { continue; }
+        let c=json(row[2],"contract");
+        if c["id"]==item["id"] { slot=size(base); }
+        push(base,c);
+    }
+    require(slot>=0,"repro: missing base contract");
+    let path=sample_path(root,group)["source"];let src=project_load(path);
+    let figs=if src==null { whole_figures(path,base,false) } else { src["figures"] };
+    let rest=pv_except(figs,["world"]);fg_check(base,figs["world"],rest);
+    rcr_strings(item["contract"],table);
+    return {"base":base,"slot":slot,"world":figs["world"],"figures":rest,"strings":table};
+}
+fn rcr_controls(item,mode) {
+    let controls=cx_controls(item);
+    if mode!="rewrite" { return controls; }
+    let kept=[];for control in controls { if !cx_note(control) { push(kept,control); } }
+    return kept;
+}
+fn rcr_accept(ctx,base,item,c,f) {
+    put(ctx,"stage","validation");
+    let nums=unit_validate(c,f,ctx["common"],ctx["cs"],ctx["fs"],item["id"]);
+    put(ctx,"stage","numbers");require(nums==item["numbers"],"repro: expression number changed");
+    put(ctx,"stage","emission");let raw=emit_operation(c,f,nums,ctx["lib"],ctx["common"]);
+    let image1=verify_image(raw,ctx["lib"]);
+    ws_compare(c,f,image1,ctx["lib"],ctx["common"],nums);
+    put(ctx,"stage","figures");let entries=cx_shallow(base["base"]);put(entries,base["slot"],c);
+    fg_check(entries,base["world"],base["figures"]);
+    return raw;
+}
+fn rcr_apply(ctx,base,item,control) {
+    let side=control[0];let changed=cx_apply(item[side],control);
+    if changed==null { return ["unchanged",null]; }
+    let c=item["contract"];let f=item["flow"];
+    if side=="contract" { c=changed; } else { f=changed; }
+    let result=attempt rcr_accept(ctx,base,item,c,f);
+    if !result["ok"] { return [ctx["stage"],null]; }
+    let point=rcr_location(item,control,base["strings"]);
+    put(point,"sha256",fingerprint(result["value"]));put(point,"same_bytes",result["value"]==item["raw"]);
+    return ["consistent",point];
+}
+fn rcr_prepare(entry,item,controls) {
+    let table={};rcr_strings(item["contract"],table);
+    put(entry,"item",item);put(entry,"controls",controls);put(entry,"strings",table);put(entry,"variants",[]);
+}
+fn rcr_result(row,entry) {
+    let p=row[2];
+    require(kind(p)=="map" && size(p)==7 && has(["contract","flow"],p["which"]) && kind(p["dup"])=="bool" &&
+        kind(p["same_bytes"])=="bool" && me_hash(p["sha256"]),
+        "repro: malformed rewrite result");
+    for k in ["kind","shape","path"] {
+        require(kind(p[k])=="str" && size(p[k])<=4096,"repro: rewrite location");
+    }
+    let ref=rcr_location(entry["item"],entry["controls"][row[0]-1],entry["strings"]);
+    require(pv_except(p,["same_bytes","sha256"])==ref && p["same_bytes"]==(p["sha256"]==entry["binary"]),
+        "repro: inconsistent rewrite details");
+    push(entry["variants"],p);
+}
+fn rcr_variants(expected,count) {
+    let n=0;let same=0;let dup=0;let shapes={};let repeated={};
+    for key in sorted(keys(expected)) {
+        for point in expected[key]["variants"] {
+            let group=point["which"]+"/"+point["shape"];cx_count(shapes,group);
+            n=n+1;if point["same_bytes"] { same=same+1; }
+            if point["dup"] { dup=dup+1;cx_count(repeated,group); }
+        }
+    }
+    require(n==count,"repro: shape count mismatch");
+    return {"same_bytes":same,"old_value_elsewhere":dup,"shapes":shapes,"duplicates":repeated};
+}
+
+// data is optional on the egress declaration. Missing data is an empty
+// list, so it still has to agree with the world's declared allowed_data.
+fn rcr_egress(root,input,ctx) {
+    let row=input["rows"][4];require(row[1]=="op_0000000a05","repro: missing mail operation");
+    let original=rpr_entry(ctx,row);let c=clone(original["contract"]);let g=c["egress"][0];
+    require(g["data"]==["title"],"repro: mail data changed");del(g,"data");
+    let nums=unit_validate(c,original["flow"],ctx["common"],ctx["cs"],ctx["fs"],original["id"]);
+    require(nums==original["numbers"],"repro: optional field changed expression numbers");
+    let base=rcr_base(root,input,input["names"][4],original);
+    let entries=cx_shallow(base["base"]);put(entries,base["slot"],c);
+    let mismatch=attempt fg_check(entries,base["world"],base["figures"]);
+    require(!mismatch["ok"] && has(mismatch["error"],"D1_pair"),"repro: missing egress data did not reject the declaration");
+    let world=clone(base["world"]);let parties=index_by(world["parties"],"name");
+    put(parties[g["dest"]],"allowed_data",[]);
+    let a=fg_scope(entries,world);put(g,"data",[]);let b=fg_scope(entries,world);
+    require(a==b,"repro: omitted and empty egress data differ");
+    return {"omitted_equals_empty":true,"contradiction_refused":true};
+}

@@ -1,0 +1,44 @@
+// Compare binary64 text and raw little-endian bytes to supplied vectors.
+// Use a fresh application with core.bled for hex conversion.
+fn decimal_boundaries() {
+    let cases=[
+        ["0.0","0000000000000000","0.0"],
+        ["-0e-99999999","0000000000000080","-0.0"],
+        ["5e-324","0100000000000000","5e-324"],
+        ["2.4703282292062328e-324","0100000000000000","5e-324"],
+        ["2.225073858507201e-308","ffffffffffff0f00","2.225073858507201e-308"],
+        ["2.2250738585072014e-308","0000000000001000","2.2250738585072014e-308"],
+        ["1.7976931348623157e308","ffffffffffffef7f","1.7976931348623157e+308"],
+        ["-1.7976931348623157e308","ffffffffffffefff","-1.7976931348623157e+308"],
+        ["0.9999999999999999","ffffffffffffef3f","0.9999999999999999"],
+        ["9007199254740993","0000000000004043","9007199254740992.0"],
+        ["9007199254740995","0200000000004043","9007199254740996.0"]
+    ];
+    let midpoint="1.00000000000000011102230246251565404236316680908203125";
+    let i=0;
+    while i<920 { midpoint=midpoint+"0";i=i+1; }
+    push(cases,[midpoint,"000000000000f03f","1.0"]);
+    push(cases,[midpoint+"1","010000000000f03f","1.0000000000000002"]);
+    for item in cases {
+        let number=decimal(item[0]);
+        require(hex(floatbytes(number))==item[1] && text(number)==item[2],"decimal boundary");
+        require(floatbytes(decimal(text(number)))==floatbytes(number),"decimal round trip");
+    }
+    print(text(size(cases)));return 0;
+}
+fn main(args) {
+    if size(args)==1 && args[0]=="--edges" { return decimal_boundaries(); }
+    require(size(args)==1,"decimal FILE");
+    let data=read(args[0]);let n=size(data);let at=0;let count=0;
+    require(n>0 && n<=8388608,"decimal: input size");
+    while at<n {
+        let end=find(data,"\n",at);
+        require(end>at+17 && end<=at+56 && data[at+16]==" ","decimal: row shape");
+        let raw=slice(data,at,at+16);let word=slice(data,at+17,end);
+        let value=decimal(word);let encoded=text(value);
+        require(kind(value)=="float" && hex(floatbytes(value))==raw,"decimal: bits differ at "+text(count));
+        require(word==encoded && floatbytes(decimal(encoded))==floatbytes(value),"decimal: text differs at "+text(count));
+        count=count+1;at=end+1;
+    }
+    print(text(count));return 0;
+}

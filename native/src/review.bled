@@ -1,0 +1,127 @@
+// Read-only migration diagnostics for pairs of public Bled documents.
+// bled/contract/check_contract.py and bled/flow/check_inherit.py at 08be9c29.
+// The ordinary pair checker still decides whether a flow can be translated.
+// Never persist a rewrite, include an input value or infer approval from this.
+fn rev_hit(d,code,at) {
+    let hits=d["hits"];require(size(hits)<8192,"review: too many findings");
+    let fix="ask";
+    if has(["N01a","N01b","N02a","N02b","N04","N06a","N08a","N08b","N10a","N10b","N10c","N10d","N11","N12","N15"],code) { fix="auto"; }
+    if code=="N16" { fix="redo"; }
+    if !front(code,"N") { fix="inspect"; }
+    require(has(d["rules"],code),"review: missing rule description "+code);
+    push(hits,{"type":code,"at":at,"fix":fix});
+}
+fn rev_pointer(doc,ptr) {
+    if !front(ptr,"/") { return ptr==""; }
+    let parts=split(ptr,"/");
+    for piece in slice(parts,1,size(parts)) {
+        let key=replace(replace(piece,"~1","/"),"~0","~");
+        if kind(doc)=="map" {
+            if !has(doc,key) { return false; }
+            doc=doc[key];
+        } else if kind(doc)=="list" {
+            if !key { return false; }
+            let j=0;let index1=0;
+            while j<size(key) {
+                let c=byte(key,j);
+                if !digit(c) { return false; }
+                index1=index1*10+c-48;
+                if index1>=size(doc) { return false; }
+                j=j+1;
+            }
+            doc=doc[index1];
+        } else { return false; }
+    }
+    return true;
+}
+fn rev_origin(ex,expr,arg,depth) {
+    if depth>8 { return null; }
+    for a in expr["args"] {
+        if a["name"]!=arg { continue; }
+        let s=a["src"];
+        if has(s,"input") { return s["input"]; }
+        if has(s,"expr") && has(s,"arg") && has(ex,s["expr"]) {
+            return rev_origin(ex,ex[s["expr"]],s["arg"],depth+1);
+        }
+        return null;
+    }
+    return null;
+}
+fn rev_contract(d) {
+    let c=d["c"];let i=0;let operator1=false;let scope1=null;let identities=0;
+    for g in c["gates"] {
+        if has(["login","operator","public","credential","job_ticket"],g["kind"]) { identities=identities+1; }
+        if g["kind"]=="operator" {
+            let at="/gates/"+text(i)+"/steps";operator1=true;
+            let refs=[];
+            for s in g["steps"] { if has(s,"scope") { push(refs,s["scope"]); } }
+            if size(refs)>1 { rev_hit(d,"S05",at); }
+            for key in refs { if !has(d["fields"],key) { rev_hit(d,"S05",at); } }
+            if refs { scope1=refs[0]; }
+        }
+        i=i+1;
+    }
+    i=0;
+    for e in c["exprs"] {
+        if operator1 && identities==1 && e["scope"]=="target_tenant" {
+            let seen=false;
+            for a in e["args"] {
+                if a["use"]=="key" && rev_origin(d["ex"],e,a["name"],0)==scope1 { seen=true; }
+            }
+            if !seen { rev_hit(d,"S33","/exprs/"+text(i)+"/args"); }
+        }
+        i=i+1;
+    }
+    for ptr in c["unknown"] {
+        if !rev_pointer(c,ptr) { rev_hit(d,"S26","/unknown"); }
+    }
+    if c["exprs"] && has(c["unknown"],"/exprs") { rev_hit(d,"S26","/unknown"); }
+    let incomplete=false;
+    for b in c["branches"] { if b["by"]=="unbuilt" { incomplete=true; } }
+    if incomplete { rev_hit(d,"F05","/branches"); }
+}
+fn rev_result(d) {
+    let c=d["c"];let f=d["f"];let spec=d["spec"];
+    let r=attempt unit_validate(c,f,spec["common"],spec["cs"],spec["fs"],null);
+    let expected=null;
+    if !r["ok"] {
+        expected=split(split(r["error"],"\n")[0]," ")[0];
+        if !has(d["rules"],expected) { expected="other"; }
+    }
+    let codes={};let hist={};
+    for item in d["hits"] {
+        let k=item["type"];
+        put(hist,k,get(hist,k,0)+1);
+        if !has(codes,k) { put(codes,k,d["rules"][k][d["lang"]]); }
+    }
+    return {"format":"bled.flow.review/1","profile":"read-only","language":d["lang"],"normal_check":r["ok"],
+        "advisory_operator":has(column(c["gates"],"kind"),"operator"),
+        "first_error":expected,"findings":d["hits"],"counts":hist,"rules":codes,
+        "implicit_continuations":d["implicit"],
+        "rewritten":false,"approved":false,"executed":false,"independently_verified":false};
+}
+fn rev_analyze(c,f,spec,lang) {
+    source_schema(c,spec["cs"],"contract",true);
+    source_schema(f,spec["fs"],"flow",false);
+    require(c["id"]==f["contract"] && c["rev"]==f["contract_rev"],"F03 review pair");
+    let fields={};
+    for fld in c["input"]["fields"] { put(fields,fld["in"]+"."+fld["name"],fld); }
+    let d={"c":c,"f":f,"spec":spec,"lang":lang,"hits":[],"rules":json(asset("rules"),"rule catalogue"),
+        "ex":index_by(c["exprs"],"key"),"branches":index_by(c["branches"],"key"),"fields":fields,
+        "bodies":{},"calls":{},"todo":false,"writes":[],"audits":[],"row":false,"ownership":false,
+        "maybe":{},"used":{},"nodes":0,"implicit":[],"success":[],"status":[],"lift":{},"sites":{}};
+    rev_contract(d);
+    rev_collect(d);
+    rev_walk(d);
+    rev_rules(d);
+    return rev_result(d);
+}
+fn rev_command(args) {
+    require(size(args)==4 || (size(args)==6 && args[4]=="--lang" && has(["en","ja"],args[5])),
+        "flow review CONTRACT.json FLOW.json [--lang en|ja]");
+    let lang="en";if size(args)==6 { lang=args[5]; }
+    let report=rev_analyze(sp_input(args[2],"contract"),sp_input(args[3],"flow"),op_inputs(),lang);
+    print(dump(report));
+    if !report["normal_check"] || report["findings"] { return 1; }
+    return 0;
+}

@@ -1,0 +1,157 @@
+// C integration points use a fixed symbol list. All functions of the
+// word module share an object and call each other by relative displacement.
+fn wx_state(sysv) {
+    let regs=[];
+    let ids=if sysv { [7,6,2,1,8,9] } else { [1,2,8,9] };
+    // MOV between an argument register and a frame slot at [RSP+disp].
+    for id in ids {
+        let head=hex(pack(nv_rex(true,id,4),1));
+        let rest=hex(pack(132+8*(id&7),1))+"24";
+        push(regs,[head+"8b"+rest,head+"89"+rest]);
+    }
+    let state={"sysv":sysv,"outgoing":64,"regs":regs,"arg":if sysv { unhex("bf") } else { unhex("b9") },
+        "stack_forms":{},"rip_lea":unhex("488d05"),"addresses":{},"calls":[],"table":{},"code":buffer(0),"pdata":buffer(0),"unwind":buffer(0),
+        "pool":{},"refs":[],"exports":[],"imports":[],"max_frame":0,"declared":0,
+        "binary":{"+":unhex("4801d0"),"-":unhex("4829d0"),"*":unhex("480fafc2"),
+                  "&":unhex("4821d0"),"|":unhex("4809d0"),"^":unhex("4831d0")},
+        "cmp":{"==":"94","!=":"95","<":"9c","<=":"9e",">":"9f",">=":"9d"}};
+    wf_setup(state);return state;
+}
+fn wx_import(s,symbol,name) {
+    let code=s["code"];let pos=size(code);
+    put(s["addresses"],symbol,pos);push(s["imports"],name);
+    push(s["refs"],[wx_branch(code,"e9"),name,0]);
+}
+fn wx_open(s,name,slots) {
+    let start=size(s["code"]);put(s,"start",start);
+    require(!has(s["addresses"],name),"word object: duplicate symbol");put(s["addresses"],name,start);
+    require(slots<=440,"word object: frame slot limit");put(s,"slots",slots);put(s,"high",slots);
+    for k in ["incoming","return","div","shift"] { put(s,k,[]); }
+    wx_part(s,unhex("4881ec00000000"));
+}
+fn wx_exception(s,frame) {
+    let start=s["start"];let uw=s["unwind"];let k=text(frame);
+    if !has(s["table"],k) {
+        put(s["table"],k,size(uw));
+        if frame<=128 {
+            append(uw,unhex("0107010007")+fits((frame/8-1)*16+2,1)+zeros(2));
+        } else { append(uw,unhex("010702000701")+fits(frame/8,2)); }
+    }
+    append(s["pdata"],xp_pair(start,size(s["code"]))+fits(s["table"][k],4));
+}
+fn wx_fault(s,name,which) {
+    let sites=s[name];
+    if size(sites)>0 {
+        for off in sites { wx_label(s["code"],off); }
+        wx_part(s,s["arg"]+fits(which,4));wx_call(s,"@fault");
+        push(s["return"],wx_branch(s["code"],"e9"));
+    }
+}
+fn wx_close(s,exported) {
+    let code=s["code"];let start=s["start"];
+    // Eight outgoing words include the Win64 home area. Only the fixed
+    // developer driver needs ten for CreateProcessW. Use the same bound
+    // on total frame size and on user expressions for both paths.
+    let frame=xp_align(8+s["outgoing"]+s["high"]*8,16)-8;
+    require(frame>=72 && frame<=3592 && frame%16==8,"word object: stack size");
+    if frame>s["max_frame"] { put(s,"max_frame",frame); }
+    copybytes(code,start+3,fits(frame,4),0,4);
+    for v in s["incoming"] { copybytes(code,v[0],fits(frame+v[1],4),0,4); }
+    wx_part(s,unhex("31c0"));
+    if size(s["div"])>0 || size(s["shift"])>0 {
+        push(s["return"],wx_branch(code,"e9"));
+        wx_fault(s,"div",1);wx_fault(s,"shift",2);
+    }
+    for off in s["return"] { wx_label(code,off); }
+    wx_part(s,unhex("4881c4")+fits(frame,4)+unhex("c3"));
+    if !s["sysv"] { wx_exception(s,frame); }
+    if exported!="" { push(s["exports"],[exported,start,size(code)-start]); }
+}
+fn wx_literals(s) {
+    let pool=s["pool"];let data=buffer(0);append(data,fits(size(pool),4));
+    let index=0;
+    for v in keys(pool) {
+        require(pool[v]==index,"word object: string order");append(data,fits(size(v),4)+v);index=index+1;
+    }
+    let code=s["code"];wx_open(s,"@init",0);
+    wx_part(s,if s["sysv"] { unhex("488d3d") } else { unhex("488d0d") });
+    push(s["refs"],[size(code),".rodata",0]);wx_part(s,zeros(4));
+    wx_part(s,if s["sysv"] { unhex("be") } else { unhex("ba") });
+    wx_part(s,fits(size(data),4));wx_call(s,"@load");
+    push(s["return"],wx_branch(code,"e9"));wx_close(s,"BledWordInit");
+    return bytes(data);
+}
+fn wx_generate(stage,sysv) { return wx_compile(stage,sysv,false); }
+fn wx_compile(stage,sysv,integrated) {
+    let funcs=tool_finish(stage);let out=wv_public();
+    require(keys(out)==dx_abi(),"word object: inconsistent entry points");
+    let api={};
+    for name in dx_abi() {
+        let user="api_"+name;
+        require(get(stage["names"],user,-1)==out[name],"word object: missing or incorrect "+user);
+        put(api,user,wv_name(user));
+    }
+    let s=wx_state(sysv);put(s,"fixed_state",integrated);
+    put(s,"value_guards",integrated && get(stage,"pair_runtime",false));
+    wi_collect(s,funcs);let code=s["code"];
+    for h in keys(wv_imports()) {
+        if integrated && (h=="sys_number" || h=="sys_double") {
+            // Retain object offsets for comparison without publishing a
+            // symbol or adding an unused call to a platform library.
+            wx_part(s,zeros(5));continue;
+        }
+        wx_import(s,h,"BledWord_"+h);
+    }
+    wx_import(s,"@load","BledWord_load");wx_import(s,"@literal","BledWord_literal");wx_import(s,"@fault","BledWord_fault");
+    wx_part(s,zeros(xp_align(size(code),16)-size(code)));
+    for f in funcs {
+        let name=f["name"];wv_name(name);wx_open(s,name,f["slots"]);
+        put(s,"lookup_scan",integrated && get(stage,"pair_runtime",false) && lr_shape(f));
+        put(s,"release_scan",integrated && name=="v_drop" && get(stage,"pair_runtime",false));
+        wx_inputs(s,f["arity"]);wx_block(s,f["body"],null);wx_close(s,get(api,name,""));
+    }
+    let ro=wx_literals(s);
+    for pair in s["calls"] {
+        require(has(s["addresses"],pair[0]),"word object: missing symbol");
+        dx_fix(code,pair[1],s["addresses"][pair[0]]);
+    }
+    require(size(s["exports"])==24 && size(s["imports"])==(if integrated { 28 } else { 30 }),"word object: public ABI");
+    return {"private_u32":integrated && get(stage,"private_u32",false),"pair_entry":vp_address(stage,s,integrated),"histogram_entry":vp_histogram(stage,s,integrated),"byte_words":fp_words(stage,s,integrated),"text":bytes(code),"ro":ro,"exports":s["exports"],"imports":s["imports"],
+        "refs":s["refs"],"unwind":bytes(s["unwind"]),"pdata":bytes(s["pdata"]),"calls":size(s["calls"]),
+        "functions":size(funcs),"max_frame":s["max_frame"],"literals":size(s["pool"])};
+}
+fn wx_stage(path) {
+    let root=scan_local(path);
+    require(pathpart(root,"kind")=="directory","word object: expected source directory");
+    let paths=tool_files(root);require(size(paths)>=1 && size(paths)<=128,"word object: expected 1..128 sources");
+    let stage=wv_inputs();for p in paths { tool_add(stage,p,sv_path(p,8388608),{}); }
+    return [stage,size(paths)];
+}
+fn wx_source_unit(path,sysv) {
+    let input=wx_stage(path);let u=wx_generate(input[0],sysv);
+    let raw=if sysv { xo_elf(u) } else { xo_coff(u) };
+    require(size(raw)<=16777216,"word object: output limit");
+    return [raw,u,input[1]];
+}
+fn wx_command(args) {
+    require(size(args)==6 && has(["win64","linux64"],args[2]) && has(["--out","--compare"],args[4]),
+        "runtime values-object win64|linux64 SOURCE_DIR --out NEW_DIR | --compare DIR");
+    let sysv=args[2]=="linux64";let root=scan_local(args[3]);let output=scan_local(args[5]);let compare=args[4]=="--compare";
+    require(pathpart(root,"kind")=="directory" && (compare || !exists(output)),"word object: expected source and new destination");
+    let unit=wx_source_unit(root,sysv);let raw=unit[0];let u=unit[1];
+    let name=if sysv { "bled-words.o" } else { "bled-words.obj" };
+    let note={"format":"bled.words/1","target":args[2],"object":name,"files":unit[2],"functions":u["functions"],
+        "exports":u["exports"],"imports":u["imports"],"text":size(u["text"]),"max_frame":u["max_frame"],
+        "literals":u["literals"],"table":size(u["ro"]),"calls":u["calls"],"text_relocations":size(u["refs"]),
+        "unwind_records":size(u["pdata"])/12,"bytes":size(raw),"sha256":fingerprint(raw),
+        "python_required":false,"vm_required":false,"link_required":true,"approved":false};
+    let products={"project.json":dump(note)+"\n","LICENSE":asset("bled_license"),"Bled-NOTICE":asset("bled_notice"),
+        "NOTICE":asset("native_notice"),"Blood-MIT.txt":asset("blood_mit")};
+    put(products,name,raw);
+    if !compare {
+        mkdir(output);
+        for item in sorted(keys(products)) { write(output+"/"+item,products[item]); }
+    }
+    native_compare(products,output);put(note,"compared",compare);put(note,"matched",true);
+    print(dump(note));return 0;
+}

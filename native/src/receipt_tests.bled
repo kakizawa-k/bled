@@ -1,0 +1,89 @@
+// Public tests/test_layer3_net_runtime.py and test_layer3_net_publication.py.
+// Synthetic runtime labels exist only inside this test. Do not publish them.
+fn ns_fake(ref,id) {
+    let labels={"sas":"SAS 9.04.01M8P05152023","rpg":"IBM i ILE RPG V7R5","pli":"IBM Enterprise PL/I for z/OS 6.1"};
+    let r=clone(ref[id]);return merge(r,{"source_runtime":labels[id],"output_runtime":labels[id]});
+}
+fn ns_reject(ref,records) {
+    let r=attempt ns_validate(ref,records);
+    require(!r["ok"] && front(r["error"],"receipts:"),"selftest receipts: failed to notice a change");return 1;
+}
+fn ns_mutations(ref,id) {
+    let count=0;let r=ns_fake(ref,id);
+    for k in keys(r) {
+        let x=clone(r);del(x,k);count=count+ns_reject(ref,[x]);
+    }
+    for k in keys(r["control"]) {
+        let x=clone(r);del(x["control"],k);count=count+ns_reject(ref,[x]);
+    }
+    for pair in [["method","readback"],["id","apex"],["kind","counter"],["source",reverse(r["source"])],
+          ["output",[r["output"][0]]],["source_runtime","CPython 3.12"],["output_runtime","SAS"],
+          ["extra",false],["inputs_sha256","changed"]] {
+        let x=clone(r);put(x,pair[0],pair[1]);count=count+ns_reject(ref,[x]);
+    }
+    for k in ["source_values","output_values"] {
+        for wrong in [false,json("0.0","test number")] {
+            let x=clone(r);require(x[k][0][3]==0,"selftest receipts: missing integer control");
+            put(x[k][0],3,wrong);count=count+ns_reject(ref,[x]);
+        }
+    }
+    for pair in [["deduction",8],["inputs",slice(r["control"]["inputs"],0,6)],["source_sha256","changed"],
+        ["output_sha256",r["output"][0]],["source_values",[]],["output_values",[]],["issued",true]] {
+        let x=clone(r);put(x["control"],pair[0],pair[1]);count=count+ns_reject(ref,[x]);
+    }
+    return count+ns_reject(ref,[r,r]);
+}
+fn ns_sas(data) {
+    // These are the only changed directions from the original publication test.
+    let expected={};
+    for target in words("javascript typescript python java csharp php ruby go c cpp rust x86 arm riscv swift kotlin pascal scala ocaml fortran r julia matlab sql plsql tsql plpgsql powerquery verilog systemverilog vhdl st gcode modelica bash perl awk cmake nix xslt xpath") {
+        put(expected,"sas/"+target,["S","✓"]);
+    }
+    for source in words("plpgsql plsql tsql arm cobol css cuda cypher gcode metal opencl riscv sparql sql systemverilog verilog vhdl wgsl x86 xpath xquery xslt") {
+        put(expected,source+"/sas",["T","✓"]);
+    }
+    put(expected,"sas/sas",["B","✓"]);
+    for other in ["rpg","pli"] {
+        put(expected,"sas/"+other,["B","T"]);put(expected,other+"/sas",["B","S"]);
+    }
+    let actual={};
+    for r in data["changes"] { put(actual,r["from"]+"/"+r["to"],[r["before"],r["if_accepted"]]); }
+    require(iu_equal(actual,expected) && size(actual)==size(data["changes"]) &&
+        data["if_accepted"]["cells"]["sas"]["powershell"]=="S","selftest receipts: unrelated route changed");
+}
+fn ns_trial(tests) {
+    let ref=ns_reference();let names=sorted(keys(ref));let invalid=0;
+    for id in names { invalid=invalid+ns_mutations(ref,id); }
+    invalid=invalid+ns_reject(ref,{})+ns_reject(ref,[null])+ns_reject(ref,[1,2,3,4]);
+    let base=lc_report(tests,true);let saved=fingerprint(dump(base));let rows=[];let n=0;
+    while n<8 {
+        let input=[];let i=0;
+        while i<3 {
+            if (n&(1<<i))!=0 { push(input,ns_fake(ref,names[i])); }
+            i=i+1;
+        }
+        let ids=ns_validate(ref,input);let data=ns_apply(base,ref,ids);let table=data["if_accepted"];
+        let cells=table["cells"];let k=size(ids);
+        if k==0 { require(iu_equal(cells,base["cells"]) && data["paired_count"]==0,"selftest receipts: empty list"); }
+        if ids==["sas"] { ns_sas(data); }
+        if ids==["pli","sas"] {
+            require(cells["pli"]["sas"]=="✓" && cells["sas"]["pli"]=="✓" && cells["rpg"]["pli"]=="S",
+                "selftest receipts: language combination");
+        }
+        require(table["diagonal"]==77+k && table["counts"]["✓"]==[5929,5993,6059,6127][k] &&
+            data["paired_count"]==[0,64,130,198][k] && data["changed"]==[0,68,134,198][k],
+            "selftest receipts: promotion count");
+        push(rows,{"ids":ids,"sha256":table["cells_sha256"],"counts":table["counts"],
+            "diagonal":table["diagonal"],"changed":data["changed"],"paired":data["paired_count"]});
+        n=n+1;
+    }
+    require(saved==fingerprint(dump(base)),"selftest receipts: base inputs changed");
+    let altered=clone(base);let first=altered["pending"][0];
+    put(first,"source_sha256",reverse(first["source_sha256"]));
+    let missing=attempt ns_apply(altered,ref,[first["language"]]);
+    require(!missing["ok"] && has(missing["error"],"no matching assessed source"),"selftest receipts: unbound source");
+    return {"format":"bled.test-receipts/1","synthetic":true,"published_receipts":0,"external_runtimes":false,
+        "matched":true,"approved":false,"independently_verified":false,"unchanged":true,"cases":rows,
+        "original_sha256":base["cells_sha256"],"rejected_records":invalid,"unbound_source_rejected":true,
+        "compact":ns_compact(ref)};
+}

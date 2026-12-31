@@ -1,0 +1,162 @@
+// Encode a closed, import-free WebAssembly module for a checked Bled plan.
+// Section and integer formats follow the WebAssembly Core binary specification.
+// Each internal signature is (remaining, args...) -> (stop, remaining, results...).
+// The public entry point returns fuel used in place of remaining fuel.
+fn wo_u(n) {
+    require(0<=n && n<=4294967295,"wasm32: invalid unsigned integer");
+    if n<128 { return pack(n,1); }
+    let result="";
+    while n>=128 { result=result+pack(128|(n&127),1);n=n>>7; }
+    return result+pack(n,1);
+}
+fn wo_i(n) {
+    require(0<=n && n<=4294967295,"wasm32: invalid i32");
+    let result="";
+    while n>63 && n<4294967232 {
+        result=result+pack(128|(n&127),1);
+        if n>=2147483648 { n=(n>>7)|4261412864; }
+        else { n=n>>7; }
+    }
+    return result+pack(n&127,1);
+}
+fn wo_vec(raw) { return wo_u(size(raw))+raw; }
+fn wo_part(id,raw) { return pack(id,1)+wo_vec(raw); }
+fn wo_types(n) {
+    let raw=wo_u(n);
+    while n>0 { raw=raw+pack(127,1);n=n-1; }
+    return raw;
+}
+fn wo_get(s,k) {
+    require(k>=0 && k<s["n"],"wasm32: local read");
+    append(s["code"],pack(32,1)+wo_u(k));
+}
+fn wo_set(s,k) {
+    require(k>=0 && k<s["n"],"wasm32: local write");
+    append(s["code"],pack(33,1)+wo_u(k));
+}
+fn wo_num(s,n) { append(s["code"],pack(65,1)+wo_i(n)); }
+fn wo_op(s,k) { append(s["code"],pack(k,1)); }
+fn wo_if(s) { append(s["code"],unhex("0440")); }
+fn wo_zero(s) {
+    let k=0;
+    while k<s["out"] { wo_num(s,0);k=k+1; }
+    wo_op(s,15);
+}
+fn wo_tick(s,n) {
+    require(n>0 && n<=64,"wasm32: fuel cost");
+    wo_get(s,0);wo_num(s,n);wo_op(s,73);wo_if(s);
+    wo_num(s,101);wo_num(s,0);wo_zero(s);
+    wo_op(s,11);wo_get(s,0);wo_num(s,n);wo_op(s,107);wo_set(s,0);
+}
+fn wo_call(s,g,top,idx) {
+    let b=top-g["argc"];let j=0;
+    wo_get(s,0);
+    while j<g["argc"] { wo_get(s,b+j);j=j+1; }
+    wo_op(s,16);append(s["code"],wo_u(idx));
+    j=g["outc"];
+    while j>0 { j=j-1;wo_set(s,b+j); }
+    wo_set(s,0);wo_set(s,s["status"]);
+}
+fn wo_alu(s,op,dest) {
+    if op==15 || op==16 {
+        wo_get(s,dest+1);wo_op(s,69);wo_if(s);
+        wo_num(s,106);wo_get(s,0);wo_zero(s);wo_op(s,11);
+    }
+    let codes=[106,107,108,110,112,113,114,115,116,118,120,70,73];
+    wo_get(s,dest);wo_get(s,dest+1);wo_op(s,codes[op-12]);wo_set(s,dest);
+}
+fn wo_step(s,f,pc,op,arg,top) {
+    if op==6 { wo_num(s,arg);wo_set(s,top);return null; }
+    if op==7 { return null; }
+    if op==8 { wo_get(s,top-1);wo_set(s,top);return null; }
+    if op==9 { wo_get(s,top-1);wo_get(s,top-2);wo_set(s,top-1);wo_set(s,top-2);return null; }
+    if op==10 { wo_get(s,s["base"]+arg);wo_set(s,top);return null; }
+    if op==11 { wo_get(s,top-1);wo_set(s,s["base"]+arg);return null; }
+    if op>=12 && op<=24 { wo_alu(s,op,top-2);return null; }
+    if op==25 { wo_get(s,top-1);wo_op(s,69);wo_set(s,top-1);return null; }
+    if op==40 {
+        require(pc==f["start"] && top==s["stack"]+f["argc"],"wasm32: unexpected entry");
+        return null;
+    }
+    if op==41 {
+        let g=s["plan"]["frames"][text(arg)];
+        require(top-g["argc"]>=s["stack"] && top-g["argc"]+g["outc"]<=s["n"],"wasm32: call stack");
+        wo_call(s,g,top,s["indices"][text(arg)]);
+        wo_get(s,s["status"]);wo_if(s);wo_get(s,s["status"]);wo_get(s,0);wo_zero(s);wo_op(s,11);
+        return null;
+    }
+    if op==42 {
+        require(top==s["stack"]+f["outc"],"wasm32: return stack");
+        wo_num(s,0);wo_get(s,0);let j=0;
+        while j<f["outc"] { wo_get(s,s["stack"]+j);j=j+1; }
+        wo_op(s,15);return null;
+    }
+    fail("wasm32: unknown scalar instruction");
+}
+fn wo_blocks(p,f) {
+    let marks={};let start=f["start"];let end=f["end"];put(marks,text(start),true);
+    let i=start;
+    while i<end {
+        let ins=p["ins"][i];let op=ins[0];
+        if op>=1 && op<=3 {
+            require(ins[1]>start && ins[1]<end,"wasm32: branch outside procedure");
+            put(marks,text(ins[1]),true);
+        }
+        if op==42 || (op>=1 && op<=3) { put(marks,text(i+1),true); }
+        i=i+1;
+    }
+    let starts=[];let targets={};i=start;
+    while i<end {
+        if has(marks,text(i)) { put(targets,text(i),size(starts));push(starts,i); }
+        i=i+1;
+    }
+    push(starts,end);return {"starts":starts,"targets":targets};
+}
+fn wo_block(s,f,index) {
+    let plan=s["plan"];let steps=plan["ins"];let blocks=s["blocks"];let ids=blocks["targets"];
+    let pc=blocks["starts"][index];let end=blocks["starts"][index+1];let terminal=false;
+    while pc<end {
+        let row=steps[pc];let op=row[0];let arg=row[1];let h=plan["depth"][text(pc)];
+        let top=s["stack"]+h;require(!terminal && top<=s["n"],"wasm32: unreachable slot");
+        push(s["positions"],[s["index"],size(s["code"]),pc,row[2]]);
+        wo_tick(s,1);
+        if op>=1 && op<=3 {
+            wo_num(s,ids[text(arg)]);
+            if op!=1 {
+                wo_num(s,ids[text(pc+1)]);wo_get(s,top-1);
+                if op==2 { wo_op(s,69); }
+                wo_op(s,27);
+            }
+            wo_set(s,s["pc"]);terminal=true;
+        } else {
+            wo_step(s,f,pc,op,arg,top);
+            if op==42 { terminal=true; }
+        }
+        pc=pc+1;
+    }
+    if !terminal {
+        require(end<f["end"],"wasm32: missing return");
+        wo_num(s,ids[text(end)]);wo_set(s,s["pc"]);
+    }
+}
+// A balanced split avoids one level of structural nesting per source label.
+// Each leaf is a straight-line basic block ending in a return or a new block id.
+fn wo_dispatch(s,f,lo,hi) {
+    if hi-lo==1 { wo_block(s,f,lo);return null; }
+    let mid=(lo+hi)/2;wo_get(s,s["pc"]);wo_num(s,mid);wo_op(s,73);wo_if(s);
+    wo_dispatch(s,f,lo,mid);wo_op(s,5);wo_dispatch(s,f,mid,hi);wo_op(s,11);
+}
+fn wo_body(p,f,indices,positions) {
+    let blocks=wo_blocks(p,f);let count=size(blocks["starts"])-1;
+    let base1=f["argc"]+3;let stack=base1+f["locals"];let n=stack+f["peak"];
+    require(n<=50000,"wasm32: locals limit");
+    let s={"plan":p,"blocks":blocks,"index":indices[text(f["start"])],"indices":indices,
+        "code":buffer(0),"positions":positions,"n":n,"out":f["outc"],"pc":base1-2,"status":base1-1,"base":base1,"stack":stack};
+    append(s["code"],wo_u(1)+wo_u(n-1-f["argc"])+pack(127,1));
+    let j=0;while j<f["argc"] { wo_get(s,j+1);wo_set(s,stack+j);j=j+1; }
+    if count>1 { append(s["code"],unhex("0340")); }
+    wo_dispatch(s,f,0,count);
+    if count>1 { append(s["code"],unhex("0c000b00")); }
+    wo_op(s,11);
+    return [bytes(s["code"]),count,n];
+}

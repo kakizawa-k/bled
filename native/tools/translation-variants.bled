@@ -1,0 +1,46 @@
+// Reproduce the boundary and non-default requests for translation tests.
+// Only source strings are produced. No code in those strings is executed.
+fn variant(rows,base,id,old,fresh) {
+    let src=base[id];let i=find(src,old,0);
+    require(i>=0,"variants: original term not found "+id);
+    let changed=slice(src,0,i)+fresh+slice(src,i+size(old),size(src));
+    require(changed!=src,"variants: identical edit");
+    push(rows,{"language":id,"source":changed});
+}
+fn main(args) {
+    require(size(args)==3 && has(["--out","--compare"],args[1]),"variants INPUTS --out NEW.json | --compare FILE");
+    let input=args[0];let out=args[2];
+    require(pathpart(input,"length")<=1048576,"variants: input too large");
+    let prior=json(read(input),input);
+    require(size(prior)==164,"variants: missing inputs");
+    let base={};let i=0;
+    while i<size(prior) {
+        let req=prior[i];let id=req["language"];
+        require(!has(base,id) && prior[i+1]["language"]==id,"variants: row order");
+        put(base,id,req["source"]);i=i+2;
+    }
+    let rows=[];
+    for n in [0,1,9,10,15,16,127,128,255,256,257,2047,2048,4095,65535,65536,999999999] {
+        let t=text(n);
+        variant(rows,base,"javascript",">= 7","> "+t);
+        variant(rows,base,"tsql","7",t);
+        variant(rows,base,"powerquery",">= 7 then 0 else 6",">= "+t+" then 55 else "+t);
+        variant(rows,base,"wgsl","7",t);
+    }
+    for n in ["1.25","2.125","7.1","7.5","8.75","9.0","9.5"] {
+        for language in ["glsl","hlsl"] { variant(rows,base,language,"7.0",n); }
+    }
+    variant(rows,base,"sql","id FROM orders WHERE amount >= 7","item FROM invoices WHERE cost > 301");
+    variant(rows,base,"make","input","another");
+    variant(rows,base,"xpath","orders/order[@amount >= 7","a/b[@price >= 16");
+    variant(rows,base,"awk","2 >= 7","9 >= 420");
+    variant(rows,base,"cmake","WORKERS 7","SLOTS 99999");
+    variant(rows,base,"cobol","7)V9(2","8)V9(5");
+    variant(rows,base,"powershell","-ge 7","-gt 3");
+    let bytes1=dump(rows)+"\n";
+    require(size(rows)==89 && size(bytes1)<=1048576,"variants: invalid total");
+    if args[1]=="--out" { require(!exists(out),"variants: need a new file");write(out,bytes1); }
+    require(pathpart(out,"length")<=1048576 && read(out)==bytes1,"variants: different data");
+    print(dump({"cases":size(rows),"input_code_executed":false}));
+    return 0;
+}

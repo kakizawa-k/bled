@@ -1,0 +1,38 @@
+// Two shifts adapted from Blood f3debcfb under the MIT license.
+// See NOTICE and licenses/Blood-MIT.txt for attribution and the full terms.
+// pkg/lua/stdlib.blood:192-194. Truncate the left shift to a u32.
+fn wi_lshift(u,n) { return (u<<(n&31))&4294967295; }
+// pkg/lua/stdlib.blood:197-199. The input is an unsigned 32-bit word.
+fn wi_rshift(u,n) { return u>>(n&31); }
+
+// Integer helpers linked into standalone Bled tools on demand.
+// Only unsigned 32-bit slots cross the generated function boundary.
+fn wi_arg(x) {
+    require(kind(x)=="int" && x>=0 && x<=4294967295,"expected unsigned 32-bit integer");return x;
+}
+fn wi_product(a,b) {
+    let lo=(a&65535)*(b&65535);
+    let high=((a&65535)*(b>>16)+(a>>16)*(b&65535))&65535;
+    return (lo+(high<<16))&4294967295;
+}
+fn wi_signed(x) { if x>=2147483648 { return x-4294967296; }return x; }
+fn wi_shift(x,y) {
+    let s=y&31;
+    let lower=wi_rshift(x,s);
+    if x<2147483648 || s==0 { return lower; }
+    return lower|wi_lshift(4294967295,32-s);
+}
+fn wi_rotate(x,y) {
+    let n=y&31;
+    return wi_rshift(x,n)|wi_lshift(x,32-n);
+}
+fn wi_count(x,op) {
+    let i=0;let count=0;
+    while i<32 {
+        let index=if op==51 { 31-i } else { i };
+        let b=(x>>index)&1;
+        if op!=53 && b==1 { return i; }
+        count=count+b;i=i+1;
+    }
+    if op==53 { return count; }return 32;
+}

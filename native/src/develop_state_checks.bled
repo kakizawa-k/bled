@@ -1,0 +1,184 @@
+// Exercise the exact integrated representation without executing any
+// caller-supplied source. Object-file mode must keep the original ABI.
+fn wst_mode(sysv,on) {
+    let s=wx_state(sysv);put(s,"fixed_state",on);wi_collect(s,[]);put(s,"high",0);return s;
+}
+fn wst_one(sysv) {
+    let s=wst_mode(sysv,true);let n=0;
+    while n<128 {
+        wx_expr(s,["host","sys_state",[["value",n]]],0);
+        wx_expr(s,["host","sys_set",[["value",n],["value",0]]],0);
+        n=n+1;
+    }
+    let raw=bytes(s["code"]);let at=0;let i=0;
+    require(size(s["refs"])==256 && s["calls"]==[] && size(raw)==2304,"state: static access count");
+    while i<128 {
+        require(matchat(raw,at,unhex("488b050000000031c04889050000000031c0")) &&
+            s["refs"][2*i]==[at+3,".slot-read",i] && s["refs"][2*i+1]==[at+12,".slot-write",i],
+            "state: unexpected instruction");
+        let expected=8192+(16+i)*8;
+        require(ws_target(raw,s["refs"][2*i],8192)==expected && ws_target(raw,s["refs"][2*i+1],8192)==expected &&
+            expected>=8320 && expected+8<=9344,"state: wrong slot");
+        at=at+18;i=i+1;
+    }
+    let other=wst_mode(sysv,true);
+    wx_expr(other,["host","sys_set",[["value",1],["host","sys_state",[["value",2]]]]],0);
+    require(other["refs"]==[[3,".slot-read",2],[10,".slot-write",1]] && other["calls"]==[],
+        "state: lost nested evaluation");
+    let dynamic=wst_mode(sysv,true);let normal=wst_mode(sysv,false);
+    for key in ["sys_state","sys_set"] {
+        for arg in [["value",-1],["value",128],["value",2147483648],["var",0]] {
+            let params=[arg];if key=="sys_set" { push(params,["value",27]); }
+            wx_expr(dynamic,["host",key,params],1);
+        }
+        let args=[["value",127]];if key=="sys_set" { push(args,["value",27]); }
+        wx_expr(normal,["host",key,args],1);
+    }
+    require(size(dynamic["calls"])==8 && size(normal["calls"])==2 &&
+        normal["refs"]==[] && dynamic["refs"]==[],"state: missing checked fallback");
+    let refused=0;
+    for fault in [[3,".slot-read",-1],[3,".slot-read",128],[3,".slot-read",true],[3,".slot-write",1],
+        [0,".slot-read",2],[size(raw),".slot-read",0],[4,".slot-read",15],[3,".slot-copy",0]] {
+        let result=attempt ws_target(raw,fault,8192);
+        require(!result["ok"] && has(result["error"],"invalid private state reference"),"state: invalid relocation");
+        refused=refused+1;
+    }
+    for index in [0,2,3,5,9,12,16,17] {
+        let which=if index<7 { 0 } else { 1 };
+        let result=attempt ws_target(dk_mutate(raw,index),s["refs"][which],8192);
+        require(!result["ok"] && has(result["error"],"invalid private state reference"),"state: invalid encoding");
+        refused=refused+1;
+    }
+    let unit=sy_values(sysv,null);let read1=0;let written=0;
+    for ref in unit["refs"] {
+        if has([".slot-read",".slot-write"],ref[1]) {
+            ws_target(unit["text"],ref,0);
+            if ref[1]==".slot-read" { read1=read1+1; } else { written=written+1; }
+        }
+    }
+    require(read1>=12 && written>=8 && refused==16,"state: missing real runtime access");
+    return {"constant_tests":256,"fallbacks":10,"refused":refused,"reads":read1,"writes":written,"nested":true};
+}
+fn wst_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let win=wst_one(false);let linux=wst_one(true);
+    require(win==linux,"state: platform totals differ");
+    stable_report({"format":"bled.private-slots/1","win64":win,"linux64":linux,"passed":true,"python_required":false,
+        "approved":false,"independently_verified":false},opts);return 0;
+}
+
+fn wd_example(i,n,h,head) {
+    let read1=["host","sys_get",[["var",h],["op","+",["value",4],["var",i]]]];
+    let body=[["set",head,["call","v_defer",[read1,["var",head]]]],["set",i,["op","+",["var",i],["value",1]]]];
+    return ["while",["op","<",["var",i],["var",n]],body];
+}
+// bo_probe has just regenerated both reviewed modules and checked them
+// against their encoded form. Inspect that exact pair, once per suite.
+// Verify the exact code the private linker accepts, on both ABIs. Use
+// unlinked bytes, where the read-only os_span relocation is still zero.
+fn lr_self(releases) {
+    let modules=0;let blocked=0;let refused=0;let formulas=0;
+    for sysv in [false,true] {
+        let state=wx_state(sysv);put(state,"slots",45);put(state,"high",45);
+        require(!lr_prefix(state),"lookup: external");blocked=blocked+1;
+        put(state,"lookup_scan",true);
+        require(!lr_prefix(state),"lookup: separate object");blocked=blocked+1;
+        put(state,"fixed_state",true);put(state,"slots",46);
+        require(!lr_prefix(state),"lookup: changed frame");blocked=blocked+1;
+        put(state,"slots",45);put(state,"outgoing",56);
+        require(!lr_prefix(state) && size(state["code"])==0,"lookup: outgoing");blocked=blocked+1;
+        put(state,"outgoing",64);
+        require(lr_prefix(state) && size(state["refs"])==1,"lookup: private read");
+        let ref=state["refs"][0];let at=ref[0];let raw=bytes(state["code"]);
+        let unit={"pair_entry":1,"histogram_entry":2,"text":raw};
+        require(lr_span(unit,ref,sysv) && unpack(raw,at,4)==0 && byte(raw,at-1)==232 &&
+            matchat(raw,at+4,unhex("4989c3")),"lookup: reference");
+        let real=releases[modules][0];let found=0;
+        for site in real["refs"] {
+            if site[1]==".lookup-span" {
+                require(lr_span(real,site,sysv) && matchat(real["text"],site[0]-at,raw),"lookup: module");
+                found=found+1;
+            }
+        }
+        require(found==1,"lookup: module binding");modules=modules+1;
+        for p in [0,4,12,31,at-15,at-7,at-1,at,at+3,at+4,at+39,at+101,
+                size(raw)/2,size(raw)-62,size(raw)-20,size(raw)-1] {
+            put(unit,"text",dk_mutate(raw,p));let test=attempt lr_span(unit,ref,sysv);
+            require(!test["ok"],"lookup: changed byte");refused=refused+1;
+        }
+        put(unit,"text",raw);
+        for bad in [[at,".lookup-span"],[at,".lookup-span",0,0],[at-1,".lookup-span",0],
+                [at+1,".lookup-span",0],[at,".drop-span",0],[at,".lookup-span",1]] {
+            let test=attempt lr_span(unit,bad,sysv);require(!test["ok"],"lookup: changed relocation");
+            refused=refused+1;
+        }
+        for key in ["pair_entry","histogram_entry"] {
+            let saved=unit[key];put(unit,key,-1);let test=attempt lr_span(unit,ref,sysv);put(unit,key,saved);
+            require(!test["ok"],"lookup: untrusted module");refused=refused+1;
+        }
+    }
+    for d in [1,2,3,257,65537,1073741824,2147483629,2147483647] {
+        for a in [0,1,3,48271,2147483646,2147483647] {
+            for b in [0,1,47,2147483647] {
+                let u=a*a%d;let w=(a+1)*b%d;
+                for v in [0,1,2,65536,2147483646,2147483647] {
+                    let first=(v*a+b)%d;let next=(first*a+b)%d;
+                    require(next==(u*v+w)%d,"lookup: two steps");formulas=formulas+1;
+                }
+            }
+        }
+    }
+    return {"modules":modules,"blocked":blocked,"refused":refused,"formulas":formulas};
+}
+
+fn wd_self(releases) {
+    require(size(releases)==2,"release: expected two targets");
+    let layouts=0;let blocked=0;let refused=0;let tags=0;let real=0;
+    let tail=wd_tail();
+    require(size(tail)==78 && matchat(tail,11,unhex("4c8b14c8")) && matchat(tail,50,unhex("4d21da41f6c2030f84")) &&
+        unpack(tail,59,4)==13 && matchat(tail,63,unhex("4883c1084839d10f82")) &&
+        unpack(tail,72,4)+65==4294967296 && unpack(tail,76,2)==49201,"release: branches");
+    let j=1;
+    while j<8 {
+        let op=if j==1 { 139 } else { 35 };let reg=if j%2 { 92 } else { 84 };
+        require(matchat(tail,10+j*5,pack(76,1)+pack(op,1)+pack(reg,1)+pack(200,1)+pack(j*8,1)),
+            "release: group offset");j=j+1;
+    }
+    // Exhaust all eight-element tag combinations. Zero may be a handle.
+    while tags<65536 {
+        let x=tags;let bits=3;let maybe=false;let k=0;
+        while k<8 {
+            if (x&3)==0 { maybe=true; }
+            bits=bits&x;x=x>>2;k=k+1;
+        }
+        require(!maybe || bits==0,"release: handle skipped");tags=tags+1;
+    }
+    for sysv in [false,true] {
+        let runtime=releases[real][0];let found=0;
+        for ref in runtime["refs"] {
+            if ref[1]==".drop-span" { wd_span(runtime,ref,sysv);found=found+1; }
+        }
+        require(found==1,"release: missing private read");real=real+1;
+        for row in [[7,5,3,1],[98,318,24,21],[1,0,438,439]] {
+            let item=wd_example(row[0],row[1],row[2],row[3]);let state=wx_state(sysv);put(state,"high",0);
+            require(!wd_prefix(state,item),"release: external runtime");blocked=blocked+1;
+            put(state,"release_scan",true);
+            require(!wd_prefix(state,item),"release: separate object");blocked=blocked+1;
+            put(state,"fixed_state",true);
+            require(!wd_prefix(state,wd_example(row[0],row[1],row[2],row[0])) && size(state["code"])==0,
+                "release: slot alias");blocked=blocked+1;
+            require(wd_prefix(state,item) && size(state["refs"])==1,"release: code");
+            let raw=bytes(state["code"]);let unit={"pair_entry":1,"text":raw};let ref=state["refs"][0];let at=ref[0];
+            require(wd_span(unit,ref,sysv) && matchat(raw,at+4,tail),"release: binding");layouts=layouts+1;
+            for p in [0,5,15,25,at-3,at-1,at,at+4,at+15,at+59,at+76,size(raw)-1] {
+                let bad={"pair_entry":1,"text":dk_mutate(raw,p)};let result=attempt wd_span(bad,ref,sysv);
+                require(!result["ok"],"release: changed code");refused=refused+1;
+            }
+            for bad in [[at,".drop-span",0],[at+1,".drop-span",0,ref[3]],[at,".drop-span",1,ref[3]],
+                    [at,".drop-span",0,[0,1,1]],[at,".drop-span",0,[-1,1,2]],[at,".drop-span",0,[0,1,440]]] {
+                let result=attempt wd_span(unit,bad,sysv);require(!result["ok"],"release: changed binding");refused=refused+1;
+            }
+        }
+    }
+    return {"layouts":layouts,"blocked":blocked,"refused":refused,"tags":tags,"modules":real};
+}

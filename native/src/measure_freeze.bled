@@ -1,0 +1,115 @@
+// The Bled measurement tools work on a separate copy of public test inputs.
+// Order, separators and CRLF normalization are compatible with freeze.py.
+fn me_patterns(legacy) {
+    let keys1=words("*.py *.json *.sql *.md *.txt *.toml *.sh");
+    if !legacy { keys1=keys1+words("*.bled *.blib *.blexasm *.blg *.cmake *.cpp *.c *.hpp *.h *.bto *.blex *.blx4 *.wasm *.bin *.exe NOTICE LICENSE"); }
+    return keys1;
+}
+fn me_hash(value) {
+    if kind(value)!="str" || size(value)!=64 { return false; }
+    let i=0;while i<64 { let b=byte(value,i);if !digit(b) && (b<97 || b>102) { return false; }i=i+1; }
+    return true;
+}
+fn me_safe(name) {
+    require(kind(name)=="str" && size(name)>=1 && size(name)<=2048,"measure: invalid relative name");
+    require(!has(name,"\\") && !has(name,":") && !has(name,"\n") && !has(name,"\r") && !has(name,"\0"),"measure: unsafe name");
+    for segment in split(name,"/") {
+        require(segment!="" && segment!="." && segment!=".." && !back(segment,".") && !back(segment," "),"measure: invalid path segment");
+        require(scan_kind(segment)!="sensitive","measure: sensitive file");
+    }
+}
+fn me_target(root,name) {
+    me_safe(name);let out=root;
+    for segment in split(name,"/") {
+        require(pathpart(out,"kind")=="directory","measure: missing or linked directory");
+        out=out+"/"+segment;
+    }
+    require(pathpart(out,"kind")!="link","measure: linked file");return out;
+}
+fn me_bytes(p,budget) {
+    require(pathpart(p,"kind")=="file","measure: missing file");
+    let n=pathpart(p,"length");require(n>=0 && n<=33554432 && budget["bytes"]+n<=67108864,"measure: input limit");
+    put(budget,"bytes",budget["bytes"]+n);let raw=read(p);
+    require(size(raw)==n,"measure: file changed");return raw;
+}
+fn me_select(name,patterns) {
+    let key=lower(name);
+    for pattern in patterns {
+        if front(pattern,"*.") {
+            if back(key,slice(pattern,1,size(pattern))) { return true; }
+        } else if name==pattern { return true; }
+    }
+    return false;
+}
+fn me_norm(name,raw) {
+    if me_select(name,words("*.bto *.blex *.blx4 *.wasm *.bin *.exe")) { return raw; }
+    return replace(raw,"\r\n","\n");
+}
+fn me_collect(path,relative,state,depth) {
+    require(depth<=64 && pathpart(path,"kind")=="directory","measure freeze: invalid root or depth");
+    for name in files(path) {
+        put(state,"n",state["n"]+1);
+        require(state["n"]<=32768,"measure freeze: entry limit");
+        let child=path+"/"+name;let mode=pathpart(child,"kind");let k=relative+name;
+        require(mode=="directory" || mode=="file","measure freeze: unsupported or linked entry");
+        if mode=="directory" {
+            if !has(["__pycache__",".git",".pytest_cache","node_modules"],name) {
+                me_safe(name);me_collect(child,k+"/",state,depth+1);
+            }
+            continue;
+        }
+        if k=="FROZEN.json" { continue; }
+        if state["legacy"] && name=="FROZEN.json" { continue; }
+        if !me_select(name,state["patterns"]) { continue; }
+        me_safe(k);
+        put(state,"paths",state["paths"]+size(k));
+        require(state["paths"]<=4194304,"measure freeze: path limit");
+        put(state["files"],k,fingerprint(me_norm(name,me_bytes(child,state))));
+    }
+}
+fn me_total(set1) {
+    require(kind(set1)=="map" && size(set1)<=32768,"measure freeze: file map required");
+    let parts=[];
+    for k in sorted(keys(set1)) {
+        me_safe(k);require(me_hash(set1[k]),"measure freeze: invalid fingerprint");
+        push(parts,set1[k]+"  "+k+"\n");
+    }
+    return fingerprint(join(parts,""));
+}
+fn me_diff(old,now) {
+    let changed=[];let missing=[];let added=[];
+    for k in sorted(keys(old)) {
+        if !has(now,k) { push(missing,k); }
+        else if old[k]!=now[k] { push(changed,k); }
+    }
+    for k in sorted(keys(now)) { if !has(old,k) { push(added,k); } }
+    return {"changed":changed,"missing":missing,"added":added,"ok":size(changed)+size(missing)+size(added)==0};
+}
+fn me_freeze(args) {
+    require(size(args)>=3,"measure freeze DIR [--legacy] [--check [--expect TOTAL]]");
+    let opts=cli_options(slice(args,3,size(args)),{"--legacy":"flag","--check":"flag","--expect":"maybe"});
+    let root=scan_local(args[2]);let file=me_target(root,"FROZEN.json");let old=null;
+    let legacy=has(opts,"--legacy");let patterns=me_patterns(legacy);
+    require(!legacy || pathpart(me_target(root,"run_checks.bled"),"kind")=="unknown","measure freeze: use default profile for Bled");
+    if has(opts,"--check") {
+        require(pathpart(file,"kind")=="file","measure freeze: no FROZEN.json");
+        old=loadjson(file);
+        require(kind(old)=="map" && old["patterns"]==patterns,"measure freeze: profile mismatch");
+        require(me_total(old["files"])==old["total"],"measure freeze: inconsistent record");
+        if has(opts,"--expect") { require(opts["--expect"]==old["total"],"measure freeze: unexpected total"); }
+    } else { require(!has(opts,"--expect") && !exists(file),"measure freeze: use --check or a new directory"); }
+    let state={"patterns":patterns,"legacy":legacy,"files":{},"bytes":0,"n":0,"paths":0};
+    me_collect(root,"",state,0);
+    let now=state["files"];let total=me_total(now);
+    if old==null {
+        require(size(now)>0,"measure freeze: no selected files");
+        let rec={"total":total,"frozen_at":null,"patterns":patterns,"files":now};
+        write(file,dump(rec)+"\n");
+        print(dump({"files":size(now),"total":total,"legacy":legacy}));return 0;
+    }
+    require(size(old["files"])>0,"measure freeze: empty baseline");
+    let result=me_diff(old["files"],now);
+    put(result,"total_frozen",old["total"]);put(result,"total_current",total);
+    put(result,"pinned",has(opts,"--expect"));print(dump(result));
+    if !result["ok"] { return 1; }return 0;
+}

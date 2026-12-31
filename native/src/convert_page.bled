@@ -1,0 +1,92 @@
+// The reference and the second program are always kept separate.
+// An optional variant shares the input/output contract, but can differ.
+fn cbh_projection(plan,source,wasm,verified) {
+    let graph=cbg_map(plan,source);
+    for row in verified[2] { cbg_trace(graph,row); }
+    return {"plan":plan,"source":source,"graph":graph,"diagram":cbg_svg(graph),"wasm":hex(wasm["wasm"]),"traces":verified[2],
+        "report":verified[0],"plan_raw":cbs_json(plan)};
+}
+fn cbh_add(data,plan,source,wasm,verified,variant,raw,ref) {
+    let original=source!=null;
+    if !original { source=data["normalized.cob"]; }
+    let base1=cbh_projection(plan,source,wasm,verified);let views=[base1];let changes=null;
+    put(data,"flow.svg",cbg_svg(base1["graph"]));put(data,"graph.json",dump(base1["graph"])+"\n");
+    if original { put(data,"source.cob",source); }
+    if variant!=null {
+        let edited=json(variant,"convert: variant");let ctx=cbv_check(edited);
+        require(edited!=plan && edited["inputs"]==plan["inputs"] && edited["outputs"]==plan["outputs"] &&
+            edited["fields"]==plan["fields"],"convert: variant needs the same fields, inputs and outputs and a different plan");
+        let result=cbv_report(edited,raw,ref);let compiled=cbw_build(edited,ctx);
+        let checks=cbw_verify(edited,ctx,compiled,result[2]);
+        let other=cbh_projection(edited,cbs_cobol(edited),compiled,result);push(views,other);
+        changes={"run":result[0],"wasm":checks};
+        put(data,"variant/plan.json",other["plan_raw"]);put(data,"variant/normalized.cob",other["source"]);
+        put(data,"variant/flow.svg",cbg_svg(other["graph"]));put(data,"variant/graph.json",dump(other["graph"])+"\n");
+        put(data,"variant/calculation.wasm",compiled["wasm"]);put(data,"variant/calculation.blx4",compiled["unit"]);
+        put(data,"variant/results.txt",result[1]);put(data,"variant/run.json",dump(result[0])+"\n");
+    }
+    let page=cbh_render({"original":original,"views":views,"reference":cbv_lines(ref,"reference"),"inputs":cbv_lines(raw,"input")});
+    require(size(page)<=4194304,"convert: page exceeds 4 MiB");put(data,"index.html",page);
+    return {"source_supplied":original,"source_sha256":fingerprint(source),"page_bytes":size(page),"variant":changes};
+}
+fn cbh_body() {
+    return join([
+        "<header><div class=\"wrap mast\">",
+        "  <div class=\"brand\"><svg aria-hidden=\"true\" viewBox=\"0 0 32 34\" width=\"30\" height=\"32\"><path d=\"M1 8.5 16 0l14 8v16L15 33 1 25Z\" fill=\"#1756c8\"/><path d=\"m2 9 13 7.6L29 8M15 17v15M9 5l14 8v8l-8 4.5-7-4v-9\" stroke=\"white\" stroke-width=\"2.1\" fill=\"none\" stroke-linejoin=\"round\"/></svg>Bled</div>",
+        "  <nav aria-label=\"画面を選択\"><button data-tab=\"calc\" aria-current=\"page\" id=\"calcTab\">送料計算</button><button data-tab=\"check\" id=\"testTab\">照合結果</button><button data-tab=\"code\">ソース</button></nav>",
+        "  <button id=\"status\" class=\"status\" data-state=\"busy\">照合中</button>",
+        "</div></header>",
+        "<main class=\"wrap\">",
+        "  <div id=\"fail\" role=\"alert\" hidden></div>",
+        "  <noscript>計算と照合にはJavaScriptとWebAssemblyが使えるブラウザーが必要です。</noscript>",
+        "  <div class=\"headline\"><h1 id=\"heading\">送料シミュレーター</h1><div class=\"mode\" id=\"choices\" hidden><span>計算条件</span><div class=\"switch\" id=\"versions\" role=\"group\" aria-label=\"計算条件\"></div></div></div>",
+        "  <div id=\"calc\">",
+        "    <section class=\"waybill\" aria-label=\"注文と計算結果\">",
+        "      <div class=\"entry\">",
+        "        <div class=\"bar\"><h2 id=\"order\">注文内容</h2><button class=\"minor reset\" id=\"reset\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M2 3v6h6M3 8a7 7 0 1 1 1.7 7\"/></svg>初期値に戻す</button></div>",
+        "        <div id=\"fields\"></div>",
+        "        <div class=\"cases\" id=\"cases\"></div>",
+        "      </div>",
+        "      <div class=\"slip\" aria-live=\"polite\" aria-atomic=\"true\">",
+        "        <svg id=\"parcel\" viewBox=\"0 0 172 137\" width=\"156\" height=\"124\" aria-hidden=\"true\" stroke-linejoin=\"round\" stroke-linecap=\"round\">",
+        "          <g fill=\"none\" stroke=\"#afceff\" stroke-width=\"1.7\"><path d=\"M6 78h26M20 93h18M17 64h11\" opacity=\".65\"/>",
+        "          <path fill=\"#3775da\" d=\"m39 36 53-24 59 25-56 27Z\"/><path fill=\"#0d45aa\" d=\"m39 36 56 28v59L39 93Z\"/><path fill=\"#2560c4\" d=\"m95 64 56-27v56l-56 30Z\"/>",
+        "          <path fill=\"#cfdeff\" stroke=\"none\" d=\"m62 26 12-5 56 26v21l-11 5V52z\"/><path fill=\"#c6deff\" stroke=\"none\" d=\"m51 57 27 14v18L51 75z\"/><path d=\"m55 64 18 9m-18-4 10 5\" stroke=\"#124dbd\"/><path d=\"m131 96 12-6m-9-3v-8m-3 5 3-6 3 3m4 2v-8m-3 5 3-6 3 3\"/></g>",
+        "        </svg>",
+        "        <p id=\"primaryName\">送料</p><div id=\"fee\"></div>",
+        "        <dl id=\"parts\"></dl><div id=\"match\"></div>",
+        "      </div>",
+        "    </section>",
+        "    <section class=\"path\" aria-labelledby=\"routeTitle\">",
+        "      <div class=\"bar\"><h2 id=\"routeTitle\">判定の流れ</h2><div class=\"key\"><i></i>通過<i></i>未通過</div></div>",
+        "      <div id=\"route\"></div><div id=\"detail\"></div>",
+        "    </section>",
+        "  </div>",
+        "  <section id=\"check\" hidden>",
+        "    <div class=\"paper\">",
+        "      <div class=\"bar\"><h2 id=\"tally\" aria-live=\"polite\"></h2><button id=\"redo\" class=\"btn primary\">全件を再照合</button></div>",
+        "      <p class=\"description\" id=\"review\"></p>",
+        "      <div class=\"actions\"><div id=\"filter\" class=\"switch\" role=\"group\" aria-label=\"照合行を絞り込む\"><button data-filter=\"all\" aria-pressed=\"true\">すべて</button><button data-filter=\"diff\" aria-pressed=\"false\">差分のみ</button><button data-filter=\"errors\" aria-pressed=\"false\">業務エラー</button></div><button class=\"btn\" id=\"alter\">1円の差を試す</button><button class=\"minor\" id=\"export\">結果を保存</button></div>",
+        "      <p id=\"trial\" hidden></p>",
+        "      <div class=\"tableview\" tabindex=\"0\" aria-label=\"比較表\"><table><thead><tr><th>行</th><th id=\"inputHead\">注文額 / 割引額 / 地域</th><th>比較元</th><th>WebAssembly</th><th>照合</th><th>再現</th></tr></thead><tbody id=\"body\"></tbody></table></div>",
+        "      <div class=\"bar pages\"><button class=\"btn\" id=\"prev\">前へ</button><span id=\"range\"></span><button class=\"btn\" id=\"next\">次へ</button></div>",
+        "    </div>",
+        "  </section>",
+        "  <section id=\"code\" hidden><div class=\"paper\">",
+        "    <div class=\"bar\"><div class=\"switch\" id=\"kind\" role=\"group\" aria-label=\"表示する形式\"><button data-kind=\"source\" aria-pressed=\"true\">COBOL</button><button data-kind=\"plan\" aria-pressed=\"false\">中間表現</button><button data-kind=\"graph\" aria-pressed=\"false\">処理図</button></div><button class=\"btn\" id=\"save\">保存</button></div>",
+        "    <p class=\"description\" id=\"about\"></p><pre id=\"listing\" tabindex=\"0\"></pre>",
+        "    <p class=\"fine\" id=\"hash\"></p>",
+        "  </div></section>"
+    ]+[
+        "  <footer><span id=\"origin\"></span><span>端末内で実行 ・ 外部通信なし</span></footer>",
+        "</main>"
+    ],"\n");
+}
+fn cbh_render(payload) {
+    // JSON is inert and cannot terminate script data. No network resources.
+    let data=replace(replace(replace(dump(payload),"&","\\u0026"),"<","\\u003c"),">","\\u003e");
+    let head="<!doctype html>\n<html lang='ja'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>\n";
+    let policy="<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src blob:; form-action 'none'; base-uri 'none'\">";
+    return head+policy+"<title>Bled / "+payload["views"][0]["plan"]["name"]+"</title><style>"+cbh_styles()+"</style></head><body>\n"+
+        cbh_body()+"\n<script type='application/json' id='data'>"+data+"</script>\n<script>\n"+cbh_script()+"\n</script></body></html>\n";
+}

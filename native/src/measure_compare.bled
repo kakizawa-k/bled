@@ -1,0 +1,81 @@
+// Structured measurement records in the public Bled Lines layout.
+// No messages or seeds from the two reports are reprinted.
+fn me_counts() { return {"PASS":0,"FAIL":0,"FINDING":0,"INFO":0}; }
+fn me_level(level) { return kind(level)=="str" && has(me_counts(),level); }
+fn me_label(name) {
+    require(kind(name)=="str" && size(name)>0 && size(name)<=192,"measure: invalid line name");
+    let i=0;while i<size(name) {
+        let b=byte(name,i);require(b>=32 && b!=127,"measure: invalid name byte");i=i+1;
+    }
+    return name;
+}
+fn me_result(seed,quick,only) {
+    let out={"seed":seed,"quick":quick,"only":only,"skipped":0,"counts":me_counts(),"records":[],"failed_places":{},"independently_verified":false};
+    me_push(out,"INFO","run","local declaration","");return out;
+}
+fn me_push(out,level,name,msg,place) {
+    let counts=out["counts"];put(counts,level,counts[level]+1);
+    push(out["records"],{"name":name,"level":level,"place":place,"msg":msg});
+    if level=="FAIL" {
+        let key=if place=="" { "(none)" } else { place };let groups=out["failed_places"];
+        put(groups,key,get(groups,key,0)+1);
+    }
+}
+fn me_index(report) {
+    require(kind(report)=="map" && kind(report["seed"])=="int" && kind(report["counts"])=="map","measure: invalid report");
+    let rows=report["records"];let quick=get(report,"quick",false);let only=get(report,"only",[]);
+    let skipped=get(report,"skipped",0);
+    require(kind(rows)=="list" && size(rows)>0 && size(rows)<=20000,"measure: invalid records");
+    require(kind(quick)=="bool" && kind(only)=="list" && kind(skipped)=="int" && skipped>=0,"measure: invalid run flags");
+    let explicit=get(report,"partial",false);require(kind(explicit)=="bool","measure: invalid partial flag");
+    let partial=explicit || quick || size(only)>0 || skipped>0;let levels={};let counts=me_counts();let checks=0;
+    for r in rows {
+        require(kind(r)=="map" && me_level(r["level"]) && kind(get(r,"msg",""))=="str","measure: invalid record");
+        let k=me_label(r["name"]);let level=r["level"];
+        put(counts,level,counts[level]+1);
+        if k=="run" || front(k,"run.") {
+            require(level=="INFO","measure: reserved record name");
+            let msg=get(r,"msg","");
+            if k=="run" && has(msg,"only=") && !back(msg,"only=-") { partial=true; }
+            continue;
+        }
+        require(!has(levels,k),"measure: duplicate line name");
+        if level=="PASS" || level=="FAIL" { checks=checks+1; }
+        put(levels,k,level);
+    }
+    require(counts==report["counts"] && checks>0,"measure: inconsistent counts or no verdicts");
+    return {"levels":levels,"counts":counts,"seed":report["seed"],"partial":partial};
+}
+fn me_compare(a,b) {
+    let left=me_index(a);let right=me_index(b);let x=left["levels"];let y=right["levels"];let diff=[];
+    let names=keys(x);for k in keys(y) { if !has(x,k) { push(names,k); } }
+    for k in sorted(names) {
+        let old=get(x,k,null);let new1=get(y,k,null);
+        if old!=new1 { push(diff,{"name":k,"declared":old,"other":new1}); }
+    }
+    if has(a,"frozen") || has(b,"frozen") {
+        if !me_hash(get(a,"frozen",null)) || a["frozen"]!=get(b,"frozen",null) || get(x,"F1",null)!="PASS" || get(y,"F1",null)!="PASS" {
+            push(diff,{"name":"F1","declared":"freeze","other":"unverified or different"});
+        }
+    }
+    let same=left["seed"]==right["seed"];let incomplete=left["partial"] || right["partial"];
+    let both=left["counts"]["FAIL"]==0 && right["counts"]["FAIL"]==0;
+    return {"declared_counts":left["counts"],"other_counts":right["counts"],"differences":diff,
+            "same_seed":same,"partial":incomplete,"no_failures":both,"independently_verified":false,
+            "comparable_match":size(diff)==0 && !same && !incomplete};
+}
+fn me_out(result,opts,status) {
+    let data=dump(result);
+    if has(opts,"--out") { write(opts["--out"],data+"\n"); }
+    print(data);return status;
+}
+fn me_report(p) {
+    let file=scan_local(p);require(pathpart(file,"kind")=="file" && scan_kind(pathpart(file,"name"))!="sensitive","measure: report file expected");
+    return json(read(file),"measure report");
+}
+fn me_compare_command(args) {
+    require(size(args)>=4,"measure compare FILE_A.json FILE_B.json [--out NEW.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe"});
+    let r=me_compare(me_report(args[2]),me_report(args[3]));
+    return me_out(r,opts,if r["comparable_match"] { 0 } else { 1 });
+}

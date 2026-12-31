@@ -1,0 +1,147 @@
+// Linux x86-64 with the glibc LP64 interfaces. Constants and offsets
+// are checked in the host layout tests. All file descriptors are local.
+fn os_zero(n) { return posix_calloc(n,1); }
+fn os_grow(p,n) { return posix_realloc(p,n); }
+fn os_release(p) { posix_free(p);return 0; }
+fn os_fill(dst,n,value) { posix_memset(dst,value,n);return 0; }
+fn os_move(dst,src,n) { posix_memmove(dst,src,n);return 0; }
+fn os_end(rc) { posix_exit(rc);return rc; }
+fn ol_error() { return io_read32(posix_errno()); }
+fn ol_print(fd,src,n) {
+    while n>0 {
+        let sent=posix_write(fd,src,n);
+        if sent<0 && ol_error()==4 { continue; }
+        if sent<=0 || sent>n { return 0; }
+        src=src+sent;n=n-sent;
+    }
+    return 1;
+}
+fn os_print(channel,p,n) {
+    if !ol_print(1+(channel!=0),p,n) { return os_end(2); }
+    return 0;
+}
+fn os_open(pool,n,count,version,argc,argv) {
+    let data=os_begin(pool,n,count,version);
+    let args=os_args(argc);let i=1;
+    while i<argc {
+        let p=io_read64(argv+8*i);
+        if !p { return os_fault("missing argument"); }
+        io_write64(args+8*(i-1),os_text(p,os_length(p)));i=i+1;
+    }
+    return data;
+}
+fn ol_path(id,n) {
+    let p=os_path_bytes(id,n);let copy=os_alloc(n+1);os_move(copy,p,n);return copy;
+}
+fn sys_file(id,n,op) {
+    if op==5 { return 0; }
+    let p=ol_path(id,n);let r=0;
+    if op==0 || op==1 {
+        let st=io_state()+1600;
+        if !posix_lstat(p,st) {
+            let mode=io_read32(st+24)&61440;
+            if op { r=if mode==32768 { io_read64(st+48) } else { -1 }; }
+            else if mode==40960 { r=3; }
+            else if mode==16384 { r=2; }
+            else if mode==32768 { r=1; }
+            else { r=4; }
+        } else if op { r= -1; }
+    } else if op==2 {
+        if posix_mkdir(p,511) { return os_fault("cannot create new directory"); }
+    } else if op==3 {
+        let base=posix_getcwd(0,0);
+        if !base { return os_fault("cannot read working directory"); }
+        r=os_text(base,os_length(base));os_release(base);
+    } else { return os_fault("unknown file operation"); }
+    os_release(p);return r;
+}
+fn sys_dir(id,n) {
+    if sys_file(id,n,0)!=2 { return os_fault("expected directory"); }
+    let p=ol_path(id,n);let dir=posix_opendir(p);os_release(p);
+    if !dir { return os_fault("cannot list directory"); }
+    let x=sys_new(1024);let len=0;let count=0;let err=posix_errno();
+    while true {
+        io_write32(err,0);let item=posix_readdir(dir);
+        if !item {
+            if io_read32(err) { return os_fault("incomplete directory listing"); }
+            break;
+        }
+        let cap=io_read16(item+16);let name=item+19;let width=0;
+        while width+19<cap && io_read8(name+width)!=0 { width=width+1; }
+        if width+19>=cap { return os_fault("invalid directory record"); }
+        if (width==1 || (width==2 && io_read8(name+1)==46)) && io_read8(name)==46 { continue; }
+        len=os_entry(x,len,name,width,count);count=count+1;
+    }
+    if posix_closedir(dir) { return os_fault("directory close failed"); }
+    return sys_resize(x,len);
+}
+fn sys_open(id,n) {
+    let p=ol_path(id,n);let fd=posix_open(p,657408,0);os_release(p);
+    let st=io_state()+1600;
+    if fd<0 || posix_fstat(fd,st) || (io_read32(st+24)&61440)!=32768 {
+        return os_fault("expected regular file");
+    }
+    let len=io_read64(st+48);
+    if len<0 || len>33554432 { return os_fault("file too large"); }
+    let buf=sys_new(len);let pos=0;
+    while pos<len {
+        let got=posix_read(fd,os_span(buf,pos,len-pos,1),len-pos);
+        if got<0 && ol_error()==4 { continue; }
+        if got<=0 || got>len-pos { return os_fault("incomplete file read"); }
+        pos=pos+got;
+    }
+    if posix_read(fd,st,1)!=0 || posix_close(fd) { return os_fault("incomplete file read"); }
+    return buf;
+}
+fn sys_create(id,n,data,len) {
+    let bytes1=os_span(data,32,len,0);let p=ol_path(id,n);
+    let fd=posix_open(p,524481,420);os_release(p);
+    if fd<0 { return os_fault("cannot create new file"); }
+    if !ol_print(fd,bytes1,len) || posix_close(fd) { return os_fault("incomplete write"); }
+    return 0;
+}
+// Read only public counters needed by the existing memory-limit check.
+fn ol_counter(p,n,key) {
+    let k=os_length(key);let i=0;
+    while i<n {
+        let j=0;
+        while j<k && i+j<n && io_read8(p+i+j)==io_read8(key+j) { j=j+1; }
+        if j==k {
+            i=i+j;
+            while i<n && io_read8(p+i)==32 { i=i+1; }
+            let x=0;let start=i;
+            while i<n {
+                let c=io_read8(p+i)-48;
+                if c<0 || c>9 { break; }
+                if x>900719925474098 { return -1; }
+                x=x*10+c;i=i+1;
+            }
+            if i==start || x>9007199254740991 { return -1; }
+            return x*1024;
+        }
+        while i<n && io_read8(p+i)!=10 { i=i+1; }
+        i=i+1;
+    }
+    return -1;
+}
+fn sys_memory(selector) {
+    let fd=posix_open("/proc/meminfo",524288,0);
+    if fd<0 { return 1<<63; }
+    let buf=os_alloc(16384);let n=0;
+    while n<16384 {
+        let got=posix_read(fd,buf+n,16384-n);
+        if got<0 && ol_error()==4 { continue; }
+        if got<=0 { break; }
+        n=n+got;
+    }
+    posix_close(fd);let r=1<<63;
+    if selector {
+        let limit=ol_counter(buf,n,"CommitLimit:");let used=ol_counter(buf,n,"Committed_AS:");
+        if limit>=0 && used>=0 { r=limit-used; }
+    } else {
+        let av=ol_counter(buf,n,"MemAvailable:");
+        if av<0 { av=ol_counter(buf,n,"MemFree:"); }
+        if av>=0 { r=av; }
+    }
+    os_release(buf);return r;
+}

@@ -1,0 +1,105 @@
+// Compare the inputs and results of the Bled measurement CLI. Use only
+// public templates in a new directory. The read path never executes files
+// provided by the reader, including the edited plan in the negative case.
+fn mtr_pins() {
+    return {"ja":"756c57281747da2f58e420a9b2fb00e118b51442ad6b55e8814a70c08e515447",
+        "en":"028e5ec8f17166e42929adbd914746efd902cb1db6aa9213fc995fcbf7fc7bbf",
+        "demo":"183540720a2e755fc229102da7e314dd0822799f81394b06db033fb02e300d8a"};
+}
+fn mtr_changed() { return "// edited after freeze\n"; }
+fn mtr_prepare(dir1) {
+    require(pathpart(dir1,"kind")=="unknown" && !exists(dir1),"measurement: need a new folder");
+    mkdir(dir1);
+    let trial=msg_self(dir1+"/groups",false);
+    require(trial["refused"]==6 && !trial["private_input"],"measurement: synthetic group controls");
+    for lang in ["ja","en"] {
+        let folder=dir1+"/"+lang;
+        require(me_init(["measure","init",lang,"--dir",dir1,"--lang",lang])==0,"measurement: init");
+        require(size(files(folder))==5,"measurement: template file count");
+        let again=attempt me_init(["measure","init",lang,"--dir",dir1]);
+        require(!again["ok"] && has(again["error"],"new directory required"),"measurement: reused template");
+        me_freeze(["measure","freeze",folder]);
+        require(me_run_command(["measure","run",folder,"--bled","--seed","111","--out",folder+".json"])==1,
+            "measurement: unimplemented line passed");
+    }
+    let demo=dir1+"/demo";let pin=mtr_pins()["demo"];
+    me_init(["measure","init",demo,"--example","--bled","--lang","en"]);
+    require(me_run_command(["measure","run",demo,"--bled","--seed","111"])==1,"measurement: missing freeze");
+    let missing=attempt me_mutate_command(["measure","mutants",demo,"--bled"]);
+    require(!missing["ok"] && has(missing["error"],"missing or changed freeze"),"measurement: premature mutation");
+    me_freeze(["measure","freeze",demo]);
+    let opts=["--bled","--expect",pin,"--seed","111","--out"];
+    require(me_run_command(["measure","run",demo]+opts+[dir1+"/demo.json"])==0,"measurement: example");
+    require(me_mutate_command(["measure","mutants",demo]+opts+[dir1+"/mutants.json"])==0,"measurement: mutants");
+    let data={};
+    for name in files(demo) { put(data,name,sv_path(demo+"/"+name,1048576)); }
+    put(data,"run_checks.bled",data["run_checks.bled"]+mtr_changed());
+    let changed=dir1+"/changed";dk_store(data,changed,false);
+    require(me_run_command(["measure","run",changed]+opts+[dir1+"/changed.json"])==1,"measurement: missed edit");
+    let bad=attempt me_mutate_command(["measure","mutants",changed,"--bled","--expect",pin]);
+    require(!bad["ok"] && has(bad["error"],"missing or changed freeze"),"measurement: changed mutants accepted");
+    return 0;
+}
+fn mtr_profile(folder,name,pin,original) {
+    let changed=name=="changed";let example=changed || name=="demo";
+    let root=folder+"/"+name;
+    let inputs=words("FROZEN.json HANDOFF.md INSTRUCTIONS.md LINES.md notes.md run_checks.bled");
+    if example { push(inputs,"fixture.txt"); }
+    require(pathpart(root,"kind")=="directory" && files(root)==sorted(inputs),"measurement: file set");
+    let raw=sv_path(root+"/FROZEN.json",32768);let state=json(raw,"freeze");
+    let check={"patterns":me_patterns(false),"legacy":false,"files":{},"bytes":0,"n":0,"paths":0};
+    me_collect(root,"",check,0);
+    let expected={};
+    for key in inputs {
+        if key=="FROZEN.json" { continue; }
+        let value=sv_path(root+"/"+key,1048576);
+        if changed {
+            let before=sv_path(original+"/"+key,1048576);
+            require(value==if key=="run_checks.bled" { before+mtr_changed() } else { before },
+                "measurement: unexpected edited input "+key);
+            value=before;
+        }
+        put(expected,key,fingerprint(me_norm(key,value)));
+    }
+    require(state=={"files":expected,"frozen_at":null,"patterns":me_patterns(false),"total":pin} &&
+        me_total(expected)==pin && raw==dump(state)+"\n","measurement: template drift "+name);
+    require((check["files"]==expected)==!changed,"measurement: changed profile");
+    let opts={"--bled":true};
+    if example { put(opts,"--expect",pin); }
+    let plan=mp_read(root,opts);let lines=me_plan(root,plan);let changes=me_mutation_plan(root,plan);
+    let fixed=mp_fixed(root,plan,opts);
+    require(fixed["ok"]==!changed && fixed["pinned"]==example,"measurement: F1");
+    let wrong=attempt mp_fixed(root,plan,{"--expect":if example { mtr_pins()["en"] } else { mtr_pins()["demo"] }});
+    require(!wrong["ok"] && has(wrong["error"],"unexpected total"),"measurement: wrong pin");
+    let report=me_run(lines,me_dataset(root,lines),111,false,[]);mp_line(report,fixed);
+    let saved=sv_path(folder+"/"+name+".json",65536);
+    require(saved==dump(report)+"\n" && !report["independently_verified"],"measurement: recorded result differs "+name);
+    let counts=report["counts"];let passed=if changed { 4 } else { if example { 5 } else { 1 } };
+    require(counts["PASS"]==passed && counts["FAIL"]==5-passed && !report["quick"] && report["skipped"]==0,
+        "measurement: counts");
+    if name=="demo" {
+        let result=me_mutate(lines,me_dataset(root,lines),111,changes);
+        require(result["caught"]==2 && result["variants"]==2 && result["ok"] && size(result["survivors"])==0 &&
+            size(result["unused"])==0 && !result["independently_verified"],"measurement: survivors");
+        require(sv_path(folder+"/mutants.json",65536)==dump(result)+"\n","measurement: mutant report differs");
+    }
+    return {"inputs":size(expected),"total":pin,"checks":counts,"matched":fixed["ok"],"report":fingerprint(saved)};
+}
+fn mtr_report(path) {
+    let names=words("changed changed.json demo demo.json en en.json groups ja ja.json mutants.json");
+    require(pathpart(path,"kind")=="directory" && files(path)==sorted(names),"measurement: unexpected files");
+    let pins=mtr_pins();let profiles={};
+    for name in ["en","ja","demo","changed"] {
+        let key=if name=="changed" { "demo" } else { name };
+        put(profiles,name,mtr_profile(path,name,pins[key],path+"/demo"));
+    }
+    let groups=msg_self(path+"/groups",true);
+    return {"format":"bled.measurement-trial/2","groups":groups,"profiles":profiles,"caught":2,"wrong_pin_refusals":4,
+        "pending_failed":true,"edited_plan_failed":true,"approved":false,"independently_verified":false,
+        "python_required":false,"mutants":fingerprint(sv_path(path+"/mutants.json",65536))};
+}
+fn mtr_command(args) {
+    require(size(args)==4 && has(["--out","--compare"],args[2]),"dev measurement --out NEW | --compare DIR");
+    let path=scan_local(args[3]);if args[2]=="--out" { mtr_prepare(path); }
+    print(dump(mtr_report(path)));return 0;
+}

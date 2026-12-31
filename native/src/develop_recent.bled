@@ -1,0 +1,104 @@
+// Reproduce the public add_operation tutorial on a fresh pair of sibling
+// directories. Only the unedited starter is accepted. No source sidecar
+// is copied, and the old diagrams are intentionally kept for review.
+fn rct_material(src,base,template,target) {
+    require(pathpart(src,"kind")=="directory" && pathpart(src,"parent")==pathpart(target,"parent") && src!=target,
+        "operation recent: draft requires separate sibling directories");
+    let first=base["entries"][0];let second=template["entry"];let extra=template["extra"];
+    let name=first["contract"]["block"];let key="recent_"+name;
+    let db=pv_except(extra["dev.db.json"],[key]);
+    let docs={"request.json":extra["request.json"],"dev.db.json":db};
+    put(docs,first["id"]+".contract.json",first["contract"]);
+    put(docs,first["id"]+".flow.json",first["flow"]);
+    let world=starter_world(name);let form=json(asset("whole"),"whole form");
+    let ctx=world_projection([first["contract"]],world,form);put(ctx,"form",form);
+    put(docs,"figures/world.json",world);
+    for k in keys(form["figures"]) {
+        put(docs,"figures/"+k+".json",render_figure(ctx,k,{"form":form["form"],"figure":k,"elements":[]}));
+    }
+    let old=starter_texts(name,docs);st_check(src,old,true);
+    let data=clone(old);
+    put(data,second["id"]+".contract.json",pretty_json(second["contract"],"")+"\n");
+    put(data,second["id"]+".flow.json",pretty_json(second["flow"],"")+"\n");
+    for file in ["recent.request.json","dev.db.json"] { put(data,file,pretty_json(extra[file],"")+"\n"); }
+    let planned=oe_integrate(base,second,false);
+    require(size(old)==11 && size(data)==14 && size(planned["entries"])==2,"operation recent: incomplete draft");
+    return [old,data,planned];
+}
+fn rct_draft(src,base,template,target) {
+    let out=target["path"];
+    let pair=rct_material(src,base,template,out);
+    if !target["create"] { require(pathpart(out,"kind")=="directory","operation recent: missing draft"); }
+    dk_store(pair[1],out,!target["create"]);st_check(out,pair[1],true);st_check(src,pair[0],true);
+    let report=oe_summary(template["entry"],"recent");put(report,"created",target["create"]);
+    put(report,"requires_refresh",true);put(report,"files",size(pair[1]));
+    put(report,"source_files",size(pair[0]));put(report,"source_unchanged",true);
+    print(dump(report));return 0;
+}
+fn rct_expected(data,planned) {
+    let before={};let hashes={};let cs=[];
+    for e in planned["entries"] {
+        push(cs,e["contract"]);put(hashes,e["id"],fingerprint(data[e["id"]+".contract.json"]));
+    }
+    for file in ["world.json","org.json","relation.json","correlation.json","dependency.json"] {
+        put(before,file,data["figures/"+file]);
+    }
+    return fup_compute([cs,hashes,before]);
+}
+fn rct_settled(root,data,result,label) {
+    let save=".bled-save-"+label;let dir1=root+"/figures";
+    let parent=dir1+"/"+save;let folder=parent+"/plan";
+    require(pathpart(root,"kind")=="directory" && pathpart(dir1,"kind")=="directory" &&
+        pathpart(parent,"kind")=="directory" && pathpart(folder,"kind")=="directory",
+        "recent: expected the project and refresh backup");
+    let expected=clone(data);
+    for file in keys(result["expected"]) { put(expected,"figures/"+file,result["expected"][file]); }
+    st_check(root,expected,false);
+    let tree=dk_tree(expected);let more=tree["figures/"];push(more,save);
+    require(files(root)==sorted(tree[""]) && files(dir1)==sorted(more) && files(parent)==["plan"],
+        "recent: unexpected project files");
+    let saved=result["saved"];
+    require(size(result["staged"])>0 && !result["plan"]["created"],"recent: expected diagram replacements");
+    for k in keys(result["staged"]) { put(saved,"undo/"+k,data["figures/"+k]); }
+    let names=dk_tree(saved);let top=names[""];push(top,"pending");put(names,"pending/",[]);
+    for k in keys(names) {
+        let d=if k=="" { folder } else { folder+"/"+slice(k,0,-1) };
+        require(pathpart(d,"kind")=="directory" && files(d)==sorted(names[k]),"recent: backup file set differs");
+    }
+    for k in keys(saved) { require(fup_read(folder+"/"+k,false)==saved[k],"recent: changed backup "+k); }
+    require(fup_check(folder,root,"--settled")==result["plan"],"recent: refresh differs");
+    return size(saved);
+}
+fn rct_run(p,db,name) {
+    let first=p["entries"][0];let second=p["entries"][1];let route="/"+name;
+    require(first["numbers"]["list_"+name]==10000 && second["numbers"]["recent_"+name]==10000 &&
+        first["contract"]["exprs"][0]["slot"]==1 && second["contract"]["exprs"][0]["slot"]==1,
+        "recent: operation-local statement numbers");
+    let requests=[["GET",route,200],["GET",route+"/recent?q=x",200],["GET",if name=="absent" { "/other" } else { "/absent" },404],["POST",route,405]];
+    let statuses=[];let i=0;
+    for row in requests {
+        let r=run_case(p,{"method":row[0],"path":row[1]},db,null,30000000,false);
+        require(r["stop"]==0 && r["status"]==row[2],"recent: mock status "+row[1]);
+        if i==0 { require(r["id"]==first["id"] && has(r["body"],"first"),"recent: first route"); }
+        if i==1 { require(r["id"]==second["id"] && has(r["body"],"second") && !has(r["body"],"first"),"recent: second route"); }
+        push(statuses,r["status"]);i=i+1;
+    }
+    return statuses;
+}
+fn rct_command(args) { print(dump(rct_report(args)));return 0; }
+fn rct_report(args) {
+    require(size(args)==6 && args[4]=="--backup","dev recent STARTER_DIR PROJECT --backup LABEL");
+    let label=args[5];require(size(label)>0 && size(label)<=40,"recent: backup label length");
+    let i=0;while i<size(label) { let b=byte(label,i);require(gr_ident(b) || b==45,"recent: backup label");i=i+1; }
+    let src=st_input(args[2]);let root=st_input(args[3]);let base=compile_folder(src);let template=oe_recent(base,5);
+    let pair=rct_material(src,base,template,root);let planned=pair[2];
+    let result=rct_expected(pair[1],planned);let backups=rct_settled(root,pair[1],result,label);
+    let p=compile_folder(root);let name=base["entries"][0]["contract"]["block"];
+    require(p["bundle"]["binary"]==planned["bundle"]["binary"] && p["index"]==planned["index"],
+        "recent: rebuilt operations differ");
+    let statuses=rct_run(p,template["extra"]["dev.db.json"],name);
+    st_check(src,pair[0],true);rct_settled(root,pair[1],rct_expected(pair[1],planned),label);
+    return {"format":"bled.recent/1","source_files":size(pair[0]),"project_files":size(pair[1]),
+        "backup_files":backups,"changed":result["plan"]["changed"],"statuses":statuses,"slot":1,"number":10000,
+        "mock":true,"approved":false,"python_required":false};
+}

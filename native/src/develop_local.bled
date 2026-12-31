@@ -1,0 +1,124 @@
+// Public non-database cases in tests/test_guard.py. Render a string for
+// comparison only. No SQL execution, database names or credentials.
+fn qs_demo() {
+    let step1={"key":"step1","rw":"r","after":[{"expr":"c.ctx","rows":true}],"after_any":[],
+        "max_calls":1,"max_rows":10,"enforces":[],"audit_need":[],"audit_emit":[],
+        "args":[{"name":"tenant","use":"key","src":{"ticket":"tenant"}},
+            {"name":"note_id","use":"key","src":{"input":"path.id"}}],
+        "cols":["items","owner_tag"],"sql":["select 'ok'::text as items, 'v1'::text as owner_tag"]};
+    let step2={"key":"step2","rw":"r","after":[{"expr":"step1","rows":true}],"after_any":[],
+        "max_calls":1,"max_rows":1,"enforces":[],"audit_need":[],"audit_emit":[],
+        "args":[{"name":"fixed","use":"value","src":{"const":"published"}},
+            {"name":"empty","use":"value","src":{"null":true}},
+            {"name":"same_id","use":"key","src":{"expr":"step1","arg":"note_id"}},
+            {"name":"prev_tag","use":"value","src":{"expr":"step1","col":"owner_tag"}}],
+        "cols":["ok"],"sql":["select '1'::text as ok"]};
+    let c={"id":"op_binds_demo","expr_base":10000,"idempotency":{"mode":"none"},
+        "gates":[],"audits":{},"exprs":[step1,step2]};
+    return {"entries":[{"id":c["id"],"contract":c,"numbers":{"step1":10000,"step2":10001}}]};
+}
+fn qs_guard(root) {
+    let input=rpr_fixture(root);let items=[];
+    for row in input["rows"] {
+        if row[0]=="notes" { push(items,{"id":row[1],"contract":json(row[2],"contract"),"numbers":json(row[4],"numbers")}); }
+    }
+    require(size(items)==6,"guard tests: missing example");
+    let project={"entries":items};let original=gd_project(project);let rows=original["rows"];
+    require(slice(sorted(keys(rows)),0,3)==["1000","2000","2001"],"guard tests: database statement numbers");
+    let d=rows["3001"];let a=rows["3002"];
+    require(d["kind"]=="w" && d["rr"]==[3000] && d["aud"]==["notes|delete"] &&
+        slice(d["binds"][0],0,2)==[0,"t"],"guard tests: delete prerequisites");
+    require(a["kind"]=="a" && a["req"]==[3001] && a["emit"]=="notes|delete" &&
+        a["akinds"]["notes|delete"]["after"]==[{"e":3001}],"guard tests: audit prerequisite");
+    let sql=gd_render(original);
+    require(gd_render(gd_project(project))==sql && fingerprint(sql)=="799b4af8dd38171e89e979719504338450c25fd3b6bfc4a30f7be00f2c0ea4d3",
+        "guard tests: non-reproducible text");
+    let demo=qs_demo();let data=gd_project(demo);let ref=data["rows"];
+    require(ref["1000"]["keep_a"] && ref["1000"]["keep_c"] && !ref["1001"]["keep_a"] && !ref["1001"]["keep_c"] &&
+        has(gd_render(data),"true, true, 10"),"guard tests: retained positions");
+    require(ref["1001"]["binds"]==[[0,"k",null,null,"published"],[1,"k",null,null,null],
+        [2,"a",1000,1,null],[3,"c",1000,1,null]],"guard tests: constants or references");
+    let refusals=0;
+    for x in [[2,"arg","no_such_arg","unknown guard binding"],[3,"col","no_such_col","unknown guard binding"],
+        [2,"expr","missing_expr","unsupported guard reference"]] {
+        let changed=clone(demo);put(changed["entries"][0]["contract"]["exprs"][1]["args"][x[0]]["src"],x[1],x[2]);
+        let answer=attempt gd_project(changed);
+        require(!answer["ok"] && has(answer["error"],x[3]),"guard tests: accepted bad reference");
+        refusals=refusals+1;
+    }
+    return {"rows":size(rows),"sql_bytes":size(sql),"bindings":4,"refusals":refusals,"database":false};
+}
+
+// Recover the portions of a world recorded in the four public diagrams.
+// Mirrors bled/figures/pair.py. Verify the pairing separately with fg_check.
+fn qs_world(figs) {
+    let form=json(asset("whole"),"whole form");let world={"form":"bled-world/1"};
+    for section in figure_sections() {
+        let fig=section[1];let typ=section[2];
+        let fields=field_subset(form["figures"][fig]["elements"][typ]);
+        let order=[];let rows=[];let result=[];
+        for el in figs[fig]["elements"] {
+            if el["type"]!=typ { continue; }
+            let row=merge({},el["keys"]);
+            for f in fields { put(row,f,figure_value(get(el["fields"],f,null))); }
+            push(order,st_json(row));push(rows,row);
+        }
+        for index in sort_order(order) { push(result,rows[index]); }
+        put(world,section[0],result);
+    }
+    let data={};let rows=[];
+    for pair in [["relation","owner_block"],["correlation","pii"]] {
+        let seen={};
+        for el in figs[pair[0]]["elements"] {
+            if el["type"]!="table" { continue; }
+            let key=el["id"];let f=pair[1];let row=get(data,key,{"name":key,"owner_block":null});
+            require(!has(seen,key),"E04 duplicate table "+key);
+            put(row,f,figure_value(get(el["fields"],f,null)));
+            put(seen,key,true);put(data,key,row);
+        }
+    }
+    for key in sorted(keys(data)) {
+        let t=data[key];let row={"name":key,"owner_block":t["owner_block"]};
+        if has(t,"pii") { put(row,"pii",t["pii"]); }
+        push(rows,row);
+    }
+    put(world,"tables",rows);return world;
+}
+fn qs_consistent(cs,figures) { return fg_check(cs,qs_world(figures),figures); }
+fn qs_figures() {
+    let c=starter_contract("items");let world=starter_world("items");let base=fg_render([c],world,{});
+    require(fg_check([c],world,base) && qs_consistent([c],base),"diagram tests: new project");
+    let cs=[clone(c)];push(cs[0]["enqueues"],{"job":"refresh"});
+    push(world["tasks"],{"name":"refresh","calls":["finish"]});
+    push(world["tasks"],{"name":"finish","calls":[]});
+    put(world["limits"][0],"max_chain_len",2);
+    let figs=fg_render(cs,world,{});
+    require(qs_consistent(cs,figs),"diagram tests: paired figures");
+    let changed=clone(figs);
+    for el in changed["org"]["elements"] {
+        if el["type"]=="block" && el["fields"]["parent"]["v"]!=null { put(el["fields"]["parent"],"v",null);break; }
+    }
+    let extra=attempt qs_consistent(cs,changed);
+    require(!extra["ok"] && has(extra["error"],"E24"),"diagram tests: second root");
+    let refused=0;
+    for limit in [0,1] {
+        let reduced=clone(figs);
+        for el in reduced["dependency"]["elements"] {
+            if el["type"]=="limits" { put(el["fields"]["max_chain_len"],"v",limit); }
+        }
+        let low=attempt qs_consistent(cs,reduced);
+        require(!low["ok"] && has(low["error"],"R4_limit"),"diagram tests: task depth");
+        refused=refused+1;
+    }
+    let swapped=clone(figs);
+    for name in keys(figs) {
+        let copy=swapped[name];put(copy,"elements",reverse(copy["elements"]));
+        require(st_json(st_figure(copy))==st_json(st_figure(figs[name])),"diagram tests: order "+name);
+    }
+    require(swapped["org"]!=figs["org"] && qs_consistent(cs,swapped) && qs_world(figs)==qs_world(swapped),
+        "diagram tests: reverse pairing");
+    return {"starter":true,"paired":true,"chain_limit":2,"reordered":size(keys(figs)),"refusals":1+refused};
+}
+fn qs_local(root) {
+    return {"build_checks":sbp_tests(root),"destinations":kdp_controls(),"guard":qs_guard(root),"contracts":gct_run(root),"figures":qs_figures(),"owners":own_self(),"live":false,"signed":false};
+}

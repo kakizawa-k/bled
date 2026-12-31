@@ -1,0 +1,106 @@
+// Additional checks against the public release regressions at 08be9c29.
+fn rx_refusals(project) {
+    let byid=index_by(project["entries"],"id");let a=byid["op_0000000a01"];
+    let c=a["contract"];let f=a["flow"];let spec=op_inputs();
+    let extra=clone(c);put(extra,"totally_unknown_field",123);
+    let missing=clone(c);del(missing,"id");
+    let r1=attempt cr_validate(spec,extra);
+    let r2=attempt cr_validate(spec,missing);
+    require(!r1["ok"] && has(r1["error"],"unknown field totally_unknown_field"),"selftest expressions: undiagnosed extra field");
+    require(!r2["ok"] && has(r2["error"],"missing field id"),"selftest expressions: undiagnosed missing field");
+    let f2=clone(f);pop(f2["main"]["steps"]);
+    let r3=attempt op_prepare(c,f2,null,project["library"],spec);
+    require(!r3["ok"] && has(r3["error"],"F11"),"selftest expressions: expected refusal before emission");
+    // SQL is contract text. This check neither opens nor writes a database.
+    let bare=sql_tokens(["SELECT E'don\\'t /* drop */', $$DELETE FROM app.x$$ /* outer /* inner */ still */ FROM app.notes"])["bare"];
+    require(!has(bare,"drop") && !has(bare,"delete") && !has(bare,"still") && has(bare,"from app.notes"),
+        "selftest expressions: SQL quoting or comments");
+    let other=clone(c);
+    put(other["exprs"][0],"sql",["select id from app.notes join app.secret_tbl on true where tenant_id = bled.tenant()"]);
+    let r4=attempt cr_validate(spec,other);
+    require(!r4["ok"] && has(r4["error"],"S16") && has(r4["error"],"app.secret_tbl"),
+        "selftest expressions: undeclared table name");
+    let audit=clone(byid["op_0000000a02"]["contract"]);
+    let head="insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) ";
+    let fields="values (bled.tenant(), bled.ticket_user(), 'other', 'spoof', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now()) -- 'notes' 'create'";
+    put(audit["exprs"][1],"sql",[head+fields]);
+    let r5=attempt cr_validate(spec,audit);
+    require(!r5["ok"] && has(r5["error"],"S18"),"selftest expressions: audit fields inside a comment");
+    return {"unknown":"totally_unknown_field","missing":"id","flow":"F11","table":"S16","audit":"S18","quotes":true};
+}
+fn rx_requests(sample,entry) {
+    let project=sample["project"];let changed=oe_integrate(project,entry,true);
+    let compiled=index_by(changed["entries"],"id")[entry["id"]];
+    require(entry["raw"]==compiled["raw"],"selftest expressions: replaced operation differs");
+    let checked=[];let progressed=0;
+    for x in sample["cases"] {
+        if x["id"]!=entry["id"] { continue; }
+        let a=run_case(project,x["request"],x["db"],x["id"],30000000,true);
+        let b=run_case(changed,x["request"],x["db"],x["id"],30000000,true);
+        verify_case(project,x,a);verify_case(changed,x,b);
+        for field in ["status","stop","body","calls"] {
+            require(iu_equal(get(a,field,null),get(b,field,null)),"selftest expressions: changed "+field);
+        }
+        push(checked,b["status"]);
+        if b["status"]==200 {
+            require(b["fuel_used"]>a["fuel_used"],"selftest expressions: extra computation not reached");
+            progressed=b["fuel_used"]-a["fuel_used"];
+        }
+    }
+    require(size(checked)==4 && progressed>0,"selftest expressions: expected four requests");
+    return {"statuses":checked,"extra_instructions":progressed,"mock":true};
+}
+// This case is a known limitation of the public runtime. Keep its outcome
+// separate and require the normal verifier to flag the mismatch with 200.
+fn rx_compatibility(sample,entry) {
+    let project=sample["project"];let changed=oe_integrate(project,entry,true);
+    let matched=0;let missed=0;let codes=[];
+    for x in sample["cases"] {
+        if x["id"]!=entry["id"] { continue; }
+        let a=run_case(project,x["request"],x["db"],x["id"],30000000,true);
+        let b=run_case(changed,x["request"],x["db"],x["id"],30000000,true);
+        verify_case(project,x,a);
+        require(b["calls"]==a["calls"] && b["stop"]==a["stop"],"float-add: unexpected side effect");
+        push(codes,b["status"]);
+        if x["status"]==200 {
+            let check=attempt verify_case(changed,x,b);
+            require(!check["ok"] && has(check["error"],"unexpected response status") &&
+                b["status"]==599 && b["body"]=="true","float-add: expected library exception 9");
+            missed=missed+1;
+        } else {
+            verify_case(changed,x,b);
+            require(b["body"]==a["body"] && b["status"]==a["status"],"float-add: unrelated change");
+            matched=matched+1;
+        }
+    }
+    require(matched==3 && missed==1,"float-add: expected three unchanged and one failing request");
+    return {"statuses":codes,"matched_requests":matched,"failed_requests":missed,"expected":200,"actual":599,
+        "response_match":false,"mock":true,"detected":true};
+}
+fn rx_expressions(root) {
+    let sample=sample_open(root,"notes");let project=sample["project"];let lib=project["library"];
+    let results={};let known=null;
+    for name in ["helpers","methods","integer","float-add"] {
+        let entry=rx_example(project,name);let raw=oe_write(entry,lib);
+        let reread=oe_read(raw,"example "+name,lib);
+        require(reread["raw"]==entry["raw"] && iu_equal(oe_record(reread),oe_record(entry)),
+            "selftest expressions: changed operation source");
+        let item=sp_trial_entry(entry,lib);
+        for key in ["binary_equal","paths_equal","typed_equal","view_equal"] {
+            require(item[key],"selftest expressions: "+key);
+        }
+        put(item,"unit_bytes",size(raw));put(item,"unit_sha256",fingerprint(raw));
+        let inspection=rx_inspection(entry);
+        if name=="float-add" {
+            require(inspection["findings"]==1 && inspection["warnings"][0]["path"]==["main","steps",4,"v"],
+                "float-add: warning should point to the addition");
+            put(item,"requests",rx_compatibility(sample,entry));known=item;
+        } else {
+            require(inspection["findings"]==0,"selftest expressions: spurious literal addition warning");
+            put(item,"requests",rx_requests(sample,entry));
+            put(results,name,item);
+        }
+    }
+    return {"format":"bled.expression-examples/1","examples":results,"known_float_add_failure":known,"diagnostics":rx_refusals(project),
+        "matched":true,"approved":false,"independently_verified":false,"source_modified":false};
+}

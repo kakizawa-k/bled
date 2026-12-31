@@ -1,0 +1,10 @@
+// Public inputs from RFC 8032 section 7.1 only.
+fn main(args) {
+    let rows=loadjson(args[0]);let index=number(args[1]);
+    require(size(rows)==5 && index>=0 && index<size(rows),"expected published vectors");
+    let row=rows[index];let key=unhex(row["public"]);let msg=unhex(row["message"]);let signature=unhex(row["signature"]);
+    require(size(key)==32 && size(signature)==64,"public vector length");
+    write("vector.pub",key);write("vector.dat",msg);write("vector.sig",signature);
+    write("changed.dat",msg+"x");
+    return 0;
+}

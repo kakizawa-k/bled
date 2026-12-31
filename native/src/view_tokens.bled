@@ -1,0 +1,260 @@
+// Lexer for the optional Python text view. Source text is always data.
+// Only a finite subset of expressions has a representation in a Bled flow.
+// Never normalize view identifiers. Accept ASCII and a limited set of
+// letters with stable spellings. Preserve all other assignment names as
+// quoted data. Combining forms and compatibility letters are not tokens.
+fn pv_letter_width(s,i) {
+    let b=byte(s,i);if b<128 { if az(b) { return 1; }return 0; }
+    if i+1>=size(s) { return 0; }
+    let c=byte(s,i+1);if c<128 || c>191 { return 0; }
+    if b>=194 && b<224 {
+        let u=(b-192)*64+c-128;
+        if (u>=913 && u<=937 && u!=930) || (u>=945 && u<=969) || (u>=1040 && u<=1103) { return 2; }
+        return 0;
+    }
+    if b<224 || b>=240 || i+2>=size(s) { return 0; }
+    let d=byte(s,i+2);if d<128 || d>191 { return 0; }
+    let u3=(b-224)*4096+(c-128)*64+d-128;
+    if (u3>=12353 && u3<=12438) || (u3>=12449 && u3<=12538) ||
+       (u3>=19968 && u3<=40959) || (u3>=44032 && u3<=55203) { return 3; }
+    return 0;
+}
+fn pv_word_end(s,start) {
+    let i=start;
+    while i<size(s) {
+        if i>start && digit(byte(s,i)) { i=i+1;continue; }
+        let n=pv_letter_width(s,i);if !n { break; }i=i+n;
+    }
+    return i;
+}
+fn pv_ident(s) {
+    return size(s)>0 && size(s)<=96 && (gr_good(s) || pv_word_end(s,0)==size(s));
+}
+fn pv_keep_name(s) {
+    if kind(s)!="str" || size(s)==0 || size(s)>96 || pv_ident(s) { return false; }
+    let i=0;
+    while i<size(s) {
+        if byte(s,i)>=128 { return isutf8(s); }i=i+1;
+    }
+    return false;
+}
+fn pv_keyword(n) {
+    return has(split("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield"," "),n);
+}
+fn pv_id(s) {
+    let n=peek(s);
+    if pv_keyword(n) {
+        let names={"while":"While","lambda":"Lambda","import":"Import","from":"ImportFrom","try":"Try",
+                   "class":"ClassDef","raise":"Raise","del":"Delete","yield":"Yield","assert":"Assert"};
+        let word=get(names,n,n);
+        fail("text view line "+text(s["lines"][s["i"]])+": "+word+" has no supported binary form");
+    }
+    if !pv_ident(n) { syntax_error(s,"expected a name"); }
+    return take(s);
+}
+fn pv_local(n) {
+    require(pv_ident(n) && !pv_keyword(n) && !has(["flow","db","fns","main"],n),"reserved or unsupported name "+n);
+    return n;
+}
+fn pv_string(s,start) {
+    let end=s[start];let i=start+1;let buf=buffer(0);
+    let escapes={"\\":"\\","\"":"\"","'":"'","n":"\n","r":"\r","t":"\t","f":chr(12),"b":chr(8),"a":chr(7),"v":chr(11)};
+    while i<size(s) {
+        let ch=s[i];i=i+1;
+        if ch==end { return ["\""+bytes(buf),i]; }
+        if ch!="\\" { append(buf,ch);continue; }
+        require(i<size(s),"unfinished escape in text view");
+        let c=s[i];i=i+1;
+        if has(escapes,c) { append(buf,escapes[c]);continue; }
+        let n=get({"x":2,"u":4,"U":8},c,0);
+        require(n>0 && i+n<=size(s),"unsupported string escape");
+        let h=sliceat(s,i,n);require(nonempty_set(h,"0123456789abcdefABCDEF"),"hexadecimal escape");
+        append(buf,chr(base(h,16)));i=i+n;
+    }
+    fail("unterminated string in text view");
+}
+fn pv_tokens(raw) {
+    let src=gr_source(raw);require(!has(src,"\0"),"NUL in source");
+    if front(src,chr(65279)) { src=slice(src,3,size(src)); }
+    let line=0;let current=null;let nest=[];let result=[];let count=0;
+    for s in split(replace(replace(src,"\r\n","\n"),"\r","\n"),"\n") {
+        line=line+1;let pos1=0;
+        while pos1<size(s) && s[pos1]==" " { pos1=pos1+1; }
+        if pos1==size(s) { continue; }
+        if s[pos1]=="\t" { fail("use spaces for indentation on line "+text(line)); }
+        if current==null {
+            current={"tokens":[],"lines":[],"i":0,"file":"source","indent":pos1,"line":line};
+        }
+        while pos1<size(s) {
+            let ch=s[pos1];let i=pos1;pos1=pos1+1;
+            if space(byte(ch,0)) { continue; }
+            if ch=="#" {
+                require(!has(slice(s,i,size(s)),"flow-keys"),"use with flow.keys for metadata");break;
+            }
+            let tok=ch;
+            if ch=="\"" || ch=="'" {
+                let quoted=attempt pv_string(s,i);
+                if !quoted["ok"] { fail("text view line "+text(line)+": "+quoted["error"]); }
+                let r=quoted["value"];tok=r[0];pos1=r[1];
+            } else if pv_letter_width(s,i)>0 { pos1=pv_word_end(s,i);tok=slice(s,i,pos1); }
+            else if byte(ch,0)>=128 { fail("text view line "+text(line)+": unsupported name character. NFKC aliases are not merged. Use a quoted raw step for this name."); }
+            else if digit(byte(ch,0)) {
+                pos1=gr_number(s,i,"SIGNED_NUMBER");
+                require(pos1>i,"invalid number");tok=slice(s,i,pos1);
+                require(size(tok)<80,"number too long");
+            } else if pos1<size(s) && has(["==","!=","<=",">="],slice(s,i,pos1+1)) {
+                tok=slice(s,i,pos1+1);pos1=pos1+1;
+            } else {
+                require(has("=+-<>()[]{}.,:%",ch),"unexpected token at line "+text(line));
+                if has("([{",ch) { push(nest,{"(":")","{":"}","[":"]"}[ch]); }
+                if has(")]}",ch) { require(size(nest)>0 && pop(nest)==ch,"unmatched bracket at line "+text(line)); }
+                require(size(nest)<=72,"text view too deeply nested");
+            }
+            push(current["tokens"],tok);push(current["lines"],line);
+            count=count+1;require(count<=65536,"too many tokens in text view");
+        }
+        if size(nest)==0 {
+            if size(current["tokens"])>0 {
+                push(current["lines"],line);push(result,current);
+            }
+            current=null;
+        }
+    }
+    require(size(nest)==0,"unterminated statement");
+    return {"lines":result,"i":0};
+}
+fn pv_seq(s,end) {
+    let items=[];
+    while peek(s)!=end { push(items,pv_expr(s,1));if !eat(s,",") { break; } }
+    expect(s,end);return items;
+}
+fn pv_plain(e) {
+    if e[0]=="c" { return e[1]; }
+    if e[0]=="list" { let out=[];for x in e[1] { push(out,pv_plain(x)); }return out; }
+    if e[0]=="dict" {
+        let out={};
+        for pair in e[1] {
+            let k=pv_plain(pair[0]);require(kind(k)=="str" && !has(out,k),"duplicate or invalid literal key");
+            put(out,k,pv_plain(pair[1]));
+        }
+        return out;
+    }
+    fail("expected a constant in the flow view");
+}
+fn pv_generic() {
+    return {"first":"E","one":"E","col0":"E","str":"E","neg":"E","fmt":"EJ","isinst":"EJ","gad":"EJE",
+        "sl":"EEE","bin":"JEE","role":"J","ctx":"","commit":"","c":"J","l":"J"};
+}
+fn pv_call(base1,n,args) {
+    if base1==null { return ["builtin",pv_local(n),args]; }
+    if base1==["l","fns"] { return ["callfn",pv_local(n),args]; }
+    if base1==["l","flow"] {
+        if n=="raw" && size(args)==1 {
+            let raw=pv_plain(args[0]);require(kind(raw)=="list" && size(raw)>0,"invalid raw expression");return raw;
+        }
+        let spec=get(pv_generic(),n,null);
+        require(spec!=null && size(spec)==size(args),"invalid flow expression "+n);
+        let out=[n];let i=0;
+        for a in args {
+            if spec[i]=="E" { push(out,a); }
+            else { push(out,pv_plain(a)); }
+            i=i+1;
+        }
+        return out;
+    }
+    if base1==["l","db"] {
+        require(get({"rows":3,"audit":2,"write":2,"outbox":2,"enqueue":2},n,-1)==size(args),"invalid db call "+n);
+        let key=pv_plain(args[0]);
+        require(kind(key)=="str" && args[1][0]=="list","db call expects a name and argument list");
+        let out=[n,key,args[1][1]];
+        if n=="rows" { push(out,pv_plain(args[2])); }
+        return out;
+    }
+    return ["meth",n,base1,args];
+}
+// Reject overflow before converting to binary64. The midpoint between
+// the largest finite number and 2^1024 is 2^1024 - 2^970. Numeric tokens
+// are shorter than 80 bytes so only its first 80 digits can be relevant.
+fn pv_finite(tok) {
+    let n=replace(tok,"E","e");let parts=split(n,"e");
+    if size(parts)!=2 { return; }
+    let exp=parts[1];let i=0;
+    if front(exp,"-") { return; }
+    if front(exp,"+") { i=1; }
+    let power=0;
+    while i<size(exp) {
+        power=small(1000,power*10+byte(exp,i)-48);i=i+1;
+    }
+    if power<220 { return; }
+    let mant=replace(parts[0],"-","");let dot=split(mant,".");
+    let digits=join(dot,"");let start=0;
+    while start<size(digits) && digits[start]=="0" { start=start+1; }
+    if start==size(digits) { return; }
+    let order=power+size(dot[0])-start-1;
+    require(order<=308,"text view: non-finite decimal");
+    if order==308 {
+        let boundary="17976931348623158079372897140530341507993413271003782693617377898044496829276475";
+        let sig=slice(digits,start,size(digits));
+        require(sig<=slice(boundary,0,size(sig)),"text view: non-finite decimal");
+    }
+}
+fn pv_atom(s) {
+    if eat(s,"(") { let e=pv_expr(s,1);expect(s,")");return e; }
+    if eat(s,"[") { return ["list",pv_seq(s,"]")]; }
+    if eat(s,"{") {
+        let pairs=[];
+        while peek(s)!="}" {
+            let a=pv_expr(s,1);expect(s,":");
+            push(pairs,[a,pv_expr(s,1)]);if !eat(s,",") { break; }
+        }
+        expect(s,"}");return ["dict",pairs];
+    }
+    if eat(s,"not") { return ["not",pv_expr(s,4)]; }
+    if eat(s,"True") { return ["c",true]; }
+    if eat(s,"False") { return ["c",false]; }
+    if eat(s,"None") { return ["c",null]; }
+    let token=peek(s);
+    if front(token,"\"") { take(s);return ["c",slice(token,1,size(token))]; }
+    if token=="-" || (size(token)>0 && digit(byte(token,0))) {
+        let n=take(s);if n=="-" { n=n+take(s); }
+        pv_finite(n);let value=json(n,"number in flow view");
+        require(has(["int","float"],kind(value)),"invalid number");return ["c",value];
+    }
+    let name=pv_id(s);
+    if eat(s,"(") { return pv_call(null,name,pv_seq(s,")")); }
+    return ["l",name];
+}
+fn pv_expr(s,minimum) {
+    let r=pv_atom(s);
+    while peek(s)=="." || peek(s)=="[" {
+        if eat(s,".") {
+            let line=s["lines"][s["i"]];let n=pv_id(s);
+            if eat(s,"(") {
+                let args=pv_seq(s,")");
+                if r==["l","db"] {
+                    let call=attempt pv_call(r,n,args);
+                    if !call["ok"] { fail("text view line "+text(line)+": db."+n+" "+call["error"]); }
+                    r=call["value"];
+                } else { r=pv_call(r,n,args); }
+            }
+            else { r=["ga",r,n]; }
+        } else { expect(s,"[");r=["gi",r,pv_expr(s,1)];expect(s,"]"); }
+    }
+    let prec={"if":1,"or":2,"and":3,"is":4,"in":4,"not":4,"==":4,"!=":4,"<":4,">":4,"<=":4,">=":4,"-":5,"%":6};
+    let compared=false;
+    while get(prec,peek(s),0)>=minimum {
+        let op1=take(s);let p=prec[op1];
+        if p==1 {
+            let cond=pv_expr(s,2);expect(s,"else");r=["ife",cond,r,pv_expr(s,1)];
+        } else if p<4 {
+            let parts=[r,pv_expr(s,p+1)];while eat(s,op1) { push(parts,pv_expr(s,p+1)); }
+            r=[op1,parts];
+        } else if p==4 {
+            require(!compared,"chained comparisons are unsupported");compared=true;
+            if op1=="is" && eat(s,"not") { op1="isnot"; }
+            else if op1=="not" { expect(s,"in");op1="notin"; }
+            r=["cmp",op1,r,pv_expr(s,p+1)];
+        } else { r=["bin",op1,r,pv_expr(s,p+1)]; }
+    }
+    return r;
+}

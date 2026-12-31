@@ -1,0 +1,84 @@
+// Read the external definitions from each of our object formats. An ar
+// index alone cannot prove that a member actually provides its symbols.
+fn ar_zname(raw,start,end) {
+    require(start>=0 && start<end && end<=size(raw),"archive: symbol name range");
+    let p=find(raw,"\0",start);
+    require(p>start && p<end && p-start<=4096,"archive: symbol name");
+    return slice(raw,start,p);
+}
+fn ar_defined(out,name,idx) {
+    require(size(name)>0 && !has(out,name) && size(out)<8192,"archive: duplicate or missing definition");
+    put(out,name,idx);
+}
+fn ar_elf_symbols(raw,out,idx) {
+    let table=unpack(raw,40,8);let total=unpack(raw,60,2);
+    require(total>0 && total<=4096 && unpack(raw,58,2)==64 &&
+        table>=64 && table<=size(raw)-64*total,"archive: ELF section table");
+    let i=0;let sym=null;
+    while i<total {
+        let section=table+64*i;let type1=unpack(raw,section+4,4);
+        let p=unpack(raw,section+24,8);let n=unpack(raw,section+32,8);
+        require(n>=0 && p>=0 && (type1==8 || p<=size(raw)-n),"archive: ELF section range");
+        if type1==2 {
+            require(sym==null && n>0 && n%24==0 && n/24<=65536 &&
+                unpack(raw,section+56,8)==24,"archive: ELF symbol size");
+            let link1=unpack(raw,section+40,4);
+            require(link1<total && unpack(raw,table+64*link1+4,4)==3,"archive: ELF strings reference");
+            sym=[p,n,table+64*link1];
+        }
+        i=i+1;
+    }
+    require(sym!=null,"archive: missing ELF symbols");
+    let names=unpack(raw,sym[2]+24,8);let length=unpack(raw,sym[2]+32,8);
+    require(length>=1 && raw[names]=="\0" && raw[names+length-1]=="\0","archive: ELF strings");
+    let at=sym[0];let end=at+sym[1];
+    while at<end {
+        let cat=byte(raw,at+4)>>4;let num=unpack(raw,at+6,2);
+        if (cat==1 || cat==2) && num!=0 {
+            require(num<total || num==65522,"archive: ELF definition section");
+            let name=ar_zname(raw,names+unpack(raw,at,4),names+length);
+            ar_defined(out,name,idx);
+        }
+        at=at+24;
+    }
+}
+fn ar_coff_symbols(raw,out,idx) {
+    let big=front(raw,unhex("0000ffff02006486"));
+    let table=if big { 48 } else { 8 };
+    let sections=if big { unpack(raw,44,4) } else { unpack(raw,2,2) };
+    let at=unpack(raw,table,4);let count=unpack(raw,table+4,4);
+    let stride=if big { 20 } else { 18 };
+    let strings=at+count*stride;
+    require(count>=1 && count<=65536 && strings+4<=size(raw) &&
+        unpack(raw,strings,4)==size(raw)-strings,"archive: COFF symbol and string tables");
+    while at<strings {
+        let aux=byte(raw,at+stride-1);let cat=byte(raw,at+stride-2);
+        let number=unpack(raw,at+12,stride-16);
+        if cat==2 && (number>0 || unpack(raw,at+8,4)>0) {
+            // MSVC also indexes common data (section zero, nonzero size).
+            require(number<=sections,"archive: COFF external definition section");
+            let name="";
+            if unpack(raw,at,4)==0 {
+                let off=unpack(raw,at+4,4);
+                require(off>=4,"archive: COFF name offset");
+                name=ar_zname(raw,strings+off,size(raw));
+            } else {
+                let n=0;
+                while n<8 && raw[at+n]!="\0" { n=n+1; }
+                name=slice(raw,at,at+n);
+            }
+            ar_defined(out,name,idx);
+        }
+        at=at+stride*(1+aux);
+    }
+    require(at==strings,"archive: COFF auxiliary symbols");
+}
+fn ar_definitions(objects,index,linux1) {
+    let out={};let i=0;
+    for raw in objects {
+        if linux1 { ar_elf_symbols(raw,out,i); }
+        else { ar_coff_symbols(raw,out,i); }
+        i=i+1;
+    }
+    require(out==index["symbols"],"archive: index and object definitions disagree");
+}

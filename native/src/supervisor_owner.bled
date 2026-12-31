@@ -1,0 +1,159 @@
+// Check a recorded run, never a list of live processes. No records are
+// executable, and this module has no process or signal imports.
+fn own_pid(n) { return kind(n)=="int" && n>0 && n<=4294967295; }
+fn own_string(raw) {
+    return kind(raw)=="str" && size(raw)>0 && size(raw)<=4096 && !has(raw,"\0") && !has(raw,"\n") && !has(raw,"\r");
+}
+fn own_norm(s,os) {
+    if os=="windows" { return replace(lower(s),"/","\\"); }
+    return s;
+}
+fn own_image(pid,os,expected,line,same_file) {
+    if !own_pid(pid) || !own_string(expected) || !own_string(line) || has(expected,"\"") { return false; }
+    let wanted=own_norm(expected,os);let actual=own_norm(line,os);
+    if actual!=wanted && actual!="\""+wanted+"\"" { return false; }
+    return os=="windows" || (os=="linux" && same_file==true);
+}
+// This recognises the archived test's command as data. Never run a
+// database program, derive a shell command or read the given table.
+fn own_table(pid,table,line) {
+    if !own_pid(pid) || !own_string(table) || !own_string(line) || has(table,"\"") { return false; }
+    let path=own_norm(table,"windows");if has(path," ") { path="\""+path+"\""; }
+    let parts=split(own_norm(line,"windows")," --operations ");
+    if size(parts)!=2 || parts[1]!=path { return false; }
+    let words1=split(parts[0]," ");
+    return size(words1)==5 && has(["python","python.exe"],words1[0]) &&
+        slice(words1,1,4)==["-m","bled.devdb","--port"] && nonempty_set(words1[4],"0123456789");
+}
+// A PID is eligible for a simulated lookup only with a meaningful marker.
+// A missing observation, failed query or timeout never supplies a match.
+fn own_marker(pid,marker,observation) {
+    if !own_pid(pid) || !own_string(marker) || size(gd_trim(marker))==0 {
+        return {"status":"refused","lookups":0,"match":false};
+    }
+    let value=get(observation,"line","");
+    if get(observation,"result","")!="complete" || !own_string(value) {
+        return {"status":"gone","lookups":1,"match":false};
+    }
+    let found=has(value,marker);
+    return {"status":if found { "matched" } else { "refused" },"lookups":1,"match":found};
+}
+// sv_log retains only the current worker for each slot for display.
+// For the ownership review retain each start until the exact slot/PID
+// pair has exited. A later start can reuse that same numeric PID.
+fn own_pending(raw,initial) {
+    require(kind(raw)=="str" && size(raw)<=1048576 && kind(initial)=="list" && size(initial)<=64,"owner: log budget");
+    let live={};let count=0;
+    for pair in initial {
+        require(kind(pair)=="list" && size(pair)==2 && own_pid(pair[1]),"owner: marker entry");
+        let key=text(sv_slot(pair[0]))+"/"+text(pair[1]);
+        require(!has(live,key),"owner: duplicate marker");put(live,key,pair[1]);
+    }
+    let s=replace(replace(raw,"\r\n","\n"),"\r","\n");let i=0;
+    while i<size(s) {
+        let j=find(s,"\n",i);if j<0 { j=size(s); }
+        count=count+1;require(count<=32768,"owner: event count");
+        let row=sv_read_event(slice(s,i,j));i=j+1;
+        if !has(["spawn","exit"],row["event"]) { continue; }
+        let key=text(row["slot"])+"/"+text(row["pid"]);
+        if row["event"]=="spawn" { put(live,key,row["pid"]); }
+        else if has(live,key) { del(live,key); }
+    }
+    let numbers={};let ids=[];
+    for key in keys(live) {
+        let n=live[key];let id=text(n);if has(numbers,id) { continue; }
+        put(numbers,id,true);push(ids,n);
+    }
+    require(size(ids)<=4096,"owner: too many unresolved starts");return sorted(ids);
+}
+fn own_review(record) {
+    require(kind(record)=="map" && subset(keys(record),words("platform tag root parent initial log observations")),
+        "owner: unknown fields");
+    let parent=get(record,"parent",0);let base=get(record,"root","");let obs=get(record,"observations",{});
+    let os=get(record,"platform","windows");let tag=sv_tag(get(record,"tag","dev"));
+    require(own_pid(parent) && own_string(base) && !has(base,"\"") && has(["windows","linux"],os) &&
+        kind(obs)=="map" && size(obs)<=4097,"owner: invalid snapshot");
+    let files1=sv_config({"platform":os,"tag":tag})["files"];
+    let ids=own_pending(get(record,"log",""),get(record,"initial",[]));
+    require(!has(ids,parent),"owner: supervisor cannot be its own worker");
+    let reviewed=[];let issues=[];let checks=[];let missing=0;let matches=0;
+    for pid in [parent]+ids {
+        let role=if pid==parent { "parent" } else { "worker" };
+        let item=get(obs,text(pid),null);
+        require(kind(item)=="map" && subset(keys(item),["alive","line","same_file"]) &&
+            has([true,false],get(item,"alive",null)),"owner: missing observation "+text(pid));
+        push(checks,pid);
+        let state="gone";
+        if item["alive"] {
+            let okay=own_image(pid,os,base+"/"+files1[role],get(item,"line",""),get(item,"same_file",false));
+            if !okay { state="different";push(issues,pid); }
+            else { state="same";matches=matches+1; }
+        } else { missing=missing+1; }
+        push(reviewed,{"pid":pid,"role":role,"state":state});
+        if role=="parent" && size(issues) { break; }
+    }
+    return {"format":"bled.run-review/1","pending":ids,"reviewed":reviewed,"checked":checks,"issues":issues,
+        "matching":matches,"gone":missing,"consistent":size(issues)==0,"signals":0,"pid_marker_preserved":true,
+        "live":false,"approved":false,"python_required":false};
+}
+fn own_self() {
+    let path="example dir/bin/bled_rt_dev.exe";let image_bad=0;
+    for line in [path+".other","editor "+path,path+" extra","","\""+path+"\" /other"] {
+        require(!own_image(10,"windows",path,line,false),"owner: foreign image");image_bad=image_bad+1;
+    }
+    require(own_image(10,"windows",path,"\""+path+"\"",false) &&
+        own_image(10,"windows",path,"EXAMPLE DIR\\bin\\bled_rt_dev.exe",false) &&
+        own_image(10,"linux",path,path,true) && !own_image(10,"linux",path,path,false) &&
+        !own_image(10,"linux",path,"Example dir/bin/bled_rt_dev.exe",true),"owner: image identity");
+    let table="example dir/dev/dev.exprno.json";let recorded="python -m bled.devdb --port 8723 --operations \""+table+"\"";
+    require(own_table(10,table,recorded) && !own_table(10,"other/"+table,recorded),"owner: operation table");
+    for invalid in ["editor "+recorded,replace(recorded,"python","editor"),recorded+" extra"] {
+        require(!own_table(10,table,invalid),"owner: unexpected arguments");
+    }
+    for invalid in [0,-1] {
+        require(!own_image(invalid,"windows",path,path,false) && !own_table(invalid,table,recorded),"owner: nonpositive PID");
+    }
+    let invalid_count=0;
+    for pair in [[0,"marker"],[-1,"marker"],[123,""],[123," "]] {
+        let refusal=own_marker(pair[0],pair[1],null);
+        require(refusal["status"]=="refused" && !refusal["lookups"],"owner: premature lookup");invalid_count=invalid_count+1;
+    }
+    let entry={"result":"complete","line":"worker --work own-marker"};
+    require(own_marker(123,"another-marker",entry)["status"]=="refused" &&
+        own_marker(123,"own-marker",entry)["match"],"owner: marker check");
+    for code in ["missing","timeout"] {
+        let gone=own_marker(123,"own-marker",{"result":code,"line":"own-marker"});
+        require(gone["status"]=="gone" && !gone["match"],"owner: missing observation");
+    }
+    let log="S1 421\nX1 421 33\nS1 422\nX2 422 0\nS1 423\nX1 423 0\nS1 423\nS2 424\nX2 424 0\n";
+    let absent={"alive":false};let probe={"root":"example dir","parent":412,"log":log,
+        "observations":{"412":absent,"422":absent,"423":absent}};
+    let saved=dump(probe);let review=own_review(probe);
+    require(dump(probe)==saved && review["consistent"] && review["signals"]==0 && review["gone"]==3 &&
+        review["checked"]==[412,422,423] && review["pid_marker_preserved"],"owner: unmatched worker starts");
+    let other=clone(probe);put(other,"parent",42);put(other,"observations",{"42":{"alive":true,"line":"other"}});
+    saved=dump(other);let bad=own_review(other);
+    require(dump(other)==saved && !bad["consistent"] && bad["signals"]==0 && bad["pid_marker_preserved"] &&
+        bad["checked"]==[42] && bad["issues"]==[42],"owner: foreign supervisor");
+    let current={"root":"example dir","parent":9,"initial":[[1,13],[2,14]],"log":"X2 14 0\r\nS1 13\r\n",
+        "observations":{"9":{"alive":true,"line":"example dir/bin/bled_parent_dev.exe"},"13":{"alive":true,"line":path}}};
+    let normal=own_review(current);
+    require(normal["checked"]==[9,13] && normal["matching"]==2 && normal["consistent"],"owner: current run");
+    let controls=0;
+    for fault in [{"parent":0},{"parent":13},{"log":"S0 0\n"},{"log":"bad\n"},{"extra":true},
+        {"initial":[[1,13],[1,13]]},{"observations":{}},{"platform":"remote"}] {
+        let changed=clone(current);merge(changed,fault);let test=attempt own_review(changed);
+        require(!test["ok"],"owner: invalid input");controls=controls+1;
+    }
+    return {"refused_snapshots":controls,"invalid_images":image_bad,"invalid_markers":invalid_count,"marker_cases":4,
+        "checked":review["checked"],"supervisor_refused":bad["issues"],"matching":normal["matching"],"passed":true,
+        "signals":0,"pid_marker_preserved":true,"live":false,"python_required":false};
+}
+fn own_command(args) {
+    require(size(args)>=3,"runtime review --self | SNAPSHOT.json [--out FILE | --compare FILE]");
+    if args[2]=="--self" {
+        require(size(args)==3,"owner: --self takes no file options");print(dump(own_self()));return 0;
+    }
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let result=own_review(sv_json(args[2],4194304));stable_report(result,opts);return flag(!result["consistent"]);
+}

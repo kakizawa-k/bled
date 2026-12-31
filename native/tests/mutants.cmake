@@ -1,0 +1,12 @@
+# Six public operations. The native runner verifies before reporting.
+want(0 "${BC}" dev repro mutants --root "${here}/../.." --out mutants.json)
+file(READ "${work}/mutants.json" result)
+string(JSON messages GET "${result}" messages)
+string(JSON count GET "${result}" cases)
+string(JSON missed GET "${result}" missed)
+string(JSON controls GET "${result}" positive)
+if(NOT count EQUAL 87 OR messages LESS_EQUAL 100 OR NOT missed EQUAL 0 OR NOT controls EQUAL 6)
+  message(FATAL_ERROR "Incomplete mutation test")
+endif()
+want(2 "${VM}" "${IMAGE}" dev repro mutants --bad-option)
+want(2 "${BC}" dev repro mutants --root "${work}/unknown")

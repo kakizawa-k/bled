@@ -1,0 +1,58 @@
+// Use the normal system compiler and executable archive profiles.
+// A build never invokes the app, an external compiler or a shell.
+fn tp_outputs(plan,report) {
+    let outputs={};let binaries={};
+    for target in ["win64","linux64"] {
+        let sysv=target=="linux64";let root=if sysv { "Bled-executable-linux" } else { "Bled-executable" };
+        let result=sy_render(plan["program"],"tool",0,sysv,bo_values(sysv,null,true));
+        let files1=result[0];zip_system_verify("executable",sysv,files1);
+        let packed=zip_build(zip_payloads(root,files1));let checked=zip_validate(packed);
+        require(checked["profile"]=="executable" && checked["bytes"]==size(packed) &&
+            checked["files"]==6 && checked["root"]==root,"build --tool: executable archive differs");
+        let name=target+".zip";put(outputs,name,packed);
+        put(binaries,target,{"archive":name,"bytes":size(packed),"sha256":fingerprint(packed),
+            "entry":root+"/"+zip_exec_name(sysv),"executable_bytes":size(files1[zip_exec_name(sysv)]),
+            "functions":result[1]["functions"],"executed":false});
+    }
+    put(report,"targets",binaries);put(outputs,"build.json",dump(report)+"\n");return outputs;
+}
+fn tp_destination(root,opts) {
+    let check=has(opts,"--compare");
+    require(check!=has(opts,"--out"),"build DIR --tool --out NEW_DIR | --compare DIR");
+    let path=scan_local(if check { opts["--compare"] } else { opts["--out"] });
+    let parent=pathpart(path,"parent");
+    require(pathpart(parent,"kind")=="directory" && pathpart(path,"name")!="" &&
+        lower(parent)!=lower(scan_local(root+"/src")) && lower(parent)!=lower(scan_local(root+"/tests")),
+        "build --tool: destination inside source folders or missing parent");
+    if check { require(pathpart(path,"kind")=="directory","build --tool: missing output folder"); }
+    else { require(pathpart(path,"kind")=="unknown" && !exists(path),"build --tool: expected a new folder"); }
+    return path;
+}
+fn tp_emit(outputs,opts,dest) {
+    if !has(opts,"--compare") {
+        mkdir(dest);
+        for name in ["win64.zip","linux64.zip","build.json"] { write(dest+"/"+name,outputs[name]); }
+    }
+    require(files(dest)==sorted(keys(outputs)),"build --tool: output file list differs");
+    for name in sorted(keys(outputs)) {
+        let raw=sv_path(dest+"/"+name,33554432);
+        require(raw==outputs[name],"build --tool: byte mismatch in "+name);
+    }
+}
+fn tp_command(args) {
+    require(!front(args[1],"--"),"test or build DIR --tool");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let root=scan_local(args[1]);
+    require(pathpart(root,"kind")=="directory","tool project: expected a directory");
+    let build=args[0]=="build";let dest=if build { tp_destination(root,opts) } else { null };
+    let plan=tp_read(root);let tests=plan["report"];let ok=tests["tests_passed"];
+    let report={"format":"bled.tool-project-report/1","mode":args[0],"inputs":plan["inputs"],
+        "production_functions":size(plan["program"]),"tests":tests,"passed":ok,"targets":{},
+        "executed_main_as_app":false,"approved":false,"independently_verified":false};
+    if !build { stable_report(report,opts); }
+    else {
+        if ok { tp_emit(tp_outputs(plan,report),opts,dest); }
+        print(dump(report));
+    }
+    return if ok { 0 } else { 1 };
+}

@@ -1,0 +1,63 @@
+// Read a saved measurement. The digest detects accidental edits. It is
+// not an authenticity check. Recompute the matrix to verify the programs.
+fn mx_checked(path) {
+    let doc=sv_json(path,2097152);let sum=doc["report_sha256"];del(doc,"report_sha256");
+    require(doc["format"]=="bled.translation-matrix/1" && doc["match"]==true && doc["different"]==[] &&
+        doc["input_code_executed"]==false && doc["target_code_executed"]==false &&
+        doc["independently_verified"]==false && doc["approved"]==false,"support: expected a matching local report");
+    let targets=sorted(keys(json(asset("targets"),"translation targets")["targets"]));
+    require(iu_equal(targets,doc["targets"]) && kind(doc["rows"])=="list","support: target set changed");
+    let stats=mx_stats(doc["rows"],targets,doc["runs"]);
+    for key in keys(stats) { require(iu_equal(doc[key],stats[key]),"support: inconsistent "+key); }
+    let index=0;let parsed=mx_decode(doc["runs"],47314);
+    require(size(doc["groups"])==3,"support: incomplete groups");
+    for pair in mx_headers() {
+        let group=doc["groups"][pair[0]];let stop=index+pair[1];let n=0;let ids={};let kinds={};
+        while index<stop {
+            let row=doc["rows"][index];put(ids,row[0],true);put(kinds,row[1],true);
+            let j=0;
+            while j<82 { n=n+byte(parsed[0],index*82+j);j=j+1; }
+            index=index+1;
+        }
+        require(group["cases"]==pair[1] && group["profiles"]==size(ids) && group["kinds"]==size(kinds) &&
+            group["emitted"]==n && group["unsupported"]==pair[1]*82-n,"support: group totals");
+    }
+    require(sum==fingerprint(dump(doc)),"support: changed report");
+    put(doc,"report_sha256",sum);put(doc,"bits",parsed[0]);return doc;
+}
+fn mx_query(doc,opts) {
+    let selected=get(opts,"--from","");let wanted=get(opts,"--to","");let limit=0;
+    if has(opts,"--case") {
+        let s=opts["--case"];require(size(s)>0 && size(s)<=3,"support: invalid case");
+        limit=number(s);
+        require(kind(limit)=="int" && limit>0 && limit<=577 && text(limit)==s,"support: expected 1..577");
+    }
+    require(!has(opts,"--from") || has(doc["source_counts"],selected),"support: unknown source profile");
+    require(!has(opts,"--to") || has(doc["target_counts"],wanted),"support: unknown target profile");
+    require(selected!="" || wanted!="" || limit>0,"support: choose --from, --to or --case");
+    let rows=[];let generated=0;let total=0;let number1=0;
+    for row in doc["rows"] {
+        number1=number1+1;
+        if selected!="" && row[0]!=selected || limit>0 && number1!=limit { continue; }
+        let available=[];let absent=[];let index=(number1-1)*82;
+        for t in doc["targets"] {
+            if wanted=="" || wanted==t {
+                if byte(doc["bits"],index)==1 { push(available,t);generated=generated+1; }
+                else { push(absent,t); }
+                total=total+1;
+            }
+            index=index+1;
+        }
+        let group=if number1<=164 { "public" } else { if number1<=488 { "patterns" } else { "edited" } };
+        push(rows,{"case":number1,"group":group,"from":row[0],"kind":row[1],"emitted_to":available,"unsupported":absent});
+    }
+    require(size(rows)>0,"support: source does not match the requested case");
+    return {"format":"bled.translation-support/1","report_sha256":doc["report_sha256"],
+        "samples":size(rows),"pairs":total,"emitted":generated,"unsupported":total-generated,"details":rows,
+        "target_code_executed":false,"recomputed":false,"approved":false};
+}
+fn mx_support(args) {
+    require(size(args)>=3,"measure support REPORT.json [--from ID] [--to ID] [--case N] [--out NEW.json | --compare FILE]");
+    let opts=cli_options(slice(args,3,size(args)),{"--from":"maybe","--to":"maybe","--case":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(mx_query(mx_checked(args[2]),opts),opts);return 0;
+}

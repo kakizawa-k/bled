@@ -1,0 +1,71 @@
+// Validate every operand, then solve the reachable stack depths. The false
+// branch of "and" and true branch of "or" keep one boolean on the stack.
+// Claim a destination before following it. A repeated destination
+// must agree even when the instruction is still waiting in the worklist.
+fn ti_visit(heights,count,index,depth) {
+    require(index>=0 && index<count,"BTO1 control flow falls off function");
+    require(depth<=8192,"BTO1 operand stack limit");
+    let old=unpack(heights,index*2,2);
+    if old==0 { copybytes(heights,index*2,pack(depth+1,2),0,2);return true; }
+    require(old==depth+1,"BTO1 conflicting stack depths");return false;
+}
+fn ti_check_fn(im,f,base_need,base_give,operators,histogram) {
+    let size1=f["size"];let code=f["code"];let pool=im["pool"];let locals=f["locals"];
+    let calls={};let prim={};let need=buffer(2*size1);
+    let i=0;
+    while i<size1 {
+        let at=5*i;let op=byte(code,at);let n=unpack(code,at+1,4);
+        require(op<20,"BTO1 unknown opcode");let pop1=base_need[op];
+        if op==0 { require(n<size(pool),"BTO1 constant index"); }
+        else if op==1 || op==2 { require(n<locals,"BTO1 local index"); }
+        else if op==3 || op==6 || op==11 || op==16 { require(n==0,"BTO1 reserved operand"); }
+        else if op==4 || op==5 {
+            require(n<=4096 && (op==4 || n%2==0),"BTO1 collection size");pop1=n;
+        } else if op==7 || op==8 {
+            require(n<size(pool) && kind(pool[n])=="str" && has(operators[op-7],pool[n]),"BTO1 operator");
+        } else if op==9 || op==19 {
+            require(n<size(im["functions"]),"BTO1 function index");
+            let callee=im["functions"][n];pop1=callee["argc"];put(calls,callee["name"],true);
+        } else if op==10 {
+            require(n<size(pool) && kind(pool[n])=="str" && has(im["primitives"],pool[n]),"BTO1 primitive index");
+            pop1=im["primitives"][pool[n]];put(prim,pool[n],true);
+        } else if op>=12 && op<=15 { require(n<size1,"BTO1 branch target"); }
+        else { require(n+3<=locals,"BTO1 iterator slots"); }
+        if pop1>0 { copybytes(need,2*i,pack(pop1,2),0,2); }
+        put(histogram,op,histogram[op]+1);i=i+1;
+    }
+    // Follow fallthrough directly. Only explicit branch targets wait.
+    // Depth checks run for every edge, in the same order as the old walk.
+    let heights=buffer(size1*2);let todo=[];let live=0;let peak=0;
+    let j=0;let depth=0;ti_visit(heights,size1,0,0);
+    while true {
+        live=live+1;if depth>peak { peak=depth; }
+        let k=byte(code,5*j);let takes=unpack(need,2*j,2);
+        require(depth>=takes,"BTO1 operand stack underflow");
+        let after=depth-takes+base_give[k];
+        if k==11 { require(after==0,"BTO1 return stack"); }
+        else {
+            if k>=12 && k<=15 {
+                let target=unpack(code,5*j+1,4);
+                if ti_visit(heights,size1,target,after+flag(k>=14)) { push(todo,target); }
+            }
+            if k!=12 && ti_visit(heights,size1,j+1,after) {
+                j=j+1;depth=after;continue;
+            }
+        }
+        if size(todo)==0 { break; }
+        j=pop(todo);depth=unpack(heights,j*2,2)-1;
+    }
+    put(f,"stack",peak);put(f,"live",live);put(f,"calls",ordered_copy(keys(calls)));put(f,"uses",ordered_copy(keys(prim)));
+    put(f,"needs",need);
+}
+fn ti_load(data) {
+    let im=ti_read(data);
+    let needs=[0,0,1,1,0,0,2,2,1,0,0,1,0,1,1,1,1,1,0,0];
+    let outputs=[1,1,0,0,1,1,1,1,1,1,1,0,0,0,0,0,1,0,1,1];
+    let ops=[split("+ - * / % | & ^ << >> == != < > <= >="," "),["!","~","-"]];
+    let hist=[];for _op in ti_op_names() { push(hist,0); }
+    for f in im["functions"] { ti_check_fn(im,f,needs,outputs,ops,hist); }
+    require(ti_encode(im)==data,"BTO1 reader round trip differs");
+    put(im,"hist",hist);return im;
+}

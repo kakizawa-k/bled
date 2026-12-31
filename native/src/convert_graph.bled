@@ -1,0 +1,98 @@
+// The same pre-order number identifies a predicate in the evaluator,
+// the Wasm trace masks, this graph and the generated source listing.
+fn cbg_label(v) {
+    if kind(v)!="list" { return text(v); }
+    return text(v[0])+" "+v[1]+" "+text(v[2]);
+}
+fn cbg_block(body,parent,depth,state) {
+    let nodes=state["nodes"];let pending=[];
+    for step in body {
+        let index=size(nodes);
+        for branch in pending { put(nodes[branch[0]],branch[1],index); }
+        let node={"id":index,"depth":depth,"line":state["lines"][index],"when":parent,"op":step["op"]};
+        push(nodes,node);
+        if step["op"]=="if" {
+            let bit=state["bit"];put(state,"bit",bit+1);
+            put(node,"bit",bit);put(node,"test",step["test"]);put(node,"label",cbg_label(step["test"]));
+            put(node,"yes",size(nodes));
+            pending=cbg_block(step["then"],parent+[[bit,true]],depth+1,state);
+            if step["else"] {
+                put(node,"no",size(nodes));
+                pending=pending+cbg_block(step["else"],parent+[[bit,false]],depth+1,state);
+            } else { push(pending,[index,"no"]); }
+        } else {
+            merge(node,{"to":step["to"],"value":step["value"],"label":step["to"]+" = "+cbg_label(step["value"])});
+            pending=[[index,"next"]];
+        }
+    }
+    return pending;
+}
+fn cbg_map(plan,source) {
+    let scan=cbi_scan(source);let lines=[];let i=0;
+    for token in scan["tokens"] {
+        if has(["move","if","compute","add","subtract"],token) { push(lines,scan["lines"][i]); }
+        i=i+1;
+    }
+    let ctx=cbv_check(plan);
+    require(size(lines)==ctx["steps"] && cbi_parse(source)==plan,"convert: source lines or plan differ");
+    let nodes=[];let state={"nodes":nodes,"lines":lines,"bit":0};
+    let exits=cbg_block(plan["body"],[],0,state);
+    for branch in exits { put(nodes[branch[0]],branch[1],size(nodes)); }
+    require(state["bit"]==ctx["conditions"] && size(nodes)==ctx["steps"],"convert: graph size");
+    return {"format":"bled.integer-graph/1","nodes":nodes,"exit":size(nodes),"source_sha256":fingerprint(source),
+        "plan_sha256":fingerprint(dump(plan)+"\n"),"name":plan["name"]};
+}
+fn cbg_trace(graph,row) {
+    let i=0;let visited=0;let taken=0;
+    while i<graph["exit"] {
+        let node=graph["nodes"][i];let next1=0;
+        if node["op"]=="if" {
+            let mask=1<<node["bit"];visited=visited+mask;
+            if (row["taken"]&mask)!=0 { taken=taken+mask;next1=node["yes"]; }
+            else { next1=node["no"]; }
+        } else { next1=node["next"]; }
+        require(next1>i && next1<=graph["exit"],"convert: graph edge");i=next1;
+    }
+    require(visited==row["visited"] && taken==row["taken"],"convert: trace differs from graph");
+}
+fn cbg_text(s) { return replace(replace(replace(s,"&","&amp;"),"<","&lt;"),">","&gt;"); }
+fn cbg_svg(graph) {
+    let nodes=graph["nodes"];let h=164+size(nodes)*82;
+    let out=["<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 "+text(h)+"' width='1280' height='"+text(h)+"' role='img' aria-labelledby='name'>",
+        "<title id='name'>Bled / "+graph["name"]+" / COBOL</title>",
+        "<rect width='1280' height='"+text(h)+"' fill='#f4f7fb'/>",
+        "<defs><marker id='end' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='6' markerHeight='6' orient='auto'><path d='M0 0 L10 5 L0 10 Z' fill='#46657d'/></marker></defs>",
+        "<g font-family='Consolas,monospace' font-size='15' fill='#152940'>",
+        "<text x='44' y='36' font-size='24' font-weight='700'>Bled / "+graph["name"]+"</text>",
+        "<text x='260' y='36'>ACCEPT</text>",
+        "<path d='M610 46 V65' stroke='#46657d' stroke-width='2' marker-end='url(#end)'/>"];
+    for node in nodes {
+        let i=node["id"];let y=66+i*82;let test=node["op"]=="if";
+        let label=if test { "IF "+node["label"] } else { node["label"] };
+        let color=if test { "#deebff" } else { "#ffffff" };
+        push(out,"<g id='step-"+text(i)+"'><title>Line "+text(node["line"])+"</title>");
+        push(out,"<rect x='148' y='"+text(y)+"' width='960' height='46' rx='8' fill='"+color+"' stroke='#a5b8cf'/>");
+        push(out,"<text x='162' y='"+text(y+28)+"' fill='#335986'>L"+text(node["line"])+"</text>");
+        push(out,"<text x='230' y='"+text(y+28)+"'>"+cbg_text(label)+"</text>");
+        let links=if test { [["yes","true"],["no","false"]] } else { [["next",""]] };
+        for link in links {
+            let dest=node[link[0]];let bottom=66+dest*82;
+            let p="M610 "+text(y+46)+" V"+text(bottom-1);
+            let tx=624;let ty=y+66;
+            if dest!=i+1 {
+                let x=if test { 1144+node["depth"]*19 } else { 126-node["depth"]*18 };
+                let port=if test { 1108 } else { 148 };
+                let endx=if test { 1109 } else { 147 };
+                let dy=if test { 14+node["depth"]*4 } else { 34-node["depth"]*4 };let endy=bottom+dy;
+                p="M"+text(port)+" "+text(y+23)+" H"+text(x)+" V"+text(endy)+" H"+text(endx);
+                tx=x+4;ty=y+44;
+            }
+            push(out,"<path d='"+p+"' stroke='#46657d' stroke-width='2' fill='none' marker-end='url(#end)'/>");
+            if link[1]!="" { push(out,"<text x='"+text(tx)+"' y='"+text(ty)+"' font-size='13'>"+link[1]+"</text>"); }
+        }
+        push(out,"</g>");
+    }
+    push(out,"<rect x='148' y='"+text(h-98)+"' width='960' height='46' rx='8' fill='#d7f2e8'/>");
+    push(out,"<text x='230' y='"+text(h-69)+"'>DISPLAY</text></g></svg>");
+    return join(out,"\n")+"\n";
+}

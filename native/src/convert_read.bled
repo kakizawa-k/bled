@@ -1,0 +1,123 @@
+// Free-format COBOL reader for a closed, straight-line integer program.
+// No compiler directives, COPY expansion, host calls or implicit fallthrough.
+// All I/O is a prefix of ACCEPT statements and one final numeric DISPLAY.
+fn cbi_letter(c) { return (c>=97 && c<=122) || (c>=65 && c<=90); }
+fn cbi_name(s) {
+    if kind(s)!="str" || !size(s) || size(s)>30 || !cbi_letter(byte(s,0)) || back(s,"-") || has(s,"--") { return false; }
+    let i=0;while i<size(s) {
+        let c=byte(s,i);if (c<97 || c>122) && c!=45 && !digit(c) { return false; }i=i+1;
+    }
+    return !has(split("accept add and call compute copy data display division else end-accept end-add end-compute end-display end-if end-subtract end-move exec false from go if identification is move no not numeric of or perform pic picture procedure program-id redefines run section sql stop subtract then to true usage value when working-storage zero zeros"," "),s);
+}
+fn cbi_nat(s) {
+    if !size(s) || size(s)>8 { return false; }
+    return spanbytes(s,0,jdecimal_bytes(),true)==size(s);
+}
+fn cbi_scan(source) {
+    require(kind(source)=="str" && size(source)<=65536 && isutf8(source) && !has(source,"\0"),"cobol: expected UTF-8 source up to 64 KiB");
+    if front(source,chr(65279)) { source=slice(source,3,size(source)); }
+    source=replace(source,"\r\n","\n");
+    require(!has(source,"\r"),"cobol: use LF or CRLF");
+    let tokens=[];let lines=[];let line=0;
+    for raw in split(source,"\n") {
+        line=line+1;let i=0;let n=size(raw);let s=lower(raw);
+        require(n<=255 && line<=2048,"cobol: source line limit");
+        while i<n {
+            let c=byte(s,i);if c==32 || c==9 { i=i+1;continue; }
+            if matchat(s,i,"*>") { break; }
+            let p=i;i=i+1;let item="";
+            if cbi_letter(c) {
+                while i<n && (cbi_letter(byte(s,i)) || digit(byte(s,i)) || byte(s,i)==45) { i=i+1; }
+                item=slice(s,p,i);
+            } else if digit(c) {
+                i=spanbytes(s,i,jdecimal_bytes(),true);item=slice(s,p,i);
+                require(i==n || !cbi_letter(byte(s,i)),"cobol line "+text(line)+": invalid numeric token");
+            } else if c==34 || c==39 {
+                require(i+1<n && byte(s,i)==58 && byte(s,i+1)==c,
+                    "cobol line "+text(line)+": only a quoted colon can separate output fields");
+                i=i+2;item=":";
+            } else if has([40,41,43,45,46,60,61,62],c) {
+                if i<n && ((c==60 && byte(s,i)==62) || ((c==60 || c==62) && byte(s,i)==61)) { i=i+1; }
+                item=slice(s,p,i);
+            } else { fail("cobol line "+text(line)+": unsupported character at column "+text(p+1)); }
+            require(size(tokens)<4096,"cobol: token limit");push(tokens,item);push(lines,line);
+        }
+    }
+    push(lines,line);return {"tokens":tokens,"lines":lines,"pos":0,"steps":0};
+}
+fn cbi_at(s) { return get(s["tokens"],s["pos"],""); }
+fn cbi_bad(s,info) {
+    let token=cbi_at(s);if token=="" { token="end of file"; }
+    fail("cobol line "+text(s["lines"][s["pos"]])+": "+info+" near "+token);
+}
+fn cbi_eat(s,token) {
+    if cbi_at(s)!=token { return false; }
+    put(s,"pos",s["pos"]+1);return true;
+}
+fn cbi_expect(s,token) { if !cbi_eat(s,token) { cbi_bad(s,"expected "+token); } }
+fn cbi_phrase(s,seq) { for token in words(seq) { cbi_expect(s,token); } }
+fn cbi_id(s) {
+    let v=cbi_at(s);
+    if !cbi_name(v) { cbi_bad(s,"expected an identifier"); }
+    put(s,"pos",s["pos"]+1);return v;
+}
+fn cbi_scalar(s) {
+    let v=cbi_at(s);
+    if !cbi_nat(v) { return cbi_id(s); }
+    put(s,"pos",s["pos"]+1);return number(v);
+}
+fn cbi_field(s) {
+    let id=cbi_id(s);cbi_expect(s,"pic");let pic=cbi_at(s);
+    if !size(pic) || size(pic)>8 || size(replace(pic,"9","")) { cbi_bad(s,"only unsigned PIC 9 fields of 1..8 digits are supported"); }
+    cbi_expect(s,pic);let n=size(pic);
+    if n==1 && cbi_eat(s,"(") {
+        let k=cbi_at(s);if !cbi_nat(k) || size(k)!=1 || k=="0" || k=="9" { cbi_bad(s,"expected 1..8 digits"); }
+        n=number(k);cbi_expect(s,k);cbi_expect(s,")");
+    }
+    cbi_expect(s,".");return {"name":id,"digits":n};
+}
+fn cbi_block(s,depth) {
+    if depth>6 { cbi_bad(s,"nesting limit"); }
+    let body=[];
+    while true {
+        let op=cbi_at(s);
+        if has(["display","else","end-if",""],op) { return body; }
+        put(s,"steps",s["steps"]+1);
+        if s["steps"]>64 { cbi_bad(s,"statement limit"); }
+        if cbi_eat(s,"if") {
+            let left=cbi_scalar(s);let test=cbi_at(s);
+            if !has(["=","<>","<",">","<=",">="],test) { cbi_bad(s,"expected a numeric comparison"); }
+            cbi_expect(s,test);let right=cbi_scalar(s);cbi_eat(s,"then");
+            let yes=cbi_block(s,depth+1);let no=[];
+            if cbi_eat(s,"else") { no=cbi_block(s,depth+1);if !no { cbi_bad(s,"empty ELSE"); } }
+            cbi_expect(s,"end-if");
+            push(body,{"op":"if","test":[left,test,right],"then":yes,"else":no});continue;
+        }
+        let to="";let value=null;
+        if cbi_eat(s,"move") {
+            value=cbi_scalar(s);cbi_expect(s,"to");to=cbi_id(s);
+        } else if cbi_eat(s,"compute") {
+            to=cbi_id(s);cbi_expect(s,"=");let a=cbi_scalar(s);let token=cbi_at(s);
+            if !has(["+","-"],token) { cbi_bad(s,"expected + or -"); }
+            cbi_expect(s,token);value=[a,token,cbi_scalar(s)];cbi_eat(s,"end-compute");
+        } else if cbi_eat(s,"add") || cbi_eat(s,"subtract") {
+            let a=cbi_scalar(s);cbi_expect(s,if op=="add" { "to" } else { "from" });to=cbi_id(s);
+            value=[to,if op=="add" { "+" } else { "-" },a];cbi_eat(s,"end-"+op);
+        } else { cbi_bad(s,"unsupported statement"); }
+        push(body,{"op":"set","to":to,"value":value});
+    }
+}
+fn cbi_parse(source) {
+    let s=cbi_scan(source);
+    cbi_phrase(s,"identification division . program-id .");
+    let name=cbi_id(s);cbi_phrase(s,". data division . working-storage section .");
+    let fields=[];while cbi_eat(s,"01") { push(fields,cbi_field(s)); }
+    cbi_phrase(s,"procedure division .");
+    let inputs=[];while cbi_eat(s,"accept") { push(inputs,cbi_id(s));cbi_eat(s,"end-accept"); }
+    let body=cbi_block(s,0);cbi_expect(s,"display");
+    let outputs=[cbi_id(s)];while cbi_eat(s,":") { push(outputs,cbi_id(s)); }
+    cbi_eat(s,"end-display");cbi_eat(s,".");cbi_phrase(s,"stop run .");
+    if cbi_at(s)!="" { cbi_bad(s,"trailing statements"); }
+    let plan={"format":"bled.integer-flow/1","name":name,"fields":fields,"inputs":inputs,"body":body,"outputs":outputs};
+    cbv_check(plan);return plan;
+}

@@ -1,0 +1,41 @@
+// Split only the canonical C++ produced by src/cpp.bled for the main compiler.
+// Verify ordered declaration/definition pairs and reconstruct the complete
+// input before writing anything. The main self-comparison still uses the
+// entire unpartitioned file on both sides.
+fn main(args) {
+    require(size(args)==2,"partition STAGE2.cpp NEW_DIRECTORY");
+    let src=read(args[0]);let head="#include \"host.hpp\"\nnamespace bt {\n";
+    let n=size(src);let at=size(head);
+    require(n>at+2 && slice(src,0,at)==head && slice(src,n-2,n)=="}\n","partition: C++ prelude");
+    let names=[];let decl="(Args);\n";let seen={};
+    while at<n-2 {
+        let end=find(src,"\n",at);
+        require(end>at && end+1-at<=1048576,"partition: declaration length");
+        if end+1-at<size(decl) || slice(src,end+1-size(decl),end+1)!=decl { break; }
+        let name=slice(src,at,end+1-size(decl));
+        require(size(name)>3 && slice(name,0,3)=="V b" && !has(seen,name),"partition: declaration");
+        push(names,name);put(seen,name,true);at=end+1;
+    }
+    require(size(names)>=6 && size(names)<=8192 && has(seen,"V b_main"),"partition: function count");
+    let header=slice(src,0,at);let positions=[];
+    for name in names {
+        let start=name+"(Args a){\nFrame frame(";
+        require(at+size(start)<n && slice(src,at,at+size(start))==start,"partition: missing definition");
+        push(positions,at);let next=find(src,"\nV b",at);
+        if next<0 { at=n-2; } else { at=next+1; }
+        require(at>=14 && slice(src,at-14,at)=="return V();\n}\n","partition: function boundary");
+    }
+    require(at==n-2,"partition: unexpected trailing code");
+    push(positions,at);let verify=buffer(0);append(verify,header);
+    let units=[];let i=0;
+    while i<6 {
+        let first=positions[(i*size(names))/6];let last=positions[((i+1)*size(names))/6];
+        let part=slice(src,first,last);
+        append(verify,part);push(units,header+part+"}\n");i=i+1;
+    }
+    append(verify,"}\n");require(bytes(verify)==src,"partition: reconstruction failed");
+    mkdir(args[1]);i=0;
+    for item in units { write(args[1]+"/part"+text(i)+".cpp",item);i=i+1; }
+    print("Bled: partitioned "+text(size(names))+" definitions after byte comparison");
+    return 0;
+}

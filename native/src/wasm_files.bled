@@ -1,0 +1,145 @@
+// Read-only guest filesystem layout from Bled wasm_entry/image.py::fs_image.
+// Explicit virtual names and byte strings only. Never resolve a host tree.
+fn wf_string(s) {
+    require(kind(s)=="str" && isutf8(s) && size(s)<=4096 && !has(s,"\0"),"files: invalid string");return s;
+}
+fn wf_key(p) {
+    require(size(p)>0 && size(p)<=1024 && !has(p,"\\") && !has(p,":"),"files: expected virtual path");
+    let parts=split(p,"/");require(size(parts)<=64,"files: path too deep");
+    for entry in parts { require(entry!="" && entry!="." && entry!="..","files: invalid component"); }
+    return parts;
+}
+fn wf_add(view,root,rel,data) {
+    let parts=wf_key(wf_string(rel));let name=root;let entries=view["entries"];let i=0;
+    for part in parts {
+        name=name+"/"+part;i=i+1;let value=null;if i==size(parts) { value=data; }
+        require(size(name)<=1030,"files: path too long");
+        if has(entries,name) {
+            require(entries[name]==null && value==null,"files: duplicate path or conflicting kind");
+        } else {
+            require(size(entries)<16384,"files: too many entries");
+            let length=size(name);if value!=null { length=length+size(value); }
+            put(view,"budget",view["budget"]-length);require(view["budget"]>=0,"files: input data too large");
+            put(entries,name,value);
+        }
+    }
+}
+fn wf_spec(spec) {
+    require(kind(spec)=="map" && subset(keys(spec),["mounts","argv"]),"files: expected argv and virtual mounts");
+    let mounts=get(spec,"mounts",[]);let argv=get(spec,"argv",[]);
+    require(kind(argv)=="list" && size(argv)<=1024 && kind(mounts)=="list" && size(mounts)<=64,"files: header bounds");
+    let entries={};let roots=[];let view={"argv":argv,"names":roots,"entries":entries,"budget":8388608};
+    for a in argv { wf_string(a); }
+    for m in mounts {
+        require(kind(m)=="map" && subset(keys(m),["name","files","dirs"]),"files: virtual mount");
+        let label=wf_string(get(m,"name",null));require(label!="" && !has(roots,label),"files: expected a unique mount");
+        let root=text(size(roots));push(roots,label);put(entries,root,null);
+        let data=get(m,"files",{});let folders=get(m,"dirs",[]);
+        require(kind(data)=="map" && kind(folders)=="list" && size(folders)<=16384 && size(data)<=16384,"files: invalid entries");
+        for folder in folders { wf_add(view,root,folder,null); }
+        for key in keys(data) {
+            let payload=data[key];
+            if kind(payload)=="map" && keys(payload)==["hex"] && kind(payload["hex"])=="str" { payload=unhex(payload["hex"]); }
+            require(kind(payload)=="str","files: text or hex required");wf_add(view,root,key,payload);
+        }
+    }
+    require(size(entries)<=16384,"files: entry limit");return view;
+}
+fn wf_set(b,at,values) {
+    for v in values { copybytes(b,at,pack(v,4),0,4);at=at+4; }
+}
+fn wf_build(view) {
+    let names=view["names"];let argv=view["argv"];let entries=view["entries"];
+    let order=sorted(keys(entries));let indices=positions(order);let children={};
+    for path in order {
+        if entries[path]==null { put(children,path,[]); }
+        let segments=split(path,"/");
+        if size(segments)>1 {
+            pop(segments);let dir1=join(segments,"/");require(has(children,dir1),"files: missing parent");
+            push(children[dir1],indices[path]);
+        }
+    }
+    let first=aligned(4*(7+3*size(names)),64);let refs=first+32*size(order);
+    let data=buffer(refs+4*(size(order)-size(names)));let i=0;
+    for name in names { wf_set(data,28+i*12,[size(data),size(name),indices[text(i)]]);append(data,name);i=i+1; }
+    let argbase=size(data);for arg in argv { append(data,arg);append(data,"\0"); }
+    wf_set(data,0,[size(order),first,refs,size(argv),argbase,size(data)-argbase,size(names)]);
+    let offsets=[];for key in order { push(offsets,size(data));append(data,key); }
+    let next=0;i=0;
+    for k in order {
+        let value=entries[k];let type1=4;
+        if value==null { type1=3;value=""; }
+        let kids=get(children,k,[]);let parts=split(k,"/");
+        wf_set(data,first+32*i,[offsets[i],size(k),type1,size(data),size(value),next,size(kids),size(k)-size(parts[-1])]);
+        wf_set(data,refs+4*next,kids);next=next+size(kids);
+        append(data,value);i=i+1;
+    }
+    require(next==size(order)-size(names) && size(data)<=8388608,"files: encoded image exceeds bounds");
+    return bytes(data);
+}
+fn wf_fields(raw,start,n) {
+    let values=[];
+    while size(values)<n { push(values,unpack(raw,start,4));start=start+4; }
+    return values;
+}
+fn wf_slice(raw,p,n) {
+    require(p>=0 && n>=0 && p+n<=size(raw),"files: truncated data");return sliceat(raw,p,n);
+}
+fn wf_parse(raw) {
+    require(size(raw)>=64 && size(raw)<=8388608,"files: image size");
+    let h=wf_fields(raw,0,7);let count=h[0];let table=h[1];let refs=h[2];let mounts=h[6];
+    require(mounts<=64 && h[3]<=1024 && count>=mounts && count<=16384,"files: invalid count");
+    require(table==aligned(28+12*mounts,64) && refs==table+32*count && refs+4*(count-mounts)<=size(raw),"files: invalid offsets");
+    let names=[];let i=0;let off=refs+4*(count-mounts);
+    while i<mounts {
+        let row=wf_fields(raw,28+12*i,3);
+        require(row[0]==off && row[1]>0 && row[1]<=4096 && row[2]<count,"files: mount bounds");
+        let name=wf_string(wf_slice(raw,off,row[1]));require(!has(names,name),"files: duplicate mount");
+        push(names,name);off=off+row[1];i=i+1;
+    }
+    require(h[4]==off && h[5]<=4097*h[3],"files: argument bounds");
+    let args1=wf_slice(raw,off,h[5]);let argv=[];let start=0;
+    while size(argv)<h[3] {
+        let stop=find(args1,"\0",start);require(stop>=start,"files: missing argument terminator");
+        push(argv,wf_string(slice(args1,start,stop)));start=stop+1;
+    }
+    require(start==size(args1),"files: argument count");off=off+h[5];
+    let records=[];let prev="";let roots={};let entries={};i=0;
+    while i<mounts { put(roots,text(i),false);i=i+1; }
+    i=0;
+    while i<count {
+        let r=wf_fields(raw,table+32*i,8);
+        require(r[0]==off && r[1]>0 && r[1]<=1030 && (r[2]==3 || r[2]==4),"files: row layout");
+        let k=wf_string(wf_slice(raw,off,r[1]));require(k>prev,"files: unsequenced entries");prev=k;
+        let parts=split(k,"/");let root=parts[0];require(has(roots,root),"files: unknown mount index");
+        if size(parts)==1 { require(r[2]==3,"files: root must be a directory");put(roots,root,true); }
+        else { wf_key(slice(k,size(root)+1,size(k))); }
+        push(records,[k,r[2],r[3],r[4]]);off=off+r[1];i=i+1;
+    }
+    for k in keys(roots) { require(roots[k],"files: root not present"); }
+    for row1 in records {
+        require(row1[2]==off && (row1[1]!=3 || row1[3]==0),"files: data offsets");
+        let data=null;if row1[1]==4 { data=wf_slice(raw,off,row1[3]);off=off+size(data); }
+        put(entries,row1[0],data);
+    }
+    require(off==size(raw),"files: trailing data");
+    let decoded={"names":names,"entries":entries,"argv":argv};
+    require(wf_build(decoded)==raw,"files: noncanonical table, links or padding");return decoded;
+}
+fn wf_command(args) {
+    let mode=get(args,2,"");
+    require((mode=="build" && size(args)==6 && args[4]=="--out") || (mode=="compare" && size(args)==5) ||
+            (mode=="check" && size(args)==4),"wasm files build SPEC.json --out NEW.bin | compare SPEC.json FILE.bin | check FILE.bin");
+    let data="";
+    if mode=="check" { data=read(args[3]); }
+    else {
+        if mode=="build" { require(back(args[5],".bin") && !exists(args[5]),"files: new .bin required"); }
+        data=wf_build(wf_spec(loadjson(args[3])));
+        if mode=="compare" { compare_blob(args[4],data); }
+    }
+    let checked=wf_parse(data);let files1=0;
+    for name in keys(checked["entries"]) { if checked["entries"][name]!=null { files1=files1+1; } }
+    if mode=="build" { write(args[5],data); }
+    print(dump({"bytes":size(data),"entries":size(checked["entries"]),"files":files1,"mounts":size(checked["names"]),
+        "args":size(checked["argv"]),"reencoded":true,"compared":mode=="compare","executed":false}));return 0;
+}

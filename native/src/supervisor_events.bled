@@ -1,0 +1,131 @@
+// Event fields are taken from runtime/{rtparent,lxparent}.py at 08be9c29.
+// The index is zero-based. A parent can write a previous PID after F.
+// A62 and J63 identify Windows job errors, not worker start events.
+fn sv_num(v) { return mr_int(v,0,4294967295,"unsigned runtime value"); }
+fn sv_slot(x) { return mr_int(x,0,63,"worker slot"); }
+fn sv_status(wait) {
+    sv_num(wait);let signal=wait&127;
+    if signal==0 { return (wait>>8)&255; }
+    return 128+signal;
+}
+fn sv_event(e,os,workers) {
+    require(kind(e)=="map" && has(e,"event"),"runtime: expected supervisor event");
+    let k=e["event"];
+    if k=="job" || k=="assignment" {
+        require(os=="windows" && size(e)==2 && has(e,"error"),"runtime: expected a Windows job error");
+        let mark=if k=="job" { "J63 " } else { "A62 " };
+        return mark+text(sv_num(e["error"]))+"\n";
+    }
+    require(has(e,"slot") && has(["spawn","exit","failed"],k),"runtime: unknown supervisor event");
+    let slot=sv_slot(e["slot"]);require(slot<workers,"runtime: slot outside configured workers");
+    let pid=get(e,"pid",null);
+    if k=="failed" {
+        require(subset(keys(e),["event","slot","pid"]),"runtime: expected failed event");
+        if !has(e,"pid") { return "F"+text(slot)+"\n"; }
+        return "F"+text(slot)+" "+text(sv_num(pid))+"\n";
+    }
+    mr_int(pid,1,4294967295,"worker PID");let fields=text(slot)+" "+text(pid);
+    if k=="spawn" {
+        require(size(e)==3,"runtime: expected spawn event");return "S"+fields+"\n";
+    }
+    require(size(e)==4 && has(e,"code")!=has(e,"wait_status"),"runtime: expected exit code or wait status");
+    let code=0;
+    if has(e,"wait_status") {
+        require(os=="linux","runtime: wait status is Linux only");code=sv_status(e["wait_status"]);
+    } else { code=sv_num(e["code"]); }
+    return "X"+fields+" "+text(code)+"\n";
+}
+fn sv_encode(items,config) {
+    require(kind(items)=="list" && size(items)<=32768,"runtime: expected up to 32768 events");
+    let out=buffer(0);
+    for e in items { append(out,sv_event(e,config["platform"],config["workers"])); }
+    require(size(out)<=1048576,"runtime: log size limit");return bytes(out);
+}
+fn sv_read_event(line) {
+    require(size(line)>=2 && size(line)<=64,"runtime: log line length");
+    let fields=split(slice(line,1,size(line))," ");let tag=slice(line,0,1);
+    for field in fields { require(nonempty_set(field,"0123456789"),"runtime: decimal field"); }
+    let slot=sv_slot(bl_int(fields[0],63,"runtime: "));
+    if tag=="F" && size(fields)==1 { return {"event":"failed","slot":slot}; }
+    require(size(fields)==2 || size(fields)==3,"runtime: field count");
+    let pid=bl_int(fields[1],4294967295,"runtime: ");
+    if tag=="X" {
+        require(size(fields)==3 && pid>0,"runtime: exit fields");
+        return {"event":"exit","slot":slot,"pid":pid,"code":bl_int(fields[2],4294967295,"runtime: ")};
+    }
+    require(size(fields)==2,"runtime: extra fields");
+    if tag=="S" && pid>0 { return {"event":"spawn","slot":slot,"pid":pid}; }
+    if tag=="F" { return {"event":"failed","slot":slot,"pid":pid}; }
+    if tag=="J" && slot==63 { return {"event":"job","error":pid}; }
+    if tag=="A" && slot==62 { return {"event":"assignment","error":pid}; }
+    fail("runtime: unrecognized log event");
+}
+fn sv_count(m,k) { put(m,k,get(m,k,0)+1); }
+fn sv_diagnostic(s,kind1) {
+    sv_count(s["counts"],"issues");
+    if size(s["diagnostics"])<32 {
+        push(s["diagnostics"],{"line":s["line"],"reason":kind1});
+    }
+}
+fn sv_exit(s,code) {
+    let key=text(code);let table=s["exit_counts"];
+    if !has(table,key) {
+        require(size(table)<4096,"runtime: too many different exit codes");
+        let padded="0000000000"+key;put(s["order"],slice(padded,size(key),size(padded)),code);
+    }
+    sv_count(table,key);
+    if has(s["codes"]["seal"],code) { sv_count(s["counts"],"seal_exits"); }
+    if has(s["codes"]["sandbox"],code) { sv_count(s["counts"],"sandbox_exits"); }
+}
+fn sv_update(s,event,opts) {
+    let counts=s["counts"];let last=s["last"];let open=s["open"];let used=s["used"];
+    let kind1=event["event"];
+    if kind1=="job" || kind1=="assignment" {
+        if opts["platform"]!="windows" { sv_diagnostic(s,"windows-event-on-linux"); }
+        sv_count(counts,kind1);
+        if size(s["errors"])<32 { push(s["errors"],merge({"line":s["line"]},event)); }
+        return null;
+    }
+    let slot=event["slot"];let key=text(slot);
+    if slot>=opts["workers"] { sv_diagnostic(s,"slot-outside-plan"); }
+    if kind1=="failed" { sv_count(counts,"fails");return null; }
+    let pid=event["pid"];let p=text(pid);
+    if kind1=="spawn" {
+        sv_count(counts,"spawned");
+        if has(last,key) { sv_count(counts,"restarts"); }
+        if has(open,key) {
+            sv_diagnostic(s,"previous-exit-missing");
+            let old=text(open[key]);if get(used,old,null)==slot { del(used,old); }
+        }
+        if has(used,p) { sv_diagnostic(s,"pid-in-two-slots"); }
+        put(last,key,pid);put(open,key,pid);put(used,p,slot);return null;
+    }
+    sv_count(counts,"exits");sv_exit(s,event["code"]);
+    if !has(open,key) { sv_diagnostic(s,"exit-without-spawn"); }
+    else if open[key]!=pid { sv_diagnostic(s,"exit-pid-mismatch"); }
+    else {
+        del(open,key);if get(used,p,null)==slot { del(used,p); }
+    }
+}
+fn sv_log(raw,opts) {
+    require(size(raw)<=1048576,"runtime: log size limit");
+    let counts={"spawned":0,"restarts":0,"exits":0,"fails":0,"job":0,"assignment":0,"ignored":0,"issues":0,
+        "seal_exits":0,"sandbox_exits":0};
+    let codes=sv_codes(opts["platform"]);let s={"counts":counts,"line":0,"codes":codes,"last":{},"open":{},"used":{},"exit_counts":{},"order":{},
+        "errors":[],"diagnostics":[]};
+    let normalized=replace(replace(raw,"\r\n","\n"),"\r","\n");
+    let pos=0;
+    while pos<size(normalized) {
+        let end=find(normalized,"\n",pos);if end<0 { end=size(normalized); }
+        put(s,"line",s["line"]+1);require(s["line"]<=32768,"runtime: line limit");
+        let item=attempt sv_read_event(slice(normalized,pos,end));
+        if item["ok"] { sv_update(s,item["value"],opts); }
+        else { sv_count(counts,"ignored");sv_diagnostic(s,"unrecognized-record"); }
+        pos=end+1;
+    }
+    let exits=[];for k in sorted(keys(s["order"])) { push(exits,s["order"][k]); }
+    return {"format":"bled.runtime.log/1","platform":opts["platform"],"tag":opts["tag"],"workers":opts["workers"],
+        "sha256":fingerprint(raw),"bytes":size(raw),"lines":s["line"],"counts":counts,"exit_codes":exits,"exit_counts":s["exit_counts"],
+        "last_started":s["last"],"without_exit":s["open"],"job_errors":s["errors"],"diagnostics":s["diagnostics"],
+        "consistent":counts["issues"]==0,"live":false,"network":false,"approved":false};
+}

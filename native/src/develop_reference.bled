@@ -1,0 +1,218 @@
+// Public reference probes for the 82 source profiles. The language names label
+// observations. Neither a supplied program nor a supplied log is executed.
+fn lrf_kinds() {
+    let groups={
+        "predicate":words("javascript typescript python java csharp php ruby go c cpp rust ada swift kotlin objc dart pascal abap apex vba erlang elixir scala clojure haskell fsharp ocaml fortran r julia matlab wolfram lua gdscript powershell perl prolog lean"),
+        "rounded":words("cobol"),
+        "decimal-fit":words("rpg pli"),
+        "filter-rows":words("sas"),
+        "select":words("sql"),
+        "subtract":words("plsql tsql plpgsql"),
+        "fee":words("dax powerquery"),
+        "graph-nodes":words("cypher"),
+        "echo-if":words("bash"),
+        "awk":words("awk"),
+        "outdated":words("make"),
+        "variable":words("cmake"),
+        "attribute":words("hcl nix"),
+        "counter":words("latex"),
+        "first-text":words("xslt"),
+        "nodes":words("xpath xquery"),
+        "quantum":words("openqasm")
+    };
+    let index=irf_kinds();
+    for k in keys(groups) {
+        for id in groups[k] { require(!has(index,id),"reference: duplicate profile");put(index,id,k); }
+    }
+    require(size(index)==82,"reference: missing profiles");return index;
+}
+fn lrf_apex(raw) {
+    let response=json(raw,"Apex log");
+    require(kind(response)=="map" && iu_equal(get(response,"status",null),0),"reference: Apex status");
+    let reply=response["result"];
+    require(kind(reply)=="map" && iu_equal(get(reply,"compiled",null),true) && iu_equal(get(reply,"success",null),true),
+        "reference: Apex did not compile and execute");
+    let values=null;
+    for line in vq_lines(reply["logs"]) {
+        let columns=split(line,"|USER_DEBUG|[");
+        if size(columns)>1 && has(line,"|BLED=") {
+            require(size(columns)==2 && values==null,"reference: duplicate Apex result");
+            let pair=split(columns[1],"]|ERROR|BLED=");
+            require(size(pair)==2,"reference: Apex marker");obs_digits(pair[0],10);
+            values=json(pair[1],"Apex values");require(kind(values)=="list","reference: Apex array");
+        }
+    }
+    require(values!=null,"reference: absent Apex values");return values;
+}
+fn lrf_boolean(id,raw) {
+    if id=="apex" { return lrf_apex(raw); }
+    let out=[];let hit=false;
+    for line in vq_lines(raw) {
+        if id=="abap" {
+            if line=="hit" { require(!hit,"reference: repeated ABAP hit");hit=true; }
+            else { require(line=="end","reference: ABAP marker");push(out,hit);hit=false; }
+        } else {
+            let v=hw_trim(line);
+            if id=="rpg" || id=="pli" {
+                require(front(v,"BLED="),"reference: decimal marker");v=slice(v,5,size(v));
+            }
+            require(v=="1" || v=="0","reference: expected Boolean bit");push(out,v=="1");
+        }
+    }
+    require(!hit,"reference: unfinished ABAP result");return out;
+}
+fn lrf_values(id,raw) {
+    let out=[];
+    for row in vq_lines(raw) {
+        let v=hw_trim(row);
+        if id=="cmake" {
+            if row=="ABSENT" { push(out,null); }
+            else { require(front(row,"VALUE="),"reference: CMake marker");push(out,slice(row,6,size(row))); }
+        } else if id=="cobol" {
+            if v=="overflow" { push(out,v); }
+            else {
+                let fields=split(v,".");
+                require(size(fields)==2 && size(fields[1])==2,"reference: expected scale two");
+                let integer=obs_digits(fields[0],18);let tail=obs_digits(fields[1],2);
+                let at=0;while at+1<size(integer) && byte(integer,at)==48 { at=at+1; }
+                push(out,slice(integer,at,size(integer))+"."+tail);
+            }
+        } else if id!="latex" || front(row,"BLEDVALUE=") {
+            if id=="latex" { v=slice(row,10,size(row)); }
+            require(size(v)>0 && size(v)<=20,"reference: invalid integer record");
+            let value=rk_numeric(v);obs_int(value,-2147483648,2147483647);push(out,value);
+        }
+    }
+    return out;
+}
+fn lrf_sas(raw) {
+    let tables=json(raw,"SAS result sets");let out=[];
+    require(kind(tables)=="list","reference: SAS tables");
+    for table in tables {
+        let rows=[];
+        for line in vq_lines(table) {
+            let fields=split(line,"|");require(size(fields)==2,"reference: SAS record");
+            let value=hw_trim(fields[1]);let name=hw_trim(fields[0]);
+            require(size(name)>0 && size(name)<=10,"reference: SAS identifier");
+            push(rows,{"id":name,"amount":if value=="." { null } else { rk_numeric(value) }});
+        }
+        push(out,rows);
+    }
+    return out;
+}
+fn lrf_capture(id,k,raw,xs,ys) {
+    require(kind(raw)=="str" && size(raw)<=1048576,"reference: capture length");
+    let got=[];
+    if k=="predicate" || k=="decimal-fit" { got=lrf_boolean(id,raw); }
+    else if id=="powerquery" { got=spq_capture(k,id,raw,xs); }
+    else if has(["tsql","dax","plsql","plpgsql","latex","cmake","cobol"],id) { got=lrf_values(id,raw); }
+    else if id=="sas" { got=lrf_sas(raw); }
+    else {
+        got=json(raw,"reference capture");require(kind(got)=="list","reference: result array");
+        if id=="make" {
+            let values=[];
+            for rc in got { push(values,obs_int(rc,0,1)==1); }
+            got=values;
+        }
+    }
+    require(iu_equal(ys,got),"reference: value, type or order differs");
+}
+fn lrf_probe(id,k,a,x) {
+    if k=="predicate" { return obs_int(x,0,2147483647)>=a["n"]+flag(a["op"]==">"); }
+    if has(rk_modes(),k) { return rk_select(k,a,id,x); }
+    if has(["rounded","decimal-fit","fee","quantum"],k) { return aq_calculate(k,a,x); }
+    if k=="variable" || k=="attribute" {
+        require(kind(x)=="str","reference: key must be text");if x!=a["key"] { return null; }
+        return if k=="variable" { text(a["n"]) } else { a["n"] };
+    }
+    if k=="counter" || k=="subtract" {
+        obs_int(x,-1073741824,1073741824);return if k=="counter" { a["n"]+x } else { x-a["n"] };
+    }
+    require(k=="first-text" || k=="nodes","reference: missing reader");return obs_nodes(k,a,x);
+}
+fn lrf_request(ctx,item) {
+    require(kind(item)=="map","reference: request");let id=item["language"];
+    if has(irf_kinds(),id) { return irf_request(ctx,item); }
+    require(sorted(keys(item))==["inputs","language","source"] || sorted(keys(item))==["inputs","language","source","stream"],
+        "reference: request fields");
+    let src=item["source"];let xs=item["inputs"];
+    require(has(ctx["kinds"],id) && kind(src)=="str" && size(src)>0 && size(src)<=65536 &&
+        kind(xs)=="list" && size(xs)<=2048 && size(dump(xs))<=1048576,"reference: input bounds");
+    let observed=obs_request(ctx["profiles"],ctx["forms"],id,src,xs);let k=observed["kind"];
+    require(k==ctx["kinds"][id],"reference: expected primary profile");
+    let ys=[];
+    for x in xs { push(ys,lrf_probe(id,k,observed["args"],x)); }
+    require(iu_equal(ys,observed["values"]),"reference: different probe values "+id);
+    if has(item,"stream") { lrf_capture(id,k,item["stream"],xs,ys); }
+    return {"language":id,"kind":k,"source_sha256":fingerprint(src),"inputs_sha256":fingerprint(dump(xs)),
+        "values":ys,"stream_checked":has(item,"stream")};
+}
+fn lrf_controls() {
+    let apex=dump({"status":0,"result":{"compiled":true,"success":true,"logs":"test|USER_DEBUG|[11]|ERROR|BLED=[false,true]\n"}});
+    let group=dump([{"Status":"Passed","Output":[{"Value":7},{"Value":8}]}]);
+    let bools=[false,true];let n=0;
+    for p in [["vba","predicate",bools,"0\r\n1\r\n","INVOCATION_DECLINED"],
+        ["python","predicate",bools,"0\n1","false\ntrue"],
+        ["abap","predicate",bools,"end\nhit\nend","end\nhit\nhit\nend"],
+        ["apex","predicate",bools,apex,replace(apex,"\"compiled\":true","\"compiled\":false")],
+        ["apex","predicate",bools,apex,replace(apex,"false,true","0,1")],
+        ["rpg","decimal-fit",bools,"BLED=0\nBLED=1","BLED=0\nBLED=yes"],
+        ["pli","decimal-fit",bools,"BLED=0\nBLED=1","0\n1"],
+        ["make","outdated",bools,"[0,1]","[0,2]"],
+        ["cmake","variable",["7",null],"VALUE=7\nABSENT","VALUE=7\nVALUE=null"],
+        ["nix","attribute",[7,null],"[7,null]","[\"7\",null]"],
+        ["tsql","subtract",[-7,1],"-7\n1","-7\n1.0"],
+        ["dax","fee",[6,0],"6\n0","6\n0\n0"],
+        ["powerquery","fee",[7,8],group,replace(group,"Passed","Failed")],
+        ["powerquery","fee",[7,8],group,replace(group,"7","true")],
+        ["latex","counter",[-1,9],"LOG\nBLEDVALUE=-1\nBLEDVALUE=9","BLEDVALUE=1\nBLEDVALUE=9"],
+        ["cobol","rounded",["7.50","overflow"],"000007.50\noverflow","7.5\noverflow"],
+        ["sas","filter-rows",[[{"id":"A","amount":7}],[]],"[\"A | 7\",\"\"]","[\"A|.\",\"\"]"],
+        ["xquery","nodes",[[" A "],[]],"[[\" A \"],[]]","[[\"A\"],[]]"]] {
+        lrf_capture(p[0],p[1],p[3],[0,1],p[2]);
+        let bad=attempt lrf_capture(p[0],p[1],p[4],[0,1],p[2]);
+        require(!bad["ok"],"reference: missed altered "+p[0]);n=n+1;
+    }
+    require(n==18,"reference: capture controls");return {"checked":n,"refused":n};
+}
+fn lrf_report(ctx,data) {
+    let prior=lv2_record(data);let published=index_by(prior["rows"],"id");let obs=data["layer2-results.json"]["observations"];
+    let reports=[];let total=0;let n=0;let used={};
+    for row in data["reproduction.json"] {
+        let id=row["id"];let k=ctx["kinds"][id];let detail=published[id];let f=obs[k];
+        let cases=[];let i=0;
+        require(!has(used,id) && detail["kind"]==k,"reference: crossed primary fixture");put(used,id,true);
+        for key in ["old","changed"] {
+            let sample={"language":id,"inputs":f["inputs"],"source":replace(row["source"],"~",row[key])};
+            let made=lrf_request(ctx,sample);
+            require(made["kind"]==k && iu_equal(made["values"],f["expected"][i]),"reference: changed result "+id);
+            let wrong=merge(clone(sample),{"stream":"[null]"});
+            let bad=attempt lrf_request(ctx,wrong);
+            require(!bad["ok"],"reference: capture fault escaped "+id);
+            n=n+1;total=total+size(made["values"]);push(cases,made);i=i+1;
+        }
+        require(!iu_equal(cases[0]["values"],cases[1]["values"]),"reference: insensitive pair");
+        push(reports,{"language":id,"kind":k,"historical_status":detail["status"],"cases":cases});
+    }
+    require(n==164 && total==768 && size(used)==82,"reference: incomplete replay");
+    return {"cases":n,"refused":n,"values":total,"profiles":size(used),"records":reports,"historical":prior["recorded"]};
+}
+fn lrf_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let result={"format":"bled.reference-comparison/1","external_executions":0,"approved":false,
+        "independently_verified":false,"python_required":false};
+    let ctx={"profiles":ingest_profiles(),"forms":json(asset("observations"),"forms"),"kinds":lrf_kinds()};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"reference: choose one input");
+        put(result,"result",lrf_request(ctx,sv_json(opts["--input"],1048576)));
+    } else {
+        put(result,"controls",lrf_controls());
+        if !has(opts,"--self") {
+            let root=scan_local(get(opts,"--root","."));
+            let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+            merge(result,lrf_report(ctx,lv2_inputs(dir1)));
+        } else { require(!has(opts,"--root"),"reference: self uses no project"); }
+    }
+    put(result,"passed",true);stable_report(result,opts);return 0;
+}

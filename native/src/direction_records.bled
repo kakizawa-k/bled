@@ -1,0 +1,80 @@
+// Check the runtime observations published with Bled. Read them as data.
+// Merely generating a program or reimporting it provides no external result.
+fn lc_record(name) {
+    require(kind(name)=="str" && size(name)>0 && size(name)<=4096 && size(words(name))>0,
+        "directions: missing runtime or diagnostic");
+}
+fn lc_files(dir1) {
+    let files={};let digests={};
+    for item in [["layer3-evidence",82],["layer3-domain-evidence",68],["layer3-pattern-evidence",354],
+                 ["layer3-workstation-pattern-evidence",2]] {
+        let key=item[0];let raw=sv_path(dir1+"/"+key+".json",1048576);
+        let rows=json(raw,key);require(kind(rows)=="list" && size(rows)==item[1],"directions: count for "+key);
+        put(files,key,rows);put(digests,key,fingerprint(dump(rows)));
+    }
+    let plans={};let used={};
+    for family in lc_families() {
+        for k in family[1] {
+            for dest in family[2] {
+                let key=k+"/"+dest;
+                require(!has(plans,key),"directions: duplicate route");put(plans,key,family[0]);
+            }
+        }
+    }
+    let pattern={};let domain={};
+    for row in files["layer3-pattern-evidence"]+files["layer3-workstation-pattern-evidence"] {
+        require(sorted(keys(row))==words("family inputs_sha256 kind outputs runtime target values"),"directions: pattern fields");
+        let key=row["kind"]+"/"+row["target"];lc_record(row["runtime"]);
+        require(!has(pattern,key) && get(plans,key,null)==row["family"],"directions: wrong pattern "+key);
+        put(pattern,key,row);
+    }
+    for row in files["layer3-domain-evidence"] {
+        require(sorted(keys(row))==words("inputs_sha256 kind output runtime source source_sha256 target values"),"directions: domain fields");
+        let key=row["source"]+"/"+row["target"];lc_record(row["runtime"]);
+        require(!has(domain,key),"directions: duplicate domain "+key);put(domain,key,row);
+    }
+    require(size(plans)==size(pattern),"directions: missing pattern");
+    return {"primary":files["layer3-evidence"],"domains":domain,"patterns":pattern,"additions":lc_domains(),
+        "used_patterns":used,"used_domains":{},"pins":lc_reimport(),"records_sha256":digests};
+}
+fn lc_primary(ctx,id,pair,rec) {
+    let k=rec["kind"];let hashes=[];let values=[];let outputs=[];let inputs=pair["samples"][0]["request"]["inputs"];
+    require(id==rec["id"],"directions: inventory order at "+id);
+    let profiles=ctx["profiles"];let forms=ctx["forms"];
+    for item in pair["samples"] {
+        let req=item["request"];let source=req["source"];
+        let result=obs_request(profiles,forms,id,source,inputs);
+        require(result["kind"]==k && iu_equal(result,item["reference"]),"directions: input observations differ for "+id);
+        push(values,result["values"]);push(hashes,fingerprint(source));
+        let made=xt_request(ctx["config"],profiles,forms,{"language":id,"source":source});
+        require(made["kind"]==k && iu_equal(made["args"],result["args"]),"directions: different export plan "+id);
+        push(outputs,made["outputs"]);
+    }
+    let h=fingerprint(dump(inputs));
+    require(hashes==rec["source"] && h==rec["inputs_sha256"] && !iu_equal(values[0],values[1]),
+        "directions: changed source, inputs or insensitive result "+id);
+    let status=rec["source_status"];
+    if status=="PASS" {
+        require(sorted(keys(rec))==words("id inputs_sha256 kind method output output_runtime output_values source source_runtime source_status source_values"),
+            "directions: primary fields "+id);
+        lc_record(rec["source_runtime"]);lc_record(rec["output_runtime"]);
+        require(rec["method"]=="separate-run" && iu_equal(rec["source_values"],values) &&
+            iu_equal(rec["output_values"],values),"directions: expected paired external records "+id);
+    } else {
+        require(has(["ENV","NO_REFERENCE","REFUSED"],status) &&
+            sorted(keys(rec))==words("id inputs_sha256 kind output reason source source_status"),
+            "directions: unexpected status "+id);lc_record(rec["reason"]);
+    }
+    return {"id":id,"kind":k,"present":status=="PASS","source":hashes,"output":rec["output"],"inputs":inputs,
+        "inputs_sha256":h,"values":values,"outputs":outputs};
+}
+fn lc_roundtrip(ctx,src,dest,code,hashes) {
+    let id=dest["id"];
+    require(!dest["present"] && hashes==ctx["pins"][id],"directions: changed unconfirmed output "+id);
+    let i=0;
+    for raw in code {
+        let got=obs_request(ctx["profiles"],ctx["forms"],id,raw,src["inputs"]);
+        require(got["kind"]=="subtract" && iu_equal(got["args"],{"n":7+i}) && iu_equal(got["values"],src["values"][i]),
+            "directions: reimport failed for "+id);i=i+1;
+    }
+}

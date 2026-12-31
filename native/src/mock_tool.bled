@@ -1,0 +1,83 @@
+// An explicit local-only product. Never embed dev.db.json, sample requests,
+// raw contract text, SQL or the user-supplied project path in the executable.
+// Only ids, arities, method/path, manifest fingerprints and BLEX are linked.
+fn mock_rows(items,common) {
+    let out=[];
+    for item in items {
+        let args=[];for _arg in item["args"] { push(args,null); }
+        let row={"args":args};
+        if common { put(row,"no",item["no"]); } else { put(row,"key",item["key"]); }
+        push(out,row);
+    }
+    return out;
+}
+fn mock_snapshot(project) {
+    let rows=[];let total=0;
+    for e in project["entries"] {
+        let c=e["contract"];let t=c["trigger"];
+        let narrow={"trigger":{"method":t["method"],"path":t["path"]},"exprs":mock_rows(c["exprs"],false)};
+        total=total+size(e["raw"]);require(total<=917504,"mock handler size limit");
+        push(rows,{"id":e["id"],"numbers":e["numbers"],"raw":hex(e["raw"]),"contract":narrow});
+    }
+    let common=json(asset("common"),"common");
+    let data=dump({"units":rows,"library":hex(project["library"]["binary"]),"manifest":manifest(project),
+                   "common":{"exprs":mock_rows(common["exprs"],true)}});
+    require(size(data)<=2097152,"compiled mock payload exceeds 2 MiB");
+    return data;
+}
+fn mock_entry(data) {
+    let pieces=[];let pos=0;
+    while pos<size(data) {
+        let end=utf8_floor(data,pos+2048);
+        push(pieces,quote(slice(data,pos,end)));pos=end;
+    }
+    return "// Bled local mock program. Unsigned and unapproved. Trusted builds only.\n"+
+        "// Request and fixture paths are supplied by the caller. No SQL or network.\n"+
+        "// Contains portions adapted from Blood (MIT). See licenses() or --licenses.\n\n"+
+        "fn main(args) {\n"+
+        "    if args==[\"--licenses\"] { print(licenses()); return 0; }\n"+
+        "    if args==[\"--help\"] {\n"+
+        "        print(\"Local unsigned mock. --manifest | --licenses | --request FILE | --method GET --path /items\");\n"+
+        "        print(\"Use --http FILE.http [--db MOCK.json] [--fuel N] for a single offline request.\");\n"+
+        "        print(\"Use --input FILE, --db MOCK.json or --cases FILE.json. Optional --fuel N, --calls or --trace (synthetic data only).\"); return 0;\n"+
+        "    }\n"+
+        "    let view=args==[\"--manifest\"]; let replay=has(args,\"--cases\"); let options={};\n"+
+        "    let wire=get(args,0,\"\")==\"--http\";\n"+
+        "    if !view && !wire { options=run_options(args,replay); }\n"+
+        "    let project=mock_restore(payload(),\""+fingerprint(data)+"\");\n"+
+        "    if wire {\n"+
+        "        let opt=cli_options(args,{\"--http\":\"one\",\"--db\":\"maybe\",\"--fuel\":\"maybe\"});\n"+
+        "        let db={}; if has(opt,\"--db\") { db=json(read(opt[\"--db\"]),opt[\"--db\"]); }\n"+
+        "        let reply=hw_mock(project,read(opt[\"--http\"]),db,number(get(opt,\"--fuel\",\"30000000\")));\n"+
+        "        print(dump(reply[1])); return reply[0];\n"+
+        "    }\n"+
+        "    if view { print(dump(project[\"manifest\"])); return 0; }\n"+
+        "    let inputs={};let paths=rn_sources(options,inputs);\n"+
+        "    for k in keys(paths) { put(inputs,k,json(read(paths[k]),k)); }\n"+
+        "    let result=run_ready(project,options,replay,null,inputs);\n"+
+        "    print(dump(result[1])); return result[0];\n}\n"+
+        "fn payload() {\n    return join([\n        "+join(pieces,",\n        ")+"\n    ], \"\");\n}\n\n"+lower_licenses();
+}
+fn mock_checked_entry(project) {
+    let data=mock_snapshot(project);
+    let restored=mock_restore(data,fingerprint(data));
+    require(project["bundle"]["binary"]==restored["bundle"]["binary"],"mock reconstruction differs from compiler");
+    return mock_entry(data);
+}
+fn mock_modules() {
+    return ["rt_core","rt_json","rt_blex","rt_bundle","rt_cli","rt_values_basic",
+                 "rt_fingerprint","rt_mock_runtime","rt_run","rt_spelling","rt_vm","rt_http"];
+}
+fn mock_program(project) {
+    return link_standalone(mock_checked_entry(project),mock_modules(),false);
+}
+fn mock_command(input,path,compare) {
+    let compiled=back(path,".bto");require(compiled || back(path,".bled"),"expected .bto or .bled for --mock");
+    require(compare || !exists(path),"output exists");
+    let project=compile_folder(input);let linked=mock_program(project);
+    let output=if compiled { bytes(bto_program(linked[1])) } else { linked[0] };
+    let info={"format":if compiled { "BTO1" } else { "Bled" },"operations":size(project["entries"]),"helpers":linked[2],
+              "bytes":size(output),"sha256":fingerprint(output),"approved":false,"mock":true,"compared":compare};
+    if compare { compare_blob(path,output); } else { write(path,output); }
+    print(dump(info));return 0;
+}

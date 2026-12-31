@@ -1,0 +1,150 @@
+// Arithmetic encodings, labels and rel32 fixups adapted from Bled
+// runtime/x64.py, runtime/x64x.py at 08be9c297ddbb8506c470a961e3717ee51219378.
+// No user-supplied instructions, indirect targets or addresses. R11 points
+// at the checked frame. R8D is remaining fuel. EAX, ECX, EDX are volatile.
+fn xa_out(s,v) { append(s["code"],v); }
+fn xa_emit(s,v) { xa_out(s,unhex(v)); }
+fn xa_label(s,key) {
+    let labels=s["labels"];require(!has(labels,key),"object: repeated label");put(labels,key,size(s["code"]));
+}
+fn xa_branch(s,op,key) {
+    xa_emit(s,op);let offset=size(s["code"]);xa_out(s,zeros(4));push(s["refs"],[offset,key]);
+}
+fn xa_finish(s) {
+    let code=s["code"];require(size(code)<=4194304,"object: code size limit");
+    for fix in s["refs"] {
+        let target=s["labels"][fix[1]];let after=fix[0]+4;
+        require(target>=0 && target<size(code) && after<=size(code),"object: invalid relative branch");
+        copybytes(code,fix[0],pack(target-after,4),0,4);
+    }
+    return bytes(code);
+}
+// Every displacement is in words and fixed by the verified stack depth.
+fn xa_slot(s,prefix,word) {
+    require(word>=0 && word<s["words"],"object: invalid slot");
+    xa_emit(s,prefix);
+    if has(s,"audit") { push(s["audit"]["slots"],[size(s["code"]),word]); }
+    xa_out(s,pack(word*4,4));
+}
+fn xa_load(s,word) { xa_slot(s,"418b83",word); }
+fn xa_save(s,word) { xa_slot(s,"418983",word); }
+fn xa_move(s,dst,src) { xa_load(s,src);xa_save(s,dst); }
+fn xa_tick(s,n) {
+    require(n>0 && n<128,"object: step count");
+    xa_emit(s,"4183e8");xa_out(s,pack(n,1));xa_branch(s,"0f82","fuel");
+}
+// The sign-extended 6B immediate follows runtime/x64y.py::_imul_rri.
+// A decimal argument step computes ECX*10+EAX in the u32 input range.
+fn xa_digit_step(s) { xa_emit(s,"6bc9");xa_out(s,fits(10,1));xa_emit(s,"01c1"); }
+fn xa_mul8(n) { return (0<=n && n<=127) || (4294967168<=n && n<=4294967295); }
+fn xa_mul_constant(s,dest,n) {
+    require(xa_mul8(n),"object: immediate multiplier out of range");
+    xa_slot(s,"416b83",dest);xa_out(s,fits(n&255,1));xa_save(s,dest);
+    put(s,"immediate",s["immediate"]+1);
+}
+// Keep both source positions and both fuel checks. An incoming edge to
+// MUL must keep the original stack operation for every predecessor.
+fn xa_folds(p) {
+    let jumps={};let folds={};
+    for step in p["ins"] {
+        if step[0]>=1 && step[0]<=3 { put(jumps,text(step[1]),true); }
+    }
+    let i=4;
+    while i+1<size(p["ins"]) {
+        let step=p["ins"][i];
+        if step[0]==6 && p["ins"][i+1][0]==14 && !has(jumps,text(i+1)) && xa_mul8(step[1]) {
+            require(p["depth"][text(i)]>=1 && p["depth"][text(i+1)]==p["depth"][text(i)]+1,
+                "object: immediate multiplier requires one previous value");
+            put(folds,text(i),step[1]);
+        }
+        i=i+1;
+    }
+    return folds;
+}
+fn xa_alu(s,op,dest) {
+    xa_load(s,dest);xa_slot(s,"418b8b",dest+1);
+    if op==15 || op==16 {
+        xa_emit(s,"85c9");xa_branch(s,"0f84","division");
+        xa_emit(s,"31d2f7f1");if op==16 { xa_emit(s,"89d0"); }
+    } else if op==23 || op==24 {
+        xa_emit(s,"39c8");if op==23 { xa_emit(s,"0f94c0"); } else { xa_emit(s,"0f92c0"); }
+        xa_emit(s,"0fb6c0");
+    } else {
+        let codes=["01c8","29c8","0fafc1","","","21c8","09c8","31c8","d3e0","d3e8","d3c8"];
+        xa_emit(s,codes[op-12]);
+    }
+    xa_save(s,dest);
+}
+fn xa_step(s,op,arg,top,frame,id) {
+    if op==1 { xa_branch(s,"e9",id+text(arg));return null; }
+    if op==2 || op==3 {
+        xa_load(s,top-1);xa_emit(s,"85c0");
+        if op==2 { xa_branch(s,"0f84",id+text(arg)); } else { xa_branch(s,"0f85",id+text(arg)); }
+        return null;
+    }
+    if op==6 { xa_slot(s,"41c783",top);xa_out(s,fits(arg,4));return null; }
+    if op==7 { return null; }
+    if op==8 { xa_move(s,top,top-1);return null; }
+    if op==9 {
+        xa_load(s,top-1);xa_slot(s,"418b8b",top-2);xa_save(s,top-2);xa_slot(s,"41898b",top-1);return null;
+    }
+    if op==10 { xa_move(s,top,frame+arg);return null; }
+    if op==11 { xa_move(s,frame+arg,top-1);return null; }
+    if op>=12 && op<=24 { xa_alu(s,op,top-2);return null; }
+    if op==25 { xa_load(s,top-1);xa_emit(s,"85c00f94c00fb6c0");xa_save(s,top-1);return null; }
+    fail("object: not a scalar step");
+}
+// Arguments are on the new operand stack before PROC. PRET copies back
+// into the exact slots the verified PCALL replaces. No native recursion.
+fn xa_inline(s,f,frame,source,dest,done) {
+    let p=s["plan"];let base1=frame+f["locals"];let j=0;
+    let id=text(s["serial"])+"/";put(s,"serial",s["serial"]+1);
+    while j<f["argc"] { xa_move(s,base1+j,source+j);j=j+1; }
+    let pc=f["start"];
+    while pc<f["end"] {
+        let step=p["ins"][pc];let op=step[0];let arg=step[1];let height=p["depth"][text(pc)];let top=base1+height;
+        xa_label(s,id+text(pc));
+        push(s["positions"],[size(s["code"]),pc,step[2]]);
+        xa_tick(s,1);
+        if op==40 {
+            require(pc==f["start"] && height==f["argc"],"object: unexpected proc");
+            if f["locals"]>0 { xa_emit(s,"31c0"); }
+            j=0;while j<f["locals"] { xa_save(s,frame+j);j=j+1; }
+        } else if op==41 {
+            let g=p["frames"][text(arg)];let next=top-g["argc"];
+            require(next>=base1 && pc+1<f["end"] && next+g["outc"]<=frame+f["width"],"object: invalid call frame");
+            xa_inline(s,g,frame+f["width"],next,next,id+text(pc+1));
+        } else if op==42 {
+            require(height==f["outc"],"object: invalid result count");
+            if done=="ok" { xa_tick(s,4*f["outc"]+4); }
+            j=0;while j<f["outc"] { xa_move(s,dest+j,base1+j);j=j+1; }
+            xa_branch(s,"e9",done);
+        } else if op==6 && has(s["folds"],text(pc)) {
+            require(pc+1<f["end"] && height>=1,"object: incomplete multiply pair");
+        } else if op==14 && has(s["folds"],text(pc-1)) {
+            xa_mul_constant(s,top-2,s["folds"][text(pc-1)]);
+        } else { xa_step(s,op,arg,top,frame,id); }
+        pc=pc+1;
+    }
+}
+fn xa_machine(p,system) { return xa_machine_log(p,system,null); }
+fn xa_machine_log(p,system,audit) {
+    let f=p["entry"];let required=f["words"]+18;
+    let s={"plan":p,"folds":xa_folds(p),"immediate":0,"labels":{},"refs":[],"code":buffer(0),"words":required,"positions":[],"serial":0};
+    if audit!=null { put(s,"audit",audit); }
+    // Win64 passes frame and length in RCX, EDX. System V uses RDI, ESI.
+    require(system=="win64" || system=="linux64","object: expected win64 or linux64");
+    xa_emit(s,if system=="win64" { "4989cb81fa" } else { "4989fb81fe" });xa_out(s,fits(required,4));xa_branch(s,"0f82","invalid");
+    xa_emit(s,"4d85db");xa_branch(s,"0f84","invalid");
+    xa_emit(s,"458b034181f8");xa_out(s,fits(30000000,4));xa_branch(s,"0f87","invalid");
+    // Account for the fixed adapter's pushes and LCALL. The tail cost is
+    // charged before publishing any results so partial answers never escape.
+    xa_tick(s,f["argc"]+1);xa_inline(s,f,18,2,10,"ok");
+    xa_label(s,"ok");xa_emit(s,"31c0");xa_branch(s,"e9","finish");
+    xa_label(s,"division");xa_emit(s,"b8");xa_out(s,pack(106,4));xa_branch(s,"e9","finish");
+    xa_label(s,"fuel");xa_emit(s,"4531c0b8");xa_out(s,pack(101,4));
+    xa_label(s,"finish");xa_emit(s,"418b0b4429c141894b04c3");
+    xa_label(s,"invalid");xa_emit(s,"b8");xa_out(s,pack(120,4));xa_emit(s,"c3");
+    require(size(s["positions"])==f["work"],"object: expansion count");
+    return {"body":xa_finish(s),"slots":required,"positions":s["positions"],"references":size(s["refs"]),"expansions":s["serial"],"immediate_multiplications":s["immediate"]};
+}

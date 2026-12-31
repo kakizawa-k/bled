@@ -1,0 +1,115 @@
+// Offline projection and comparison. Never connects, installs or approves.
+// The generated JSON includes contract constants. Retain it as project data.
+fn gd_summary(data) {
+    let trace={};
+    for key in keys(data["exprs"]) {
+        let e=data["exprs"][key];
+        put(trace,key,{"kind":e["kind"],"descr":e["descr"],"sql_sha256":fingerprint(e["sql"])});
+    }
+    return {"format":"bled-guard-plan/1","applied":false,"approved":false,"rows":data["rows"],
+            "expressions":trace,"gates":data["roles"],"numbers":data["numbers"],
+            "gate_sha256":fingerprint(gd_gate_fn(data["roles"])),"script_sha256":if size(data["rows"])==0 { null } else { fingerprint(gd_render(data)) }};
+}
+fn gd_compare(plan,actual) {
+    let path=ir_first(plan,actual,"$");
+    if path!=null { fail("guard plan mismatch at "+path); }
+}
+fn gd_mutated(v) {
+    if v==null { return false; }
+    if kind(v)=="list" { return v+[null]; }
+    if kind(v)=="map" { return null; }
+    if kind(v)=="bool" { return !v; }
+    if kind(v)=="int" { return if v>0 { v-1 } else { 1 }; }
+    return v+"_changed";
+}
+fn gd_mutants(plan) {
+    let tally={};let lost=0;let total=0;
+    let omits=["kind","req","rr","mx","binds","akinds","emit","aud"];
+    for group in ["rows","expressions","gates","numbers"] {
+        let count=0;
+        for key in sorted(keys(plan[group])) {
+            let orig=plan[group][key];let path="$/"+group+"/"+key;
+            if kind(orig)=="map" {
+                for field in keys(orig) {
+                    let alt=clone(orig);put(alt,field,gd_mutated(orig[field]));
+                    let mismatch=ir_first(orig,alt,path);
+                    require(mismatch!=null && front(mismatch,path+"/"+field),"guard test did not detect a changed field");
+                    if group!="rows" || !has(omits,field) {
+                        let reduced1={};let reduced2={};
+                        if group=="rows" {
+                            for k in omits { put(reduced1,k,orig[k]);put(reduced2,k,alt[k]); }
+                        }
+                        if ir_first(reduced1,reduced2,"$")==null { lost=lost+1; }
+                    }
+                    count=count+1;
+                }
+            } else {
+                require(ir_first(orig,gd_mutated(orig),path)!=null,"guard test did not detect a changed value");
+                count=count+1;lost=lost+1;
+            }
+        }
+        put(tally,group,count);total=total+count;
+    }
+    require(total>0 && lost>0,"guard expects nonempty expressions for testing");
+    return {"applied":false,"checked":total,"detected":total,"groups":tally,"partial_comparison_missed":lost};
+}
+// The standard compiler has no database imports. The reference suite
+// stages changes only in its own in-memory model.
+fn az_skip() { return null; }
+fn az_execute(_s,_a,_x,_calls,_result) { return null; }
+fn az_security_command(args) {
+    require(size(args)==4,"guard security --out NEW_DIR | --compare DIR");
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dir1=dk_dest(opts);let compare=has(opts,"--compare");let suite=azt_suite();
+    let artifacts={"summary.json":dump(suite[0])+"\n","audit.json":dump(suite[1])+"\n"};
+    dk_store(artifacts,dir1,compare);print(dump(merge(suite[0],{"compared":compare})));return 0;
+}
+fn gd_command(args) {
+    if get(args,1,"")=="pg-trial" { return pm_command(args); }
+    if has(["pg-replay-inputs","pg-replay-check"],get(args,1,"")) { return pmv_command(args); }
+    if has(["evidence-build","evidence-check"],get(args,1,"")) { return gem_command(args); }
+    if has(["model-pack","model-proof"],get(args,1,"")) { return ghp_command(args); }
+    if get(args,1,"")=="pg-review" { return pr_command(args); }
+    if get(args,1,"")=="pg-fixture" { return pgx_command(args); }
+    if get(args,1,"")=="model-audit" { return gha_command(args); }
+    if get(args,1,"")=="model-check" { return ge_check_record(args); }
+    if get(args,1,"")=="trial-check" { return ge_review(args); }
+    if get(args,1,"")=="model-input" { return ge_import(args); }
+    if get(args,1,"")=="trial" { return ge_command(args); }
+    if has(["simulate","examples"],get(args,1,"")) { return azs_command(args); }
+    if get(args,1,"")=="security" { return az_security_command(args); }
+    if get(args,1,"")=="sqlite-test" { return gdb_command(args); }
+    if get(args,1,"")=="sqlite-run" { return gdb_run(args); }
+    let mode=get(args,1,"");
+    require(has(["plan","verify","mutants","catalog","drift","gen-checks","verify-sql"],mode) && size(args)>=3,"guard plan|verify|mutants|catalog|drift|gen-checks|verify-sql PROJECT ...");
+    let write1=mode=="plan" || mode=="catalog" || mode=="gen-checks";let path="";let sql=mode=="gen-checks" || mode=="verify-sql";
+    if write1 {
+        require(size(args)==5 && args[3]=="--out","guard plan|catalog|gen-checks PROJECT --out NEW_FILE");
+        path=args[4];require(!exists(path),"output exists");
+    } else if mode=="mutants" { require(size(args)==3,"guard mutants PROJECT"); }
+    else { require(size(args)==4,"guard verify|drift|verify-sql PROJECT FILE");path=args[3]; }
+    if mode!="mutants" {
+        require(back(path,if sql { ".sql" } else { ".json" }),"guard expects a .sql script or a .json plan");
+    }
+    let project=compile_folder(args[2]);let data=gd_project(project);let value="";
+    if mode=="drift" {
+        let delta=gd_drift(data,loadjson(path));print(dump(delta));
+        return if delta["matches"] { 0 } else { 1 };
+    }
+    if mode=="catalog" { value=dump(gd_catalog(data))+"\n"; }
+    else if sql {
+        require(size(data["rows"])>0,"no guard expressions to render");
+        value=gd_render(data);
+        if !write1 { compare_blob(path,value); }
+    } else {
+        let plan=gd_summary(data);
+        if mode=="mutants" { print(dump(gd_mutants(plan)));return 0; }
+        if !write1 { gd_compare(plan,loadjson(path)); }
+        value=dump(plan)+"\n";
+    }
+    require(size(value)<=8388608,"guard output exceeds 8 MiB");
+    let out={"applied":false,"approved":false,"compared":!write1,"expressions":size(data["rows"]),
+             "roles":size(data["roles"]),"bytes":size(value),"sha256":fingerprint(value)};
+    if write1 { write(path,value); }
+    print(dump(out));return 0;
+}

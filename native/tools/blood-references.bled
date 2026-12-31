@@ -1,0 +1,146 @@
+// Optional companion to blood-index.bled. Reads checkout bytes only.
+// Report spelling candidates from a caller-supplied dictionary. A span
+// never includes a complete literal, an attribute of the next item, or
+// a later declaration. No Blood code is executed or type checked.
+// Only top-level declarations are entered, with the same conservative
+// search order as blood-links.bled. Preserve ambiguity in every scope.
+fn br_add(table,key,id) {
+    if has(table,key) && table[key]!=id { put(table,key,-2); }
+    else { put(table,key,id); }
+}
+fn br_registry(declarations) {
+    let units={};let public1={};let package={};let names={};let n=0;let prelude={};
+    require(kind(declarations)=="list" && size(declarations)<=16384,"declaration file limit");
+    for file in declarations {
+        let path=file[0];let ns=file[2];let scope=file[1]+"/"+ns+"/";let own={};
+        require(!has(units,path),"duplicate registry entry");
+        put(units,path,[own,scope]);
+        for row in file[3] {
+            n=n+1;require(n<=65536,"declaration name limit");
+            let id=row[0];let name=row[1];let vis=row[2];let full=name;
+            require(id>=0 && size(name)>0 && has(["priv","pub","local"],vis),"invalid reference entry");
+            if ns!="" && !front(name,ns+".") && !front(name,"std.") { full=ns+"."+name; }
+            let local=name;
+            if ns!="" && front(name,ns+".") { local=slice(name,size(ns)+1,size(name)); }
+            put(names,name,true);put(names,full,true);put(names,local,true);
+            br_add(own,name,id);br_add(own,full,id);br_add(own,local,id);
+            if vis=="priv" { continue; }
+            br_add(package,scope+name,id);br_add(package,scope+full,id);br_add(package,scope+local,id);
+            if vis=="pub" && has(full,".") { br_add(public1,full,id); }
+            let alias=get(row,3,"");
+            if alias!="" {
+                require(vis=="pub" && front(full,"std.") && !has(alias,".") && back(full,"."+alias),"invalid prelude name");
+                put(names,alias,true);br_add(prelude,alias,id);
+            }
+        }
+    }
+    return [names,units,package,public1,prelude];
+}
+fn br_resolve(registry,unit,match1) {
+    let t=match1[0];let dest=-1;let mode="unresolved";
+    if has(unit[0],t) { dest=unit[0][t];mode="file"; }
+    else if has(registry[2],unit[1]+t) { dest=registry[2][unit[1]+t];mode="namespace"; }
+    else if has(registry[3],t) { dest=registry[3][t];mode="qualified"; }
+    else if has(registry[4],t) { dest=registry[4][t];mode="prelude"; }
+    if dest==-2 { mode="ambiguous"; }
+    push(match1,dest);push(match1,mode);
+}
+fn br_path(a,s,i,hi) {
+    let names=a["name"];let after=spanbytes(s,i+1,names,true);
+    if s[i]=="r" && after==i+1 && after+1<hi && s[after]=="#" && names[byte(s,after+1)] {
+        after=spanbytes(s,after+1,names,true);
+    }
+    return after;
+}
+fn br_occurrence(records,key,at,part) {
+    if has(records,key) { let row=records[key];put(row,2,row[2]+1); }
+    else { put(records,key,[at,part,1]); }
+}
+fn br_hit(a,raw,i,hi,words1,keep,records) {
+    let start=i;let names=a["name"];let take=-1;let part=-1;let found=false;
+    while true {
+        let j=br_path(a,raw,i,hi);require(j<=hi,"split reference token");
+        if keep && j-start<=512 {
+            let name=slice(raw,start,j);
+            if has(words1,name) { take=j;part=i;found=true; }
+            else if !found && take<0 && start!=i && has(words1,slice(raw,i,j)) { take=j;part=i; }
+        }
+        i=j;if i+1>=hi || byte(raw,i)!=46 || !names[byte(raw,i+1)] { break; }
+        i=i+1;
+    }
+    if take>=0 {
+        let suffix=spanbytes(raw,take,a["space"],true);
+        let label=suffix<hi && byte(raw,suffix)==58 && !matchat(raw,suffix,"::");
+        if !label { br_occurrence(records,slice(raw,start,take),start,part); }
+    }
+    return i;
+}
+fn br_span(a,raw,words1,row) {
+    require(kind(row)=="list" && size(row)==6,"reference entry must contain six values");
+    let id=row[0];let form=row[1];let name=row[2];let start=row[3];let lo=start+size(name);let hi=row[4];let closed=row[5];
+    let boundary=has(["trait","service","layer","bundle"],form);
+    require((boundary || has(["fn","struct","enum","type","const"],form)) && size(name)>0,"unknown declaration form");
+    require(start>=0 && lo<=hi && hi<=size(raw) && matchat(raw,start,name),"reference span does not name its declaration");
+    require((start==0 || !a["name"][byte(raw,start-1)]) && (lo==size(raw) || !a["name"][byte(raw,lo)]),"split declaration name");
+    require(closed==0 || (closed==1 && form=="fn" && lo<hi && raw[hi-1]=="}"),"invalid reference body");
+    if boundary { return [id,lo,[],false,0,0]; }
+    let names=a["name"];let spaces=a["space"];let nl=a["break"];let endings=a["stop"];
+    let hits={};let i=lo;let prev="";let braces=0;let parens=0;let arrays=0;let last=lo;
+    let record=form=="enum" || form=="struct";let literals=0;let dollar=0;
+    while i<hi {
+        let c=byte(raw,i);let at_top=braces==0 && parens==0 && arrays==0;
+        if spaces[c] { i=spanbytes(raw,i,spaces,true);continue; }
+        if c==47 && matchat(raw,i,"//") { i=spanbytes(raw,i+2,nl,false);continue; }
+        let end=i;
+        if c==114 { end=bi_raw_end(a,raw,i); }
+        if c==34 || c==39 { end=bi_string_end(a,raw,i,0); }
+        if end!=i {
+            require(end>i && end<=hi,"unterminated or split literal");
+            if c==34 && countbyte(raw,i,end,36)>0 { dollar=dollar+1; }
+            literals=literals+1;i=end;last=i;prev="value";continue;
+        }
+        if !closed && at_top && (c==64 || c==59 || c==125) { break; }
+        if names[c] {
+            if !closed && at_top && has(endings,slice(raw,i,br_path(a,raw,i,hi))) { break; }
+            let keep=!digit(c) && prev!="." && prev!="@";
+            if form=="enum" && braces==1 && !parens && !arrays && (prev=="{" || prev=="," || prev=="}") { keep=false; }
+            let end1=br_hit(a,raw,i,hi,words1,keep,hits);
+            i=end1;last=i;prev="ident";continue;
+        }
+        prev=raw[i];i=i+1;last=i;
+        if c==123 { braces=braces+1; }
+        if c==40 { parens=parens+1; }
+        if c==91 { arrays=arrays+1; }
+        if c==41 { parens=parens-1; }
+        if c==93 { arrays=arrays-1; }
+        if c==125 {
+            braces=braces-1;
+            if record && braces==0 && !parens && !arrays { break; }
+        }
+        require(parens>=0 && arrays>=0 && braces>=0,"unexpected delimiter in reference span");
+    }
+    require(!closed || last==hi,"reference body end mismatch");
+    let gap=braces!=0 || parens!=0 || arrays!=0;
+    let matches=[];
+    for t in sorted(keys(hits)) { let x=hits[t];if x[2]>0 { push(matches,[t,x[0],x[1],x[2]]); } }
+    return [id,last,matches,gap,dollar,literals];
+}
+fn br_main(args) {
+    require(size(args)==4 && args[1]=="--references" && args[2]=="--out","bled-index TABLE.json --references --out NEW.jsonl");
+    let spec=loadjson(args[0]);let a=bi_maps();let out=buffer(0);let n=0;
+    put(a,"stop",positions(words("pub priv fn enum type struct test prop trait service layer bundle impl import namespace const extern opaque linear shareable")));
+    let registry=br_registry(spec["declarations"]);let files=spec["inputs"];
+    require(kind(files)=="list" && size(files)<=256,"reference input limit");
+    let words1=registry[0];
+    for item in files {
+        let p=item[0];let rows=item[1];require(back(p,".blood"),"expected Blood source");
+        let raw=read(p);utf8(raw);let last=-1;let unit=registry[1][p];
+        for row in rows {
+            n=n+1;require(n<=16384 && row[3]>last,"references need strictly ordered positions");
+            last=row[3];let record=br_span(a,raw,words1,row);
+            for match1 in record[2] { br_resolve(registry,unit,match1); }
+            append(out,dump(record)+"\n");
+        }
+    }
+    write(args[3],out);return 0;
+}

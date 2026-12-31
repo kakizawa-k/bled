@@ -1,0 +1,11 @@
+// Bled support for the bounded slice study. Inputs are binary strings.
+// Calls and loop iterations share a budget. Refusals are observable outcomes.
+fn bx_tick(budget) {
+    require(budget[0]>0,"iteration limit");put(budget,0,budget[0]-1);
+}
+fn bx_u(n,max1) { require(n>=0 && n<=max1,"integer range");return n; }
+fn bx_den(n) { require(n>0,"zero divisor");return n; }
+fn bx_at(data,i) { require(i>=0 && i<size(data),"index range");return byte(data,i); }
+fn bx_span(data,lo,hi) {
+    require(lo>=0 && lo<=hi && hi<=size(data),"slice range");return slice(data,lo,hi);
+}

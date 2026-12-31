@@ -1,0 +1,139 @@
+// Recognize only complete, finite literal decisions. The source is never
+// evaluated, copied into a token stream as Bled code, or allowed to call out.
+fn tx_integer(tag) { return has(["u8","u16","u32","u64","i8","i16","i32","i64"],tag); }
+fn tx_bound(tag) {
+    let ends={"u8":255,"u16":65535,"u32":4294967295,"u64":9223372036854775807,"i8":127,"i16":32767,"i32":2147483647,"i64":9223372036854775807};
+    return ends[tag];
+}
+fn tx_lit(s,tag) {
+    let first=take(s);
+    if tag=="str" {
+        require(front(first,"\""),"nonliteral-string");let value=slice(first,1,size(first));
+        require(!has(value,"$") && size(value)<=1000,"complex-string");
+        require(!has(value,chr(0)) && !has(value,chr(8)) && !has(value,chr(12)),"binary-string");return value;
+    }
+    if tag=="bool" { require(first=="true" || first=="false","nonliteral-result");return first=="true"; }
+    require(tx_integer(tag),"unhandled-literal-type");let value=0;let i=0;
+    require(size(first)<=10 && digit(byte(first,0)),"nonliteral-integer");
+    while i<size(first) { value=value*10+byte(first,i)-48;i=i+1; }
+    if first=="0" && front(peek(s),"x") {
+        let rest=take(s);require(size(rest)>1 && size(rest)<=9,"hex-size");i=1;
+        while i<size(rest) {
+            let ch=hex_value(byte(rest,i));require(ch<16,"hex-digit");value=value*16+ch;i=i+1;
+        }
+    } else { eat(s,tag); }
+    require(value<=tx_bound(tag),"integer-range");return value;
+}
+fn tx_arm(s,name,input,output) {
+    expect(s,"match");expect(s,name);expect(s,"{");let seen={};let rows=[];
+    while !eat(s,"_") {
+        let group=[];
+        while true {
+            let key=tx_lit(s,input);let id=dump(key);
+            require(!has(seen,id),"overlapping-keys");put(seen,id,true);push(group,key);
+            if !eat(s,"|") { break; }
+        }
+        expect(s,"=");expect(s,">");let result=tx_lit(s,output);eat(s,",");
+        push(rows,[group,result]);
+    }
+    expect(s,"=");expect(s,">");let fallback=tx_lit(s,output);eat(s,",");expect(s,"}");
+    require(size(rows)>0,"no-patterns");return ["match",rows,fallback];
+}
+fn tx_logic(s,name) {
+    let labels=[];let seen={};let positive=null;
+    while true {
+        expect(s,name);let op=take(s);require(op=="==" || op=="!=","not-an-equality");
+        if positive==null { positive=op=="=="; }
+        require(positive==(op=="=="),"mixed-equality");let token=tx_lit(s,"str");
+        if !has(seen,token) { push(labels,token);put(seen,token,true); }
+        if !eat(s,if positive { "||" } else { "&&" }) { break; }
+    }
+    return ["equality",[[labels,positive]],!positive];
+}
+fn tx_const_line(raw,needle) {
+    let hit=null;let lines=split(raw,"\n");let n=0;
+    for line in lines {
+        if front(line,"priv const "+needle) || front(line,"pub const "+needle) {
+            require(hit==null,"repeated-constant");hit=n;
+        }
+        n=n+1;
+    }
+    require(hit!=null,"external-constant-list");return [lines,hit];
+}
+fn tx_const_string(raw,key) {
+    let pair=tx_const_line(raw,key+": str = ");let s=tokenize("body",pair[0][pair[1]]);
+    take(s);expect(s,"const");expect(s,key);expect(s,":");expect(s,"str");expect(s,"=");
+    let v=tx_lit(s,"str");require(peek(s)=="","unsupported-constant");return v;
+}
+fn tx_local_table(raw,key) {
+    let pair=tx_const_line(raw,key+": [str; ");let i=pair[1];let buf=buffer(0);
+    while i<size(pair[0]) && size(buf)<16384 {
+        let line=pair[0][i];append(buf,line+"\n");i=i+1;
+        if back(line,"]") { break; }
+    }
+    let s=tokenize("body",bytes(buf));take(s);expect(s,"const");expect(s,key);expect(s,":");expect(s,"[");expect(s,"str");
+    expect(s,";");let n=tx_lit(s,"u16");expect(s,"]");expect(s,"=");expect(s,"[");
+    let labels=[];
+    while !eat(s,"]") {
+        if front(peek(s),"\"") { push(labels,tx_lit(s,"str")); }
+        else { push(labels,tx_const_string(raw,ident(s))); }
+        if !eat(s,",") { expect(s,"]");break; }
+    }
+    require(size(labels)==n && n>0 && peek(s)=="","invalid-table-length");return labels;
+}
+fn tx_for(s,name,raw,hash1) {
+    expect(s,"for");let local=ident(s);require(local!=name,"shadowed-input");expect(s,"in");
+    let labels=[];let reason="search";
+    if eat(s,"[") {
+        while !eat(s,"]") {
+            push(labels,tx_lit(s,"str"));if !eat(s,",") { expect(s,"]");break; }
+        }
+    } else {
+        let key=ident(s);require(key!=name,"shadowed-constant");
+        require(fingerprint(raw)==hash1,"unexpected-table-source");
+        labels=tx_local_table(raw,key);reason="table";
+    }
+    require(size(labels)>0,"empty-list");expect(s,"{");expect(s,"if");
+    if eat(s,name) { expect(s,"==");expect(s,local); }
+    else { expect(s,local);expect(s,"==");expect(s,name); }
+    expect(s,"{");let stop=eat(s,"break");if !stop { expect(s,"return"); }
+    expect(s,"true");eat(s,";");expect(s,"}");expect(s,"}");
+    if stop { expect(s,"else");expect(s,"{");expect(s,"false");expect(s,"}"); }
+    else { expect(s,"false"); }
+    return [reason,[[labels,true]],false];
+}
+fn tx_binary_choice(s,name,input,output) {
+    let arms=[];let seen={};let fallback=null;
+    while true {
+        expect(s,"if");let group=[];
+        while true {
+            expect(s,name);let key=true;
+            if input!="bool" { expect(s,"==");key=tx_lit(s,input); }
+            let id=dump(key);require(!has(seen,id),"overlapping-keys");put(seen,id,true);
+            push(group,key);if !eat(s,"||") { break; }
+        }
+        expect(s,"{");let ret=eat(s,"return");let left=tx_lit(s,output);expect(s,"}");
+        push(arms,[group,left]);
+        if ret { eat(s,";");if peek(s)=="if" { continue; }fallback=tx_lit(s,output);break; }
+        expect(s,"else");if peek(s)=="if" { continue; }
+        expect(s,"{");fallback=tx_lit(s,output);expect(s,"}");break;
+    }
+    if size(arms)==1 { return ["choice",arms,fallback]; }
+    return ["chain",arms,fallback];
+}
+fn tx_parse(row,raw,src,hash1) {
+    let args=row["inputs"];require(size(args)>0,"no-input");
+    for arg in args { require(arg[1]!="[u8]","byte-slice"); }
+    require(size(args)==1,"multiple-parameters");
+    let name=args[0][0];let tag=args[0][1];let result=row["result"];
+    require(tag=="str" || tag=="bool" || tx_integer(tag),"other-type");
+    require(result=="str" || result=="bool" || tx_integer(result),"other-result");
+    require(size(row["direct"])==0,"dependencies");
+    let s=tokenize("body",raw);expect(s,"{");let model=null;
+    if peek(s)=="match" { model=tx_arm(s,name,tag,result); }
+    else if peek(s)=="if" { model=tx_binary_choice(s,name,tag,result); }
+    else if tag=="str" && result=="bool" && peek(s)=="for" { model=tx_for(s,name,src,hash1); }
+    else if tag=="str" && result=="bool" && peek(s)==name { model=tx_logic(s,name); }
+    else { fail("not-a-literal-decision"); }
+    expect(s,"}");require(peek(s)=="","trailing-text");return model;
+}

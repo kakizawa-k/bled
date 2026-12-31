@@ -1,0 +1,41 @@
+// Rebuild the native compiler in memory from the declared distribution.
+// This inspects files as data. The supplied binary is never loaded or run.
+fn dn_sources(root,items,folder) {
+    let listed=[];
+    for path in keys(items) {
+        if front(path,folder+"/") && back(path,".bled") && size(split(path,"/"))==size(split(folder,"/"))+1 {
+            push(listed,path);
+        }
+    }
+    let actual=[];
+    for name in directory_entries(root+"/"+folder) {
+        if back(lower(name),".bled") { push(actual,folder+"/"+name); }
+    }
+    require(ordered_copy(listed)==ordered_copy(actual),"doctor: source list differs in "+folder);
+    return size(listed);
+}
+fn dn_native(location,target) {
+    require(has(["win64","linux64"],target),"doctor --native win64|linux64 [--root KIT]");
+    let root=scan_local(location);let sysv=target=="linux64";
+    let app=zip_system_program(sysv);let supplied=sv_path(root+"/"+app,16777216);
+    let data=zip_members(root,zip_system_source(sysv));zip_system_trust(data);
+    let tools=dn_sources(root,data,"src");let platform=dn_sources(root,data,"src/system");
+    let words1=dn_sources(root,data,"values/src");
+    require(platform==3 && words1==9 && tools>0,"doctor: incomplete compiler");
+    let mapping=resource_paths();let in_kit=0;let inherited=0;let bled=resource_manifest(data)[1]=="bled";
+    for key in ordered_copy(keys(mapping)) {
+        let file=mapping[key];
+        if has(data,file) { in_kit=in_kit+1; }
+        else {
+            require(front(key,"adapter_") || front(key,"host_"),"doctor: missing compiler resource "+file);
+            if !bled { inherited=inherited+1; }
+        }
+    }
+    let sources=size(data);
+    let result=zip_system_build(sysv,data);
+    require(supplied==result[app],"doctor: native compiler differs from the supplied sources");
+    return {"target":target,"program":app,"bytes":size(supplied),"source_count":tools,
+        "system_sources":platform,"value_sources":words1,"kit_files":sources+1,"kit_assets":in_kit,
+        "inherited_templates":inherited,"bled_only":bled,"compiler_bytes_equal":true,"recompiled":true,
+        "executed_candidate":false,"written":false,"verified_publisher":false,"approved":false};
+}

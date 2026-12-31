@@ -1,0 +1,388 @@
+// Additional lexical evidence for possible receivers of Blood dot calls.
+// Resolution is intentionally limited to the first tier described in
+// compiler/check/call/dot.blood:1-14 at the revision in NOTICE. This tool
+// never invokes a compiler or evaluates a body. Strings stay opaque.
+// The separate inventory keeps prior unresolved counts and all ambiguity.
+fn du_pair(t,i) {
+    let end=get({"(":")","[":"]","{":"}","<":">"},t[i],"");
+    if end=="" { return -1; }
+    let n=0;let j=i;
+    while j<size(t) && j-i<=8192 {
+        let x=t[j];if x==t[i] { n=n+1; }
+        if x==end { n=n-1;if !n { return j; } }
+        j=j+1;
+    }
+    return -1;
+}
+fn du_tokens(maps,raw,lo,hi) {
+    require(lo>=0 && lo<hi && hi<=size(raw),"invalid receiver span");
+    let b=bs_tokens(maps,raw,lo,hi,true);
+    while b["end"]<hi && size(b["t"])<131072 {
+        let from=b["end"];
+        // Only resume at a verified token boundary.
+        if size(b["t"])%4096!=0 || from<=lo || !b["t"] { break; }
+        let c=bs_tokens(maps,raw,from,hi,true);if c["end"]<=from { break; }
+        for k in ["t","nl","p"] { for x in c[k] { push(b[k],x); } }
+        put(b,"end",c["end"]);
+    }
+    return b;
+}
+// Keep field boundaries independent of the argument reader. Fields may
+// carry visibility and attributes on a separate line. A default can
+// contain a nested generic call, with commas inside its type arguments.
+fn du_field_start(b,i,end,variant) {
+    let t=b["t"];if i>=end { return false; }
+    if t[i]=="@" || t[i]=="pub" || t[i]=="priv" { return true; }
+    if !bs_is_name(t[i]) { return false; }
+    if !variant { return i+1<end && t[i+1]==":"; }
+    return true;
+}
+fn du_members(b,start,end,variant,fields) {
+    let t=b["t"];let i=start+1;let seen={};let vis="local";
+    while i<end {
+        let x=t[i];
+        if x=="," || x==";" { i=i+1;continue; }
+        // MapModule in compiler/drive/read/map.blood has a field named pub.
+        if (x=="priv" || x=="pub") && i+1<end && t[i+1]!=":" {
+            vis=x;i=i+1;continue;
+        }
+        if x=="@" {
+            i=du_path(t,i+1);
+            if i<end && t[i]=="(" { let z=du_pair(t,i);if z<0 { return false; }i=z+1; }
+            continue;
+        }
+        if !bs_is_name(x) || has(seen,x) { return false; }
+        put(seen,x,true);i=i+1;
+        if variant {
+            let shape="empty";
+            if i<end && (t[i]=="(" || t[i]=="{") {
+                shape=if t[i]=="{" { "record" } else { "tuple" };
+                let close=du_pair(t,i);if close<0 || close>=end { return false; }
+                // A sole named field is accepted positionally, too. See
+                // compiler/check/call/closure/adapt.blood:442-444.
+                if shape=="record" {
+                    let payload=[];
+                    if du_members(b,i,close,false,payload) && size(payload)==1 { shape="single"; }
+                }
+                i=close+1;
+            }
+            push(fields,[x,shape]);
+        } else {
+            if i>=end || t[i]!=":" { return false; }
+            i=i+1;let from=i;
+            while i<end {
+                let w=t[i];
+                if w=="=" || w=="," || w==";" || (i>from && b["nl"][i] && du_field_start(b,i,end,false)) { break; }
+                if has(["<","{","[","("],w) {
+                    let close=du_pair(t,i);if close<0 || close>=end { return false; }i=close+1;
+                } else { i=i+1; }
+            }
+            if i<=from || i-from>256 { return false; }
+            let data=bs_text(t,from,i);if size(data)>768 { return false; }
+            push(fields,[x,data,vis]);
+        }
+        vis="local";
+        if i<end && t[i]=="=" {
+            i=i+1;
+            while i<end {
+                let w=t[i];
+                if w=="," || w==";" || (b["nl"][i] && du_field_start(b,i,end,variant)) { break; }
+                if has(["{","[","("],w) {
+                    let close=du_pair(t,i);if close<0 || close>=end { return false; }i=close+1;
+                } else if w=="<" && i>0 && bs_is_name(t[i-1]) {
+                    let close=du_pair(t,i);if close>i && close<end { i=close+1; }else { i=i+1; }
+                } else { i=i+1; }
+            }
+        }
+    }
+    return true;
+}
+fn du_struct(maps,raw,row,variant) {
+    let b=du_tokens(maps,raw,row[1],row[2]);let t=b["t"];let start=0;
+    while start<size(t) && t[start]!="{" && t[start]!=";" { start=start+1; }
+    let fields=[];let generic="";let ok=false;
+    if start<size(t) && t[start]=="{" {
+        let end=du_pair(t,start);let head=0;
+        while head<start && t[head]!="<" { head=head+1; }
+        if head<start { generic=bs_text(t,head,start); }
+        if end>=0 { ok=du_members(b,start,end,variant,fields); }
+    }
+    if !ok { fields=[];generic=""; }
+    return [if variant { "enum" } else { "record" },row[0],generic,fields,ok];
+}
+fn du_arity(t,start) {
+    if get(t,start,"")=="<" {
+        let close=du_pair(t,start);
+        if close<0 { return -1; }start=close+1;
+    }
+    if get(t,start,"")!="(" { return -1; }
+    let i=start+1;let count=0;let value=false;
+    while i<size(t) && i-start<=4096 {
+        let token=t[i];
+        if token==")" { return count+flag1(value); }
+        if token=="," {
+            if !value { return -1; }
+            value=false;count=count+1;
+        } else {
+            if token=="|" || token=="<" || token=="=>" || token=="..." { return -1; }
+            if token=="(" || token=="[" || token=="{" {
+                let j=du_pair(t,i);
+                if j<0 { return -1; }i=j;
+            }
+            value=true;
+        }
+        i=i+1;
+    }
+    return -1;
+}
+fn du_path(t,i) {
+    if i>=size(t) || !bs_is_name(t[i]) { return i; }
+    let j=i+1;
+    while j+1<size(t) && j-i<64 && t[j]=="." && bs_is_name(t[j+1]) { j=j+2; }
+    return j;
+}
+fn du_boundary(b,i) {
+    let t=b["t"];if i>=size(t) { return false; }
+    return t[i]==";" || t[i]=="}" || (b["nl"][i] && bs_is_name(t[i]));
+}
+fn du_local(b,raw,i,known) {
+    let t=b["t"];let p=b["p"];let j=i+1;let unknown=["?",null];
+    if get(t,j,"")=="mut" { j=j+1; }
+    if j>=size(t) || !bs_is_name(t[j]) { return null; }
+    // In let Option.Some(x) = expr, the owner is a pattern head.
+    // Creating a variable called Option would shadow later constructors.
+    if t[i]=="let" && !has(["=",":"],get(t,j+1,"")) { return null; }
+    if t[i]=="for" && !has(["in",":"],get(t,j+1,"")) { return null; }
+    let identifier=t[j];let value=unknown;let loop_end=-1;
+    if t[i]=="for" {
+        if get(t,j+1,"")=="in" {
+            let k=du_path(t,j+2);
+            if k>j+2 && get(t,k,"")=="{" {
+                let close=du_pair(t,k);
+                if close>k { value=["item",bs_text(t,j+2,k)];loop_end=p[close]; }
+            }
+        }
+    } else if get(t,j+1,"")==":" {
+        let k=j+2;
+        while k<size(t) && k-j<=160 && !has(["=",";","{","}"],t[k]) { k=k+1; }
+        if k>j+2 && get(t,k,"")=="=" {
+            let typename=bs_text(t,j+2,k);
+            if size(typename)<=512 { value=["type",typename]; }
+        }
+    } else if get(t,j+1,"")=="=" && j+2<size(t) {
+        let pos=j+2;
+        if t[pos]=="<literal>" && raw[p[pos]]=="\"" && du_boundary(b,pos+1) { value=["literal","str"]; }
+        else if has(["true","false"],t[pos]) && du_boundary(b,pos+1) { value=["literal","bool"]; }
+        else if digit(byte(t[pos],0)) && du_boundary(b,pos+1) {
+            for word in ["u8","u16","u32","u64","i8","i16","i32","i64"] {
+                if back(t[pos],word) { value=["literal",word]; }
+            }
+        } else if bs_is_name(t[pos]) {
+            let k=du_path(t,pos);let name=bs_text(t,pos,k);
+            if get(t,k,"")=="<" { let u=du_pair(t,k);if u>k { k=u+1; } }
+            if get(t,k,"")=="(" {
+                let next=du_pair(t,k);
+                if next>k && get(t,next+1,"")=="?" { next=next+1; }
+                if next>k && du_boundary(b,next+1) {
+                    if has(known,name) { value=["call",known[name]]; } else { value=["factory",name]; }
+                }
+            } else if get(t,k,"")=="{" {
+                let next=du_pair(t,k);
+                if next>k && du_boundary(b,next+1) { value=["record",name]; }
+            } else if du_boundary(b,k) { value=["alias",name]; }
+        }
+    }
+    return [identifier,p[j],value[0],value[1],loop_end];
+}
+fn du_function(maps,raw,row) {
+    let expected=row[3];let roots={};
+    for name in keys(expected) {
+        put(roots,split(name,".")[0],true);
+    }
+    if !roots { return ["fn",row[0],[],[],[],false,0]; }
+    let lo=row[1];let hi=row[2];let b=du_tokens(maps,raw,lo,hi);let t=b["t"];let p=b["p"];
+    require(raw[lo]=="{" && raw[hi-1]=="}","receiver body boundary");
+    let scopes=[[-1,lo,hi]];let current=0;let events=[];let hits=[];let i=0;let guarded=0;
+    while i<size(t) {
+        let x=t[i];let start=p[i];
+        if x=="{" {
+            push(scopes,[current,start,hi]);current=size(scopes)-1;
+        } else if x=="}" {
+            require(current>0,"unmatched close in receiver span");
+            put(scopes[current],2,start+1);current=scopes[current][0];
+        } else if x=="let" || x=="for" {
+            let local=du_local(b,raw,i,row[4]);
+            if local==null { guarded=guarded+1; }
+            else {
+                let bound=local[4];put(local,4,current);
+                if bound>=0 { push(local,bound); }
+                push(events,local);
+            }
+        } else if x=="=>" || x=="is" || x=="|" { guarded=guarded+1; }
+        if has(roots,x) && get(t,i-1,"")!="@" && start>lo && byte(raw,start-1)!=46 && !digit(byte(x,0)) {
+            let j=du_path(t,i);
+            if j>=i+1 {
+                let last=p[j-1]+size(t[j-1]);
+                if last-start<=192 {
+                    let name=slice(raw,start,last);
+                    if has(expected,name) && bi_call(maps,raw,last) {
+                        push(hits,[name,start,du_arity(t,j),current]);
+                    }
+                }
+            }
+        }
+        i=i+1;
+    }
+    let limited=b["end"]<hi;
+    require(limited || current==0,"unclosed scope in receiver span");
+    return ["fn",row[0],hits,events,scopes,limited,guarded];
+}
+fn du_main(args) {
+    require(size(args)==4 && args[1]=="--receivers" && args[2]=="--out","bled-index TABLE.json --receivers --out NEW.jsonl");
+    let parts=loadjson(args[0]);let maps=bi_maps();let out=buffer(0);let count=0;
+    require(kind(parts)=="list" && size(parts)<=256,"receiver file count");
+    for part in parts {
+        let file=part[0];require(back(file,".blood"),"expected .blood path");
+        let raw=read(file);utf8(raw);
+        if size(part)>4 {
+            let markers=[];let at=find(raw,"namespace",0);
+            if at>=0 && find(raw,"namespace",at+9)>=0 {
+                put(maps,"namespaces",markers);
+                bi_entry(maps,file,false);del(maps,"namespaces");
+            } else if at>=0 && part[4]!="" { push(markers,[at,part[4]]); }
+            append(out,dump(["scope",file,markers])+"\n");
+        }
+        for contract in get(part,5,[]) {
+            count=count+1;require(count<=16384,"interface limit");
+            append(out,dump(du_interface(maps,raw,contract))+"\n");
+        }
+        for fields in get(part,3,[]) {
+            count=count+1;require(count<=16384,"receiver enum limit");
+            append(out,dump(du_struct(maps,raw,fields,true))+"\n");
+        }
+        for fields in part[2] {
+            count=count+1;require(count<=16384,"receiver record limit");
+            append(out,dump(du_struct(maps,raw,fields,false))+"\n");
+        }
+        for item in part[1] {
+            count=count+1;require(count<=16384,"receiver function limit");
+            append(out,dump(du_function(maps,raw,item))+"\n");
+        }
+        require(size(out)<=33554432,"receiver result limit");
+    }
+    write(args[3],out);return 0;
+}
+// Only nominal declarations visible to this file and primitive heads.
+// The ID space is disjoint from function indices. Do not guess a receiver
+// for a trait parameter, alias, return placeholder or a partially read type.
+fn du_head(registry,unit,raw,owner) {
+    let word=raw;
+    if size(word)==0 || size(word)>2048 { return ""; }
+    while front(word,"view ") { word=slice(word,5,size(word)); }
+    if owner && front(word,"std.") {
+        let local=slice(word,4,size(word));
+        if local=="text" { return "str"; }
+        if has(["bool","u8","i8","u16","i16","u32","i32","u64","i64","f32","f64","buf","slice","array","bytes"],local) {
+            return local;
+        }
+    }
+    if !owner && front(word,"[") && back(word,"]") {
+        if has(word,";") { return "array"; }
+        if word=="[u8]" { return "bytes"; }
+        return "slice";
+    }
+    if !owner && has(["bool","str","u8","i8","u16","i16","u32","i32","u64","i64","f32","f64"],word) { return word; }
+    let bracket=find(word,"<",0);
+    if bracket>0 && back(word,">") { word=slice(word,0,bracket); }
+    if word=="buf" { return "buf"; }
+    if owner && has(["str","bool","u8","u16","u32","u64","i8","i16","i32","i64","f32","f64"],word) { return word; }
+    if !has(registry[0],word) || size(word)==1 || word=="Self" { return ""; }
+    let match1=[word,0,0,0];br_resolve(registry,unit,match1);
+    if match1[4]>=0 { return "#"+text(match1[4]); }
+    return "";
+}
+fn du_heads(args) {
+    require(size(args)==4 && args[1]=="--receiver-types" && args[2]=="--out","bled-index TABLE.json --receiver-types --out NEW.jsonl");
+    let spec=loadjson(args[0]);let registry=du_registry(spec["declarations"]);
+    let out=buffer(0);let n=0;
+    for block in spec["files"] {
+        let path=block[0];let unit=registry[1][path];let result=[];
+        for pair in block[1] {
+            n=n+1;require(n<=500000,"receiver type limit");
+            push(result,du_head(registry,unit,pair[0],pair[1]));
+        }
+        append(out,dump([path,result])+"\n");
+    }
+    write(args[3],out);return 0;
+}
+
+// Bind unqualified declarations to their actual lexical namespace. A dotted
+// declaration whose first component is lowercase stays absolute unless its
+// owner is a name declared in this same file and namespace. See
+// compiler/syntax/surface.blood at the pinned revision. Retain ties as -2.
+fn du_bind(ns,written,local) {
+    let path=split(written,".");
+    if ns=="" { return written; }
+    let c=byte(written,0);
+    if size(path)==1 || (c>=65 && c<=90) || (size(path)==2 && has(local,path[0])) {
+        return ns+"."+written;
+    }
+    return written;
+}
+fn du_registry(decls) {
+    let names={};let units={};let same={};let shared={};let prelude={};let n=0;
+    require(kind(decls)=="list" && size(decls)<=16384,"receiver scope limit");
+    for item in decls {
+        let path=item[0];let pkg=item[1];let ns=item[2];let scope=pkg+"/"+ns+"/";
+        require(!has(units,path),"duplicate receiver scope");
+        let own={};put(units,path,[own,scope]);let local={};
+        for row in item[3] { put(local,row[1],true); }
+        for row in item[3] {
+            n=n+1;require(n<=65536,"receiver registry too large");
+            let id=row[0];let word=row[1];let vis=row[2];let alias=get(row,3,"");
+            require(id>=0 && size(word)>0 && has(["local","pub","priv"],vis),"receiver declaration");
+            let full=du_bind(ns,word,local);let short=word;
+            if ns!="" && front(full,ns+".") { short=slice(full,size(ns)+1,size(full)); }
+            for key in [word,short,full] {
+                put(names,key,true);br_add(own,key,id);
+                if vis!="priv" || !has(key,".") { br_add(same,scope+key,id); }
+            }
+            if vis!="priv" && has(full,".") { br_add(shared,full,id); }
+            if alias!="" {
+                require(vis=="pub" && front(full,"std.") && back(full,"."+alias) && !has(alias,"."),"prelude type name");
+                put(names,alias,true);br_add(prelude,alias,id);
+            }
+        }
+    }
+    return [names,units,same,shared,prelude];
+}
+
+// Only directly named members of the first trait or service body.
+// The operation name identifies an interface, never a selected implementation.
+fn du_interface(maps,raw,row) {
+    let b=du_tokens(maps,raw,row[1],row[2]);let t=b["t"];let p=b["p"];let start=0;
+    while start<size(t) {
+        let x=t[start];if x==";" { break; }
+        if x=="{" {
+            if !has(["needs","fails","from"],get(t,start-1,"")) { break; }
+            let end=du_pair(t,start);if end<0 { break; }start=end;
+        }
+        start=start+1;
+    }
+    let answers=[];let ok=false;
+    if start<size(t) && t[start]=="{" {
+        let end=du_pair(t,start);let i=start+1;
+        ok=end>start;
+        while i<end {
+            if t[i]=="{" || t[i]=="(" || t[i]=="[" {
+                let close=du_pair(t,i);if close<=i || close>=end { ok=false;break; }i=close;
+            } else if t[i]=="fn" && i+1<end && bs_is_name(t[i+1]) {
+                let j=du_path(t,i+1);
+                push(answers,[p[i+1],bs_text(t,i+1,j)]);i=j-1;
+            }
+            i=i+1;
+        }
+    }
+    if !ok { answers=[]; }
+    return ["interface",row[0],row[3],answers,ok];
+}

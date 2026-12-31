@@ -1,0 +1,83 @@
+// ELF64 layout checks adapted from Blood pkg/binfmt/elf64.blood:181-240.
+// Copyright (c) 2026 Anomaly. MIT. See licenses/Blood-MIT.txt.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef. The fixed Linux image
+// layout also adapts Bled runtime/elf.py at 08be9c297ddbb8506c470a961e3717ee51219378.
+// The two writers only consume arithmetic code produced by xa_machine.
+fn xe_ident() { return unhex("7f454c46020101")+zeros(9); }
+fn xe_header(kind1,entry,phoff,shoff,programs,sections,strings) {
+    let pe=if programs==0 { 0 } else { 56 };
+    let se=if sections==0 { 0 } else { 64 };
+    return xe_ident()+fits(kind1,2)+fits(62,2)+fits(1,4)+pack(entry,8)+pack(phoff,8)+pack(shoff,8)+
+        zeros(4)+fits(64,2)+fits(pe,2)+fits(programs,2)+fits(se,2)+fits(sections,2)+fits(strings,2);
+}
+fn xe_validate(file,kind1) {
+    require(size(file)>=64 && sliceat(file,0,16)==xe_ident() && unpack(file,16,2)==kind1 &&
+        unpack(file,18,2)==62 && unpack(file,20,4)==1 && unpack(file,48,4)==0 &&
+        unpack(file,52,2)==64,"ELF64: expected little-endian x86-64");
+    let ph=unpack(file,32,8);let sh=unpack(file,40,8);
+    let pc=unpack(file,56,2);let sc=unpack(file,60,2);
+    if kind1==1 {
+        require(unpack(file,24,8)==0 && pc==0 && ph==0 && unpack(file,54,2)==0 &&
+            sh>=64 && sh%8==0 && unpack(file,58,2)==64 && sc==6 && unpack(file,62,2)==4 &&
+            sh==size(file)-sc*64,"ELF64: section table");
+    } else {
+        require(kind1==2 && unpack(file,24,8)==4198400 && ph==64 && pc==3 && unpack(file,54,2)==56 &&
+            ph+pc*56<=size(file) && sh==0 && sliceat(file,58,6)==zeros(6),"ELF64: program table");
+    }
+}
+fn xe_section(name,kind1,flags,offset,n,link,info,alignment,entry) {
+    return xp_pair(name,kind1)+pack(flags,8)+zeros(8)+pack(offset,8)+pack(n,8)+xp_pair(link,info)+
+        pack(alignment,8)+pack(entry,8);
+}
+fn xe_sections(length,sym,strings,sz,labels,lsz) {
+    return zeros(64)+xe_section(1,1,6,64,length,0,0,16,0)+xe_section(7,2,0,sym,48,3,1,8,24)+
+        xe_section(15,3,0,strings,sz,0,0,1,0)+xe_section(23,3,0,labels,lsz,0,0,1,0)+
+        xe_section(33,1,0,labels+lsz,0,0,0,1,0);
+}
+fn xe_names() { return "\0.text\0.symtab\0.strtab\0.shstrtab\0.note.GNU-stack\0"; }
+fn xe_symbol(n) { return zeros(24)+fits(1,4)+pack(18,1)+zeros(1)+fits(1,2)+zeros(8)+pack(n,8); }
+fn xe_object_check(file,symbol) {
+    xe_validate(file,1);
+    let sh=unpack(file,40,8);let n=unpack(file,sh+96,8);
+    require(n>0 && n<=4194304 && 64+n<=sh,"ELF64: text size");
+    let sym=xp_align(64+n,8);let strings=sym+48;let table="\0"+symbol+"\0";let names=xe_names();
+    let labels=strings+size(table);let end=labels+size(names);
+    require(sh==xp_align(end,8) && sliceat(file,64+n,sym-64-n)==zeros(sym-64-n) &&
+        sliceat(file,sym,48)==xe_symbol(n) && sliceat(file,strings,size(table))==table &&
+        sliceat(file,labels,size(names))==names && slice(file,end,sh)==zeros(sh-end),"ELF64: local and global symbols");
+    require(slice(file,sh,size(file))==xe_sections(n,sym,strings,size(table),labels,size(names)),"ELF64: sections");
+    return n;
+}
+fn xe_object(body,symbol) {
+    let n=size(body);let text1=xp_pad(body,8);let sym=64+size(text1);let strings=sym+48;
+    let table="\0"+symbol+"\0";let names=xe_names();let labels=strings+size(table);
+    let content=text1+xe_symbol(n)+xp_pad(table+names,8);let sh=64+size(content);
+    let file=xe_header(1,0,0,sh,0,6,4)+content+xe_sections(n,sym,strings,size(table),labels,size(names));
+    require(xe_object_check(file,symbol)==n,"ELF64: object size");return file;
+}
+fn xe_segment(kind1,flags,pos,vaddr,used,reserved,alignment) {
+    return xp_pair(kind1,flags)+pack(pos,8)+pack(vaddr,8)+pack(vaddr,8)+pack(used,8)+
+        pack(reserved,8)+pack(alignment,8);
+}
+fn xe_program(console,words1) {
+    let body=console["text"];let base1=4194304;let page=4096;
+    let used=page+size(body);let at=xp_align(used,page);
+    let space=words1*4+256;let data={"frame":at,"output":at+words1*4};
+    let code=buffer(size(body));copybytes(code,0,body,0,size(body));
+    for ref in console["outside"] {
+        let pos=ref[0];let target=data[ref[1]];
+        require(pos+4<=console["offset"] && target>=at && target<at+space,"ELF64: reference to frame");
+        copybytes(code,pos,fits(target-page-pos-4,4),0,4);
+    }
+    let header=xe_header(2,base1+page,64,0,3,0,0);
+    // The frame is zero initialized. The two loadable regions are disjoint.
+    header=header+xe_segment(1,5,0,base1,used,used,page)+xe_segment(1,6,at,base1+at,16,space,page)+
+        xe_segment(1685382481,6,0,0,0,0,16);
+    require(size(header)==232 && space>=16,"ELF64: segment lengths");
+    let raw=xp_pad(header,page)+xp_pad(bytes(code),page)+zeros(16);
+    xe_validate(raw,2);
+    require(size(raw)==at+16 && unpack(raw,68,4)==5 && unpack(raw,124,4)==6 && unpack(raw,180,4)==6,
+        "ELF64: code, frame and stack flags");
+    return {"image":raw,"imports":[],"text":size(body),"code_at":page+console["offset"],
+        "memory":xp_align(at+space,page),"scratch":space,"target":"linux64","container":"ELF64","file":"program"};
+}

@@ -1,0 +1,70 @@
+// Wrap complete lines only at argument or element boundaries. A literal,
+// the inside of a comment and an individual word stay intact. Width is
+// measured in Unicode scalars rather than physical terminal cells.
+fn wr_count(line) {
+    let i=0;let n=size(line);let width=0;
+    if src8_bom(line,0) { i=3; }
+    while i<n {
+        let step=if byte(line,i)<128 { 1 } else { src8_width(line,i,n) };
+        require(step>0,"wrap: invalid character width");
+        i=i+step;width=width+1;
+    }
+    return width;
+}
+fn wr_note(stat,line,eol,out) {
+    if size(line)>stat["column_limit"] && wr_count(line)>stat["column_limit"] {
+        put(stat,"remaining_long_lines",stat["remaining_long_lines"]+1);
+    }
+    require(size(out)+size(line)+size(eol)<=8388608,"wrap: result exceeds 8 MiB");
+    append(out,line);append(out,eol);
+}
+fn wr_comment(line,i,view) {
+    if view { return line[i]=="#"; }
+    return matchat(line,i,"//");
+}
+fn wr_line(line,eol,view,stat,out) {
+    let n=size(line);let width=stat["column_limit"];
+    if n<=width || wr_count(line)<=width { wr_note(stat,line,eol,out);return null; }
+    let start=if src8_bom(line,0) { 3 } else { 0 };let i=start;
+    while i<n && (line[i]==" " || line[i]=="\t") { i=i+1; }
+    if i-start>128 { wr_note(stat,line,eol,out);return null; }
+    let continuation=slice(line,start,i)+"    ";
+    let q="";let depth=0;let offset=0;let prefix="";
+    while i<n {
+        let c=line[i];let at=i;i=i+1;
+        if q!="" {
+            if c=="\\" && i<n { i=i+1; }
+            else if c==q { q=""; }
+            continue;
+        }
+        if c=="\"" || (view && c=="'") { q=c;continue; }
+        if wr_comment(line,at,view) { break; }
+        if has("([{",c) { depth=depth+1;continue; }
+        if has(")]}",c) && depth>0 { depth=depth-1;continue; }
+        if c!="," || (view && depth==0) { continue; }
+        let next=i;
+        while next<n && (line[next]==" " || line[next]=="\t") { next=next+1; }
+        if next==n || wr_comment(line,next,view) { break; }
+        let sep=if eol=="" { stat["last_break"] } else { eol };
+        wr_note(stat,prefix+slice(line,offset,i),sep,out);
+        prefix=continuation;offset=next;i=next;
+        put(stat,"added_breaks",stat["added_breaks"]+1);
+    }
+    wr_note(stat,prefix+slice(line,offset,n),eol,out);
+}
+fn wr_layout(raw,width,view) {
+    require(size(raw)<=8388608 && isutf8(raw),"wrap: expected UTF-8 text up to 8 MiB");
+    require(width>=32 && width<=320,"wrap: expected 32 to 320 columns");
+    let stat={"column_limit":width,"added_breaks":0,"remaining_long_lines":0,"last_break":"\n"};
+    let out=buffer(0);let i=0;let n=size(raw);let start=0;
+    while i<n {
+        let c=byte(raw,i);i=i+1;
+        if c!=10 && c!=13 { continue; }
+        let end=i-1;
+        if c==13 && i<n && byte(raw,i)==10 { i=i+1; }
+        let eol=slice(raw,end,i);put(stat,"last_break",eol);
+        wr_line(slice(raw,start,end),eol,view,stat,out);start=i;
+    }
+    if start<n { wr_line(slice(raw,start,n),"",view,stat,out); }
+    del(stat,"last_break");put(stat,"raw",bytes(out));return stat;
+}

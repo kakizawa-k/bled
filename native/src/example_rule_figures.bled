@@ -1,0 +1,68 @@
+// Derive faults from the supplied public notes figures. No project writes.
+fn ob_element(figures,figure,typ,id) {
+    for e in figures[figure]["elements"] {
+        if e["type"]==typ && (id==null || e["id"]==id) { return e; }
+    }
+    fail("rules: expected public figure element "+figure+"."+typ);
+}
+fn ob_figure_fault(fig,code) {
+    let block=ob_element(fig,"org","block","app");
+    let fields=block["fields"];let owner=fields["owner"];
+    if code=="E01" { put(fig["org"],"form","wrong"); }
+    else if code=="E02" { put(block,"type","ghost"); }
+    else if code=="E03" { put(block,"id",""); }
+    else if code=="E04" { push(fig["org"]["elements"],clone(block)); }
+    else if code=="E05" { put(block,"fields",pv_except(fields,["owner"])); }
+    else if code=="E06" { put(fields,"unused",clone(owner)); }
+    else if code=="E07" { put(fields,"owner",{}); }
+    else if code=="E08" { put(owner,"src","unrecognized"); }
+    else if code=="E09" { put(fields,"owner",{"src":"declared","v":owner["v"]}); }
+    else if code=="E10" { put(owner,"src","empty"); }
+    else if code=="E11" { put(owner,"v",7); }
+    else if code=="E12" || code=="E14" {
+        let link=ob_element(fig,"org","op",null)["fields"]["block"];
+        put(link,"v",if code=="E12" { "missing" } else { "app" });
+    } else if code=="E13" || code=="E24" {
+        let element=ob_element(fig,"org","block","notes");
+        let value=if code=="E13" { "notes" } else { null };
+        let parent=if value==null { {"src":"empty","v":null,"why":"nodata"} }
+            else { {"src":"declared","v":value,"rule":"sample"} };
+        put(element["fields"],"parent",parent);
+        put(index_by(fig["world"]["blocks"],"name")["notes"],"parent",value);
+    } else if code=="E15" || code=="E21" {
+        let el=if code=="E15" { ob_element(fig,"correlation","table","notes") }
+            else { ob_element(fig,"dependency","limits","limits") };
+        put(el["keys"],"name","absent");put(el,"id","absent");
+    } else if code=="E16" { put(block,"sql","forbidden"); }
+    else if code=="E17" {
+        let task=ob_element(fig,"dependency","task",null);
+        put(task["fields"]["calls"],"v",[task["id"],task["id"]]);
+    } else if code=="E18" {
+        let keep=[];
+        for row in fig["dependency"]["elements"] { if row["type"]!="limits" { push(keep,row); } }
+        put(fig["dependency"],"elements",keep);
+    } else if code=="E19" {
+        let el=ob_element(fig,"relation","link",null);
+        put(el["keys"],"from","absent");put(el,"id",element_id("link",el["keys"]));
+    } else if code=="E20" { put(owner,"src","stamped"); }
+    else if code=="E22" { put(block,"id","renamed"); }
+    else if code=="E23" { put(block["keys"],"name",""); }
+    else { fail("rules: missing figure fault"); }
+}
+fn ob_figures(ctx,notes) {
+    let contracts=column(notes["entries"],"contract");let initial=notes["figures"];
+    let before=dump(initial);
+    require(fg_check(contracts,initial["world"],pv_except(initial,["world"])),"rules: notes figures");
+    for code in keys(ctx["index"]) {
+        if !front(code,"E") { continue; }
+        let sample=clone(initial);
+        ob_figure_fault(sample,code);
+        let raw=dump(sample);
+        require(raw!=before,"rules: inactive figure change "+code);
+        let result=attempt fg_check(contracts,sample["world"],pv_except(sample,["world"]));
+        require(raw==dump(sample),"rules: figure validator mutated input");
+        ob_capture(ctx,code,"figures",sample);
+        ob_case(ctx,code,"figures",raw,result);
+    }
+    require(dump(initial)==before,"rules: figure originals changed");
+}

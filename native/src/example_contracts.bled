@@ -1,0 +1,130 @@
+// Public Bled regression cases at 08be9c29. These are observations on
+// independent copies of examples. They cannot sign, connect, or persist.
+// Sources: tests/test_contract_figure_consistency.py and
+// tests/test_role_consistency.py. The original files remain unmodified.
+fn exr_prepare(notes,tickets) {
+    let sources={};
+    for p in [notes,tickets] {
+        for item in p["entries"] {
+            let id=item["id"];require(!has(sources,id),"examples: duplicate operation");
+            put(sources,id,oe_record(item));
+        }
+    }
+    return {"records":sources,"spec":op_inputs(),"library":notes["library"],"cases":[]};
+}
+fn exr_decide(ctx,u) {
+    let spec=ctx["spec"];let c=u["contract"];let f=u["flow"];
+    let numbers=unit_validate(c,f,spec["common"],spec["cs"],spec["fs"],c["id"]);
+    require(numbers==u["numbers"],"S40 expression number mismatch");
+    let row=unit_emit(c,f,numbers,ctx["library"],spec["common"]);
+    return fingerprint(row["raw"]);
+}
+fn exr_result(ctx,label,r,expected) {
+    let got="ok";
+    if !r["ok"] { got=split(split(r["error"],"\n")[0]," ")[0]; }
+    push(ctx["cases"],{"name":label,"expected":expected,"actual":got,"match":expected==got});
+}
+fn exr_unit(ctx,label,u,rule) {
+    let id=u["contract"]["id"];
+    let changed=u!=ctx["records"][id];
+    require(changed== !front(label,"original-"),"examples: unexercised change "+label);
+    let r=attempt exr_decide(ctx,u);
+    exr_result(ctx,label,r,rule);
+}
+fn exr_contracts(ctx) {
+    let original=ctx["records"];let list1=original["op_0000000a01"];
+    let status1=original["op_0000000c06"];let assign1=original["op_0000000c05"];
+    let create1=original["op_0000000a02"];
+    exr_unit(ctx,"original-list",list1,"ok");
+    let row=clone(list1);
+    push(row["flow"]["main"]["steps"][2]["v"][1],[["c","who"],["ga",["l","user"],"email"]]);
+    exr_unit(ctx,"closed-output",row,"F51");
+    for pair in [["name","itemsx"],["type","int"]] {
+        row=clone(list1);put(row["contract"]["outputs"]["ok"]["fields"][0],pair[0],pair[1]);
+        exr_unit(ctx,"output-"+pair[0],row,"F51");
+    }
+    row=clone(list1);
+    for b in row["contract"]["branches"] { if b["by"]=="ok" { put(b,"out",null); } }
+    exr_unit(ctx,"success-without-output",row,"F51");
+    row=clone(list1);put(row["contract"]["exprs"][0]["cols"],0,"idx");
+    exr_unit(ctx,"column-name",row,"S38");
+    row=clone(status1);
+    let e=index_by(row["contract"]["exprs"],"key")["get_status"];
+    let sql=split(e["sql"][0],"select status from");
+    require(size(sql)==2,"examples: status query changed");
+    put(e["cols"],0,"state");put(e["sql"],0,join(sql,"select status as state from"));
+    exr_unit(ctx,"read-unknown-column",row,"F52");
+    row=clone(status1);
+    put(index_by(row["contract"]["exprs"],"key")["get_status"]["col_types"],0,"int");
+    exr_unit(ctx,"column-type",row,"F23");
+    row=clone(assign1);
+    let flow=dump(row["flow"]);let word1="\"rowcount\"";let pos=find(flow,word1,0);
+    require(pos>=0,"examples: no rowcount");
+    put(row,"flow",json(slice(flow,0,pos)+"\"rowcountx\""+slice(flow,pos+size(word1),size(flow)),"write result"));
+    exr_unit(ctx,"only-rowcount",row,"F53");
+    for key in ["ok","input_path","gate_g2","gate_g1"] {
+        row=clone(status1);
+        put(index_by(row["contract"]["branches"],"key")[key],"built",false);
+        exr_unit(ctx,"built-"+key,row,"F30");
+    }
+    for trial in [["gate_g2","audit",null,"S39","role-no-audit"],["gate_g2","audit","c.unauth","S39","role-wrong-audit"],
+        ["gate_g1","audit",null,"S39","login-no-audit"],["gate_g1","may",[],"F34","login-may"]] {
+        row=clone(status1);
+        put(index_by(row["contract"]["branches"],"key")[trial[0]],trial[1],trial[2]);
+        exr_unit(ctx,trial[4],row,trial[3]);
+    }
+    row=clone(create1);let x=row["contract"]["exprs"][1];put(x,"slot",x["slot"]+1);
+    exr_unit(ctx,"slot-without-numbers",row,"S40");
+    row=clone(create1);put(row["contract"],"expr_base",null);
+    exr_unit(ctx,"no-expression-base",row,"S40");
+}
+fn exr_change_rights(c,gate1,writes1,sql1) {
+    let wider=["admin","agent","requester"];
+    if gate1 {
+        for g in c["gates"] { if g["kind"]=="role" { put(g,"roles",wider); } }
+    }
+    let count=0;
+    for e in c["exprs"] {
+        if e["rw"]=="w" && writes1!=null { put(e,"roles",if writes1 { wider } else { ["admin"] }); }
+        if sql1 {
+            let i=0;
+            while i<size(e["sql"]) {
+                let parts=split(e["sql"][i],"array['agent', 'admin']");
+                if size(parts)>1 { put(e["sql"],i,join(parts,"array['admin', 'agent', 'requester']"));count=count+1; }
+                i=i+1;
+            }
+        }
+    }
+    require(!sql1 || count>0,"examples: expected a role list in SQL");
+}
+fn exr_ungated(p) {
+    let env=fx3_context(p);let src=clone(env["source"]);
+    require(fx3_figures(env,src),"examples: baseline whole figures");
+    for id in sorted(keys(src["units"])) {
+        let c=src["units"][id]["contract"];let guarded=false;
+        for gate in c["gates"] { if gate["kind"]=="role" { guarded=true; } }
+        if !guarded {
+            for e in c["exprs"] {
+                if e["rw"]=="w" {
+                    require(size(e["roles"])>1,"examples: expected multiple roles");
+                    put(e,"roles",slice(e["roles"],0,1));
+                    return attempt fx3_figures(env,src);
+                }
+            }
+        }
+    }
+    fail("examples: no write without role gate");
+}
+fn exr_rights(ctx,notes,tickets) {
+    let record=ctx["records"]["op_0000000c05"];
+    exr_unit(ctx,"original-assign",record,"ok");
+    for t in [["consistent-change",true,true,true,"ok"],["gate-only",true,null,true,"S36"],
+        ["write-fewer",false,false,false,"S36"],["write-more",false,true,false,"S36"],
+        ["statement-unchanged",true,true,false,"S37"]] {
+        let row=clone(record);
+        exr_change_rights(row["contract"],t[1],t[2],t[3]);
+        exr_unit(ctx,t[0],row,t[4]);
+    }
+    exr_result(ctx,"notes-all-roles",exr_ungated(notes),"D2_roles");
+    exr_result(ctx,"tickets-all-roles",exr_ungated(tickets),"D2_roles");
+}

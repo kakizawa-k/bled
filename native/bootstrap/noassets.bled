@@ -1,0 +1,2 @@
+// The small first generation and the two optional scanners have no embedded data.
+fn packaged_text(name) { fail("first-stage compiler requires --data-dir"); }

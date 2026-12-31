@@ -1,0 +1,116 @@
+// Deterministic source controls. Visits and annotation classification follow
+// bled/conform/mutate_src.py in the public Bled tree. Only copies are edited.
+fn cx_add(out,side,op,path,arg) {
+    require(size(out)<65536,"change plan exceeds 65536 entries");
+    push(out,[side,op,path,arg]);
+}
+fn cx_leaf(out,side,path,v) {
+    let t=kind(v);
+    if t=="map" || t=="list" { return; }
+    if t=="bool" { cx_add(out,side,"flip",path,null); }
+    else if t=="int" || t=="float" {
+        cx_add(out,side,"num+1",path,null);cx_add(out,side,"num-1",path,null);
+    } else if t=="str" {
+        cx_add(out,side,"str+",path,null);
+        if size(v)>0 { cx_add(out,side,"str-",path,null); }
+    }
+    if v!=null { cx_add(out,side,"null",path,null); }
+}
+fn cx_walk(out,side,path,v,expressions) {
+    require(size(path)<=96,"change plan nesting limit");
+    if kind(v)=="map" {
+        for k in keys(v) {
+            let p=path+[k];
+            cx_add(out,side,"delkey",p,null);cx_add(out,side,"renkey",p,null);
+            cx_leaf(out,side,p,v[k]);cx_walk(out,side,p,v[k],expressions);
+        }
+        if side=="flow" && get(v,"op",null)=="if" {
+            cx_add(out,side,"swap_then_else",path,null);cx_add(out,side,"invert_cond",path,null);
+        }
+    } else if kind(v)=="list" {
+        let i=0;
+        for el in v {
+            let p=path+[i];
+            cx_add(out,side,"delitem",p,null);cx_add(out,side,"dupitem",p,null);
+            if i+1<size(v) { cx_add(out,side,"swapitem",p,null); }
+            cx_leaf(out,side,p,el);cx_walk(out,side,p,el,expressions);
+            i=i+1;
+        }
+        if side=="flow" && size(v)>=3 && has(["rows","write","audit","outbox","enqueue"],v[0]) &&
+           kind(v[1])=="str" && kind(v[2])=="list" {
+            for k in expressions { if k!=v[1] { cx_add(out,side,"other_expr",path,k); } }
+            if size(v[2])>=2 { cx_add(out,side,"reverse_args",path,null); }
+        }
+    }
+}
+fn cx_controls(item) {
+    let c=item["contract"];let exprs=column(c["exprs"],"key");let jobs=get(c,"enqueues",[]);let eg=get(c,"egress",[]);
+    if eg { exprs=exprs+column(eg,"key"); }
+    if jobs { exprs=exprs+column(jobs,"job"); }
+    let out=[];
+    for part in ["contract","flow"] { cx_walk(out,part,[],item[part],exprs); }
+    return out;
+}
+fn cx_note(op) {
+    let path=op[2];let i=0;
+    for k in path {
+        i=i+1;
+        if has(["note","why"],k) && (i<size(path) || op[1]!="renkey") { return true; }
+    }
+    return false;
+}
+fn cx_swap(a,i,j) { let old=a[i];put(a,i,a[j]);put(a,j,old); }
+fn cx_edit_special(x,op,key) {
+    if op=="swap_then_else" {
+        if get(x,"then",null)==get(x,"else",null) { return false; }
+        let first=get(x,"then",null);put(x,"then",get(x,"else",null));put(x,"else",first);
+    } else if op=="invert_cond" {
+        let c=x["cond"];
+        if kind(c)=="list" && size(c)>=2 && c[0]=="not" { put(x,"cond",c[1]); }
+        else if kind(c)=="list" && size(c)>=2 && c[0]=="cmp" && has(["==","!="],c[1]) {
+            let alt=slice(c,0,size(c));put(alt,1,if c[1]=="==" { "!=" } else { "==" });put(x,"cond",alt);
+        } else { put(x,"cond",["not",c]); }
+    } else if op=="other_expr" { put(x,1,key); }
+    else {
+        require(op=="reverse_args","unknown structural control");
+        let inv=reverse(x[2]);if x[2]==inv { return false; }put(x,2,inv);
+    }
+    return true;
+}
+fn cx_alter(v,op) {
+    if op=="flip" { return !v; }
+    if op=="num+1" { return v+1; }
+    if op=="num-1" { return v-1; }
+    if op=="str+" { return v+"x"; }
+    if op=="str-" { return slice(v,0,utf8_floor(v,size(v)-1)); }
+    require(op=="null","unknown leaf control");return null;
+}
+fn cx_edit_local(par,k,op) {
+    let v=par[k];
+    if op=="delkey" { del(par,k); }
+    else if op=="renkey" { del(par,k);put(par,k+"_x",v); }
+    else if op=="delitem" {
+        let j=k;
+        while j+1<size(par) { put(par,j,par[j+1]);j=j+1; }pop(par);
+    } else if op=="dupitem" {
+        let j=size(par);push(par,null);
+        while j>k { put(par,j,par[j-1]);j=j-1; }put(par,k,clone(v));
+    } else if op=="swapitem" {
+        if v==par[k+1] { return false; }
+        cx_swap(par,k,k+1);
+    } else { put(par,k,cx_alter(v,op)); }
+    return true;
+}
+fn cx_shallow(v) { if kind(v)=="list" { return slice(v,0,size(v)); }return merge({},v); }
+fn cx_apply(doc,control) {
+    let op=control[1];let path=control[2];let root=cx_shallow(doc);let current=root;
+    let special=has(["swap_then_else","invert_cond","other_expr","reverse_args"],op);
+    let end=size(path)-flag(!special);let i=0;
+    while i<end {
+        let child=cx_shallow(current[path[i]]);put(current,path[i],child);current=child;i=i+1;
+    }
+    if special {
+        if !cx_edit_special(current,op,control[3]) { return null; }
+    } else if !cx_edit_local(current,path[-1],op) { return null; }
+    return root;
+}

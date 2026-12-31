@@ -1,0 +1,102 @@
+// Fisher-Yates pass adapted from Blood std/rand.blood. See ms_shuffle below.
+// Deterministic stratified assignment of public case identifiers. This tool
+// never takes case contents or opens an existing group. Not for secrets.
+// Reproduce the integer-seed and high-bit draw sequence of the older Bled
+// sampling tool using MT19937. Only one non-negative seed word is accepted.
+fn ms_random(seed) {
+    let state=[19650218];let i=1;
+    while i<624 {
+        let x=state[i-1];push(state,(1812433253*(x^(x>>30))+i)&4294967295);i=i+1;
+    }
+    i=1;
+    let repeat=0;
+    while repeat<1247 {
+        let last=state[i-1];let p=last^(last>>30);let v=state[i];
+        if repeat<624 { v=(v^(p*1664525))+seed; }
+        else { v=(v^(p*1566083941))-i; }
+        put(state,i,v&4294967295);
+        i=i+1;
+        if i==624 { put(state,0,state[623]);i=1; }
+        repeat=repeat+1;
+    }
+    put(state,0,2147483648);return {"state":state,"cursor":624};
+}
+fn ms_word(rng) {
+    let a=rng["state"];let cursor=rng["cursor"];
+    if cursor==624 {
+        let j=0;
+        while j<624 {
+            let z=(a[j]&2147483648)|(a[(j+1)%624]&2147483647);
+            let next=a[(j+397)%624]^(z>>1);if (z&1)!=0 { next=next^2567483615; }
+            put(a,j,next);j=j+1;
+        }
+        cursor=0;
+    }
+    put(rng,"cursor",cursor+1);let x=a[cursor];
+    x=x^(x>>11);x=x^((x<<7)&2636928640);x=x^((x<<15)&4022730752);
+    return x^(x>>18);
+}
+fn ms_index(rng,n) {
+    let bits=0;let k=n;
+    while k>0 { k=k>>1;bits=bits+1; }
+    let x=n;
+    while x>=n { x=ms_word(rng)>>(32-bits); }
+    return x;
+}
+// Loop and swap order adapted from Blood std/rand.blood 179-188,
+// revision f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+fn ms_shuffle(rng,xs) {
+    let i=size(xs);
+    while i>1 {
+        let j=ms_index(rng,i);i=i-1;
+        if i!=j { let old=xs[i];put(xs,i,xs[j]);put(xs,j,old); }
+    }
+}
+fn ms_label(s) {
+    require(kind(s)=="str" && size(s)>0 && size(s)<=256 && !has(s,"\0"),"measure split: expected a short string ID");
+    return s;
+}
+fn ms_assign(input,seed) {
+    require(kind(input)=="map" && subset(keys(input),["items","strata"]) && kind(get(input,"items",null))=="list",
+        "measure split: expected items and optional strata");
+    let ids=input["items"];let classes=get(input,"strata",{});let unique_ids={};
+    require(kind(classes)=="map" && size(ids)>0 && size(ids)<=50000,"measure split: expect 1..50000 ID entries");
+    for id in ids { put(unique_ids,ms_label(id),true); }
+    require(size(classes)==0 || (size(classes)==size(unique_ids) && subset(keys(classes),unique_ids)),
+        "measure split: provide a stratum for every distinct ID");
+    let groups={};
+    for name in sorted(keys(unique_ids)) {
+        let label="";if size(classes)>0 { label=ms_label(classes[name]); }
+        if !has(groups,label) { put(groups,label,[]); }
+        push(groups[label],name);
+    }
+    let rng=ms_random(seed);let counts={};let bucket={"seen":[],"blind":[],"sealed":[]};
+    for label in sorted(keys(groups)) {
+        let xs=groups[label];ms_shuffle(rng,xs);
+        // round(n / 5), with no possible tie for integer n
+        let part=(size(xs)+2)/5;let pos=0;
+        for key in ["blind","sealed","seen"] {
+            let end=pos+part;if key=="seen" { end=size(xs); }
+            while pos<end { push(bucket[key],xs[pos]);pos=pos+1; }
+        }
+    }
+    let total=0;
+    for target in keys(bucket) {
+        let values=bucket[target];put(counts,target,size(values));
+        put(bucket,target,sorted(values));total=total+size(values);
+    }
+    require(total==size(unique_ids),"measure split: missing IDs");
+    return {"seed":seed,"fractions":[decimal("0.6"),decimal("0.2"),decimal("0.2")],"n":counts,"groups":bucket,"sealed_used":null};
+}
+fn ms_command(args) {
+    require(size(args)>=3,"measure split IDS.json --seed N --out NEW.json");
+    let opts=cli_options(slice(args,3,size(args)),{"--seed":"one","--out":"one"});
+    let seed=me_number(opts);let dest=opts["--out"];
+    require(back(dest,".json") && !exists(dest),"measure split: new .json required");
+    let name=scan_local(args[2]);
+    require(pathpart(name,"kind")=="file" && pathpart(name,"length")<=4194304,"measure split: ID file limit 4 MiB");
+    let input=loadjson(name);let result=ms_assign(input,seed);
+    let raw=dump(result)+"\n";require(size(raw)<=8388608,"measure split: record limit 8 MiB");
+    write(dest,raw);print(dump({"n":result["n"],"seed":seed,"input":size(input["items"]),"opened":false}));return 0;
+}

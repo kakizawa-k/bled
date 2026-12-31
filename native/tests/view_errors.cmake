@@ -1,0 +1,12 @@
+# No user text is run in these tests. Exercise the transcript checker too.
+want(0 "${BC}" dev view-errors win64 --out check01 --root "${here}/../..")
+if(NOT EXISTS "${work}/check01/inputs/flow.txt" OR NOT EXISTS "${work}/check01/logs")
+  message(FATAL_ERROR "Missing diagnostic fixtures")
+endif()
+want(2 "${BC}" dev view-errors win64 --out check01 --root "${here}/../..")
+require_error("new directory")
+want(2 "${VM}" "${IMAGE}" dev view-errors win64 --verify check01 --root "${here}/../..")
+want(2 "${BC}" dev view-errors win64 --verify check01 --root "${here}/../..")
+if(EXISTS "${work}/check01/inputs/missing.json")
+  message(FATAL_ERROR "Missing input unexpectedly created")
+endif()

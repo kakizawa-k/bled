@@ -1,0 +1,126 @@
+// NFA fragments adapted from Blood pkg/grammar/dfa/nfa.blood, 37-162.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// In Bled a state holds a match or assertion and up to two outgoing edges.
+// A fragment has a start and an empty end that can be joined to a successor.
+fn rn_node(states,kind1,data,x,y) {
+    require(size(states)<1024,"pattern: state limit");
+    push(states,[kind1,data,x,y]);return size(states)-1;
+}
+fn rn_end(states) { return rn_node(states,0,null,-1,-1); }
+fn rn_empty(states) { let end=rn_end(states);return [end,end]; }
+fn rn_join(states,left,right) {
+    if left==null { return right; }
+    put(states[left[1]],2,right[0]);return [left[0],right[1]];
+}
+fn rn_alt(states,left,right) {
+    if left==null { return right; }
+    let end=rn_end(states);let begin=rn_node(states,0,null,left[0],right[0]);
+    put(states[left[1]],2,end);put(states[right[1]],2,end);return [begin,end];
+}
+fn rn_repeat(states,part,allow_empty,loop) {
+    let end=rn_end(states);let begin=part[0];
+    if allow_empty { begin=rn_node(states,0,null,part[0],end); }
+    put(states[part[1]],2,end);
+    if loop { put(states[part[1]],3,part[0]); }
+    return [begin,end];
+}
+fn rn_emit(states,x) {
+    let k=x[0];let out=null;
+    if k=="alt" || k=="seq" {
+        for child in x[1] {
+            let part=rn_emit(states,child);
+            if k=="alt" { out=rn_alt(states,out,part); }
+            else { out=rn_join(states,out,part); }
+        }
+    } else if k=="repeat" {
+        let lo=x[2];let hi=x[3];let i=0;
+        if hi<0 {
+            while i+1<lo { out=rn_join(states,out,rn_emit(states,x[1]));i=i+1; }
+            out=rn_join(states,out,rn_repeat(states,rn_emit(states,x[1]),lo==0,true));
+        } else {
+            while i<hi {
+                let part=rn_emit(states,x[1]);
+                if i>=lo { part=rn_repeat(states,part,true,false); }
+                out=rn_join(states,out,part);i=i+1;
+            }
+        }
+    } else {
+        let end=rn_end(states);let kind1=if k=="at" { 2 } else { 1 };
+        out=[rn_node(states,kind1,x,end,-1),end];
+    }
+    if out==null { return rn_empty(states); }return out;
+}
+fn rn_word(ch) { return size(ch)==1 && gr_ident(byte(ch,0)); }
+fn rn_single(x,ch,fold) {
+    if x[0]=="type" {
+        let t=x[1];let yes=false;
+        if t=="d" || t=="D" { yes=size(ch)==1 && digit(byte(ch,0)); }
+        if t=="s" || t=="S" { let b=byte(ch,0);yes=b==32 || (b>=9 && b<=13); }
+        if t=="w" || t=="W" { yes=rn_word(ch); }
+        if has("DSW",t) { return !yes; }return yes;
+    }
+    let end=if x[0]=="range" { x[2] } else { x[1] };
+    if ch>=x[1] && ch<=end { return true; }
+    if !fold || size(ch)!=1 || !az(byte(ch,0)) || ch=="_" { return false; }
+    let other=chr(byte(ch,0)^32);return other>=x[1] && other<=end;
+}
+fn rn_match(x,ch,fold) {
+    if x[0]=="dot" { return ch!="\n"; }
+    if x[0]=="class" {
+        for term in x[1] { if rn_single(term,ch,fold) { return !x[2]; } }
+        return x[2];
+    }
+    return rn_single(x,ch,fold);
+}
+fn rn_test(rx,line,cost) {
+    let states=rx["states"];let cursor=0;let active=[];let prev="";let stamp=0;
+    let seen=buffer(size(states));let left=cost["left"];
+    while true {
+        let eof=cursor>=size(line);let ch="";
+        if !eof { ch=sliceat(line,cursor,rx_width(byte(line,cursor)));cursor=cursor+size(ch); }
+        let next=[];push(active,rx["start"]);stamp=stamp+1;
+        if stamp>255 { stamp=1;seen=buffer(size(states)); }
+        while size(active) {
+            let id=pop(active);
+            if seen[id]==stamp { continue; }
+            put(seen,id,stamp);left=left-1;
+            require(left>=0,"pattern: work limit");
+            if id==rx["accept"] { put(cost,"left",left);return true; }
+            let node=states[id];let k=node[0];
+            if k==1 {
+                if !eof && rn_match(node[1],ch,rx["fold"]) { push(next,node[2]); }
+            } else {
+                if k==2 {
+                    let what=node[1][1];
+                    if what=="^" && prev!="" { continue; }
+                    if what=="$" && !eof { continue; }
+                    if what=="boundary" && rn_word(prev)==rn_word(ch) { continue; }
+                    if what=="inside" && rn_word(prev)!=rn_word(ch) { continue; }
+                }
+                if node[2]>=0 { push(active,node[2]); }
+                if node[3]>=0 { push(active,node[3]); }
+            }
+        }
+        if eof { break; }
+        active=next;prev=ch;
+    }
+    put(cost,"left",left);return false;
+}
+fn pattern_command(args) {
+    require(size(args)==3 && args[1]=="check","pattern check CASES.json");
+    let cases=loadjson(args[2]);let results=[];let cost={"left":6000000};let count=0;
+    require(kind(cases)=="list" && size(cases)>=1 && size(cases)<=512,"pattern case count");
+    for c in cases {
+        require(kind(c)=="map" && subset(keys(c),["pattern","inputs","want"]),"invalid pattern case");
+        let rx=rx_compile(c["pattern"]);let values=[];let lines=c["inputs"];
+        require(kind(lines)=="list" && size(lines)>=1 && count+size(lines)<=50000,"pattern input count");
+        for line in lines {
+            require(kind(line)=="str" && size(line)<=65536 && !has(line,"\n") && !has(line,"\r"),"pattern expects one line");
+            push(values,rn_test(rx,line,cost));count=count+1;
+        }
+        if has(c,"want") { require(ir_first(c["want"],values,"$")==null,"pattern result mismatch at group "+text(size(results)+1)); }
+        push(results,values);
+    }
+    print(dump({"groups":size(cases),"inputs":count,"matches":results,"visits":6000000-cost["left"]}));return 0;
+}

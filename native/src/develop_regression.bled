@@ -1,0 +1,132 @@
+// Ten deterministic public reports. These are records, never instructions.
+// Do not infer a signature, a database run or legacy coverage from them.
+fn dgr_names() { return words("advice edits figures forms paths plan roundtrip short store wasm"); }
+fn dgr_plan(r) {
+    let ids=rpr_keys();let n=0;let marks=0;let i=0;
+    require(r["operations"]==23 && size(r["items"])==23 && r["executed"]==false,"regression: plan inventory");
+    for row in r["items"] {
+        require(row["key"]==ids[i] && row["controls"]>0 && row["annotation_controls"]>=0 &&
+            row["annotation_controls"]<=row["controls"] && size(unhex(row["binary_sha256"]))==32 &&
+            size(unhex(row["plan_sha256"]))==32,"regression: changed plan");
+        n=n+row["controls"];marks=marks+row["annotation_controls"];i=i+1;
+    }
+    require(n==35459 && n==r["controls"] && marks==r["annotation_controls"],"regression: plan count");
+    return 23;
+}
+fn dgr_roundtrip(r) {
+    let ids=rpr_keys();let i=0;let steps=0;
+    require(r["passed"]==true && r["operations"]==20 && size(r["records"])==20 && r["python_executed"]==false,
+        "regression: incomplete roundtrip");
+    for row in r["records"] {
+        require(size(row)==3 && row[0]==split(ids[i],"/")[1] && row[1]>0 && size(unhex(row[2]))==32,
+            "regression: roundtrip records");
+        i=i+1;steps=steps+row[1];
+    }
+    require(steps==187 && r["steps"]==steps,"regression: roundtrip steps");return i;
+}
+fn dgr_forms(r) {
+    require(r["forms"]==64 && size(r["results"])==64 && r["differences"]==[] && r["live"]==false,
+        "regression: incomplete forms");
+    let emitted=0;
+    for pair in vf_cases() {
+        let row=r["results"][pair[0]];
+        require(row["name"]==pair[0] && row["read"]==true && row["emit"]==pair[4] && row["prepare"]==pair[4]
+            && row["run"]==pair[4],"regression: changed form "+pair[0]);
+        if row["emit"] { emitted=emitted+1; }
+    }
+    require(emitted==55 && r["counts"]=={"read":64,"emit":55,"prepare":55,"run":55},"regression: form counts");
+    return 64;
+}
+fn dgr_edits(r) {
+    let ids=rpr_keys();let i=0;let unique=0;
+    require(r["operations"]==20 && size(r["trials"])==20 && r["cases"]==2400 && r["same"]==1440 &&
+        r["refused"]==960 && r["violations"]==0 && r["quick"]==false,"regression: edit inventory");
+    for row in r["trials"] {
+        require(row["key"]==ids[i] && row["cases"]==120 && row["same"]==72 && row["refused"]==48 &&
+            size(row["counts"])==10 && size(row["results"])==120,"regression: incomplete edit cases");
+        for k in words("comments conflict delete empty fullwidth insert lookalike reflow swap tag") {
+            require(row["counts"][k]==12,"regression: edit family");
+        }
+        let j=1;let groups={};let why={};let hashes={};
+        for rec in row["results"] {
+            require(size(rec)==5 && rec[0]==j && size(unhex(rec[4]))==32,"regression: bad edit record");
+            cx_count(groups,rec[1]);cx_count(why,rec[3]);put(hashes,rec[4],true);j=j+1;
+        }
+        require(groups==row["counts"] && why=={"same":72,"refused":48} && size(hashes)==row["unique_texts"],
+            "regression: edit results");
+        i=i+1;unique=unique+row["unique_texts"];
+    }
+    require(unique==r["unique_texts_by_operation"],"regression: edit totals");return 2400;
+}
+fn dgr_store(r) {
+    let counts={"directory":2,"drop":11,"extra":4,"first":11,"last":11,"long":11,"short":11};
+    require(r["quick"]==false && r["operations"]==20 && r["refused"]==122 && r["unexpected"]==0 &&
+        r["signed"]==false && size(r["groups"])==2,"regression: store totals");
+    let total=0;
+    for key in ["notes","tickets"] {
+        let group=r["groups"][key];
+        require(group["refused"]==61 && group["counts"]==counts && size(group["trials"])==61,
+            "regression: store group");
+        let families={};for trial in group["trials"] { cx_count(families,trial[0]); }
+        require(families==counts,"regression: store trials");total=total+group["bytes_written"];
+    }
+    require(total>0 && total<=125829120 && total==r["bytes_written"],"regression: store bytes");return 122;
+}
+fn dgr_item(key,r,raw) {
+    if key=="wasm" {
+        require(r["format"]=="Bled-i32-edges-1" && r["cases"]==29104 &&
+            fingerprint(raw)=="01d1818d790d74dabfe5e63be72201a149b16a19c518e756fa7514968d2c4fe1",
+            "regression: integer checks");return 29104;
+    }
+    let formats={"forms":"view-forms","edits":"view-edits","plan":"repro-plan","advice":"conform-advice",
+        "figures":"figure-trials","store":"store-trials","roundtrip":"view-tests","paths":"path-examples","short":"path-examples"};
+    require(r["format"]=="bled."+formats[key]+"/1" && r["approved"]==false && get(r,"python_required",false)==false &&
+        get(r,"independently_verified",false)==false,"regression: report identity "+key);
+    if key=="forms" { return dgr_forms(r); }
+    if key=="edits" { return dgr_edits(r); }
+    if key=="plan" { return dgr_plan(r); }
+    if key=="roundtrip" { return dgr_roundtrip(r); }
+    if key=="store" { return dgr_store(r); }
+    if key=="figures" {
+        require(r["operations"]==6 && r["tried"]==79 && size(r["results"])==79 && r["passed"]==true &&
+            r["signed"]==false && r["allowed"]==5 && r["accepted"]<=5 && r["accepted"]>=0 &&
+            size(r["survivors"])==r["accepted"] && r["stored_survivors"]==[] && r["stored_accepted"]==0,
+            "regression: figures");return 79;
+    }
+    if key=="advice" {
+        require(r["passed"]==true && r["languages"]==2 && r["refused"]==3 &&
+            sorted(keys(r["cases"]))==["opposite","type"],"regression: advice");return 3;
+    }
+    let short1=key=="short";let x=r["case"];let score=x["full"];
+    require(r["matched"]==true && r["limits"]==5 && r["short"]==short1 && x["split"]["complete"]==true &&
+        score==x["split"]["score"] && score["paths"]==(if short1 { 1700 } else { 1394 }) &&
+        score["steps"]==(if short1 { 518820 } else { 402564 }),"regression: paths");
+    return score["paths"];
+}
+fn dgr_read(dir1) {
+    let names=[];let records={};let budget=8388608;
+    for key in dgr_names() { push(names,key+".json"); }
+    require(pathpart(dir1,"kind")=="directory" && files(dir1)==sorted(names),"regression: expected exactly ten reports");
+    for key in dgr_names() {
+        let raw=sv_path(dir1+"/"+key+".json",small(2097152,budget));budget=budget-size(raw);
+        let r=json(raw,"regression "+key);require(raw==dump(r)+"\n","regression: noncanonical "+key);
+        let count=dgr_item(key,r,raw);
+        put(records,key,{"format":r["format"],"count":count,"bytes":size(raw),"sha256":fingerprint(raw)});
+    }
+    return {"format":"bled.regression/1","reports":size(records),"records":records,"passed":true,
+        "repeated_by_reader":false,"legacy_all_equivalent":false,"python_required":false,
+        "database":false,"signed":false,"independently_verified":false,"approved":false};
+}
+fn dgr_command(args) {
+    require(size(args)>=3,"dev regression REPORTS [--against PRIOR] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--against":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"regression: choose one output");
+    let result=dgr_read(scan_local(args[2]));
+    if has(opts,"--against") {
+        let ref=scan_local(opts["--against"]);
+        let prior=dgr_read(ref+"/reports");let summary=sv_path(ref+"/summary.json",65536);
+        require(dump(prior)+"\n"==summary,"regression: prior summary differs");
+        require(result==prior,"regression: different report");
+    }
+    stable_report(result,opts);return 0;
+}

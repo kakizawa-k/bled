@@ -1,0 +1,135 @@
+// Offline audit of explicitly named project folders. A helper is data:
+// never load a module, start a command, print source or follow a link.
+fn hla_suffix(name) { return back(lower(name),".py") || back(lower(name),".pyw"); }
+fn hla_name(name) {
+    if !hla_suffix(name) { return false; }
+    let p=find(name,".",0);
+    return gr_good(slice(name,0,p)) && has([".py",".pyw"],lower(slice(name,p,size(name))));
+}
+fn hla_layout(plan) {
+    require(kind(plan)=="map" && sorted(keys(plan))==["folders","format","groups","records"] &&
+        plan["format"]=="bled.helper-plan/1","helpers: plan format");
+    let folders=plan["folders"];let groups=plan["groups"];let records=plan["records"];
+    require(kind(folders)=="list" && size(folders)>0 && size(folders)<=32 &&
+        kind(groups)=="map" && size(groups)>0 && size(groups)<=256 &&
+        kind(records)=="map" && size(records)>0 && size(records)<=4096,"helpers: plan limits");
+    let dirs={};let known=dk_names();let used={};
+    for folder in folders {
+        require(kind(folder)=="str" && (folder=="." || gr_good(folder)) &&
+            !has(dirs,lower(folder)),"helpers: folder name");
+        put(dirs,lower(folder),folder);
+    }
+    for name in keys(groups) {
+        let row=groups[name];
+        require(gr_good(name) && kind(row)=="list" && size(row)==4,"helpers: group");
+        for word in row { require(kind(word)=="str" && size(word)<=1024,"helpers: field"); }
+        require(has(words("build launch compare test research report"),row[0]) &&
+            has(words("related reference historical pending"),row[1]) &&
+            (row[2]=="" || has(known,row[2])) && (row[1]!="related" || row[2]!="") &&
+            (row[1]!="pending" || row[2]=="") && size(words(row[3]))>0,"helpers: classification");
+    }
+    let paths={};let sub={};
+    for key in sorted(keys(records)) {
+        let fields=split(key,"/");let folder=".";
+        if size(fields)==2 { folder=fields[0];require(folder!=".","helpers: noncanonical path"); }
+        require(size(fields)<=2 && size(fields)>0 && has(dirs,lower(folder)) && dirs[lower(folder)]==folder &&
+            hla_name(fields[-1]) && !has(paths,lower(key)),"helpers: invalid path");
+        put(paths,lower(key),true);put(sub,folder,true);
+        let row=records[key];
+        require(kind(row)=="list" && size(row)==2 && kind(row[0])=="str" &&
+            has(groups,row[0]) && acs_digest(row[1]),"helpers: invalid record");
+        put(used,row[0],true);
+    }
+    require(size(used)==size(groups) && size(sub)==size(dirs),"helpers: unused group or folder");
+    return true;
+}
+fn hla_read(root,folders) {
+    let files1={};let total=0;
+    for folder in folders {
+        let prefix=if folder=="." { "" } else { folder+"/" };
+        let base=if folder=="." { root } else { root+"/"+folder };
+        require(pathpart(base,"kind")=="directory","helpers: expected a real directory");
+        for name in files(base) {
+            if hla_suffix(name) {
+                require(hla_name(name) && size(files1)<4096,"helpers: filename or file count");
+                let raw=sv_path(base+"/"+name,1048576);total=total+size(raw);
+                require(total<=33554432,"helpers: input limit");
+                put(files1,prefix+name,[fingerprint(raw),size(raw)]);
+            }
+        }
+    }
+    return files1;
+}
+fn hla_report(plan,items) {
+    let records=plan["records"];let groups=plan["groups"];
+    require(sorted(keys(records))==sorted(keys(items)),"helpers: file list differs");
+    let columns=words("path sha256 bytes family role scope related_suite limitation");
+    let table=[columns];let rows=[];let totals={};let roles={};let suites={};let bytes1=0;
+    for path in sorted(keys(records)) {
+        let entry=records[path];let id=entry[0];let rule=groups[id];let file=items[path];
+        require(entry[1]==file[0],"helpers: changed source "+path);
+        let row=[path,file[0],file[1],id,rule[0],rule[1],rule[2],rule[3]];
+        let safe=[];for value in row { push(safe,mg_text(value)); }
+        push(table,safe);push(rows,row);bytes1=bytes1+file[1];
+        cx_count(roles,rule[0]);cx_count(totals,rule[1]);
+        if rule[2]!="" { cx_count(suites,rule[2]); }
+    }
+    let csv=unhex("efbbbf")+cv_encode(table,44,true);
+    let raw=dump({"format":"bled.helpers/1","fields":columns,"rows":rows})+"\n";
+    require(size(csv)<=8388608 && size(raw)<=8388608,"helpers: output limit");
+    let info={"format":"bled.helper-audit/1","files":size(rows),"bytes":bytes1,"groups":size(groups),
+        "plan_sha256":fingerprint(dump(plan)),"json_sha256":fingerprint(raw),"csv_sha256":fingerprint(csv),
+        "scope":totals,"roles":roles,"related_suites":suites,"executed_scripts":false,"executed_suites":false,
+        "equivalence_verified":false,"python_required":false,"approved":false,"independently_verified":false};
+    return [info,{"helpers.csv":csv,"helpers.json":raw,"summary.json":dump(info)+"\n"}];
+}
+fn hla_controls() {
+    let ref=fingerprint("ok");let paths={"sample.py":["case1",ref],"old/probe.pyw":["case1",ref]};
+    let group=["test","related","compiler","=example"];
+    let plan={"format":"bled.helper-plan/1","folders":[".","old"],"groups":{"case1":group},"records":paths};
+    let files1={"sample.py":[ref,2],"old/probe.pyw":[ref,2]};
+    hla_layout(plan);let original=hla_report(plan,files1);let refused=0;
+    require(original[0]["files"]==2 && original[0]["bytes"]==4 && original[0]["scope"]["related"]==2 &&
+        has(original[1]["helpers.csv"],"'=example") && !original[0]["executed_scripts"] &&
+        !original[0]["equivalence_verified"],"helpers: unexpected report");
+    for label in ["folder","repeat","absolute","traversal","alias","unused","state","suite","digest","type"] {
+        let alt=clone(plan);let list=alt["records"];let parts=alt["groups"]["case1"];
+        if label=="folder" { put(alt,"folders",[".",".."]); }
+        if label=="repeat" { put(alt,"folders",[".","old","OLD"]); }
+        if label=="absolute" { put(list,"/bad.py",list["sample.py"]); }
+        if label=="traversal" { put(list,"../bad.py",list["sample.py"]); }
+        if label=="alias" { put(list,"SAMPLE.PY",list["sample.py"]); }
+        if label=="unused" { put(alt["groups"],"other",parts); }
+        if label=="state" { put(parts,1,"complete"); }
+        if label=="suite" { put(parts,2,"missing_test"); }
+        if label=="digest" { put(list,"sample.py",["case1","0"]); }
+        if label=="type" { put(list,"extra.cmd",list["sample.py"]); }
+        let result=attempt hla_layout(alt);
+        require(!result["ok"] && front(result["error"],"helpers:"),"helpers: accepted "+label);
+        refused=refused+1;
+    }
+    for label in ["missing","extra","changed"] {
+        let copy=cx_shallow(files1);
+        if label=="missing" { del(copy,"sample.py"); }
+        if label=="extra" { put(copy,"new.py",[ref,2]); }
+        if label=="changed" { put(copy,"sample.py",[fingerprint("Ok"),2]); }
+        let check=attempt hla_report(plan,copy);
+        require(!check["ok"] && has(check["error"],if label=="changed" { "changed source" } else { "file list" }),
+            "helpers: input mismatch accepted");refused=refused+1;
+    }
+    require(refused==13 && original==hla_report(plan,files1),"helpers: changed input");
+    return {"files":2,"refused":refused,"executed_scripts":false};
+}
+fn hla_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"one","--plan":"one","--out":"maybe","--compare":"maybe"});
+    let root=scan_local(opts["--root"]);let input=sv_path(opts["--plan"],1048576);
+    let plan=json(input,"helper plan");hla_layout(plan);
+    let files1=hla_read(root,plan["folders"]);let result=hla_report(plan,files1);
+    if has(opts,"--out") || has(opts,"--compare") {
+        let dest=dk_dest(opts);
+        require(sv_path(opts["--plan"],1048576)==input && hla_read(root,plan["folders"])==files1,
+            "helpers: changed during audit");
+        dk_store(result[1],dest,has(opts,"--compare"));
+    }
+    print(dump(merge(result[0],{"compared":has(opts,"--compare")})));return 0;
+}

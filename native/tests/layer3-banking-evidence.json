@@ -1,0 +1,200 @@
+[
+  {
+    "language": "cobol",
+    "kind": "posting-round",
+    "source_runtime": "cobc (GnuCOBOL) 3.1.2.0",
+    "source_sha256": [
+      "cdad5490cca778957d43450fca0a4dd9020915a721be7adb95a5d6ec4ac9e398",
+      "7a99ab66dbca6050813df0cf1afe830abdd69d71b871cb9891a3d9893fced0c8"
+    ],
+    "unit_sha256": [
+      "ea8a634bef3067bd1ddcbd8c6f8ff32f0543fab96350f48a4ddeb57239a17392",
+      "4c77508555a18ab25fb423aa8f47c90d031b6ffc0c1e05a691e326c293072762"
+    ],
+    "inputs_sha256": "89b397a38b8f87f87cbee48b96849efe648e64e710f64fdc0ae5bb808aac2262",
+    "source_values": [
+      [
+        -500000,
+        -2,
+        -1,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        500000
+      ],
+      [
+        -1500000,
+        -5,
+        -2,
+        -2,
+        -1,
+        0,
+        1,
+        2,
+        2,
+        5,
+        1500000
+      ]
+    ],
+    "targets": {
+      "abap": {
+        "output": [
+          "8dc058c4bb3190d24e294e59eab3aedf8d7bc4021aaa3b5e7450488eb604ad10",
+          "dbe8e36decfb9bc7caef6badc4e7b8973197999529430add0cdb393223dcb08a"
+        ],
+        "runtime": "abaplint transpiler/runtime 2.14.41",
+        "values": [
+          [
+            -500000,
+            -2,
+            -1,
+            -1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            2,
+            500000
+          ],
+          [
+            -1500000,
+            -5,
+            -2,
+            -2,
+            -1,
+            0,
+            1,
+            2,
+            2,
+            5,
+            1500000
+          ]
+        ]
+      },
+      "sql": {
+        "output": [
+          "675958ffc64dcc3cffae2c161c17d718ed0110fb3d63ea467e85c97f31139cec",
+          "69ab026bf32d3d62848b71613670228dacc0ca641ad20be4e911d4147f175cc5"
+        ],
+        "runtime": "SQLite 3.45.1",
+        "values": [
+          [
+            -500000,
+            -2,
+            -1,
+            -1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            2,
+            500000
+          ],
+          [
+            -1500000,
+            -5,
+            -2,
+            -2,
+            -1,
+            0,
+            1,
+            2,
+            2,
+            5,
+            1500000
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "language": "abap",
+    "kind": "currency-total",
+    "source_runtime": "abaplint transpiler/runtime 2.14.41",
+    "source_sha256": [
+      "9fbfee9a6e8ea065c24b8ab09ae6bd00b071285e8e708c433ac9d6c26beb3b55",
+      "f0639da0d5a17e19962a14607b1938878a4f5f27cd4c2bc782af6b9297b43d6e"
+    ],
+    "unit_sha256": [
+      "b200e9a3baf69301d2faa7ede33abfb83adf3ef15ae17958333fbaf5bd65cf35",
+      "b355d05acf6851b6a363647bef1a718691d074f305b6c54f9579527d59fb28f8"
+    ],
+    "inputs_sha256": "b9e7ddaec80a45d8a928b20140fa453f9794532a6ea5e7c7ac3aff6d1c8b337f",
+    "source_values": [
+      [
+        0,
+        0,
+        95,
+        0,
+        3,
+        20000000
+      ],
+      [
+        0,
+        0,
+        90,
+        0,
+        -14,
+        -10000000
+      ]
+    ],
+    "targets": {
+      "cobol": {
+        "output": [
+          "3b7c9a10224d3ea6fdf83628d1827122d19124887e1ad7735174b8194f343d47",
+          "1f309201b5ea056ea9a9dbc469b10073274c0ccbb08614492ccbfc8cf8b7085d"
+        ],
+        "runtime": "cobc (GnuCOBOL) 3.1.2.0",
+        "values": [
+          [
+            0,
+            0,
+            95,
+            0,
+            3,
+            20000000
+          ],
+          [
+            0,
+            0,
+            90,
+            0,
+            -14,
+            -10000000
+          ]
+        ]
+      },
+      "sql": {
+        "output": [
+          "d1407c91b767c364c4e941271e67625422d5172abb283a75741a835203a47faf",
+          "b63460d9f860b25590c708622e3e8b72f797b80649411f241addc18ed968559c"
+        ],
+        "runtime": "SQLite 3.45.1",
+        "values": [
+          [
+            0,
+            0,
+            95,
+            0,
+            3,
+            20000000
+          ],
+          [
+            0,
+            0,
+            90,
+            0,
+            -14,
+            -10000000
+          ]
+        ]
+      }
+    }
+  }
+]

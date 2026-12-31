@@ -1,0 +1,77 @@
+// A verified BLEX adapter around a compiled u32 procedure. Only function,
+// arithmetic and local memory instructions can occur in its selected closure.
+// There is no request, database, trace, native code or persistent state.
+fn rv_image(lib,name,values) {
+    let id=at_index(lib["plan"]["selected"],name);
+    require(id>=0,"unlinked BLEX function "+name);
+    let sig=lib["names"][id];let n=sig[2];
+    require(kind(values)=="list" && size(values)==sig[1],"wrong BLEX input count for "+name);
+    let ins=[];
+    for x in values {
+        require(kind(x)=="int" && x>=0 && x<=4294967295,"BLEX input must be u32");
+        push(ins,[6,x]);
+    }
+    push(ins,[43,id]);
+    let i=n;
+    while i>0 { i=i-1;push(ins,[11,i]); }
+    let dest=131040;i=0;
+    while i<n {
+        push(ins,[6,dest]);push(ins,[10,i]);push(ins,[29,i*4]);i=i+1;
+    }
+    push(ins,[6,200]);push(ins,[6,dest]);push(ins,[6,n*4]);push(ins,[4,0]);
+    let rows=[[61439,lib["L"]/4],[61440+id,sig[1]*256+n]];
+    return image(1,131072,encode(ins,lib["ops"]),"",rows);
+}
+fn rv_adapter(lib,name,values) {
+    return verify_image(rv_image(lib,name,values),lib);
+}
+fn rv_test_one(lib,name,values,fuel) {
+    return rv_result(lib,name,rv_adapter(lib,name,values),fuel);
+}
+fn rv_result(lib,name,adapter,fuel) {
+    let result=vm_run(adapter,lib["parsed"],{},{},fuel,false);
+    let out=[];
+    if result["stop"]==0 {
+        let raw=if has(result,"body") { result["body"] } else { unhex(result["body_hex"]) };
+        let n=lib["names"][at_index(lib["plan"]["selected"],name)][2];
+        require(result["status"]==200 && size(raw)==4*n,"BLEX adapter length");
+        let i=0;while i<n { push(out,unpack(raw,4*i,4));i=i+1; }
+    }
+    return {"values":out,"stop":result["stop"],"fuel_used":result["fuel_used"]};
+}
+fn rv_run_command(args) {
+    require(size(args)>=4,"lib run FILE.blib FUNCTION [U32 ... | --cases INPUT.json] [--fuel N]");
+    return rv_run_inline(args,read(args[2]),null);
+}
+fn rv_run_inline(args,source,model) {
+    let name=args[3];let start=4;let values=[];
+    while start<size(args) && !front(args[start],"--") {
+        push(values,bl_int(args[start],4294967295,"argument "));start=start+1;
+    }
+    let opts=cli_options(slice(args,start,size(args)),{"--cases":"maybe","--fuel":"maybe"});
+    let fuel=number(get(opts,"--fuel","1000000"));
+    require(fuel>=0 && fuel<=30000000,"BLEX fuel limit");
+    let lib=bl_compile(source,[name]);
+    let code=lib["parsed"]["ins"];
+    for row in slice(code,4,size(code)) {
+        require(!has([4,5,30,31,32,33,36,37,38,39,43],row[0]),"BLEX function has external operations");
+    }
+    if has(opts,"--cases") {
+        require(!size(values),"use positional arguments or --cases");
+        let cases=loadjson(opts["--cases"]);
+        require(kind(cases)=="list" && size(cases)>0 && size(cases)<=4096,"expected 1..4096 library cases");
+        let used=0;let stopped=0;let outputs=[];
+        for c in cases {
+            require(kind(c)=="map" && has(c,"args") && subset(keys(c),["args","want","stop"]),"invalid BLEX case");
+            let row=wa_checked(model,c["args"],rv_test_one(lib,name,c["args"],small(fuel,30000000-used)));
+            used=used+row["fuel_used"];let at=" case "+text(size(outputs)+1);
+            if row["stop"]!=0 { stopped=stopped+1; }
+            require(row["stop"]==get(c,"stop",0),"unexpected BLEX stop"+at);
+            if has(c,"want") { require(ir_first(c["want"],row["values"],"$")==null,"unexpected BLEX values"+at); }
+            push(outputs,row["values"]);
+        }
+        print(dump({"function":name,"cases":size(cases),"instructions":used,"stopped":stopped,"results":outputs}));return 0;
+    }
+    let row=wa_checked(model,values,rv_test_one(lib,name,values,fuel));print(dump(row));
+    if row["stop"]!=0 { return 3; }return 0;
+}

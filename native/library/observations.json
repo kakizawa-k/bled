@@ -1,0 +1,318 @@
+{
+ "abap": [
+  "predicate",
+  "CHECK amount ?op ?n ."
+ ],
+ "ada": [
+  "predicate",
+  "function Free ( Amount : Integer ) return Boolean is begin return Amount ?op ?n ; end Free ;"
+ ],
+ "alloy": [
+  "bounded-predicate",
+  "pred free [ amount : Int ] { amount ?op ?n }"
+ ],
+ "apex": [
+  "predicate",
+  "public class Fee { public static Boolean free ( Integer amount ) { return amount ?op ?n ; } }"
+ ],
+ "arm": [
+  "add32",
+  "add w0 , w1 , # ?n"
+ ],
+ "awk": [
+  "awk",
+  "$ ?fieldno ?op ?n { print $ ?printno }"
+ ],
+ "bash": [
+  "echo-if",
+  "if [[ $ amount ?shellop ?n ]] ; then echo free ; fi"
+ ],
+ "c": [
+  "predicate",
+  "int free_fee ( int amount ) { return amount ?op ?n ; }"
+ ],
+ "clojure": [
+  "predicate",
+  "( defn free [ amount ] ( ?op amount ?n ) )"
+ ],
+ "cmake": [
+  "variable",
+  "set ( ?key ?n )"
+ ],
+ "cobol": [
+  "rounded",
+  "01 AMOUNT PIC 9 ( ?digits ) V 9 ( ?scale ) ."
+ ],
+ "cpp": [
+  "predicate",
+  "constexpr bool free_fee ( int amount ) { return amount ?op ?n ; }"
+ ],
+ "csharp": [
+  "predicate",
+  "class Fee { bool Free ( int amount ) { return amount ?op ?n ; } }"
+ ],
+ "css": [
+  "margin",
+  ". ?class { margin : ?n px ; }"
+ ],
+ "cuda": [
+  "block-store",
+  "__global__ void scale ( int * out ) { out [ threadIdx . x ] = ?n ; }"
+ ],
+ "cypher": [
+  "graph-nodes",
+  "MATCH ( o : Order ) WHERE o . amount ?op ?n RETURN o"
+ ],
+ "dart": [
+  "predicate",
+  "bool free ( int amount ) => amount ?op ?n ;"
+ ],
+ "dax": [
+  "fee",
+  "Fee = IF ( [ Amount ] ?op ?n , ?yes , ?no )"
+ ],
+ "elixir": [
+  "predicate",
+  "defmodule Fee do def free ( amount ) , do: amount ?op ?n end"
+ ],
+ "erlang": [
+  "predicate",
+  "- module ( fee ) . - export ( [ free / 1 ] ) . free ( Amount ) -> Amount ?op ?n ."
+ ],
+ "fortran": [
+  "predicate",
+  "logical function free_fee ( amount ) integer :: amount free_fee = amount ?op ?n end function free_fee"
+ ],
+ "fsharp": [
+  "predicate",
+  "let free amount = amount ?op ?n"
+ ],
+ "gcode": [
+  "move",
+  "G1 X ?n F ?feed"
+ ],
+ "gdscript": [
+  "predicate",
+  "func free_fee ( amount : int ) -> bool : return amount ?op ?n"
+ ],
+ "glsl": [
+  "position",
+  "void main ( ) { gl_Position = vec4 ( ?real ) ; }"
+ ],
+ "go": [
+  "predicate",
+  "package fee func free ( amount int ) bool { return amount ?op ?n }"
+ ],
+ "haskell": [
+  "predicate",
+  "free amount = amount ?op ?n"
+ ],
+ "hcl": [
+  "attribute",
+  "?key = ?n"
+ ],
+ "hlsl": [
+  "pixel",
+  "float4 main ( ) : SV_Target { return float4 ( ?real , 0.0 , 0.0 , 1.0 ) ; }"
+ ],
+ "html": [
+  "cell",
+  "< table > < tr > < td colspan = \" ?span \" > ?text </ td > </ tr > </ table >"
+ ],
+ "java": [
+  "predicate",
+  "class Fee { boolean free ( int amount ) { return amount ?op ?n ; } }"
+ ],
+ "javascript": [
+  "predicate",
+  "function free ( amount ) { return amount ?op ?n ; }"
+ ],
+ "julia": [
+  "predicate",
+  "free ( amount ) = amount ?op ?n"
+ ],
+ "kotlin": [
+  "predicate",
+  "fun free ( amount : Int ) : Boolean = amount ?op ?n"
+ ],
+ "latex": [
+  "counter",
+  "\\setcounter { section } { ?n }"
+ ],
+ "lean": [
+  "predicate",
+  "def free ( amount : Nat ) : Prop := amount ?op ?n"
+ ],
+ "lua": [
+  "predicate",
+  "function free ( amount ) return amount ?op ?n end"
+ ],
+ "make": [
+  "outdated",
+  "build : ?prerequisite"
+ ],
+ "matlab": [
+  "predicate",
+  "function ok = freeFee ( amount ) ok = amount ?op ?n ; end"
+ ],
+ "metal": [
+  "grid-store",
+  "kernel void scale ( device int * out , uint i [[ thread_position_in_grid ]] ) { out [ i ] = ?n ; }"
+ ],
+ "modelica": [
+  "derivative",
+  "equation der ( x ) = ?n * x ;"
+ ],
+ "nix": [
+  "attribute",
+  "{ ?key = ?n ; }"
+ ],
+ "objc": [
+  "predicate",
+  "@implementation Fee - ( int ) freeFee : ( int ) amount { return amount ?op ?n ; } @end"
+ ],
+ "ocaml": [
+  "predicate",
+  "let free amount = amount ?op ?n"
+ ],
+ "opencl": [
+  "store",
+  "__kernel void scale ( __global int * out ) { out [ get_global_id ( 0 ) ] = ?n ; }"
+ ],
+ "openqasm": [
+  "quantum",
+  "OPENQASM 3.0 ; qubit [ ?n ] q ; measure q [ 0 ] ;"
+ ],
+ "pascal": [
+  "predicate",
+  "unit Fees ; interface implementation function FreeFee ( Amount : Integer ) : Boolean ; begin Result := Amount ?op ?n ; end ; end ."
+ ],
+ "perl": [
+  "predicate",
+  "my $ free = $ amount ?op ?n ;"
+ ],
+ "php": [
+  "predicate",
+  "<?php function free ( $ amount ) { return $ amount ?op ?n ; }"
+ ],
+ "pli": [
+  "decimal-fit",
+  "dcl amount fixed decimal ( ?digits , ?scale ) ;"
+ ],
+ "plpgsql": [
+  "subtract",
+  "BEGIN RETURN amount - ?n ; END ;"
+ ],
+ "plsql": [
+  "subtract",
+  "BEGIN net := amount - ?n ; END ;"
+ ],
+ "powerquery": [
+  "fee",
+  "if amount ?op ?n then ?yes else ?no"
+ ],
+ "powershell": [
+  "predicate",
+  "$free = $amount ?shellop ?n"
+ ],
+ "prolog": [
+  "predicate",
+  "free ( Amount ) :- Amount ?op ?n ."
+ ],
+ "r": [
+  "predicate",
+  "free <- function ( amount ) amount ?op ?n"
+ ],
+ "riscv": [
+  "add32",
+  "addi a0 , a1 , ?n"
+ ],
+ "rpg": [
+  "decimal-fit",
+  "dcl-s amount packed ( ?digits : ?scale ) ;"
+ ],
+ "ruby": [
+  "predicate",
+  "def free ( amount ) amount ?op ?n end"
+ ],
+ "rust": [
+  "predicate",
+  "pub fn free ( amount : u32 ) -> bool { amount ?op ?n }"
+ ],
+ "sas": [
+  "filter-rows",
+  "data big ; set orders ; where amount ?op ?n ; run ;"
+ ],
+ "scala": [
+  "predicate",
+  "object Fee { def free ( amount : Int ) : Boolean = amount ?op ?n }"
+ ],
+ "sparql": [
+  "bindings",
+  "SELECT ?o WHERE { ?o < urn:amount > ?a . FILTER ( ?a ?op ?n ) }"
+ ],
+ "sql": [
+  "select",
+  "SELECT ?projection FROM ?table WHERE ?field ?op ?n ;"
+ ],
+ "st": [
+  "predicate",
+  "freeFee := amount ?op ?n ;"
+ ],
+ "swift": [
+  "predicate",
+  "func free ( _ amount : Int ) -> Bool { return amount ?op ?n }"
+ ],
+ "systemverilog": [
+  "edge",
+  "module ff ( input logic clk , d , alt , output logic q ) ; always_ff @ ( posedge clk ) q <= ?wire ; endmodule"
+ ],
+ "tla": [
+  "predicate",
+  "Free ( amount ) == amount ?op ?n"
+ ],
+ "tsql": [
+  "subtract",
+  "SET @ net = @ amount - ?n ;"
+ ],
+ "typescript": [
+  "predicate",
+  "function free ( amount : number ) : boolean { return amount ?op ?n ; }"
+ ],
+ "vba": [
+  "predicate",
+  "freeFee = amount ?op ?n"
+ ],
+ "verilog": [
+  "edge",
+  "module ff ( input clk , input d , input alt , output reg q ) ; always @ ( posedge clk ) q <= ?wire ; endmodule"
+ ],
+ "verilogams": [
+  "current",
+  "analog I ( p , n ) <+ ?n * V ( p , n ) ;"
+ ],
+ "vhdl": [
+  "edge",
+  "entity ff is port ( clk , d , alt : in bit ; q : out bit ) ; end ff ; architecture rtl of ff is begin process ( clk ) begin if clk ' event and clk = '1' then q <= ?wire ; end if ; end process ; end rtl ;"
+ ],
+ "wgsl": [
+  "invocations",
+  "@ compute @ workgroup_size ( ?n ) fn main ( ) { }"
+ ],
+ "wolfram": [
+  "predicate",
+  "free [ amount _ ] := amount ?op ?n"
+ ],
+ "x86": [
+  "add32",
+  "add eax , ?n"
+ ],
+ "xpath": [
+  "nodes",
+  "/ ?root / ?child [ @ ?field ?op ?n ]"
+ ],
+ "xquery": [
+  "nodes",
+  "for $ o in / ?root / ?child where $ o / @ ?field ?op ?n return $ o"
+ ]
+}

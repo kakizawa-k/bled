@@ -1,0 +1,179 @@
+// Defensive checks exercise the interpreter, not a live PG installation.
+// No free SQL is accepted or executed. Roles are checked against the
+// original contract objects rather than the derived authorization table.
+fn gct_case(book,state,no,args1,n,cols,want) {
+    let first=dump(state);let answer=gc_step(book,state,no,args1,n,cols);
+    require(answer==want,"rule: "+text(no)+" wanted "+want+" got "+answer);
+    if want!="" { require(first==dump(state),"rule: refused call changed state"); }
+    else { require(first!=dump(state),"rule: accepted call not recorded"); }
+    return 1;
+}
+fn gct_matrix(project,book,allowed,denied) {
+    let yes=0;let no=0;let unknown=0;let seen={};let at1=0;
+    for entry in project["entries"] {
+        at1=at1+1;let c=entry["contract"];
+        for e in c["exprs"] {
+            let id=at1*1000+entry["numbers"][e["key"]]-c["expr_base"];
+            let key=text(id);let permitted=get(e,"roles",[]);
+            require(!has(seen,key) && has(book["rules"],key),"rule: matrix coverage");put(seen,key,true);
+            for role in book["roles"] {
+                let expect=size(permitted)==0 || has(permitted,role);
+                require(gc_role(book,key,role)==expect,"rule: projection disagreement");
+                let state=gc_start(book,at1,role,"t1","u1");
+                let first=dump(state);let result=gc_before(book,state,id,[]);
+                require(first==dump(state) && (result!="role")==expect,"rule: role decision");
+                if expect { yes=yes+1; } else { no=no+1; }
+            }
+            require(!gc_role(book,key,"unknown"),"rule: unrecognized role");unknown=unknown+1;
+        }
+    }
+    require(size(seen)==size(book["rules"]) && yes==allowed && no==denied,"rule: matrix totals "+text(yes)+"/"+text(no));
+    return {"expressions":size(seen),"eligible":yes,"role_denied":no,"unknown_denied":unknown};
+}
+fn gct_bind() {
+    let book=gc_catalog(qs_demo(),["member"]);let s=gc_start(book,1,"member","t1","u2");let rejected=0;
+    let first=["t1","42"];let returned=["alpha","tag-42"];let second=["published",null,"42","tag-42"];
+    rejected=rejected+gct_case(book,s,1001,second,1,["1"],"requires_rows");
+    rejected=rejected+gct_case(book,s,1000,["t2","42"],1,returned,"binding");
+    rejected=rejected+gct_case(book,s,1000,["t1",42],1,returned,"type");
+    rejected=rejected+gct_case(book,s,1000,["t1"],1,returned,"arity");
+    rejected=rejected+gct_case(book,s,1000,first,11,returned,"result_shape");
+    rejected=rejected+gct_case(book,s,1000,first,1,["alpha",true],"result_type");
+    gct_case(book,s,1000,first,1,returned,"");
+    put(first,1,"new");put(returned,1,"changed");
+    let record=s["seen"]["1000"];
+    require(record["a"]==["t1","42"] && record["c"]==["alpha","tag-42"],"rule: stored snapshot");
+    let other=gc_start(book,1,"member","t1","u2");
+    gct_case(book,other,1000,["t1","42"],0,[],"");
+    rejected=rejected+gct_case(book,other,1001,second,1,["1"],"requires_rows");
+    let fresh=gc_start(book,1,"member","t1","u2");
+    rejected=rejected+gct_case(book,fresh,1001,second,1,["1"],"requires_rows");
+    for pair in [[0,"changed"],[1,"not-null"],[2,"43"],[3,"tag-43"]] {
+        let wrong=clone(second);put(wrong,pair[0],pair[1]);
+        rejected=rejected+gct_case(book,s,1001,wrong,1,["1"],"binding");
+    }
+    rejected=rejected+gct_case(book,s,1001,["published",null,null,"tag-42"],1,["1"],"null");
+    gct_case(book,s,1001,second,1,["1"],"");
+    require(!has(s["seen"]["1001"],"c") && !has(s["seen"]["1001"],"a"),"rule: excess retention");
+    rejected=rejected+gct_case(book,s,1001,second,1,["1"],"max_calls");
+    require(gc_finish(s)=="" && gc_finish(s)=="closed","rule: duplicate finish");
+    rejected=rejected+gct_case(book,s,1000,first,1,returned,"closed");
+    require(rejected==15 && s["calls"]==2 && fresh["calls"]==0,"rule: binding totals");
+    return {"rejected":rejected,"bindings":4,"snapshot":true,"isolated":true};
+}
+fn gct_expr(key,args1,after,any1) {
+    return {"key":key,"rw":"r","args":args1,"cols":["status"],"after":after,"after_any":any1,"max_calls":2,
+        "max_rows":1,"enforces":[],"audit_need":[],"audit_emit":[],"sql":["select 'offline'::text as status"]};
+}
+fn gct_conditions() {
+    let demo=qs_demo();let entry=demo["entries"][0];let ready=[{"expr":"c.ctx","rows":true}];
+    let match={"expr":"a","col":"status","eq":"approved"};
+    let one=gct_expr("a",[{"name":"flag","use":"value","src":{"input":"query.flag"}}],ready,[]);
+    let two=gct_expr("b",[],ready,[]);let three=gct_expr("equal",[],[match],[]);
+    let four=gct_expr("either",[],[],[{"expr":"a","col":"status","eq":"vip"},{"expr":"b","rows":true}]);
+    let five=gct_expr("called",[],[],[{"expr":"b","rows":false}]);
+    put(entry["contract"],"exprs",[one,two,three,four,five]);
+    put(entry,"numbers",{"a":10000,"b":10001,"equal":10002,"either":10003,"called":10004});
+    let book=gc_catalog(demo,["member"]);let s=gc_start(book,1,"member","t1","u2");let n=0;
+    n=n+gct_case(book,s,1002,[],1,["yes"],"requires_rows");
+    n=n+gct_case(book,s,1003,[],1,["yes"],"requires_any");
+    n=n+gct_case(book,s,1004,[],1,["yes"],"requires_any");
+    gct_case(book,s,1000,["pending"],1,["pending"],"");
+    n=n+gct_case(book,s,1002,[],1,["yes"],"requires_col");
+    n=n+gct_case(book,s,1003,[],1,["yes"],"requires_any");
+    gct_case(book,s,1001,[],0,[],"");
+    n=n+gct_case(book,s,1003,[],1,["yes"],"requires_any");
+    gct_case(book,s,1004,[],1,["yes"],"");
+    gct_case(book,s,1001,[],1,["alt"],"");gct_case(book,s,1003,[],1,["yes"],"");
+    n=n+gct_case(book,s,1002,[],1,["yes"],"requires_col");
+    let other=gc_start(book,1,"member","t2","u3");
+    gct_case(book,other,1000,["approved"],1,["approved"],"");
+    gct_case(book,other,1002,[],1,["yes"],"");
+    n=n+gct_case(book,other,1003,[],1,["yes"],"requires_any");
+    let vip=gc_start(book,1,"member","t1","u1");
+    gct_case(book,vip,1000,["vip"],1,["vip"],"");
+    n=n+gct_case(book,vip,1002,[],1,["yes"],"requires_col");
+    gct_case(book,vip,1003,[],1,["yes"],"");
+    gct_case(book,other,1000,["pending"],1,["pending"],"");
+    n=n+gct_case(book,other,1002,[],1,["yes"],"requires_col");
+    n=n+gct_case(book,other,1003,[],1,["yes"],"requires_any");
+    require(n==11 && s["calls"]==5 && other["calls"]==3 && vip["calls"]==2,"rule: condition totals");
+    return {"rejected":n,"accepted":10,"alternatives":3,"latest_value":true};
+}
+fn gct_audits(book) {
+    let s=gc_start(book,3,"admin","t1","u1");let rejected=0;
+    let args1=["t1","7"];let audit=["notes","delete","success","note","7","{}","ref","ip"];
+    let row=book["rules"]["3002"]["r"];
+    require(book["rules"]["3001"]["r"]["keep_a"] &&
+        row["binds"]==[[2,"k",null,null,"success"],[3,"k",null,null,"note"],[4,"a",3001,1,null]],
+        "rule: deletion audit sources");
+    rejected=rejected+gct_case(book,s,3002,audit,1,["1"],"requires");
+    rejected=rejected+gct_case(book,s,3001,args1,1,["1"],"requires_rows");
+    rejected=rejected+gct_case(book,s,2000,["t1","title","u1"],1,["1"],"expression");
+    rejected=rejected+gct_case(book,s,3999,args1,1,["1"],"expression");
+    gct_case(book,s,3000,[],1,["true"],"");
+    let member=gc_start(book,3,"member","t1","u2");
+    gct_case(book,member,3000,[],1,["false"],"");
+    rejected=rejected+gct_case(book,member,3001,args1,1,["1"],"role");
+    rejected=rejected+gct_case(book,s,3001,["t2","7"],1,["1"],"binding");
+    rejected=rejected+gct_case(book,s,3001,args1,1,["2"],"result_count");
+    let missing=clone(s);gct_case(book,missing,3001,args1,0,[],"");
+    rejected=rejected+gct_case(book,missing,3002,audit,1,["1"],"audit_cause");
+    require(gc_finish(missing)=="" && missing["writes"]==0,"rule: no-effect write");
+    gct_case(book,s,3001,args1,1,["1"],"");
+    let snapshot=dump(s);require(gc_finish(s)=="missing_audit" && dump(s)==snapshot,"rule: audit required");
+    for x in [[0,"tickets","audit_kind"],[1,"create","audit_kind"],[2,"denied","binding"],
+        [3,"ticket","binding"],[4,"8","binding"],[5,hex(zeros(10240)),"audit_size"]] {
+        let other=clone(audit);put(other,x[0],x[1]);
+        rejected=rejected+gct_case(book,s,3002,other,1,["1"],x[2]);
+    }
+    rejected=rejected+gct_case(book,s,3002,audit,0,[],"audit_count");
+    let limit=clone(audit);put(limit,5,"");
+    let n=2048-size(dump(limit))-7;
+    put(limit,5,slice(hex(zeros(1024)),0,n));let excess=clone(limit);put(excess,5,limit[5]+"x");
+    rejected=rejected+gct_case(book,s,3002,excess,1,["1"],"audit_size");
+    gct_case(book,s,3002,limit,1,["1"],"");
+    require(gc_finish(s)=="" && s["writes"]==1 && s["audits"]==1 && size(s["pending"])==0,"rule: audit pair");
+    let create1=gc_start(book,2,"member","t1","u2");
+    let valid=["t1","record","u2"];
+    rejected=rejected+gct_case(book,create1,2000,["t1","record","u1"],1,["1"],"binding");
+    gct_case(book,create1,2000,valid,1,["1"],"");
+    let event=["notes","create","success","note","record","{}","id","ip"];
+    gct_case(book,create1,2001,event,1,["1"],"");
+    require(gc_finish(create1)=="" && create1["writes"]==1 && create1["audits"]==1 && rejected==17,
+        "rule: audit totals "+text(rejected));
+    return {"rejected":rejected,"missing_audit":1,"paired":2,"at_limit":2048,"refused_bytes":[2049,20480]};
+}
+fn gct_run(root) {
+    let notes=tgd_product(root,"notes");let tickets=tgd_product(root,"tickets");
+    let one=gc_catalog(notes,["admin","member"]);let two=gc_catalog(tickets,["admin","agent","requester"]);
+    return {"format":"bled.contract-checks/1","notes":gct_matrix(notes,one,26,2),
+        "tickets":gct_matrix(tickets,two,105,9),"bind":gct_bind(),"order":gct_conditions(),
+        "audit":gct_audits(one),"sql_executed":false,"authenticated_user":false,"approved":false};
+}
+
+// The local adapter cannot turn a live guard test into a full port.
+fn gct_methods() {
+    return [
+        "test_binds_const_null_arg_col_enforced_live","test_after_col_eq_and_after_any_enforced_live",
+        "test_roles_every_expression_every_role","test_audit_rows_take_what_the_contract_binds"];
+}
+fn gct_scope(plan) {
+    for name in gct_methods() {
+        let row=get(plan,"test_guard.py#"+name,[]);
+        require(kind(row)=="list" && size(row)==4 && row[0]=="partial" && row[1]=="development" &&
+            size(words(row[2]))>0 && size(words(row[3]))>0,"coverage: keep local guard limitations");
+    }
+    return true;
+}
+fn gct_scope_trials(plan) {
+    let count=0;
+    for name in gct_methods() {
+        let key="test_guard.py#"+name;let old=plan[key];
+        for bad in [null,["adapted","development",old[2],""],["partial","development",old[2],""]] {
+            let work=cx_shallow(plan);put(work,key,bad);let answer=attempt gct_scope(work);
+            require(!answer["ok"],"coverage: local guard misclassification");count=count+1;
+        }
+    }
+    require(count==12 && gct_scope(plan),"coverage: guard port count");return count;
+}

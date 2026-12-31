@@ -1,0 +1,459 @@
+// A multiplicative recurrence v = (v * a) % m can emit four
+// consecutive terms using the first four powers of a (mod m).
+// The generator is restricted to m = 2^b - 1 and nonnegative factors.
+// The scalar product must fit the small integer domain before modulo.
+// All ordinary source operations remain available at the loop header.
+fn pk_recurrence(p) {
+    if size(p["body"])!=1 { return null; }
+    let row=p["body"][0];let expr=row[2];let slot=row[4];
+    if row[3]!=2 || size(expr)!=5 || expr[0]!=[1,slot] || expr[1][0]!=0 ||
+        expr[2]!=[7,"*"] || expr[3][0]!=0 || expr[4]!=[7,"%"] ||
+        has(p["fresh"],text(slot)) || !has(p["slots"],text(slot)) { return null; }
+    let a=expr[1][1];let m=expr[3][1];
+    if m<3 || m>2147483647 || (m&(m+1))!=0 || a<=0 || a>=m ||
+        a>2305843009213693951/(m-1) { return null; }
+    let b=0;let n=m;
+    while n { n=n>>1;b=b+1; }
+    let a2=(a*a)%m;let a3=(a2*a)%m;let a4=(a2*a2)%m;
+    return {"bits":b,"mask":m,"powers":[a,a2,a3,a4],"slot":slot};
+}
+fn pk_plan(p) {
+    let plan=pk_recurrence(p);if plan==null { return null; }
+    let slot=plan["slot"];
+    if p["value"]!=[[1,slot]] {
+        if p["output"]!="push" { return null; }
+        let project=pk_projection(p["value"],slot);if project==null { return null; }
+        put(plan,"project",project);
+    }
+    return plan;
+}
+// Each lane contains x < m*m, in the low 62 bits. Fold the high
+// part once using 2^b = 1 (mod m). For y in [0,2*m), ((y+1)>>b)
+// is the correction bit for y>=m. The final mask removes the carry.
+fn pk_fold(code,r,shift) {
+    let tmp=unhex("660f6f")+pack(208+r,1);
+    let right=unhex("660f73d2")+pack(shift,1);
+    let mask=unhex("660fdb")+pack(195+8*r,1);
+    let plus=unhex("660fd4")+pack(194+8*r,1);
+    append(code,tmp+right+mask+plus+tmp+unhex("660fd4d5")+right+plus+mask);
+}
+fn pk_factor(code,lo,hi) {
+    append(code,unhex("48b8")+pack(lo,4)+pack(hi,4)+unhex("66480f6ee0660f70e498"));
+}
+fn pk_store(code,list1,width) {
+    if list1 {
+        // Convert four raw numbers to small values (4*x+3).
+        for r in [0,1] {
+            append(code,unhex("660f6f")+pack(208+r,1)+unhex("660f73f202660fd4d5660fd4d5660fd4d5"));
+            append(code,unhex(if r { "f30f7f5210" } else { "f30f7f12" }));
+        }
+    } else if width==8 { append(code,unhex("f30f7f02f30f7f4a10")); }
+    else if width==4 {
+        append(code,unhex("660f70d088660fd612660f70d188660fd65208"));
+    } else {
+        for r in [0,1] {
+            // PEXTRW addresses 16-bit words. The high 64-bit lane starts at 4.
+            for col in [0,4] {
+                append(code,unhex("660fc5")+pack(192+r,1)+pack(col,1));
+                append(code,unhex(if width==1 { "8842" } else { "668942" })+pack((2*r+col/4)*width,1));
+            }
+        }
+    }
+    append(code,unhex("4883c2")+pack(if list1 { 32 } else { 4*width },1));
+}
+// RAX is the full trip count. The list is private, initially empty,
+// and contains no references. Nothing visible changes until every lane
+// (including the last partial group) is written. Retry only after resize.
+fn pcw_space(d,f,p,slow) {
+    let code=d["code"];let fits1=[];
+    append(code,unhex("4983790801"));il_jump(d,"0f85",slow);
+    append(code,unhex("4983791000"));il_jump(d,"0f85",slow);
+    // pk_emit already checked a positive trip count. Even one
+    // private term can reserve a full group for the masked tail.
+    // An oversized request can still fill one ordinary list. Reserve
+    // room for tagged values and stop just before the failing push.
+    // Only complete requests are published as private columns.
+    append(code,unhex("483d00001000760cb800001000ba00008000eb0c"));
+    append(code,unhex("488d50034883e2fc48c1e202"));
+    append(code,unhex("486bc8")+pack(p["cost"],1)+unhex("4939ca"));il_jump(d,"0f82",slow);
+    nc_slot(code,"4939",2,f["locals"]);
+    il_jump(d,"0f83",fits1);
+    if d["sysv"] {
+        nc_slot(code,"498b",7,p["list"]);append(code,unhex("48c1ef02488d7220"));
+    } else {
+        nc_slot(code,"498b",1,p["list"]);append(code,unhex("48c1e9024883c220"));
+    }
+    il_rel(d,"e8",d["loops"]["resize"]);
+    append(code,unhex("e900000000"));dx_fix(code,size(code)-4,0);
+    il_patch(d,fits1);append(code,unhex("31d2"));
+}
+fn pk_emit(d,f,p,plan,slow) {
+    let code=d["code"];let compact=has(p,"private_u32");let list1=p["output"]=="push" && !compact;let width=p["width"];
+    let scratch=pack(8*f["locals"],4);let local=pack(8*plan["slot"],4);
+    // R8 tagged counter, R9 writable span, R10 fuel, R11 checked frame.
+    // Any fallback precedes every write. Keep trailing terms and any
+    // further growth at the ordinary header.
+    append(code,unhex("498b83")+local+unhex("48c1f802483d")+pack(plan["mask"],4));
+    il_jump(d,"0f83",slow);
+    il_op(code,p["limit"],"48c7c0","498b83");append(code,unhex("4c29c0"));
+    il_jump(d,"0f80",slow);il_jump(d,"0f8e",slow);
+    append(code,unhex("48c1e802"));
+    if compact { pcw_space(d,f,p,slow); }
+    else {
+        if has(d["loops"],"resize") { pk_reserve(d,p,scratch,slow); }
+        append(code,unhex("498b5110498b8b")+scratch+unhex("4829d1"));il_jump(d,"0f8e",slow);
+        if width>1 {
+            let bits=if width==8 { 3 } else { if width==4 { 2 } else { 1 } };
+            append(code,unhex("4883c1")+pack(width-1,1)+unhex("48c1e9")+pack(bits,1));
+        }
+        // Use at most the smaller of the iteration count and the entire
+        // verified writable range. Capacity bounds both n and n*cost.
+        append(code,unhex("4839c8480f47c14883e0fc"));il_jump(d,"0f84",slow);
+        append(code,unhex("486bc8")+pack(p["cost"],1)+unhex("4939ca"));il_jump(d,"0f82",slow);
+    }
+    append(code,unhex("4929ca4d8d0480498983")+scratch+unhex("4889c1"));
+    if compact { append(code,unhex("4883c1034883e1fc")); }
+    append(code,unhex(if list1 { "498d54d120" } else { "498d541120" }));
+    // The first group is v*a, v*a^2, v*a^3, v*a^4 modulo m.
+    // For subsequent groups both independent pairs advance by a^4.
+    append(code,unhex("498b83")+local+unhex("48c1f80266480f6ec0660f6cc0660f6fc8"));
+    append(code,unhex("b8")+pack(plan["mask"],4)+unhex("66480f6ed8660f6cdb660f76ed660f73d53f"));
+    let powers=plan["powers"];
+    pk_factor(code,powers[0],powers[1]);append(code,unhex("660ff4c4"));
+    pk_factor(code,powers[2],powers[3]);append(code,unhex("660ff4cc"));
+    pk_factor(code,powers[3],powers[3]);append(code,unhex("eb08"));
+    let head=size(code);append(code,unhex("660ff4c4660ff4cc"));
+    pk_fold(code,0,plan["bits"]);pk_fold(code,1,plan["bits"]);
+    if has(plan,"project") { pk_project_store(code,plan); }
+    else { pk_store(code,list1,width); }
+    append(code,unhex("4883e9040f85")+zeros(4));dx_fix(code,size(code)-4,head);
+    // Commit the final term, count, byte/element length and exact fuel.
+    if compact {
+        // Select the last real recurrence term, independent of projection.
+        // (count - 1) & 2 selects the pair. Its low bit selects the lane.
+        append(code,unhex("498b83")+scratch+unhex("ffc8a8027504660f6fc8a8017405660f73d908"));
+    } else { append(code,unhex("660f73d908")); }
+    append(code,unhex("66480f7ec8488d048503000000498983")+local);
+    let publish=[];
+    if compact {
+        let complete=[];
+        il_op(code,p["limit"],"4981f8","4d3b83");il_jump(d,"0f84",complete);
+        // Only the capped prefix has R8 != limit. Expand in reverse
+        // within the verified 8 MiB span. Each load precedes its store.
+        append(code,unhex("b900001000"));let expand=size(code);
+        append(code,unhex("418b44891c488d048503000000498944c918ffc975"));
+        append(code,pack(255-(size(code)-expand),1));
+        append(code,unhex("b800001000"));il_jump(d,"e9",publish);
+        il_patch(d,complete);append(code,unhex("49c70108000000"));
+    }
+    append(code,unhex("498b83")+scratch+unhex("486bc0")+pack(width,1));il_patch(d,publish);
+    append(code,unhex("490141104d8983")+pack(8*p["index"],4));
+    il_state(d,"4c8915",7);
+}
+
+fn pk_self() {
+    let selected=0;let emitted=0;let skipped=0;let stores=0;
+    for body in [
+        "v=(v*7)%31;push(items,v);",
+        "v=(v*2)%7;append(buf,pack(v,1));",
+        "v=(v*5)%15;append(buf,pack(v,2));",
+        "v=(v*48271)%2147483647;append(buf,pack(v,4));",
+        "v=(v*127)%65535;append(buf,pack(v,8));",
+        "v=(v*1073741824)%2147483647;push(items,v);",
+        "v=(v*1)%3;append(buf,pack(v,1));",
+        "v=(v*4)%255;append(buf,pack(v,2));"
+    ] {
+        let im=wr_sample(body);let f=im["functions"][0];let all=al_find(im,f,{});
+        require(size(all)==1,"packed: not a writer");let plan=all[keys(all)[0]];let vector=pk_plan(plan);
+        require(vector!=null && (1<<vector["bits"])-1==vector["mask"],"packed: modulus");
+        let powers=vector["powers"];let m=vector["mask"];
+        require(powers[1]==(powers[0]*powers[0])%m && powers[2]==(powers[1]*powers[0])%m &&
+            powers[3]==(powers[2]*powers[0])%m,"packed: step");
+        selected=selected+1;
+        for sysv in [false,true] {
+            let d={"sysv":sysv,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "code":buffer(0),"jmp":unhex("e900000000"),"loop_count":0,"loop_bytes":0};
+            require(wr_emit(d,f,plan) && d["reductions"]["packed"]==1 && d["loop_count"]==1 &&
+                d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"packed: missing code");
+            emitted=emitted+1;
+        }
+    }
+    for body in [
+        "v=(v*2)%1;push(items,v);",
+        "v=(v*2)%0;push(items,v);",
+        "v=(v*0)%7;push(items,v);",
+        "v=(v*17)%17;push(items,v);",
+        "v=(v*3)%16;push(items,v);",
+        "v=(v*11)%7;push(items,v);",
+        "v=(v*7)%n;push(items,v);",
+        "v=(i*5)%7;push(items,v);",
+        "v=(v*5)%7;push(items,v+1);",
+        "v=(v+1)%31;push(items,v);",
+        "v=(v*n)%127;push(items,v);",
+        "v=(v*2147483646)%2147483647;push(items,v);",
+        "let x=(v*2)%127;push(items,x);",
+        "v=(v*7)%31;let x=v;push(items,x);",
+        "v=(v*5)%7;append(buf,pack(v,3));",
+        "v=(v*5)%7;append(buf,pack(i,4));"
+    ] {
+        let im=wr_sample(body);let all=al_find(im,im["functions"][0],{});
+        for slot in keys(all) {
+            let p=all[slot];require(!has(p,"output") || pk_plan(p)==null,"packed: unsafe "+body);
+        }
+        skipped=skipped+1;
+    }
+    for width in [1,2] {
+        let code=buffer(0);pk_store(code,false,width);
+        let part=bytes(code);let at=0;
+        for row in [[0,0,0],[0,4,1],[1,0,2],[1,4,3]] {
+            let bytes1=unhex("660fc5")+pack(192+row[0],1)+pack(row[1],1)+
+                unhex(if width==1 { "8842" } else { "668942" })+pack(row[2]*width,1);
+            require(slice(part,at,at+size(bytes1))==bytes1,"packed: 16-bit lane");
+            at=at+size(bytes1);stores=stores+1;
+        }
+        require(slice(part,at,size(part))==unhex("4883c2")+pack(4*width,1),"packed: stride");
+    }
+    return {"selected":selected,"emitted":emitted,"excluded":skipped,"lanes":stores};
+}
+// A projected list stores v % k but continues the recurrence with v.
+// For 0 <= v < 2^31 and 1 <= k < 2^31 choose s=31+ceil(log2 k)
+// and c=ceil(2^s/k). Then v*c/2^s differs from v/k by less than
+// 1/k. Its floor is the exact quotient, including for exact multiples.
+// c fits 32 bits and v*c fits 63. The recurrence itself is unchanged.
+fn pk_projection(row,slot) {
+    if size(row)!=3 || row[0]!=[1,slot] || row[1][0]!=0 || row[2]!=[7,"%"] { return null; }
+    let k=row[1][1];if k<1 || k>2147483647 { return null; }
+    let s=31;let x=k-1;
+    while x { s=s+1;x=x>>1; }
+    let factor=((1<<s)+k-1)/k;
+    require(factor>0 && factor<=4294967295,"packed: projection multiplier");
+    return [k,s,factor];
+}
+fn pk_broadcast(code,k) {
+    append(code,unhex("b8")+pack(k,4)+unhex("660f6ed8660f6cdb"));
+}
+// A buffer projection writes only the low bytes of v % k. It cannot
+// reuse a tagged list store. Keep XMM0 and XMM1 unmodified so the
+// next group and the committed scalar both use the original full term.
+fn zr_plan(p) {
+    if p["output"]!="append" || size(p["value"])!=3 { return null; }
+    let plan=pk_recurrence(p);if plan==null { return null; }
+    let project=pk_projection(p["value"],plan["slot"]);
+    if project==null { return null; }
+    put(plan,"project",project);put(plan,"byte_width",p["width"]);return plan;
+}
+fn zr_store(code,plan) {
+    let width=plan["byte_width"];
+    for r in [0,1] {
+        append(code,unhex(if r { "660f6fd9660ffbdd" } else { "660f6fd8660ffbda" }));
+        if width==8 {
+            append(code,unhex(if r { "f30f7f5a10" } else { "f30f7f1a" }));
+        } else if width==4 {
+            append(code,unhex(if r { "660f70db88660f6cd3f30f7f12" } else { "660f70d388" }));
+        } else {
+            for col in [0,4] {
+                append(code,unhex("660fc5c3")+pack(col,1));
+                append(code,unhex(if width==1 { "8842" } else { "668942" })+pack((2*r+col/4)*width,1));
+            }
+        }
+    }
+    append(code,unhex("4883c2")+pack(4*width,1)+unhex("660f76ed660f73d53f"));
+    pk_broadcast(code,plan["mask"]);
+}
+fn pk_project_store(code,plan) {
+    let op=plan["project"];
+    // XMM0 and XMM1 retain the full terms. XMM4 retains a^4.
+    pk_broadcast(code,op[2]);
+    append(code,unhex("660f6fd0660f6fe9660ff4d3660ff4eb"));
+    append(code,unhex("660f73d2")+pack(op[1],1)+unhex("660f73d5")+pack(op[1],1));
+    pk_broadcast(code,op[0]);
+    append(code,unhex("660ff4d3660ff4eb"));
+    if has(plan,"byte_width") { return zr_store(code,plan); }
+    // XMM3 holds each pair of remainders. Set the small-integer tag.
+    append(code,unhex("660f6fd8660ffbda660f73f302660f76d2660f73d23e660febdaf30f7f1a"));
+    append(code,unhex("660f6fd9660ffbdd660f73f302660febdaf30f7f5a104883c220"));
+    // Restore the constants used by the next recurrence step.
+    append(code,unhex("660f73d201660f6fea"));pk_broadcast(code,plan["mask"]);
+}
+// Only the proven recurrence may reserve storage in advance. An empty
+// allocation is resized once, without changing the logical length.
+// The first instruction after resize restarts frame and span validation.
+fn pk_reserve(d,p,scratch,slow) {
+    let code=d["code"];let skip=[];
+    append(code,unhex("4983bb")+scratch+unhex("00"));il_jump(d,"0f85",skip);
+    append(code,unhex("4983791000"));il_jump(d,"0f85",slow);
+    append(code,unhex("4883f840"));il_jump(d,"0f82",slow);
+    let list1=p["output"]=="push";let stride=if list1 { 8 } else { p["width"] };
+    let limit=if list1 { 1048576 } else { 33554432/stride };
+    append(code,unhex("483d")+pack(limit,4));il_jump(d,"0f87",slow);
+    append(code,unhex("486bc8")+pack(p["cost"],1)+unhex("4939ca"));il_jump(d,"0f82",slow);
+    let slot=pack(8*p["list"],4);
+    let scale=pack({"1":5,"2":69,"4":133,"8":197}[text(stride)],1);
+    // Preserve the four header words. RAX is the trip count, bounded by
+    // the element or byte limit above before the LEA applies its stride.
+    if d["sysv"] { append(code,unhex("498bbb")+slot+unhex("48c1ef02488d34")+scale+pack(32,4)); }
+    else { append(code,unhex("498b8b")+slot+unhex("48c1e902488d14")+scale+pack(32,4)); }
+    il_rel(d,"e8",d["loops"]["resize"]);
+    append(code,unhex("e900000000"));dx_fix(code,size(code)-4,0);
+    il_patch(d,skip);
+}
+
+// Verify the reservation call, byte limit and fresh frame check for both ABIs.
+fn pk_buffer_self() {
+    let reserved=0;let unchanged=0;let restarts=0;let excluded=0;let bits=0;
+    for width in [1,2,4,8] {
+        let im=wr_sample("v=(v*48271)%2147483647;append(buf,pack(v,"+text(width)+"));");
+        let f=im["functions"][0];let all=al_find(im,f,{});
+        require(size(all)==1,"buffer reserve: missing loop");let p=all[keys(all)[0]];
+        require(p["output"]=="append" && p["width"]==width && pk_plan(p)!=null &&
+            p["cost"]==p["end"]-p["start"]+1,"buffer reserve: plan");
+        for sysv in [false,true] {
+            for enable in [false,true] {
+                let loops={"state":4096,"get":8192,"length":8208,"span":8224};
+                if enable { put(loops,"resize",8240); }
+                let d={"sysv":sysv,"start":65536,"loops":loops,
+                    "code":buffer(0),"jmp":unhex("e900000000"),"loop_count":0,"loop_bytes":0};
+                require(wr_emit(d,f,p) && d["reductions"]["append"]==1 && d["reductions"]["packed"]==1 &&
+                    d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"buffer reserve: emit");
+                let code=bytes(d["code"]);
+                let pattern=unhex(if sysv { "488d34" } else { "488d14" })+pack(5+64*bits,1)+pack(32,4)+unhex("e8");
+                let at=find(code,pattern,0);
+                if enable {
+                    let cap=find(code,unhex("483d")+pack(33554432/width,4)+unhex("0f87"),0);
+                    let fuel=find(code,unhex("486bc8")+pack(p["cost"],1)+unhex("4939ca0f82"),0);
+                    require(d["reductions"]["preallocate"]==1 && cap>=0 && fuel>cap && at>fuel &&
+                        unpack(code,at+9,4)+at+13+65536==4294967296+8240,"buffer reserve: guarded call");
+                    require(byte(code,at+13)==233 && unpack(code,at+14,4)+at+18==4294967296,"buffer reserve: reload");
+                    reserved=reserved+1;restarts=restarts+1;
+                } else {
+                    require(at<0 && !has(d["reductions"],"preallocate"),"buffer reserve: missing target");
+                    unchanged=unchanged+1;
+                }
+            }
+        }
+        bits=bits+1;
+    }
+    for form in ["v=(v*3)%30;append(buf,pack(v,4));","v=(v*3+1)%31;append(buf,pack(v,4));",
+            "v=(v*3)%31;append(buf,pack(i,4));","v=(v*3)%31;append(buf,pack(v%5,4));"] {
+        let im=wr_sample(form);let all=al_find(im,im["functions"][0],{});
+        for slot in keys(all) {
+            let p=all[slot];require(!has(p,"output") || pk_plan(p)==null,"buffer reserve: unsafe "+form);
+        }
+        excluded=excluded+1;
+    }
+    return {"reserved":reserved,"unchanged":unchanged,"restarts":restarts,"excluded":excluded};
+}
+
+// Distinguish the preexisting tagged-list projection and the new
+// byte writes. The same signed arithmetic and append calls remain
+// reachable whenever a type, range, fuel or storage check fails.
+fn zr_self() {
+    let selected=0;let stored=0;let reserved=0;let ordinary=0;let rejected=0;let cost=0;let bits=0;
+    for width in [1,2,4,8] {
+        for k in [1,5,7,12501,2147483647] {
+            let body="v=(v*48271)%2147483647;append(buf,pack(v%"+text(k)+","+text(width)+"));";
+            let im=wr_sample(body);let f=im["functions"][0];let all=al_find(im,f,{});
+            require(size(all)==1,"write projection: missing loop");let p=all[keys(all)[0]];
+            let plan=zr_plan(p);
+            require(pk_plan(p)==null && plan!=null && plan["project"][0]==k &&
+                plan["byte_width"]==width && p["cost"]==23,"write projection: shape");
+            selected=selected+1;
+            for sysv in [false,true] {
+                for enable in [false,true] {
+                    let loops={"state":4096,"get":8192,"length":8208,"span":8224};
+                    if enable { put(loops,"resize",8240); }
+                    let d={"sysv":sysv,"start":65536,"loops":loops,
+                        "code":buffer(0),"jmp":unhex("e900000000"),"loop_count":0,"loop_bytes":0};
+                    require(wr_emit(d,f,p) && d["reductions"]["append"]==1 &&
+                        d["reductions"]["project_bytes"]==1 && d["loop_count"]==1 &&
+                        d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,
+                        "write projection: code");
+                    let code=bytes(d["code"]);let store=buffer(0);zr_store(store,plan);
+                    let actual=find(code,bytes(store),0);
+                    let debit=find(code,unhex("486bc8174939ca0f82"),0);
+                    require(debit>=0 && actual>debit && find(code,unhex("4883c2")+pack(4*width,1)+
+                        unhex("660f76ed660f73d53f"),actual)>actual,"write projection: stride and cost");
+                    let low=find(code,unhex("660f6fd8660ffbda"),actual);
+                    let high=find(code,unhex("660f6fd9660ffbdd"),actual);
+                    require(low==actual && high>low,"write projection: order");stored=stored+1;
+                    if width==4 {
+                        require(find(code,unhex("660f70d388"),low)<high &&
+                            find(code,unhex("660f70d388"),low)>low &&
+                            find(code,unhex("660f70db88660f6cd3f30f7f12"),high)>high,
+                            "write projection: 32-bit lanes");
+                    } else if width==8 {
+                        require(find(code,unhex("f30f7f1a"),low)>low && find(code,unhex("f30f7f5a10"),high)>high,
+                            "write projection: 64-bit lanes");
+                    } else {
+                        for j in [0,1,2,3] {
+                            let lane=unhex("660fc5c3")+pack(4*(j%2),1)+
+                                unhex(if width==1 { "8842" } else { "668942" })+pack(width*j,1);
+                            require(find(code,lane,actual)>actual,"write projection: selected bytes");
+                        }
+                    }
+                    let shape=unhex(if sysv { "488d34" } else { "488d14" })+pack(5+64*bits,1)+pack(32,4)+unhex("e8");
+                    let at=find(code,shape,0);
+                    if enable {
+                        let cap=find(code,unhex("483d")+pack(33554432/width,4)+unhex("0f87"),0);
+                        require(d["reductions"]["preallocate"]==1 && cap>=0 && debit>cap && at>debit &&
+                            lck_rel(code,at+8,5)+65536==8240 && lck_rel(code,at+13,5)==0,
+                            "write projection: restart after resize");reserved=reserved+1;
+                    } else {
+                        require(at<0 && !has(d["reductions"],"preallocate"),"write projection: original length");
+                        ordinary=ordinary+1;
+                    }
+                    cost=cost+1;
+                }
+            }
+        }
+        bits=bits+1;
+    }
+    for value in ["v%0","v%n","i%7","v%2147483648","v%7+1","v/7","(v+1)%7","v","i"] {
+        let im=wr_sample("v=(v*48271)%2147483647;append(buf,pack("+value+",4));");
+        let all=al_find(im,im["functions"][0],{});
+        for slot in keys(all) {
+            let p=all[slot];require(!has(p,"output") || zr_plan(p)==null,"write projection: unsafe "+value);
+        }
+        rejected=rejected+1;
+    }
+    return {"selected":selected,"stored":stored,"reserved":reserved,"ordinary":ordinary,
+        "excluded":rejected,"charged":cost};
+}
+fn mp_self() {
+    let selected=0;let emitted=0;let checked=0;let excluded=0;let restarts=0;
+    for k in [1,2,3,4,5,7,9,11,17,31,63,64,65,127,128,129,251,503,10001,
+            65535,65536,65537,1234567,16777217,268435455,268435457,536870911,536870912,536870913,1000000007,
+            1073741823,1073741824,1073741825,2147483646,2147483647] {
+        let body="v=(v*48271)%2147483647;push(items,v%"+text(k)+");";
+        let im=wr_sample(body);let f=im["functions"][0];let all=al_find(im,f,{});
+        require(size(all)==1,"residue: missing loop");let p=all[keys(all)[0]];let plan=pk_plan(p);
+        require(plan!=null && has(plan,"project") && p["cost"]==21,"residue: plan");
+        let op=plan["project"];let bound=(2147483647/k)*k;
+        require(op[0]==k && op[1]>=31 && op[1]<=62 && op[2]>0 && op[2]<=4294967295,"residue: constants");
+        selected=selected+1;
+        for v in [0,1,2,k-1,k,2147483646,2147483647,bound,bound-1,2147483647-k] {
+            let q=(v*op[2])>>op[1];
+            require(q==v/k && v-q*k==v%k,"residue: rounding");
+            checked=checked+1;
+        }
+        for sysv in [false,true] {
+            let d={"sysv":sysv,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224,"resize":8240},
+                "code":buffer(0),"jmp":unhex("e900000000"),"loop_count":0,"loop_bytes":0};
+            require(wr_emit(d,f,p) && d["reductions"]["preallocate"]==1 && d["reductions"]["projected"]==1 &&
+                d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"residue: code");
+            let code=bytes(d["code"]);let at=find(code,unhex(if sysv { "488d34c520000000e8" } else { "488d14c520000000e8" }),0);
+            require(at>=0 && unpack(code,at+9,4)+at+13+65536==4294967296+8240,"residue: reserve call");
+            require(byte(code,at+13)==233 && unpack(code,at+14,4)+at+18==4294967296,"residue: recheck");
+            restarts=restarts+1;emitted=emitted+1;
+        }
+    }
+    for suffix in ["push(items,v%0);","push(items,v%n);","push(items,i%7);","push(items,v%2147483648);",
+            "push(items,v%7+1);","push(items,v/7);","append(buf,pack(v%7,4));","push(items,(v+1)%7);"] {
+        let im=wr_sample("v=(v*7)%31;"+suffix);let all=al_find(im,im["functions"][0],{});
+        for slot in keys(all) {
+            let p=all[slot];require(!has(p,"output") || pk_plan(p)==null,"residue: unsafe "+suffix);
+        }
+        excluded=excluded+1;
+    }
+    return {"selected":selected,"emitted":emitted,"checked":checked,"excluded":excluded,"restarts":restarts};
+}

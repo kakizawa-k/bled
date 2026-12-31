@@ -1,0 +1,48 @@
+// Range helpers adapted from anomalyco/blood f3debcfb,
+// pkg/bitmap/container.blood lines 74-102. Copyright (c) 2026 Anomaly.
+// MIT, see licenses/Blood-MIT.txt. Bled integers require explicit bounds.
+fn mx_pack(start,len_m1) {
+    require(kind(start)=="int" && kind(len_m1)=="int" && start>=0 && start<=65535 &&
+        len_m1>=0 && len_m1<=65535-start,"ranges: invalid start or length");
+    return start | (len_m1<<16);
+}
+fn mx_from_bounds(start,end) {
+    require(kind(start)=="int" && kind(end)=="int" && start>=0 && end>=start && end<=65535,
+        "ranges: expected an inclusive 16-bit interval");
+    return start | ((end-start)<<16);
+}
+fn mx_start(r) { return r & 65535; }
+fn mx_len_m1(r) { return r>>16; }
+fn mx_end(r) { return (r & 65535)+(r>>16); }
+fn mx_card(r) { return (r>>16)+1; }
+
+// Matrix representation. Positions count from zero in row-major order.
+// This is a list of intervals, not the Roaring container wire format.
+fn mx_append(s,index) {
+    let n=size(s);
+    if n>0 {
+        let r=s[n-1];let end=mx_end(r);
+        require(index>end,"ranges: values must be strictly increasing");
+        if index==end+1 { put(s,n-1,mx_from_bounds(mx_start(r),index));return null; }
+    }
+    push(s,mx_pack(index,0));
+}
+fn mx_decode(runs,n) {
+    require(kind(n)=="int" && n>=1 && n<=65536 && kind(runs)=="list" && size(runs)<=32768,
+        "ranges: invalid list or size");
+    let acc=buffer(0);let previous=-2;let found=0;
+    for r in runs {
+        require(kind(r)=="int" && r>=0 && r<=4294967295,"ranges: invalid 32-bit value");
+        let a=mx_start(r);let b=mx_end(r);let m=mx_len_m1(r);let count=mx_card(r);
+        require(a>previous+1 && b>=a && b<n && count==m+1 && count==b-a+1 &&
+            r==mx_pack(a,m) && r==mx_from_bounds(a,b),"ranges: noncanonical or out of bounds");
+        let next=if previous<0 { 0 } else { previous+1 };
+        while next<a { append(acc,chr(0));next=next+1; }
+        while next<=b { append(acc,chr(1));next=next+1; }
+        previous=b;found=found+count;
+    }
+    let pos=if previous<0 { 0 } else { previous+1 };
+    while pos<n { append(acc,chr(0));pos=pos+1; }
+    require(size(acc)==n,"ranges: wrong decoded size");
+    return [bytes(acc),found];
+}

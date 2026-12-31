@@ -1,0 +1,39 @@
+// Lower only the verified u32 subset of a library. The four-instruction
+// HTTP stub of the linked library is never emitted. The result is a leaf
+// function. Internal calls use disjoint slices of the caller-owned frame.
+fn xa_allowed(op) { return (op>=1 && op<=3) || (op>=6 && op<=25) || (op>=40 && op<=42); }
+fn xa_plan(src,entry) {
+    let lib=bl_compile(src,[entry]);let p=lib["parsed"];let ops=lib["ops"];
+    require(lib["L"]==0 && size(lib["rows"])==0,"object: data and database declarations are not supported");
+    let ins=p["ins"];let roots=p["roots"];let names=lib["plan"]["selected"];let frames={};
+    require(size(roots)>=2 && names[0]==entry && roots[1]==4,"object: expected one root procedure");
+    let depths=check_graph(p,ops,{});let enabled={};let k=size(roots)-1;
+    while k>=1 {
+        let start=roots[k];let end=get(roots,k+1,size(ins));
+        let tag=ins[start][1];let argc=tag&255;let outc=tag>>8;
+        let peak=0;let locals=0;let extra=0;let levels=1;let work=0;let i=start;
+        while i<end {
+            let op=ins[i][0];let arg=ins[i][1];let name=ops["name"][op];
+            require(xa_allowed(op),"object: unsupported BLEX instruction "+name);
+            put(enabled,name,true);let h=depths[text(i)];peak=big(peak,h);
+            if op==10 || op==11 { locals=big(locals,arg+1); }
+            if op==41 {
+                let f=frames[text(arg)];
+                extra=big(extra,f["words"]);levels=big(levels,1+f["levels"]);work=work+f["work"];
+            }
+            work=work+1;i=i+1;
+            require(levels<=64 && work<=32768,"object: expanded instruction or call depth limit");
+        }
+        let width=locals+peak;
+        put(frames,text(start),{"name":names[k-1],"start":start,"end":end,"argc":argc,"outc":outc,
+            "peak":peak,"locals":locals,"width":width,"words":width+extra,"levels":levels,"work":work});
+        k=k-1;
+    }
+    return {"entry":frames["4"],"frames":frames,"depth":depths,"ins":ins,"selected":names,"opcodes":sorted(keys(enabled)),
+            "linked":lib["plan"]["fingerprint"],"source":fingerprint(src)};
+}
+fn xa_frame_info(plan) {
+    let rows=[];
+    for key in keys(plan["frames"]) { push(rows,plan["frames"][key]); }
+    return rows;
+}

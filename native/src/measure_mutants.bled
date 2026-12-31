@@ -1,0 +1,53 @@
+// Apply a single literal change to an in-memory public fixture. The only
+// detector is the same closed plan as the one in measure run.
+fn me_mutation_plan(root,custom) {
+    let plan=if custom==null { loadjson(me_target(root,"mutations.json")) } else { custom["mutations"] };
+    require(kind(plan)=="map" && subset(keys(plan),["file","rules"]),"measure mutants: expected file and rules");
+    me_safe(plan["file"]);
+    let names={};let rules=plan["rules"];
+    require(kind(rules)=="list" && size(rules)>0 && size(rules)<=128,"measure mutants: expected 1..128 rules");
+    for row in rules {
+        require(kind(row)=="list" && size(row)==3,"measure mutants: expected [name, old, new]");
+        let key=me_label(row[0]);
+        require(!has(key,"#") && !has(names,key),"measure mutants: duplicate or invalid name");put(names,key,true);
+        require(kind(row[1])=="str" && kind(row[2])=="str" && row[1]!="" && row[1]!=row[2] && size(row[1])+size(row[2])<=16384,"measure mutants: invalid replacement");
+    }
+    return plan;
+}
+fn me_mutate(lines,state,seed,plan) {
+    let before=me_run(lines,state,seed,false,[]);
+    require(before["counts"]["FAIL"]==0,"measure mutants: unchanged fixture must pass");
+    let file=plan["file"];let cache=state["cache"];
+    require(has(cache,file),"measure mutants: no check read this file");
+    let source=cache[file];
+    require(size(source)<=1048576 && isutf8(source),"measure mutants: expected UTF-8 fixture <= 1 MiB");
+    let results=[];let caught=0;let absent=[];let survivors=[];
+    for row in plan["rules"] {
+        let old=row[1];let i=0;let k=0;let line=1;
+        while i<size(source) {
+            let pos=find(source,old,i);if pos<0 { break; }
+            require(size(results)<1024,"measure mutants: variant limit");
+            let id=row[0]+"#"+text(k);line=line+countbyte(source,i,pos,10);
+            let next=pos+size(old);
+            let altered=slice(source,0,pos)+row[2]+slice(source,next,size(source));
+            put(cache,file,altered);
+            let report=me_run(lines,state,seed,false,[]);put(cache,file,source);
+            let seen=report["counts"]["FAIL"]>0;
+            if seen { caught=caught+1; }else { push(survivors,id); }
+            push(results,{"id":id,"line":line,"caught":seen,"failed":report["counts"]["FAIL"]});
+            i=next;k=k+1;line=line+countbyte(old,0,size(old),10);
+        }
+        if k==0 { push(absent,row[0]); }
+    }
+    return {"variants":size(results),"caught":caught,"survivors":survivors,"unused":absent,"details":results,
+            "ok":size(absent)==0 && size(survivors)==0 && size(results)>0,"independently_verified":false};
+}
+fn me_mutate_command(args) {
+    require(size(args)>=3,"measure mutants DIR [--bled [--expect TOTAL]] [--seed N] [--out NEW.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--seed":"maybe","--bled":"flag","--expect":"maybe","--out":"maybe"});
+    let root=scan_local(args[2]);let custom=mp_read(root,opts);
+    let lines=me_plan(root,custom);let plan=me_mutation_plan(root,custom);
+    if custom!=null { require(mp_fixed(root,custom,opts)["ok"],"measure mutants: missing or changed freeze"); }
+    let result=me_mutate(lines,me_dataset(root,lines),me_number(opts),plan);
+    return me_out(result,opts,if result["ok"] { 0 } else { 1 });
+}

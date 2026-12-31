@@ -1,0 +1,48 @@
+// A previous pack is a data source for a report. It carries no trust.
+// Resolve name-table references in both packs before comparing rows.
+fn cd_rows(raw) {
+    let pack=json(raw,"store.pack.json");
+    require(kind(pack)=="map" && sorted(keys(pack))==["mouths","names"] &&
+        kind(pack["names"])=="list" && kind(pack["mouths"])=="list" &&
+        size(pack["mouths"])>0 && size(pack["mouths"])<=4096,"chain: invalid previous pack");
+    let out={};let labels={};let tables=[];
+    for table in pack["names"] {
+        require(kind(table)=="list" && size(table)>0,"chain: invalid name table");
+        for row in table {
+            require(kind(row)=="list" && size(row)==3 && kind(row[0])=="str" &&
+                kind(row[1])=="int" && kind(row[2])=="int","chain: invalid name row");
+        }
+        push(tables,fingerprint(dump(table)));
+    }
+    for item in pack["mouths"] {
+        require(kind(item)=="map" && sorted(keys(item))==["contract","exprno","figure","name","names","raw"],
+            "chain: invalid packed fields");
+        let no=item["names"];let name=item["name"];let raw1=item["raw"];
+        require(kind(no)=="int" && no>=0 && no<size(tables) && kind(name)=="str" && size(name)==9 &&
+            front(name,"m") && nonempty_set(slice(name,1,9),"0123456789abcdef") && !has(labels,name) &&
+            kind(raw1)=="str" && size(raw1)<=165872 && size(raw1)%2==0 && nonempty_set(raw1,"0123456789abcdef") &&
+            kind(item["exprno"])=="map" && kind(item["figure"])=="map" && kind(item["contract"])=="map",
+            "chain: invalid packed row");
+        let id=bl_ident(item["contract"]["id"],"chain: ");
+        require(!has(out,id),"chain: duplicate packed operation");
+        put(labels,name,true);put(item,"names",tables[no]);put(out,id,item);
+    }
+    return out;
+}
+fn cd_compare(folder,raw) {
+    let root=scan_local(folder);require(pathpart(root,"kind")=="directory","chain: expected previous store");
+    let prev=sv_path(root+"/store.pack.json",33554432);
+    let old=cd_rows(prev);let now=cd_rows(raw);let same=0;let changed=[];let added=[];let removed=[];
+    for id in sorted(keys(now)) {
+        if !has(old,id) { push(added,id);continue; }
+        let fields=[];
+        for field in sorted(keys(now[id])) {
+            if !iu_equal(old[id][field],now[id][field]) { push(fields,field); }
+        }
+        if fields { push(changed,{"id":id,"fields":fields}); }else { same=same+1; }
+    }
+    for id in sorted(keys(old)) { if !has(now,id) { push(removed,id); } }
+    return {"previous_pack_sha256":fingerprint(prev),"current_pack_sha256":fingerprint(raw),
+        "previous_verified":false,"unchanged":same,"changed":changed,"added":added,
+        "removed":removed,"rechecked":size(now)};
+}

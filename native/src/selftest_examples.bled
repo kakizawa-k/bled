@@ -1,0 +1,156 @@
+// Public checks adapted from bled/selftest.py at 08be9c29.
+// Only change private in-memory copies. No key, service or real DB.
+fn ax_loop(project) {
+    let entry=index_by(project["entries"],"id")["op_0000000a06"];
+    let c=clone(entry["contract"]);let f=clone(entry["flow"]);
+    let spec=c["input"]["fields"][0];require(spec["name"]=="ids","selftest: expected bulk ids");
+    put(spec,"max_len",50);
+    let common=json(asset("common"),"common");let lib=project["library"];let nums=entry["numbers"];
+    let emitted=unit_emit(c,f,nums,lib,common);let parsed=emitted["image"];
+    let count=emitted["paths"]["paths"];require(count>=5,"selftest: insufficient loop paths");
+    let edited=clone(f);let steps=edited["main"]["steps"];
+    let changed=0;
+    for step in steps {
+        if step["op"]!="if" { continue; }
+        for branch in step["else"] {
+            if branch["op"]!="for" { continue; }
+            let body=branch["do"];
+            require(size(body)>=2 && body[0]["op"]=="set" && body[0]["to"]=="r","selftest: expected loop assignment");
+            put(branch,"do",slice(body,1,size(body)));changed=changed+1;
+        }
+    }
+    require(changed==1,"selftest: expected one loop edit");
+    // Removing the only assignment to r must be diagnosed on the source
+    // and on the corresponding symbolic path through the binary.
+    let ctx=contract_ctx(entry["contract"],common);
+    validate_flow(ctx,f);
+    let invalid=attempt validate_flow(ctx,edited);
+    require(!invalid["ok"] && has(invalid["error"],"F12 undefined local r"),"selftest: missing F12 for removed assignment");
+    let a=attempt walk_probe(c,edited,parsed,lib,common,nums);
+    require(!a["ok"] && has(a["error"],"F12 symbolic path reads undefined local r"),"selftest: missing local on loop path");
+    let altered=clone(c);put(altered["input"]["fields"][0],"max_len",51);
+    let b=walk_probe(altered,f,parsed,lib,common,nums);
+    require(has(b,"difference"),"selftest: accepted a changed loop or range");
+    require(emit_operation(altered,f,nums,lib,common)!=emitted["raw"],"selftest: range edit did not change the program");
+    return {"paths":count,"limit":50,"other_limit":51,"missing_assignment_detected":true,"flow_error":"F12","changed_limit_detected":true};
+}
+fn ax_422(sample) {
+    let source=asset("shared");let before="app_err(422, S(\"k14\"), 12, v_lit(S(\"k15\"), 25), d);";
+    let after="app_err(400, S(\"k14\"), 12, v_lit(S(\"k15\"), 25), d);";
+    require(size(split(source,before))==2,"selftest: expected one validation status literal");
+    let altered=bl_compile(replace(source,before,after),null);
+    let project=sample["project"];let normal=project["library"];
+    require(altered["names"]==normal["names"] && altered["binary"]!=normal["binary"],
+        "selftest: library edit must preserve entry names");
+    let changed=merge(cx_shallow(project),{"library":altered});let checked=0;let expected=[];let observed=[];
+    for x in sample["cases"] {
+        let base=run_case(project,x["request"],x["db"],x["id"],30000000,true);
+        verify_case(project,x,base);
+        let result=run_case(changed,x["request"],x["db"],x["id"],30000000,true);
+        if x["status"]==422 { push(expected,x["name"]); }
+        if base["status"]!=result["status"] {
+            push(observed,x["name"]);
+            require(result["status"]==400 && base["status"]==422 && result["stop"]==0 &&
+                result["calls"]==base["calls"],"selftest: unexpected side effect after status edit");
+            let mismatch=attempt verify_case(changed,x,result);
+            require(!mismatch["ok"] && has(mismatch["error"],"unexpected response status"),
+                "selftest: status change escaped the case verifier");
+        } else {
+            require(iu_equal(base,result),"selftest: unrelated request changed");
+        }
+        checked=checked+1;
+    }
+    require(size(expected)==4 && observed==expected && checked==18 && asset("shared")==source &&
+        project["library"]["binary"]==normal["binary"] && fingerprint(normal["binary"])==sample["ref"]["artifacts"]["lib.blex"],
+        "selftest: expected exactly the four validation cases");
+    return {"cases":checked,"changed":observed,"unchanged":checked-size(observed),
+        "old_status":422,"new_status":400,"source_modified":false};
+}
+// Public, unsigned subset of t_chain and the BSL1 comparison in
+// tests/public_check.cmake. No private inputs, signing or store access.
+fn bps_members(project) {
+    let originals=candidate_members(project);let refused=0;
+    require(size(originals)==10,"BSL1: unexpected notes candidate");
+    candidate_check(originals,"notes",cx_shallow(originals));
+    for name in sorted(keys(originals)) {
+        let alt=cx_shallow(originals);let raw=originals[name];
+        let offset=if name=="bundle.bin" { size(raw)-12 } else { size(raw)-1 };
+        put(alt,name,dk_mutate(raw,offset));
+        let edited=attempt candidate_check(originals,"notes",alt);
+        require(!edited["ok"] && has(edited["error"],"byte mismatch in notes/"+name+" offset="+text(offset)),
+            "BSL1: changed candidate "+name);
+        del(alt,name);let missing=attempt candidate_check(originals,"notes",alt);
+        require(!missing["ok"] && has(missing["error"],"missing candidate file "+name),
+            "BSL1: missing candidate "+name);refused=refused+2;
+    }
+    let more=cx_shallow(originals);put(more,"extra.bin","synthetic");
+    let extra=attempt candidate_check(originals,"notes",more);
+    require(!extra["ok"] && has(extra["error"],"unexpected candidate files"),"BSL1: extra candidate");
+    candidate_check(originals,"notes",candidate_members(project));
+    return refused+1;
+}
+fn bps_unsigned(project) {
+    let hi="18446744073709551615";let lo="9223372036854775808";
+    let raw=ps_make(project,ps_u64(hi),ps_u64(lo));let view=ps_shape(raw);
+    let checksum="474f839bf5f7034d254ec64d984e88376a0c8effc264ceee2e2da3682859bde3";
+    require(size(raw)==120 && view["version"]==hi && view["floor"]==lo && view["operations"]==6 &&
+        view["in_range"] && view["payload_sha256"]==checksum && !view["has_signature_field"] &&
+        !view["signature_checked"] && !view["store_checked"] && !view["approved"],
+        "BSL1: unsigned notes record differs");
+    let a=ps_u64("1");let exact=ps_make(project,a,a);
+    require(pr_binding(exact,project)==0 && ps_shape(exact)["in_range"],"BSL1: exact floor");
+    let binding=0;
+    for change in [[30,33],[52,33],[84,36],[119,36]] {
+        let other=dk_mutate(exact,change[0]);
+        require(pr_binding(other,project)==change[1],"BSL1: changed data accepted");binding=binding+1;
+    }
+    let floor=attempt ps_make(project,a,ps_u64("5"));
+    require(!floor["ok"] && has(floor["error"],"version below floor"),"BSL1: floor check");
+    let invalid=0;
+    for value in ["","01","-1","+1","1.0","18446744073709551616","999999999999999999999"] {
+        let test=attempt ps_u64(value);
+        require(!test["ok"] && front(test["error"],"seal:"),"BSL1: invalid version");invalid=invalid+1;
+    }
+    let shapes=0;
+    for data in [dk_mutate(raw,0),slice(raw,0,119),raw+"!",raw+zeros(63),raw+zeros(65)] {
+        let check=attempt ps_shape(data);
+        require(!check["ok"] && has(check["error"],"expected BSL1"),"BSL1: malformed data");shapes=shapes+1;
+    }
+    let members=bps_members(project);
+    require(members==21 && shapes==5 && binding==4 && invalid==7 &&
+        ps_make(project,ps_u64(hi),ps_u64(lo))==raw,"BSL1: checks changed input");
+    return {"format":"bled.unsigned-trial/1","bytes":size(raw),"payload_sha256":checksum,
+        "members_refused":members,"binding_refused":binding,"shape_refused":shapes,"invalid_versions":invalid,
+        "floor_refused":true,"refused":members+binding+shapes+invalid+1,
+        "signed":false,"signature_checked":false,"approved":false};
+}
+fn ax_examples(root,checked) {
+    let reports={};let loop1=null;let validation=null;let total=0;let n=0;let calls=0;let paths=0;
+    let library1=null;let unsigned1=null;
+    for name in ["notes","tickets"] {
+        let source=sample_path(root,name);
+        let sample=sample_verify(name,source,dk_fixture(checked,source["source"]));
+        let report=sample["report"];let p=sample["project"];
+        let lib=p["library"];
+        require(size(lib["names"])==143 && size(lib["binary"])==37300 &&
+            lib["plan"]["fingerprint"]=="56ba49e7a0fa4b05a85a31149d7a210d310e07181d96ba763817f31f1785014b",
+            "selftest: shared library differs");
+        if name=="notes" {
+            library1=lib;loop1=ax_loop(p);validation=ax_422(sample);unsigned1=bps_unsigned(p);
+        } else { require(lib["binary"]==library1["binary"] && lib["names"]==library1["names"],
+            "selftest: projects resolved different libraries"); }
+        let entries=0;
+        for item in p["entries"] {
+            let digest1=digest(item["contract"],item["flow"],item["numbers"],lib["names"]);
+            require(find(item["raw"],digest1,0)>=0,"selftest: source identity not in BLEX");
+            entries=entries+1;
+        }
+        require(entries==report["operations"] && report["matched"],"selftest: operations");
+        put(reports,name,report);n=n+entries;total=total+report["cases"];
+        calls=calls+report["calls"];paths=paths+report["paths"];
+    }
+    require(n==20 && total==74 && calls==194 && paths==150,"selftest: public example totals differ");
+    return {"format":"bled.public-examples/1","projects":reports,"operations":n,"paths":paths,"cases":total,"calls":calls,
+        "library":{"sha256":library1["plan"]["fingerprint"],"procedures":size(library1["names"]),"bytes":size(library1["binary"])},
+        "loop":loop1,"validation":validation,"unsigned":unsigned1,"mock":true,"matched":true,"approved":false,"independently_verified":false};
+}

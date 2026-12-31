@@ -1,0 +1,137 @@
+fn check_branch_shape(b,ctx,tag) {
+    let by=b["by"];
+    require(!has(b,"result") && !has(b,"phase") && by!="unbuilt","S20 non-HTTP or unbuilt branch "+tag);
+    require((by=="gate")==has(b,"gate") && (by=="input")==has(b,"in"),"S20 branch discriminator "+tag);
+    if by=="input" { require(get(b,"status",0)==422,"facts input status must be 422 "+tag); }
+    if by=="gate" {
+        for k in ["status","code","text"] { require(!has(b,k),"S20 gate owns response "+tag); }
+        let k=b["gate"];
+        require(has(ctx["bykey"],k),"S06 missing gate "+tag);
+        let g=ctx["bykey"][k];
+        let denied=get(ctx["common"]["gate_kinds"][g["kind"]],"deny",[]);
+        require(get(get(denied,0,{}),"audit",null)==b["audit"],"S39 deny audit "+tag);
+    } else {
+        require(has(b,"status") && has(b,"code") && has(b,"text"),"S20 missing response "+tag);
+        if by=="ok" {
+            require(b["code"]==null && b["text"]==null && b["status"]>=200 && b["status"]<400,"S20 success response "+tag);
+        } else {
+            require(b["status"]>=400 && b["text"]!=null && b["code"]!=null && b["code"]!="E_NOT_IMPLEMENTED","S20 error response "+tag);
+        }
+    }
+    require(by=="ok" || !has(b,"effect"),"S20 effect only on success "+tag);
+    require(get(b,"text",null)==null || has(ctx["texts"],b["text"]),"S06 unknown response text "+tag);
+    require(get(b,"out",null)==null || has(ctx["c"]["outputs"],b["out"]),"S06 unknown output "+tag);
+    require(b["audit"]==null || has(ctx["audits"],b["audit"]),"S06 unknown audit "+tag);
+}
+fn check_branch_effect(b,ctx,tag) {
+    let by=b["by"];let refs=b["must"]+b["may"];let pos=positions(b["must"]);
+    require(size(refs)==size(unique(refs)),"S20 overlapping must or may "+tag);
+    require(size(refs)<=ctx["c"]["limits"]["db_calls"],"S25 DB call budget "+tag);
+    let emitted=[];let local=[];let writers=[];
+    for r in refs {
+        require(has(ctx["ex"],r),"S06 unknown expression "+tag+"/"+r);
+        let e=ctx["ex"][r];
+        for dep in get(e,"after",[]) {
+            let k=dep["expr"];
+            require(has(refs,k) && (!has(pos,r) || (has(pos,k) && pos[k]<pos[r])),"S20 missing or late predecessor "+tag+"/"+k);
+        }
+        let alts=get(e,"after_any",[]);
+        require(size(alts)==0 || size(intersection(column(alts,"expr"),refs))>0,"S20 missing alternative "+tag);
+        if e["rw"]=="w" { push(writers,r); }
+        for a in get(e,"audit_emit",[]) {
+            if front(r,"c.") { push(emitted,"c."+a); }
+            else { push(local,a);push(emitted,a); }
+        }
+    }
+    if by=="gate" { require(size(writers)==0,"S20 gate writes "+tag); }
+    else if b["audit"]!=null { require(has(emitted,b["audit"]),"S20 audit not emitted "+tag); }
+    for k in writers {
+        let needs=ctx["ex"][k]["audit_need"];
+        if size(needs)>0 && b["audit"]!=null && has(pos,k) {
+            require(size(intersection(needs,local))>0,"S20 audit missing in transaction "+tag);
+        }
+        if size(needs)>0 && by=="ok" { require(b["audit"]!=null,"S20 missing success audit "+tag); }
+    }
+    if by=="ok" {
+        if get(b,"effect",null)=="none" { require(size(writers)==0 && b["audit"]==null,"S20 effect-free write "+tag); }
+        else if ctx["c"]["kind"]=="write" { require(size(writers)>0,"S20 no write "+tag); }
+    }
+    return size(writers)>0;
+}
+fn check_branches(ctx) {
+    let c=ctx["c"];let id=c["id"];
+    let gates={};let exprs=[];let texts=[];let outputs=[];
+    let ok=[];let wrote=false;
+    for b in c["branches"] {
+        let tag=id+"/"+b["key"];
+        check_branch_shape(b,ctx,tag);
+        let writes=check_branch_effect(b,ctx,tag);
+        if b["by"]=="ok" { push(ok,b["status"]);wrote=wrote || writes; }
+        if b["by"]=="gate" {
+            require(!has(gates,b["gate"]),"S20 duplicate gate branch "+tag);
+            put(gates,b["gate"],b);
+        }
+        if get(b,"text",null)!=null { push(texts,b["text"]); }
+        if get(b,"out",null)!=null { push(outputs,b["out"]); }
+        exprs=exprs+b["must"]+b["may"];
+    }
+    require(size(ok)>0 && (c["kind"]!="write" || wrote),"S20 missing success path "+id);
+    require(size(unique(ok))==1,"S31 inconsistent success status "+id);
+    for g in c["gates"] {
+        if get(ctx["common"]["gate_kinds"][g["kind"]],"denies",false) { require(has(gates,g["key"]),"S20 missing gate branch "+id); }
+    }
+    require(subset(column(c["exprs"],"key"),exprs),"S20 unused expression "+id);
+    // A missing response can leave the only declared output unreferenced.
+    // Preserve both rule identifiers in that case. Other unused entries
+    // still report S29 even when no endpoint needs them.
+    if !subset(keys(c["outputs"]),outputs) {
+        for b in c["branches"] {
+            if b["by"]=="ok" && b["built"] && get(b,"out",null)==null {
+                fail("F51 no declared response "+b["key"]+" / S29 unused output "+id);
+            }
+        }
+    }
+    require(subset(keys(c["texts"]),texts) && subset(keys(c["outputs"]),outputs),"S29 unused text or output "+id);
+    for k in keys(c["outputs"]) {
+        let out=c["outputs"][k];
+        require(!has(["sse","bytes"],out["media"]) && !has(out,"events"),"S21 streaming output "+id);
+    }
+    put(ctx,"gate_branches",gates);
+}
+fn check_edges(ctx) {
+    let c=ctx["c"];let id=c["id"];let tables=ctx["common"]["tables"];
+    let ex=ctx["ex"];
+    index_by(c["egress"],"key");
+    for g in c["egress"] {
+        if g["via"]=="outbox" {
+            let k=g["expr"];
+            require(k!=null && !front(k,"c.") && has(ex,k) && ex[k]["rw"]=="w" && has(ex[k]["writes"],tables["outbox"]),"S22 missing outbox write "+id);
+            require(g["recv"]=="none" && g["after_tx"]==null,"S22 outbox receive "+id);
+        } else {
+            require(g["expr"]==null && !has(["none","stream"],g["recv"]) && c["kind"]!="write","S22 direct egress "+id);
+            require(g["after_tx"]!=null && g["after_tx"]<=flag(size(c["exprs"])>0),"S22 egress transaction "+id);
+        }
+        require(g["send"]!="none" || g["max_req_bytes"]==0,"S22 egress size "+id);
+    }
+    for q in c["enqueues"] {
+        let k=q["expr"];
+        require(has(ex,k) && !front(k,"c.") && ex[k]["rw"]=="w" && has(ex[k]["writes"],tables["jobs"]),"S23 missing queue write "+id);
+        require(q["job"]!=id,"S23 recursive enqueue "+id);
+    }
+    for e in c["exprs"] {
+        require(!has(e["writes"],tables["jobs"]) || has(column(c["enqueues"],"expr"),e["key"]),"S23 undeclared enqueue "+id);
+        require(!has(e["writes"],tables["outbox"]) || has(column(c["egress"],"expr"),e["key"]),"S22 undeclared egress "+id);
+    }
+    let idem=c["idempotency"];
+    require((c["kind"]=="read")== (idem["mode"]=="na"),"S24 idempotency mode "+id);
+    for k in ["repeat_branch","conflict_branch"] { require(!has(idem,k) || has(ctx["branches"],idem[k]),"S24 idempotency branch "+id); }
+    require(idem["mode"]!="key" || has(idem,"conflict_branch"),"S24 idempotency conflict "+id);
+    require(!has(idem,"key") || has(ctx["fields"],idem["key"]) || idem["key"]=="job.id","S24 idempotency key "+id);
+    if size(c["accept"])>0 {
+        let other=merge({},c);del(other,"accept");
+        let sig=fingerprint(dump(other));
+        for a in c["accept"] {
+            require(a["rev"]<=c["rev"] && a["built"]<=a["known"] && (a["rev"]!=c["rev"] || a["body_sha256"]==sig),"S27 acceptance record "+id);
+        }
+    }
+}

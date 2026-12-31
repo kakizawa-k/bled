@@ -1,0 +1,58 @@
+// Assemble one offline browser page around the same module as "object wasm32".
+// The embedded metadata only contains ASCII identifiers, integers and hex strings.
+fn wb_names(src,name,count) {
+    let vars=bl_read(src)["procs"][name]["vars"];let names=[];let i=0;
+    while i<count {
+        for k in keys(vars) {
+            if vars[k]==i { push(names,bl_ident(k,"program: "));break; }
+        }
+        i=i+1;
+    }
+    require(size(names)==count,"program: parameter count");return names;
+}
+fn wb_numbers(opts,count) {
+    let args=[];
+    if has(opts,"--example") {
+        for value in split(opts["--example"],",") { push(args,bl_int(value,4294967295,"program: ")); }
+    } else { while size(args)<count { push(args,0); } }
+    require(size(args)==count,"program: example must contain one integer per input");return args;
+}
+fn wb_labels(opts,count) {
+    let labels=[];
+    if has(opts,"--labels") {
+        for name in split(opts["--labels"],",") { push(labels,bl_ident(name,"program: ")); }
+    } else { while size(labels)<count { push(labels,"out_"+text(size(labels)+1)); } }
+    require(size(labels)==count && size(unique(labels))==count,"program: expected distinct result labels");
+    return labels;
+}
+fn wb_escape(s) { return replace(replace(replace(s,"&","&amp;"),"<","&lt;"),">","&gt;"); }
+fn wb_command(args) {
+    let opts=cli_options(slice(args,4,size(args)),{"--fuel":"maybe","--out":"maybe","--compare":"maybe","--example":"maybe","--labels":"maybe"});
+    require(has(opts,"--out")!=has(opts,"--compare"),"program: choose --out or --compare");
+    let mode=has(opts,"--compare");let folder=get(opts,"--compare",get(opts,"--out",""));
+    require(size(folder)>0 && (mode || !exists(folder)),"program: expected a new folder");
+    let source=scan_local(args[2]);
+    require(back(source,".blib") && pathpart(source,"kind")=="file" && pathpart(source,"length")<=1048576,
+        "program: expected .blib source up to 1 MiB");
+    let src=read(source);let name=bl_ident(args[3],"program: ");let bundle=wo_project(src,name);
+    let m=bundle[0];let files1=bundle[1];let budget=bl_int(get(opts,"--fuel","1000000"),30000000,"program: ");
+    let settings={"format":"bled.browser/1","target":"wasm32","function":name,"symbol":m["symbol"],"fuel":budget,
+        "parameter_names":wb_names(src,name,m["inputs"]),"result_names":wb_labels(opts,m["outputs"]),
+        "example":wb_numbers(opts,m["inputs"]),"inputs":m["inputs"],"outputs":m["outputs"],"approved":false,
+        "source_sha256":m["source_sha256"],"object_sha256":m["object_sha256"],"object_bytes":m["object_bytes"]};
+    let meta=dump(settings);require(!has(meta,"<") && !has(meta,">") && !has(meta,"&"),"program: invalid browser metadata");
+    let page=asset("browser");
+    for slot in ["@@META@@","@@MODULE@@","@@NOTICES@@"] {
+        require(size(split(page,slot))==2,"program: browser template");
+    }
+    let notices=files1["NOTICE"]+"\n\n"+files1["Bled-NOTICE"]+"\n\n"+files1["LICENSE"]+"\n\n"+files1["Blood-MIT.txt"];
+    page=replace(page,"@@META@@",meta);page=replace(page,"@@NOTICES@@",wb_escape(notices));
+    page=replace(page,"@@MODULE@@",hex(files1["module.wasm"]));
+    require(size(page)<=12582912,"program: browser page size");
+    put(settings,"sha256",fingerprint(page));put(settings,"bytes",size(page));
+    put(files1,"index.html",page);put(files1,"program.json",dump(settings)+"\n");
+    if !mode {
+        mkdir(folder);for key in sorted(keys(files1)) { write(folder+"/"+key,files1[key]); }
+    }
+    native_compare(files1,folder);put(settings,"matched",true);put(settings,"compared",mode);print(dump(settings));return 0;
+}

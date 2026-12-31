@@ -1,0 +1,60 @@
+// The hand-maintained world is the only input. Other project files are
+// opened only to check the output. Match the original one-space JSON.
+fn tg_load_world(opts) {
+    require(!has(opts,"--world") || !has(opts,"--root"),"tickets: choose --world or --root");
+    if has(opts,"--world") { return loadjson(opts["--world"]); }
+    let root=get(opts,"--root",".");let base=root+"/examples/tickets";
+    if has(opts,"--compare") && !has(opts,"--root") { return loadjson(opts["--compare"]+"/figures/world.json"); }
+    if exists(base+"/figures/world.json") { return loadjson(base+"/figures/world.json"); }
+    let service=base+".bled";
+    require(exists(service),"tickets: supply --world FILE.json or --root KIT");
+    return svc_read(read(service),service)["figures"]["world"];
+}
+fn tg_compile(world) {
+    let ops=tg_operations();let units1={};
+    for op in ops {
+        let entry=tg_build(op);let name=entry["contract"]["id"];
+        require(!has(units1,name),"tickets: duplicate operation "+name);
+        put(units1,name,entry);
+    }
+    return compile_source("tickets",{"units":units1,"figures":tg_figures(ops,world)});
+}
+fn tg_materialize(project,dst,compare) {
+    let docs=svc_documents(project);let files1={};let hashes={};let total=0;
+    for name in sorted(keys(docs)) {
+        let bytes1=pretty_layout(docs[name],"",false)+"\n";
+        require(json(bytes1,name)==docs[name],"tickets: JSON round trip "+name);
+        put(files1,name,bytes1);
+        if name=="figures/world.json" { continue; }
+        put(hashes,name,fingerprint(bytes1));total=total+size(bytes1);
+    }
+    require(size(hashes)==46 && size(files1)==47,"tickets: expected 46 generated documents and one world");
+    if compare {
+        for path in sorted(keys(hashes)) {
+            let name=dst+"/"+path;require(exists(name) && !dir(name),"tickets: missing document "+path);
+            let actual=replace(read(name),"\r\n","\n");
+            require(actual==files1[path],"tickets: generated text differs "+path);
+        }
+    } else {
+        mkdir(dst);mkdir(dst+"/figures");
+        for path in sorted(keys(files1)) { write(dst+"/"+path,files1[path]); }
+    }
+    let again=compile_using(dst,null,project["library"]);
+    require(again["bundle"]["binary"]==project["bundle"]["binary"] && again["index"]==project["index"] &&
+        again["figures"]==project["figures"],"tickets: rebuilt project differs");
+    return {"format":"bled.tickets-generator/1","example":"tickets","generated":size(hashes),"bytes":total,
+        "operations":size(project["entries"]),"paths":walk_score(project)["total_paths"],"figures_generated":4,
+        "input_world_sha256":fingerprint(dump(project["figures"]["world"])),"documents":hashes,
+        "bundle_sha256":fingerprint(project["bundle"]["binary"]),"compared":compare,"approved":false};
+}
+fn tg_command(args) {
+    require(size(args)>=3 && args[2]=="tickets","sample generate tickets --out NEW_PROJECT | --compare PROJECT");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--world":"maybe","--out":"maybe","--compare":"maybe"});
+    let compare=has(opts,"--compare");
+    require(compare!=has(opts,"--out"),"tickets: choose --out or --compare");
+    let dst=if compare { opts["--compare"] } else { opts["--out"] };
+    if compare { require(dir(dst),"tickets: comparison directory missing"); }
+    else { require(!exists(dst),"tickets: output exists"); }
+    let project=tg_compile(tg_load_world(opts));
+    print(dump(tg_materialize(project,dst,compare)));return 0;
+}

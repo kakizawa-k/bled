@@ -1,0 +1,173 @@
+[
+  {
+    "name": "signed out op_0000000c01",
+    "id": "op_0000000c01",
+    "request": {
+      "method": "GET",
+      "path": "/my/tickets"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "list_mine"
+    ]
+  },
+  {
+    "name": "signed out op_0000000c02",
+    "id": "op_0000000c02",
+    "request": {
+      "method": "GET",
+      "path": "/tickets"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "authz_facts",
+      "list_all"
+    ]
+  },
+  {
+    "name": "signed out op_0000000c04",
+    "id": "op_0000000c04",
+    "request": {
+      "method": "GET",
+      "path": "/my/tickets/5"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "get_ticket"
+    ]
+  },
+  {
+    "name": "signed out op_0000000c0a",
+    "id": "op_0000000c0a",
+    "request": {
+      "method": "GET",
+      "path": "/my/tickets/5/replies"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "list_replies"
+    ]
+  },
+  {
+    "name": "signed out op_0000000c0c",
+    "id": "op_0000000c0c",
+    "request": {
+      "method": "GET",
+      "path": "/stats/tickets"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "authz_facts",
+      "count_by_status"
+    ]
+  },
+  {
+    "name": "signed out op_0000000c0e",
+    "id": "op_0000000c0e",
+    "request": {
+      "method": "GET",
+      "path": "/tickets/5/replies"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "authz_facts",
+      "list_replies_desk"
+    ]
+  }
+]

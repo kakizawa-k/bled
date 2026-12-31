@@ -1,0 +1,63 @@
+fn tb_heading(jp,i) {
+    let labels=tb_groups()[i];
+    return "## "+text(i+1)+". "+if jp { labels[1]+"への出力" } else { labels[0]+" outputs" };
+}
+fn tb_key(jp) { return if jp { "入力 ↓ ／ 出力 →" } else { "Input ↓ / Output →" }; }
+fn tb_line(cols) { return "| "+join(cols," | ")+" |\n"; }
+fn tb_count(n) {
+    return if n<1000 { text(n) } else { text(n/1000)+","+slice(text(1000+(n%1000)),1,4) };
+}
+fn tb_headers(s,jp) {
+    let approved=s["counts"]["✓"];let diagonal=s["diagonal"];let available=s["within"];
+    let scope=text(diagonal)+"/82";let ratio=tb_count(available)+"/"+tb_count(diagonal*diagonal);
+    let full=tb_count(approved)+"/6,724";
+    let title=if jp { "# 入力と出力の組合せ" } else { "# Input and output directions" };
+    let caution=if jp { "過去の実行記録を読み直しました。新しい外部実行は行っていません。" }
+        else { "The table uses recorded observations. No external runtime was launched." };
+    if s["conditional"] {
+        title=if jp { "# 追加記録を用いた試算" } else { "# Conditional projection with additional records" };
+        caution=if jp { "追加記録を仮に採用した場合の表です。実行の事実や出所は未確認です。公開結果は変更していません。" }
+            else { "This projection assumes the supplied records. Their origin and execution are unverified. The published results remain unchanged." };
+    }
+    let detail=if jp { "全方向で "+full+" が一致。同一形式の照合は "+scope+"、この範囲に限ると "+ratio+" が一致しました。" }
+        else { "Matches cover "+full+" directions. Same-format pairs cover "+scope+" profiles with "+ratio+" matches within that set." };
+    let head=if jp { ["記号","方向数","記録の範囲"] } else { ["Mark","Directions","Evidence"] };
+    let labels=[
+        ["✓","Initial pair","基本の例"],["✓+","Additional target","分野別に追加した出力先"],
+        ["✓²","Earlier input example","追加の入力例"],["✓³","Pattern route","書式を用いた出力"],
+        ["✓⁴","Document or contact example","文書または接点の例"],["✓⁵","Alternate source","別の入力プログラム"],
+        ["✓⁶","Conditional deduction evidence","控除の追加記録による試算"],
+        ["S","Source run missing","入力側の記録不足"],["T","Target run missing","出力側の記録不足"],
+        ["B","Both missing","両方の記録不足"],["–","No pair generated","出力組なし"]
+    ];
+    let data=buffer(0);append(data,title+"\n\n"+caution+"\n\n"+detail+"\n\n");
+    append(data,tb_line(head));append(data,tb_line(["---","---:","---"]));
+    for row in labels {
+        if row[0]=="✓⁶" && !s["conditional"] { continue; }
+        append(data,tb_line([row[0],tb_count(get(s["by_mark"],row[0],0)),row[if jp { 2 } else { 1 }]]));
+    }
+    append(data,"\n"+if jp { "判定のSHA-256は " } else { "Matrix SHA-256 is " });
+    append(data,s["sha256"]+"\n\n");
+    if s["conditional"] {
+        append(data,if jp { "追加記録のSHA-256は " } else { "Supplemental record SHA-256 is " });
+        append(data,s["records"]+"\n\n");
+    }
+    return bytes(data);
+}
+fn tb_render(s,jp) {
+    let out=buffer(0);append(out,tb_headers(s,jp));let i=0;let titles=s["titles"];
+    for group in s["groups"] {
+        if i>0 { append(out,"\n"); }
+        append(out,tb_heading(jp,i)+"\n\n");
+        let names=[tb_key(jp)];let rule=["---"];
+        for t in group { push(names,titles[t]);push(rule,"---"); }
+        append(out,tb_line(names));append(out,tb_line(rule));
+        for id in s["ids"] {
+            let row=[titles[id]];
+            for t in group { push(row,s["marks"][id][t]); }
+            append(out,tb_line(row));
+        }
+        i=i+1;
+    }
+    return bytes(out);
+}

@@ -1,0 +1,138 @@
+// Summary for a single Bled-only validation run. The runner executes
+// generation, test and release comparisons in separate bounded children.
+// This command reads their outputs as data. It cannot attest provenance.
+fn vnt_names(mode) {
+    require(has(["standard","quick","full"],mode),"validation: unknown scope");
+    let wanted=["details","verify"];
+    if mode!="standard" { push(wanted,"repro"); }
+    return sorted(wanted);
+}
+fn vnt_repro(path,mode) {
+    if mode=="standard" { return null; }
+    let raw=sv_path(path+"/summary.json",1048576);let got=json(raw,"validation repro");
+    let quick=mode=="quick";
+    require(raw==dump(got)+"\n" && got["format"]=="bled.repro-all/1" && got["quick"]==quick &&
+        got["groups"]==ral_scope(quick) && got["passed"] && !got["python_required"] && !got["approved"] &&
+        !got["legacy_all_equivalent"] && !got["independently_verified"] && !got["database"] &&
+        !got["signed"] && !got["full_chain"] && size(got["comparisons"])==7,"validation: wrong reproduction scope");
+    ral_elapsed(path,quick);
+    return {"sha256":fingerprint(raw),"groups":got["groups"],"comparisons":got["comparisons"],
+        "results":got["results"],"quick":quick,"legacy_all_equivalent":false};
+}
+fn vnt_details(path) {
+    let report=dtl_collect(path,null);let raw=sv_path(path+"/summary.json",65536);
+    require(raw==dump(report)+"\n" && report["sections"]==size(dtl_ids()) && report["passed"],
+        "validation: detail summary differs");
+    return {"sha256":fingerprint(raw),"sections":report["sections"],"metrics":report["metrics"]};
+}
+fn vnt_generation(path,target) {
+    let pair=dcl_read(path,target);let entries=pair[0];
+    let release=json(entries["release.json"],"validation release");
+    let input=dk_input(".",false);let info=dcl_expected(input,entries["tests.json"]);
+    require(entries["release.json"]==dump(release)+"\n" &&
+        pv_except(release,["targets"])==pv_except(info,["targets"]),"validation: unexpected sources");
+    require(sorted(keys(release["targets"]))==["linux64","win64"],"validation: target set");
+    let archives={};
+    for key in ["win64","linux64"] {
+        let row=release["targets"][key];let name=if key=="win64" { "Bled-dev-x64.zip" } else { "Bled-dev-linux-x64.zip" };
+        let raw=entries[name];let sha=fingerprint(raw);
+        require(row["archive"]==name && row["archive_bytes"]==size(raw) && row["archive_sha256"]==sha,
+            "validation: archive differs "+key);put(archives,key,sha);
+    }
+    let probes=probe_verify(path+"/executables",target,probe_cases(target),probe_inputs());
+    let p=compile_folder("examples/notes.bled");
+    let workflow=workflow_verify(path+"/commands",target,workflow_cases(),p,workflow_inputs(p));
+    require(probes["passed"] && probes["actions"]==36 && workflow["passed"] && workflow["actions"]==53,
+        "validation: incomplete commands");
+    return {"actions":8,"tests_sha256":info["tests_sha256"],"suites":info["suites"],
+        "source_sha256":info["source_sha256"],"archives":archives,"release_sha256":fingerprint(entries["release.json"]),
+        "receipt_sha256":fingerprint(pair[1]),"executables":probes["actions"],"commands":workflow["actions"]};
+}
+// Full validation includes an actual repeat of the bounded measurement
+// and lifetime trials. This reader only checks the recorded result.
+// The fixed 08be9c29-derived test inputs are not supplied by the record.
+fn vnt_measure(raw) {
+    let doc=json(raw,"validation measurement");let pair=doc["data"];
+    require(doc["format"]=="bled.measure-complete/1" && pair["format"]=="bled.measure-pair/1" &&
+        pair["seeds"]==[11,4087544] && pair["matched"]==true,"validation: measurement seeds");
+    for part in [doc,pair,doc["limits"],doc["lifetime"],pair["controls"]] {
+        for field in ["approved","independently_verified","python_required"] {
+            require(kind(part[field])=="bool" && !part[field],"validation: unexpected measurement claim");
+        }
+    }
+    let limits=doc["limits"];let life=doc["lifetime"];
+    require(limits["children"]==4 && limits["cap_mib"]==200 && limits["accepted_mib"]==30 &&
+        limits["refused_mib"]==300 && limits["timeout_ms"]==1500 && limits["timeout_exit"]==124 &&
+        limits["recovered"]==true,"validation: measurement limits");
+    require(life["children"]==2 && life["wrong_marker_refused"]==true && life["still_running"]==true &&
+        life["own_marker_stopped"]==true && life["exit_checked"]==true && life["recovered"]==true &&
+        life["external_pid"]==false,"validation: lifetime trial");
+    let total=0;
+    for spec in [["fixed",11,448069],["second",4087544,445556],["equivalent",11,448069]] {
+        let item=pair[spec[0]];
+        require(item["seed"]==spec[1] && item["S6"]["cases"]==3000 && item["S6"]["values"]==spec[2] &&
+            item["skipped"]==[] && item["checkers"]["matrix_runs"]==72 &&
+            item["isolated"]["detected"]==9 && item["subjects"]["survivors"]==[],
+            "validation: measurement sample "+spec[0]);total=total+item["S6"]["values"];
+    }
+    // Bind even the file layout, the individual mutations and their order.
+    let digest1=fingerprint(raw);
+    require(digest1=="56eba3dacdd0ffef10e54ce8e2cc6bc67e84974d56af11d0fe39e23f7d119343",
+        "validation: complete measurement differs");
+    return {"sha256":digest1,"children":6,"seeds":pair["seeds"],"cases":9000,"values":total,
+        "timeout_exit":limits["timeout_exit"],"signed":false,"approved":false};
+}
+fn vrc_proof(raw) {
+    let data=json(raw,"published verification record");
+    require(data["format"]=="bled.public-vectors/1" && data["source"]=="RFC 8032 7.1" &&
+        data["all"] && data["valid"]==5 && data["changed_refused"]==2 && size(data["cases"])==5 &&
+        !data["private_inputs"] && !data["generated"] && !data["signed"] && !data["store_checked"] &&
+        !data["python_required"] && !data["independently_verified"] && !data["approved"],
+        "validation: scope of public vectors");
+    let lengths=[0,1,2,1023,64];let i=0;
+    for row in data["cases"] {
+        require(row["case"]==i+1 && row["valid"]==true && row["message_bytes"]==lengths[i] &&
+            row["changed_refused"]==(if i==0 { 2 } else { 0 }),"validation: public signature case");
+        i=i+1;
+    }
+    let digest=fingerprint(raw);
+    require(digest=="b58d6403ca0635866a65519372191d50624237d089373fc8e9a8c4e146d37d5f",
+        "validation: complete vector record differs");
+    return {"sha256":digest,"valid":5,"changed_refused":2,"private_inputs":false,"signed":false,"approved":false};
+}
+fn vnt_summary(path,mode,target,review) {
+    let wanted=vnt_names(mode);if review { push(wanted,"validation.json"); }
+    if mode=="full" { push(wanted,"measure.json");push(wanted,"vectors.json"); }
+    require(dir(path) && files(path)==sorted(wanted),"validation: unexpected or incomplete run");
+    for key in vnt_names(mode) {
+        require(pathpart(path+"/"+key,"kind")=="directory","validation: expected saved directory");
+    }
+    let details=vnt_details(path+"/details");
+    let repro=vnt_repro(path+"/repro",mode);
+    let generation=vnt_generation(path+"/verify",target);
+    let summary={"format":"bled.validation/1","mode":mode,"target":target,"generation":generation,
+        "details":details,"reproduction":repro,"python_required":false,"summary_only":true,
+        "original_tests_executed":false,"approved":false,"independently_verified":false,"signed":false};
+    if mode=="full" {
+        put(summary,"measurement",vnt_measure(sv_path(path+"/measure.json",65536)));
+        put(summary,"public_vectors",vrc_proof(sv_path(path+"/vectors.json",16384)));
+        put(summary,"format","bled.validation/3");
+    }
+    return summary;
+}
+fn vnt_command(args) {
+    if size(args)==4 && args[2]=="--vectors" {
+        print(dump(vrc_proof(sv_path(scan_local(args[3]),16384))));return 0;
+    }
+    if size(args)==4 && args[2]=="--measure" {
+        let raw=sv_path(scan_local(args[3]),65536);
+        print(dump(vnt_measure(raw)));return 0;
+    }
+    require(size(args)==6 && has(["win64","linux64"],args[2]) && has(["--out","--compare"],args[5]),
+        "dev validation TARGET standard|quick|full RUN --out|--compare");
+    let path=scan_local(args[4]);let out=path+"/validation.json";let review=args[5]=="--compare";
+    let data=dump(vnt_summary(path,args[3],args[2],review))+"\n";
+    if !review { write(out,data); }
+    require(sv_path(out,131072)==data,"validation: saved summary differs");
+    print(data);return 0;
+}

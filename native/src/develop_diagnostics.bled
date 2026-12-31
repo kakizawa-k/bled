@@ -1,0 +1,215 @@
+// Locate diagnostic codes of the form A12 (optional suffix), plus
+// the two older labels. Only exact non-diagnostic output fragments are
+// excluded. This scans trusted public source as bytes, never as commands.
+fn qd_labels(src,file) {
+    let quote1=pack(34,1);let x=src;
+    if file=="target_context.bled" {
+        let target="return replace("+quote1+"G91"+" G1 X{} F120\\n\", \"{}\", text(distance));";
+        x=replace(x,target,"");
+    }
+    if file=="supervisor_events.bled" {
+        let target="let mark=if k==\"job\" { "+quote1+"J63"+" \" } else { "+quote1+"A62"+" \" };";
+        x=replace(x,target,"");
+    }
+    let names={};let i=0;let n=size(x);
+    while i<n {
+        let p=find(x,quote1,i);if p<0 { break; }
+        i=p+1;
+        if matchat(x,i,"J"+" ") { put(names,"J",true);continue; }
+        if matchat(x,i,"conform"+" ") { put(names,"conform",true);continue; }
+        if i+3>=n || byte(x,i)<65 || byte(x,i)>90 || !digit(byte(x,i+1)) || !digit(byte(x,i+2)) { continue; }
+        let end=i+3;let c=byte(x,end);if c>=97 && c<=122 { end=end+1; }
+        if end<n && byte(x,end)==32 { put(names,slice(x,i,end),true); }
+    }
+    return names;
+}
+fn qd_index(folder,catalog) {
+    let quote1=pack(34,1);let f="target_context.bled";let g="supervisor_events.bled";
+    for k in ["G91","Z99","J63","A62"] {
+        let file=if has(["G91","Z99"],k) { f } else { g };
+        let t="fail("+quote1+k+" invalid input\");";let names=qd_labels(t,file);
+        require(size(names)==1 && has(names,k),"dev: lost diagnostic "+k);
+    }
+    let label=qd_labels("fail("+quote1+"A62"+" \");",g);
+    require(keys(label)==["A62"],"dev: missed record-shaped diagnostic");
+    let found={};let n=0;let total=0;
+    for name in files(folder+"/src") {
+        if !back(name,".bled") { continue; }
+        let raw=sv_path(folder+"/src/"+name,1048576);total=total+size(raw);n=n+1;
+        require(total<=8388608,"dev: diagnostic source size");
+        let hits=qd_labels(raw,name);
+        for k in keys(hits) {
+            require(has(catalog,k),"dev: uncatalogued code "+k+" in "+name);put(found,k,true);
+        }
+    }
+    require(n>0 && size(found)>0,"dev: empty diagnostic scan");
+    return {"files":n,"labels":ordered_copy(keys(found)),"detected":size(found),"markers":5};
+}
+fn qd_arguments(rows) {
+    for spec in [
+        ["doctor --lang es","expected --lang"],
+        ["doctor --lang --root","missing value"],
+        ["doctor --root . --root .","duplicate option"],
+        ["doctor --roto .","did you mean"],
+        ["doctor --json --json","duplicate option"],
+        ["demo --example ../","demo --no-db"],
+        ["explain F99","unknown rule"],
+        ["replay .","missing option --cases"],
+        ["run . --trace --trace","duplicate option"],
+        ["run . --cases x","unknown option"],
+        ["licenses extra","licenses"],
+        ["help --x","unknown option"]
+    ] {
+        let trial=attempt main(words(spec[0]));
+        qa_refused(rows,spec[0],trial,spec[1]);
+    }
+}
+// The linked image is immutable. The incremental state is private to
+// this release, and can be extended only after the diagnostic baseline
+// has been checked. The running tool may carry different embedded data.
+fn ibp_state(program) {
+    let state=bt_begin();bt_extend(state,program);return state;
+}
+fn ibp_choose(slot,provider) {
+    let program=[];let assets=0;let same=false;
+    for member in slot["program"] {
+        if member["name"]=="asset" {
+            same=member==provider;push(program,provider);assets=assets+1;
+        } else { push(program,member); }
+    }
+    require(assets==1,"dev: expected exactly one asset provider");
+    if !same { return ibp_state(program); }
+    let state=slot["state"];
+    require(bytes(bt_snapshot(state))==slot["initial"],"dev: altered compiler baseline");
+    return state;
+}
+fn ibp_controls() {
+    let start="fn main(args) { return asset(1); } ";
+    let one="fn asset(k) { return 11; }";let two="fn asset(k) { return 12; }";
+    let base=tool_inputs(null);tool_add(base,"old.bled",start+one,null);
+    let cp=tool_inputs(null);tool_add(cp,"copy.bled",start+one,null);
+    let next=tool_inputs(null);tool_add(next,"new.bled",start+two,null);
+    let original=tool_finish(base);let state=ibp_state(original);
+    let before=dk_image(start+one);let slot={"state":state,"initial":before,"program":original};
+    let changed=ibp_choose(slot,tool_finish(next)[1]);let other=bytes(bt_snapshot(changed));
+    require(other!=before && other==dk_image(start+two),"dev: changed asset reused");
+    let chosen=ibp_choose(slot,tool_finish(cp)[1]);
+    let added=tool_inputs(null);let code="fn add_one(x) { return x+1; }";
+    tool_add(added,"append.bled",code,null);bt_extend(chosen,added["program"]);
+    require(bytes(bt_snapshot(state))==dk_image(start+one+" "+code) && slot["initial"]==before &&
+        bytes(bt_snapshot(changed))==other,"dev: compiler snapshot was replaced");
+    let stale=attempt ibp_choose(slot,original[1]);
+    let empty=attempt ibp_choose({"program":[original[0]]},original[1]);
+    let extra=attempt ibp_choose({"program":original+[original[1]]},original[1]);
+    require(!stale["ok"] && has(stale["error"],"altered compiler baseline"),"dev: reused extended image");
+    for r in [empty,extra] {
+        require(!r["ok"] && has(r["error"],"exactly one asset provider"),"dev: wrong asset count");
+    }
+    return {"matched":1,"different":1,"refused":3};
+}
+// A release already linked the captured sources. Reuse the translation only
+// in this process, for the identical ordered list and identical bytes.
+// Diagnostics always test the running compiler's assets. The output path
+// keeps the resources from the editable source snapshot instead.
+fn dpq_match(captured,order,listed,current) {
+    require(order==listed,"dev: compiler source membership or order changed");
+    for key in listed {
+        require(has(captured,key) && has(current,key) && captured[key]==current[key],
+            "dev: compiler source changed "+key);
+    }
+    return true;
+}
+fn dpq_state(base,checked) {
+    let paths=tool_files(base+"/src");
+    if checked==null || !has(checked,"release_program") { return ibp_state(tool_program(paths)); }
+    let slot=checked["release_program"];let source=slot["inputs"];let expected=[];
+    for key in ordered_copy(keys(source)) {
+        if front(key,"src/") && !front(key,"src/system/") && back(key,".bled") { push(expected,key); }
+    }
+    let names=[];let current={};
+    for path in paths {
+        let key="src/"+pathpart(path,"name");push(names,key);put(current,key,read(path));
+    }
+    dpq_match(source,expected,names,current);
+    let bled=resource_manifest(source)[1]=="bled";
+    return ibp_choose(slot,resource_fn(null,bled));
+}
+fn dpq_controls() {
+    let sample={"src/one.bled":"a","src/two.bled":"b"};
+    let names=ordered_copy(keys(sample));dpq_match(sample,names,names,clone(sample));
+    let altered=clone(sample);put(altered,names[0],"c");
+    let a=attempt dpq_match(sample,names,names,altered);
+    let b=attempt dpq_match(sample,names,[names[1],names[0]],sample);
+    let c=attempt dpq_match(sample,names,[names[0]],sample);
+    let d=attempt dpq_match(sample,names,names+["src/three.bled"],sample);
+    for result in [a,b,c,d] {
+        require(!result["ok"] && has(result["error"],"compiler source"),"dev: release input accepted");
+    }
+    return 4;
+}
+// Compare incremental and independent whole-program compilation with
+// repeated literals, a forward call, a cross-chunk call and a new literal.
+fn bjr_append_checks() {
+    let a="fn value(x) { return x+7; } fn main(args) { return value(8); }";
+    let b="fn newer(n) { return later(value(n)); } fn later(x) { return x*7; }";
+    let d="fn label() { return \"新しい文字列\"; }";
+    let state=bt_begin();let all="";let held=[];let steps=0;
+    for code in [a,b,d] {
+        let input=tool_inputs(null);tool_add(input,"source.bled",code,null);
+        bt_extend(state,input["program"]);let current=bt_snapshot(state);all=all+"\n"+code;
+        let expected=dk_image(all);
+        require(bytes(current)==expected && ti_encode(ti_load(expected))==expected &&
+            tv_eval(ti_load(bytes(current)),[],{},2000)["exit"]==15,"BTO1: appended program differs");
+        push(held,[current,expected]);steps=steps+1;
+    }
+    let duplicate=tool_inputs(null);tool_add(duplicate,"duplicate.bled",a,null);
+    let bad=attempt bt_extend(state,duplicate["program"]);
+    require(!bad["ok"] && has(bad["error"],"repeated function") && bytes(bt_snapshot(state))==held[-1][1],
+        "BTO1: repeated name replaced a function");
+    for pair in held { require(bytes(pair[0])==pair[1],"BTO1: earlier output changed"); }
+    let full=bt_begin();put(full,"count",1048576);
+    let over=attempt bt_extend(full,duplicate["program"]);
+    require(!over["ok"] && has(over["error"],"image instruction limit"),"BTO1: count was reset");
+    require(steps==3,"BTO1: snapshot count");return {"images":steps,"refused":2};
+}
+fn qd_diagnostics(root,checked) {
+    let base=if dir(root+"/src") { root } else { root+"/native" };
+    let text1=sv_path(base+"/library/rules.json",1048576);
+    dn_text(text1,asset("rules"),"library/rules.json");
+    let catalog=json(text1,"rules");require(size(catalog)==132,"dev: rule count");
+    for language in ["ja","en"] {
+        let data=cli_rule_rows("list",language);let seen={};
+        for row in data {
+            let key=row["code"];
+            require(!has(seen,key) && [row["what"],row["fix"]]==catalog[key][language] &&
+                size(row["what"])>0 && size(row["fix"])>0,"dev: rule mismatch "+key);put(seen,key,true);
+        }
+        require(ordered_copy(keys(seen))==ordered_copy(keys(catalog)),"dev: partial rule list");
+    }
+    let source=qd_index(base,catalog);
+    let hint=cli_rule_rows("n02X","ja");require(size(hint)==1 && size(hint[0]["fix"])>0 &&
+        has(join(cli_help_ja(),"\n"),"専用"),"dev: translated help or diagnostic");
+    let rows={};qd_arguments(rows);
+    let rule=attempt dn_text(text1+"\n",asset("rules"),"library/rules.json");
+    qa_refused(rows,"catalogue mismatch",rule,"text mismatch");
+    let paths=sample_path(root,"notes");let project=dk_fixture(checked,paths["source"]);
+    let ref=loadjson(paths["reference"])["notes"];let spec=ref["artifacts"];let meta=manifest(project);
+    let wrong=cx_shallow(spec);put(wrong,"bundle.bin",hex(zeros(32)));
+    sample_match_binaries(project,spec,meta);
+    let binary=attempt sample_match_binaries(project,wrong,meta);
+    qa_refused(rows,"bundle mismatch",binary,"reference library or bundle mismatch");
+    let cases=loadjson(paths["cases"]);let res=replay_cases(project,cases,30000000,true);
+    sample_match_results(ref,cases,res);
+    let bad=cx_shallow(ref);put(bad,"trace",hex(zeros(32)));
+    let trace=attempt sample_match_results(bad,cases,res);qa_refused(rows,"request trace",trace,"trace differs");
+    let state=dpq_state(base,checked);dpq_controls();
+    let image=bytes(bt_snapshot(state));
+    let changed=tool_inputs(null);
+    tool_add(changed,"driver.bled","fn extra_member() { return 0; }",null);
+    bt_extend(state,changed["program"]);let alt=bytes(bt_snapshot(state));
+    let different=attempt dn_image(image,alt);
+    qa_refused(rows,"compiler mismatch",different,"image differs");
+    require(size(rows)==16,"dev: diagnostic refusal count");
+    return {"rules":size(catalog),"languages":2,"source":source,"refusals":size(rows),"checks":rows,
+        "previous_help":hp_test(),"standalone_source_changed":true,"append_checks":bjr_append_checks(),"translation":ibp_controls()};
+}

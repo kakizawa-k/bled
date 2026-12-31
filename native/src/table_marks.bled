@@ -1,0 +1,78 @@
+// First supporting observation per direction. Mark names and discipline
+// labels follow repro/layer3_docs.py and repro/layer1_docs.py, Bled 08be9c29.
+fn tb_mark(ctx,stage) {
+    let phases={"base":"✓","banking":"✓²","patterns":"✓³","contacts":"✓⁴","alternates":"✓⁵"};
+    if !has(phases,stage) { return; }
+    let marks=ctx["marks"];let grid=ctx["cells"];
+    for a in ctx["ids"] {
+        let extra=get(ctx["additions"],ctx["items"][a]["kind"],[]);
+        for b in ctx["ids"] {
+            if grid[a][b]=="✓" && !has(marks,a+"/"+b) {
+                let code=if stage=="base" && has(extra,b) { "✓+" } else { phases[stage] };
+                put(marks,a+"/"+b,code);
+            }
+        }
+    }
+}
+fn tb_groups() {
+    return [
+        ["Web and servers","Web・サーバー"],
+        ["OS and embedded","OS・組み込み・低レベル"],
+        ["Mobile and desktop","スマホ・デスクトップ"],
+        ["Enterprise","銀行・基幹業務・企業システム"],
+        ["Distributed and functional","通信・分散処理・関数型"],
+        ["Science and statistics","科学計算・統計"],
+        ["Databases and analytics","データベース・データ分析"],
+        ["GPU and games","GPU・映像・ゲーム"],
+        ["Electronics","半導体・電子回路"],
+        ["Industrial","工場・工作機械・物理シミュレーション"],
+        ["Operations and build","運用・自動化・ビルド"],
+        ["Documents and transformation","文書・画面・データ変換"],
+        ["Verification, logic and quantum","設計検証・論理・量子計算"]
+    ];
+}
+fn tb_grid(root,opts) {
+    let marks={};let base=lc_report_trace(root,true,marks);let conditional=has(opts,"--receipts");
+    let records=if conditional { sv_json(opts["--receipts"],1048576) } else { [] };
+    return tb_projection(root,base,marks,conditional,records);
+}
+fn tb_projection(root,base,marks,conditional,r) {
+    let grid=base["cells"];let keys1=base["ids"];
+    require(size(marks)==base["counts"]["✓"],"table: unsupported status in base table");
+    let digests=null;let supplemental=0;
+    if conditional {
+        let ref=ns_reference();let ids=ns_validate(ref,r);
+        let draft=ns_apply(base,ref,ids);grid=draft["if_accepted"]["cells"];
+        digests=fingerprint(dump(r));supplemental=size(ids);
+        for pair in draft["paired"] { put(marks,pair,"✓⁶"); }
+    }
+    let rows=sv_json(root+"/reproduction.json",1048576);let titles={};let groups=[];let i=0;
+    let sets=tb_groups();while size(groups)<size(sets) { push(groups,[]); }
+    for row in rows {
+        let title=row["language"];let id=row["id"];let index=row["group"]-1;
+        require(id==keys1[i] && !has(titles,id) && kind(title)=="str" && size(title)>0 &&
+            size(title)<=96 && isutf8(title) && !front(title," ") && !back(title," "),"table: unexpected language name");
+        let j=0;
+        while j<size(title) {
+            let b=byte(title,j);
+            require(b>=32 && b<127 && !has([60,62,92,96,124,91,93],b),"table: invalid label");
+            j=j+1;
+        }
+        put(titles,id,title);push(groups[index],id);i=i+1;
+    }
+    let marked={};let counts={};let raw={};let same=0;let from_present=0;
+    for a in keys1 {
+        if grid[a][a]=="✓" { same=same+1; }
+        let row={};
+        for b in keys1 {
+            let v=grid[a][b];let code=get(marks,a+"/"+b,v);
+            require((v=="✓")==has(marks,a+"/"+b),"table: missing or unexpected marker");
+            put(row,b,code);sv_count(counts,code);sv_count(raw,v);
+            if v=="✓" && grid[a][a]=="✓" && grid[b][b]=="✓" { from_present=from_present+1; }
+        }
+        put(marked,a,row);
+    }
+    return {"cells":grid,"marks":marked,"counts":raw,"by_mark":counts,"ids":keys1,"titles":titles,"groups":groups,
+        "diagonal":same,"within":from_present,"conditional":conditional,"receipts":supplemental,
+        "original":base["cells_sha256"],"records":digests,"sha256":fingerprint(dump(grid))};
+}

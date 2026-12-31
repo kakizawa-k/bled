@@ -1,0 +1,87 @@
+// Test the complete project, then run only production code in a fresh
+// virtual namespace. No shell, native executable or host path is exposed.
+fn tpr_options(args) {
+    let i=3;let argv=[];
+    while i<size(args) && args[i]!="--" { i=i+1; }
+    let opts=cli_options(slice(args,3,i),{"--fuel":"maybe","--files":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"run --tool: choose one output");
+    if i<size(args) { argv=slice(args,i+1,size(args)); }
+    require(size(argv)<=256 && size(dump(argv))<=65536,"run --tool: too many or too large arguments");
+    let fuel=number(get(opts,"--fuel","1000000"));
+    require(kind(fuel)=="int" && fuel>=1 && fuel<=10000000,"run --tool: expected --fuel 1..10000000");
+    return [opts,argv,fuel];
+}
+fn tpr_eval(plan,argv,seed,fuel) {
+    let tests=plan["report"];let ready=tests["tests_passed"];let result=null;let image1=null;
+    require(kind(seed)=="map","run --tool: expected a virtual file map");
+    if ready {
+        let raw=bytes(bto_program(plan["program"]));let im=ti_load(raw);
+        image1=fingerprint(raw);result=tv_eval(im,argv,seed,fuel);
+    }
+    return {"format":"bled.tool-run/1","inputs":plan["inputs"],"tests":tests,"executed_main":ready,
+        "image_sha256":image1,"arguments_sha256":fingerprint(dump(argv)),"files_sha256":fingerprint(dump(seed)),
+        "fuel":fuel,"result":result,"passed":ready && result["exit"]==0,
+        "virtual":true,"approved":false,"independently_verified":false,"python_required":false};
+}
+fn tpr_command(args) {
+    require(!front(args[1],"--"),"run DIR --tool [--files MAP.json] [--fuel N] [--out NEW.json | --compare FILE] [-- ARGS]");
+    let spec=tpr_options(args);let opts=spec[0];let root=scan_local(args[1]);let dest=null;
+    require(pathpart(root,"kind")=="directory","run --tool: expected a directory");
+    if has(opts,"--out") {
+        dest=scan_local(opts["--out"]);let parent=lower(pathpart(dest,"parent"));
+        require(back(dest,".json") && pathpart(dest,"kind")=="unknown" && !exists(dest) &&
+            parent!=lower(scan_local(root+"/src")) && parent!=lower(scan_local(root+"/tests")),
+            "run --tool: expected a new .json outside src and tests");
+    }
+    let seed={};
+    if has(opts,"--files") { seed=json(sv_path(opts["--files"],8388608),"virtual input"); }
+    let plan=tp_read(root);let report=tpr_eval(plan,spec[1],seed,spec[2]);
+    let body=dump(report)+"\n";require(size(body)<=8388608,"run --tool: report exceeds 8 MiB");
+    if has(opts,"--compare") {
+        require(sv_path(opts["--compare"],8388608)==body,"run --tool: report differs");
+    }
+    if dest!=null { write(dest,body);require(sv_path(dest,8388608)==body,"run --tool: report write differs"); }
+    if dest!=null || has(opts,"--compare") {
+        print(dump({"passed":report["passed"],"executed_main":report["executed_main"],"virtual":true,
+            "compared":has(opts,"--compare"),"bytes":size(body),"sha256":fingerprint(body)}));
+    } else {
+        require(size(body)<=1048500,"run --tool: use --out for reports over 1 MiB");
+        print(slice(body,0,size(body)-1));
+    }
+    return if report["passed"] { 0 } else { 1 };
+}
+fn tpr_self() {
+    let config={"format":"bled.tool-project/1","sources":["fee.bled","main.bled"],"tests":["threshold.bled"]};
+    let src={"bled.json":dump(config)+"\n","src/fee.bled":ht_fee(),"src/main.bled":ht_main(),"tests/threshold.bled":ht_checks()};
+    let plan=tp_plan(config,src);let ids={};
+    for row in [["6999","500\n"],["7000","0\n"],["7001","0\n"]] {
+        let result=tpr_eval(plan,[row[0]],{},100000);
+        require(result["passed"] && result["executed_main"] && result["result"]["stdout"]==row[1] &&
+            result["result"]["files"]=={},"run --tool: boundary");
+        put(ids,result["arguments_sha256"],true);
+    }
+    let bad=attempt tpr_eval(plan,["-1"],{},100000);
+    require(!bad["ok"] && has(bad["error"],"nonnegative"),"run --tool: negative input");
+    let low=attempt tpr_eval(plan,[],{},1);
+    require(!low["ok"] && has(low["error"],"fuel"),"run --tool: ignored fuel");
+    put(src,"src/fee.bled",replace(ht_fee(),">=7000",">=8000"));
+    let changed=tpr_eval(tp_plan(config,src),["-1"],{},100000);
+    require(!changed["passed"] && !changed["executed_main"] && changed["result"]==null &&
+        changed["image_sha256"]==null && changed["tests"]["counts"]["failed"]==1,"run --tool: ran after failed tests");
+    put(src,"src/fee.bled",ht_fee());
+    put(src,"src/main.bled","fn main(args) { require(!exists(\"private\"),\"leaked\");write(\"output\",read(\"in\"));print(args[0]);return 7; }");
+    put(src,"tests/threshold.bled",ht_checks()+"\nfn test_files() { write(\"private\",\"test\");require(!exists(\"in\"),\"before app\"); }\n");
+    let seed={"in":{"hex":"00ff"}};
+    let probe=tpr_eval(tp_plan(config,src),["--flag"],seed,100000);let r=probe["result"];
+    require(probe["executed_main"] && !probe["passed"] && r["exit"]==7 && r["stdout"]=="--flag\n" &&
+        r["files"]=={"/output":{"hex":"00ff"}} && seed=={"in":{"hex":"00ff"}} && size(ids)==3,
+        "run --tool: virtual files, nonzero exit or argument");
+    for args in [["--fuel","0"],["--fuel","10000001"],["--fuel","1","--fuel","2"],["--skip-tests"],
+            ["--compare","a","--out","b"],["--files"],["--untrusted"]] {
+        let checked=attempt tpr_options(["run","app","--tool"]+args);
+        require(!checked["ok"],"run --tool: accepted invalid options");
+    }
+    let spec=tpr_options(["run","app","--tool","--","--fuel","1"]);
+    require(spec==[{},["--fuel","1"],1000000],"run --tool: delimiter");
+    return {"boundaries":3,"isolation":true,"app_exit":7,"refused":9,"blocked":1};
+}

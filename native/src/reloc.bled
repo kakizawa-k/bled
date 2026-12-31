@@ -1,0 +1,74 @@
+// Object output for the Bled tool compiler. A small set of direct jumps
+// keeps the external relocation count independent of program length. Every
+// generated call still obeys the BledValues-1 C ABI. Only the system linker
+// provides the process entry and resolves references to the static library.
+fn xo_unit(im,pool,sysv) {
+    let names=dx_abi();let stubs="";let addrs={};let refs=[];let external=[];
+    for key in names {
+        let name="BledV1"+key;put(addrs,key,size(stubs));push(external,name);
+        push(refs,[size(stubs)+1,name,0]);stubs=stubs+unhex("e900000000");
+    }
+    stubs=xp_pad(stubs,16);let entry=size(stubs);
+    // Offset of the displacement in the LEA following the entry prologue
+    // and (on System V) two register saves.
+    let rel=entry+(if sysv { 13 } else { 7 });
+    let opts={"iat":addrs,"unwind":0,"object":true,"sysv":sysv,"pool":rel+4};
+    let body=dx_emit(im,opts,entry,size(pool));let raw=stubs+body["code"];
+    let lea=if sysv { "488d3d" } else { "488d0d" };
+    require(sliceat(raw,rel-3,7)==unhex(lea)+zeros(4),"direct obj: constants address");
+    push(refs,[rel,".rodata",0]);
+    return {"text":raw,"ro":pool,"exports":[["main",entry,body["main_size"]]],"imports":external,
+        "refs":refs,"pdata":body["pdata"],"unwind":if sysv { "" } else { unhex("0104010004420000") },
+        "direct_calls":body["direct_calls"]};
+}
+fn xo_image(im,data,linux1) {
+    let pool=slice(data,16,im["functions"][0]["offset"]-12);
+    require(size(pool)>0 && size(pool)<=8388608,"direct obj: literal table limit");
+    let u=xo_unit(im,pool,linux1);
+    let raw=if linux1 { xo_elf(u) } else { xo_coff(u) };
+    require(size(raw)<=33554432,"direct obj: file size");
+    let name=if linux1 { "bled-app.o" } else { "bled-app.obj" };
+    let library=if linux1 { "libbledvalues1_static.a" } else { "BledValues-1-static.lib" };
+    return [raw,{"format":if linux1 { "Bled ELF64 ET_REL 1" } else { "Bled COFF AMD64 1" },"architecture":"x86-64",
+        "target":if linux1 { "linux64" } else { "win64" },"object":name,"library":library,
+        "word_library":if linux1 { "libbledvalues1_words.a" } else { "BledValues-1-words.lib" },
+        "approved":false,"functions":size(im["functions"]),"literals":size(im["pool"]),"instructions":im["instructions"],
+        "bytes":size(raw),"text":size(u["text"]),"direct_calls":u["direct_calls"],"unwind_records":size(u["pdata"])/12,
+        "imports":u["imports"],"entry":"main","text_relocations":size(u["refs"]),"sha256":hex(sha256(raw)),
+        "link_required":true,"vm_required":false,"python_required":false}];
+}
+// Source-independent project. The caller picks a trusted static archive
+// and invokes the system linker separately from this compiler.
+fn xo_project() {
+    return "cmake_minimum_required(VERSION 3.20)\n"+
+        "cmake_policy(SET CMP0091 NEW)\n"+
+        "project(BledObject LANGUAGES C)\n"+
+        "if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR CMAKE_CROSSCOMPILING)\n"+
+        "  message(FATAL_ERROR \"Use a native x86-64 linker\")\n"+
+        "endif()\n"+
+        "if(NOT IS_ABSOLUTE \"${BLED_VALUES_ARCHIVE}\" OR NOT EXISTS \"${BLED_VALUES_ARCHIVE}\" OR IS_DIRECTORY \"${BLED_VALUES_ARCHIVE}\")\n"+
+        "  message(FATAL_ERROR \"Set BLED_VALUES_ARCHIVE to the absolute path of the matching Bled static library\")\n"+
+        "endif()\n"+
+        "add_library(BledValues STATIC IMPORTED)\n"+
+        "set_property(TARGET BledValues PROPERTY IMPORTED_LOCATION \"${BLED_VALUES_ARCHIVE}\")\n"+
+        "if(EXISTS \"${CMAKE_CURRENT_SOURCE_DIR}/bled-app.obj\" AND MSVC AND WIN32 AND NOT EXISTS \"${CMAKE_CURRENT_SOURCE_DIR}/bled-app.o\")\n"+
+        "  set(object bled-app.obj)\n"+
+        "elseif(EXISTS \"${CMAKE_CURRENT_SOURCE_DIR}/bled-app.o\" AND CMAKE_SYSTEM_NAME STREQUAL \"Linux\" AND CMAKE_SYSTEM_PROCESSOR MATCHES \"^(x86_64|amd64|AMD64)$\" AND NOT EXISTS \"${CMAKE_CURRENT_SOURCE_DIR}/bled-app.obj\")\n"+
+        "  set(object bled-app.o)\n"+
+        "else()\n"+
+        "  message(FATAL_ERROR \"Object file and platform differ\")\n"+
+        "endif()\n"+
+        "set_source_files_properties(\"${object}\" PROPERTIES EXTERNAL_OBJECT TRUE)\n"+
+        "add_executable(bled-app \"${object}\")\n"+
+        "set_target_properties(bled-app PROPERTIES LINKER_LANGUAGE C)\n"+
+        "target_link_libraries(bled-app PRIVATE BledValues)\n"+
+        "if(MSVC)\n"+
+        "  target_link_libraries(bled-app PRIVATE shell32)\n"+
+        "  target_link_options(bled-app PRIVATE /STACK:16777216 /INCREMENTAL:NO /Brepro /DYNAMICBASE /NXCOMPAT)\n"+
+        "else()\n"+
+        "  target_link_libraries(bled-app PRIVATE m)\n"+
+        "  target_link_options(bled-app PRIVATE -pie \"LINKER:-z,defs,-z,relro,-z,now,-z,noexecstack\")\n"+
+        "endif()\n"+
+        "install(TARGETS bled-app RUNTIME DESTINATION bin)\n"+
+        "install(FILES LICENSE Bled-NOTICE NOTICE Blood-MIT.txt DESTINATION licenses)\n";
+}

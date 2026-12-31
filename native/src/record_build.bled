@@ -1,0 +1,180 @@
+// Restricted GNU Make comparison and declaration profiles. The Bled
+// compiler reads data only. No environment or installed build tool is used.
+fn bq_name(key) {
+    require(kind(key)=="str" && size(key)>0 && size(key)<=64 && az(byte(key,0)),"build record: invalid variable");
+    let i=1;
+    while i<size(key) { require(gr_ident(byte(key,i)),"build record: invalid variable");i=i+1; }
+    return key;
+}
+fn bq_declaration(source) {
+    require(kind(source)=="str" && size(source)<=4096,"build record: declaration length");
+    let line=replace(source,"\r\n","\n");
+    if back(line,"\n") { line=slice(line,0,-1); }
+    if line=="" { return ["",null]; }
+    let parts=split(line," :=");
+    require(size(parts)==2 && !has(line,"\n"),"build record: expected one declaration");
+    let name=bq_name(parts[0]);let value=parts[1];
+    if front(value," ") { value=slice(value,1,size(value)); }
+    require(size(value)<=256 && gd_trim(value)==value,"build record: expected a literal string");
+    let i=0;
+    while i<size(value) {
+        let v=byte(value,i);require(gr_ident(v) || has([32,45,46],v),"build record: invalid literal");i=i+1;
+    }
+    return [name,value];
+}
+fn bq_origin(raw) {
+    require(kind(raw)=="str" && size(raw)<=4096,"build record: declaration stream");
+    let text1=replace(raw,"\r\n","\n");if back(text1,"\n") { text1=slice(text1,0,-1); }
+    let lines=split(text1,"\n");let fields={};let seen=0;
+    for line in lines {
+        for key in ["BLED_BEFORE","BLED_AFTER","BLED_VALUE"] {
+            if front(line,key+"=") {
+                require(!has(fields,key),"build record: duplicate field");seen=seen+1;
+                put(fields,key,slice(line,size(key)+1,size(line)));
+            }
+        }
+    }
+    require(seen==3,"build record: missing declaration field");
+    let before=fields["BLED_BEFORE"];let after=fields["BLED_AFTER"];let value=fields["BLED_VALUE"];
+    if before!="undefined" || (after=="undefined" && value=="") { return null; }
+    require(after=="file","build record: unexpected declaration origin");return value;
+}
+fn bq_number(s) {
+    require(kind(s)=="str" && size(s)>0 && size(s)<=10,"build record: decimal width");
+    let value=0;let i=0;
+    while i<size(s) {
+        let c=byte(s,i);require(digit(c),"build record: invalid digit");value=value*10+c-48;i=i+1;
+    }
+    require(value<=2147483647,"build record: amount exceeds range");return value;
+}
+fn bq_result(mode,stream) {
+    require(kind(stream)=="str" && size(stream)<=128,"build record: stream length");
+    let s=replace(stream,"\r\n","\n");
+    if back(s,"\n") { s=slice(s,0,-1); }
+    require(front(s,"RESULT=[") && back(s,"]") && !has(s,"\n"),"build record: expected one result");
+    let raw=slice(s,8,-1);
+    if mode=="predicate" && has(["true","false"],raw) { return raw=="true"; }
+    if mode=="fee" { return bq_number(raw); }
+    if mode=="echo-if" && has(["","free"],raw) { return if raw=="" { [] } else { ["free"] }; }
+    fail("build record: invalid result");
+}
+fn bq_amount(mode,spec,x) {
+    let n=if kind(x)=="str" { bq_number(x) } else { obs_int(x,0,2147483647) };
+    let key="k"+xt_fixed10(n);
+    let bound="k"+xt_fixed10(spec["n"])+(if spec["op"]==">" { "z" } else { "" });
+    let match=sorted([key,bound])[1]==key;
+    let value=match;
+    if mode=="fee" { value=if match { spec["yes"] } else { spec["no"] }; }
+    if mode=="echo-if" { value=if match { ["free"] } else { [] }; }
+    require(iu_equal(value,obs_execute([mode,spec],n)),"build record: decimal ordering differs");return value;
+}
+fn bq_request(row) {
+    let kind1=row["kind"];let mode=slice(kind1,5,size(kind1));
+    let variable=mode=="variable";let inputs=row["inputs"];let inspected=has(row,"captures");
+    let expected=["inputs","kind",if variable { "source" } else { "settings" }];
+    if inspected { push(expected,"captures"); }
+    require(sorted(keys(row))==sorted(expected) && kind(inputs)=="list" && size(inputs)<=128,
+        "build record: options or input limit");
+    let streams=get(row,"captures",null);
+    if inspected { require(kind(streams)=="list" && size(streams)==size(inputs),"build record: stream count"); }
+    let artifact="";let pair=null;
+    if variable { artifact=row["source"];pair=bq_declaration(artifact); }
+    else {
+        artifact=xt_make_comparison_emit([mode,row["settings"]],"make");
+        require(artifact!=null,"build record: invalid settings");
+    }
+    let result=[];let i=0;
+    for x in inputs {
+        let got=null;
+        if variable {
+            let key=bq_name(x);
+            if key==pair[0] && !has(["MAKEFILE_LIST","BLED_QUERY"],key) { got=pair[1]; }
+        } else { got=bq_amount(mode,row["settings"],x); }
+        if inspected {
+            let read1=if variable { bq_origin(streams[i]) } else { bq_result(mode,streams[i]) };
+            require(iu_equal(read1,got),"build record: capture differs at "+text(i+1));
+        }
+        push(result,got);i=i+1;
+    }
+    return {"source_sha256":fingerprint(artifact),"values":result,"stream_checked":inspected,"executed":false};
+}
+fn bq_report(dir1) {
+    let info=lv2_inputs(dir1)["layer2-results.json"];let ix=index_by(info["cases"],"id");
+    let pattern=rq_input(dir1,"pattern-evidence");let records={};
+    for record in pattern {
+        if record["target"]=="make" {
+            let mode=record["kind"];require(!has(records,mode),"build record: repeated target");
+            put(records,mode,record);
+        }
+    }
+    let sources={"variable":"cmake","fee":"dax","predicate":"javascript","echo-if":"bash"};
+    require(sorted(keys(records))==sorted(keys(sources)),"build record: missing target");let reports=[];
+    for mode in sorted(keys(sources)) {
+        let id=sources[mode];let plans=ix[id]["plans"];let form=info["observations"][mode];
+        let rec=records[mode];let xs=form["inputs"];let values=[];
+        require(front(rec["runtime"],"GNU Make ") && rec["inputs_sha256"]==fingerprint(dump(xs)) &&
+            rec["family"]==(if mode=="variable" { "make-variable" } else { "make-comparison" }),
+            "build record: wrong profile");
+        for i in [0,1] {
+            let request={"kind":"make-"+mode,"inputs":xs};
+            if mode=="variable" { put(request,"source",xt_make_variable_emit([mode,plans[i]],"make")); }
+            else { put(request,"settings",plans[i]); }
+            let got=bq_request(request);
+            require(got["source_sha256"]==rec["outputs"][i] && iu_equal(got["values"],form["expected"][i]) &&
+                iu_equal(got["values"],rec["values"][i]),"build record: published comparison differs "+mode);
+            push(values,got["values"]);
+        }
+        require(!iu_equal(values[0],values[1]),"build record: insensitive plan");
+        push(reports,{"kind":"make-"+mode,"source":id,"targets":1,"inputs":size(xs),"values":values,
+            "artifacts":rec["outputs"],"runtime_record":rec["runtime"]});
+    }
+    return reports;
+}
+fn bq_controls() {
+    let one="BLED_BEFORE=undefined\nBLED_AFTER=file\nBLED_VALUE=";
+    let absent="BLED_BEFORE=undefined\nBLED_AFTER=undefined\nBLED_VALUE=\n";
+    let prior="BLED_BEFORE=command line\nBLED_AFTER=command line\nBLED_VALUE=ignored\n";
+    let single={"kind":"make-variable","inputs":["WORKERS","workers","missing","MAKEFILE_LIST","BLED_QUERY"],
+        "source":"WORKERS := 9\n","captures":[one+"9\n",absent,absent,prior,prior]};
+    require(iu_equal(bq_request(single)["values"],["9",null,null,null,null]),"build record: string observation");
+    for trial in [["WORKERS :=\n",["",null]],["workers := 9\n",[null,"9"]],["",[null,null]]] {
+        let q={"kind":"make-variable","source":trial[0],"inputs":["WORKERS","workers"]};
+        require(iu_equal(bq_request(q)["values"],trial[1]),"build record: declaration control");
+    }
+    let comparisons=0;
+    for n in [0,10,99,1234,2147483647] {
+        let xs=sorted(unique([0,big(0,n-1),n,small(2147483647,n+1),2147483647]));
+        for op in [">",">="] {
+            let spec={"op":op,"n":n};
+            for x in xs {
+                require(bq_amount("predicate",spec,xt_fixed10(x))==obs_above(spec,x),"build record: boundary");
+                comparisons=comparisons+1;
+            }
+        }
+    }
+    let probe={"kind":"make-fee","settings":{"n":10,"op":">","yes":8,"no":2},"inputs":[9,10,11],
+        "captures":["RESULT=[2]","RESULT=[2]\r\n","RESULT=[8]\n"]};
+    require(bq_request(probe)["values"]==[2,2,8] && bq_result("predicate","RESULT=[true]") &&
+        bq_result("echo-if","RESULT=[free]")==["free"] && bq_result("echo-if","RESULT=[]")==[],
+        "build record: fee or branch control");
+    let refused=0;
+    for bad in ["-1","","1 2","X7","2147483648","00000000001"] {
+        let r=attempt bq_number(bad);require(!r["ok"],"build record: accepted invalid amount");refused=refused+1;
+    }
+    for bad in [one+"9\nBLED_VALUE=9",replace(one,"AFTER=file","AFTER=other"),"BLED_VALUE=9"] {
+        let r=attempt bq_origin(bad);require(!r["ok"],"build record: invalid origin");refused=refused+1;
+    }
+    for bad in ["RESULT=[9]","RESULT=[true]\nRESULT=[false]","false","RESULT=[False]"] {
+        let r=attempt bq_result("predicate",bad);require(!r["ok"],"build record: invalid truth value");refused=refused+1;
+    }
+    for bad in [{"inputs":[1,"workers","missing","MAKEFILE_LIST","BLED_QUERY"]},{"inputs":["not a key","workers","missing","MAKEFILE_LIST","BLED_QUERY"]},{"source":"W := 8\nW := 9\n"},
+        {"source":"WORKERS := $(VALUE)"},{"captures":[absent,absent,absent,prior,prior]}] {
+        let changed=merge(clone(single),bad);
+        let r=attempt bq_request(changed);require(!r["ok"],"build record: invalid variable");refused=refused+1;
+    }
+    for bad in [["yes",-1],["op","<"],["n",2147483648],["no",true]] {
+        let changed=clone(probe);put(changed["settings"],bad[0],bad[1]);
+        let r=attempt bq_request(changed);require(!r["ok"],"build record: invalid fee accepted");refused=refused+1;
+    }
+    require(comparisons==42 && refused==22,"build record: controls");return refused;
+}

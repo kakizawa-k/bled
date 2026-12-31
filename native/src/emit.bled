@@ -1,0 +1,175 @@
+// Contract + flow + library ABI -> one unsigned operation image.
+// The compiler never grants admission or invents a signing key.
+fn default_numbers(c) {
+    let base1=get(c,"expr_base",null);
+    if !base1 { base1=10000; }
+    let out={};let used={};
+    for expr in c["exprs"] {
+        let n=base1+expr["slot"]-1;
+        require(n>0 && n<61439 && !has(used,text(n)) && !has(out,expr["key"]),"invalid or duplicate expression number");
+        put(used,text(n),true);put(out,expr["key"],n);
+    }
+    return out;
+}
+fn parse_route(path) {
+    let pieces=[];let params=[];
+    let pos=0;
+    while pos<size(path) {
+        let j=find(path,"{",pos);
+        if j<0 { j=size(path); }
+        if j>pos { push(pieces,["text",slice(path,pos,j)]); }
+        if j==size(path) { break; }
+        let k=find(path,"}",j+1);
+        require(k>j+1,"unterminated path parameter");
+        let name=split(slice(path,j+1,k),":")[0];
+        require(!has(params,name),"duplicate path parameter "+name);
+        push(pieces,["param",size(params)]);
+        push(params,name);pos=k+1;
+    }
+    return {"parts":pieces,"params":params};
+}
+fn route_literal(e,ctx,s) {
+    let p=literal(e,s);
+    imm(e,ctx+24);op(e,"ld32",0);load(e,1);imm(e,size(s));simple(e,"add");simple(e,"ltu");
+    let fail1=op(e,"jnz",null);
+    imm(e,ctx+4464);load(e,1);simple(e,"add");imm(e,p);imm(e,size(s));simple(e,"meq");
+    let fail2=op(e,"jz",null);
+    load(e,1);imm(e,size(s));simple(e,"add");store(e,1);
+    let done=op(e,"jmp",null);
+    bind(e,fail1);bind(e,fail2);imm(e,0);store(e,0);
+    bind(e,done);
+}
+fn route_param(e,ctx,index) {
+    load(e,1);store(e,2);
+    let loop=pc(e);
+    load(e,2);imm(e,ctx+24);op(e,"ld32",0);simple(e,"ltu");
+    let done1=op(e,"jz",null);
+    imm(e,ctx+4464);load(e,2);simple(e,"add");op(e,"ld8",0);imm(e,47);simple(e,"eq");
+    let done2=op(e,"jnz",null);
+    load(e,2);imm(e,1);simple(e,"add");store(e,2);op(e,"jmp",loop);
+    bind(e,done1);bind(e,done2);
+    load(e,2);load(e,1);simple(e,"eq");
+    let valid=op(e,"jz",null);
+    imm(e,0);store(e,0);let after=op(e,"jmp",null);
+    bind(e,valid);
+    imm(e,index);imm(e,ctx+4464);load(e,1);simple(e,"add");load(e,2);load(e,1);simple(e,"sub");
+    lcall(e,"set_path");load(e,2);store(e,1);bind(e,after);
+}
+fn route_head(e,ctx,output_size,heap,entry) {
+    put(e,"base",0);put(e,"code",[]);
+    let out=ctx+11568;
+    let start=out+output_size;
+    imm(e,ctx);imm(e,out);imm(e,output_size);lcall(e,"begin");
+    imm(e,start);imm(e,start+heap);imm(e,ctx);lcall(e,"rv_init");lcall(e,"rv_ctx_build");
+    imm(e,1);store(e,0);imm(e,0);store(e,1);
+    for part in e["pieces"] {
+        load(e,0);let skip=op(e,"jz",null);
+        if part[0]=="text" { route_literal(e,ctx,part[1]); }
+        else { route_param(e,ctx,part[1]); }
+        bind(e,skip);
+    }
+    load(e,0);let skip=op(e,"jz",null);
+    load(e,1);imm(e,ctx+24);op(e,"ld32",0);simple(e,"eq");store(e,0);
+    bind(e,skip);imm(e,ctx);load(e,0);
+    string_arg(e,e["c"]["trigger"]["method"]);lcall(e,"route");
+    op(e,"pcall",entry);lcall(e,"out_ok");
+    imm(e,500);imm(e,0);imm(e,0);simple(e,"resp");
+    return e["code"];
+}
+fn proc_calls(x,found) {
+    if kind(x)=="list" {
+        if size(x)>=2 && x[0]=="callfn" && !has(found,x[1]) { push(found,x[1]); }
+        for y in x { proc_calls(y,found); }
+    } else if kind(x)=="map" { for k in keys(x) { proc_calls(x[k],found); } }
+}
+fn visit_proc(e,name,visited,order) {
+    let state=get(visited,name,0);
+    if state==2 { return; }
+    require(state==0,"recursive procedure "+name);
+    put(visited,name,1);
+    let found=[];
+    proc_calls(e["procedures"][name]["steps"],found);
+    for fn1 in found { visit_proc(e,fn1,visited,order); }
+    put(visited,name,2);push(order,name);
+}
+fn finish_return(e,start) {
+    if falls_through(e,start) { imm(e,e["none"]);simple(e,"pret"); }
+}
+fn procedures(e) {
+    if size(e["fixups"])==0 { return; }
+    let order=[];let visited={};let found=[];
+    proc_calls(e["f"]["main"]["steps"],found);
+    for name in found { visit_proc(e,name,visited,order); }
+    let indices={};
+    for name in reverse(order) {
+        let p=e["procedures"][name];
+        let start=size(e["code"]);
+        put(indices,name,pc(e));
+        op(e,"proc",size(p["params"])+256);
+        put(e,"locals",{});put(e,"proc",name);
+        for n in reverse(p["params"]) { store(e,user_slot(e,n)); }
+        steps(e,p["steps"],false);
+        finish_return(e,start);
+    }
+    for fix in e["fixups"] { put(e["code"][fix[0]],1,indices[fix[1]]); }
+}
+fn emit_rows(e) {
+    let rows=slice(e["lib"]["rows"],0,size(e["lib"]["rows"]));
+    let byno={};let nums=[];
+    for name in keys(e["db"]) {
+        let n=e["numbers"][name];
+        push(nums,n);put(byno,text(n),name);
+    }
+    for n in sorted(nums) { push(rows,[n,size(e["exprs"][byno[text(n)]]["args"])]); }
+    push(rows,[61439,e["L"]/4]);
+    put(e["used"],"set_path",true);
+    let i=0;
+    for sig in e["lib"]["names"] {
+        if has(e["used"],sig[0]) { push(rows,[61440+i,sig[1]*256+sig[2]]); }
+        i=i+1;
+    }
+    return rows;
+}
+fn emit_operation(c,f,numbers,lib,common) {
+    let route=parse_route(c["trigger"]["path"]);
+    let e={"c":c,"f":f,"lib":lib,"common":common,"L":lib["L"],"none":lib["L"]+64,
+        "isa":lib["ops"],"data":buffer(256),"literals":{},"temps":0,"locals":{},"used":{},"db":{},
+        "numbers":numbers,"exprs":index_by(c["exprs"],"key"),"branches":index_by(c["branches"],"key"),
+        "gates":index_by(c["gates"],"key"),"roles":{},"guarded":{},"authz":null,"context_expr":index_by(common["exprs"],"key")["ctx"],
+        "fields":{},"params":route["params"],"pieces":route["parts"],"dirty":false,"iter":false,"loops":[],
+        "procedures":index_by(f["procs"],"name"),"fixups":[],"proc":null};
+    for field in c["input"]["fields"] { put(e["fields"],field["in"]+"."+field["name"],field); }
+    let all_roles=[];
+    for def in c["exprs"] {
+        if get(def,"roles",null) {
+            let rs=sorted(unique(def["roles"]));
+            put(e["roles"],def["key"],rs);
+            all_roles=all_roles+rs;
+        }
+    }
+    literal(e,c["trigger"]["method"]);
+    for p in route["parts"] { if p[0]=="text" { literal(e,p[1]); } }
+    let entry=size(route_head(e,0,0,0,0));
+    put(e,"base",entry+1);put(e,"code",[]);
+    for role in sorted(unique(all_roles)) {
+        role_value(e,role);store(e,slot(e,"\0role:"+role));
+    }
+    steps(e,f["main"]["steps"],true);
+    finish_return(e,0);procedures(e);
+    let body=e["code"];
+    allocate(e,digest(c,f,numbers,lib["names"]));
+    allocate(e,zeros((4-size(e["data"])%4)%4));
+    let ctx=e["L"]+size(e["data"]);
+    let out=32768;let heap=0;
+    for width in [32768,16384] {
+        out=width;
+        heap=small(81920,(131072-ctx-11568-out-256)&(-8));
+        if heap>=16384 { break; }
+    }
+    require(heap>=16384,"not enough heap");
+    let pre=route_head(e,ctx,out,heap,entry);
+    require(size(pre)==entry,"route layout changed");
+    let code=encode(pre+[[40,256]]+body,e["isa"]);
+    let mid=unpack(sha256(c["id"]),0,4);
+    return image(mid,aligned(ctx+11568+out+heap,4),code,bytes(e["data"]),emit_rows(e));
+}

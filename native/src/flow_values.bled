@@ -1,0 +1,227 @@
+// Static flow analysis runs before lowering. Keep argument provenance separate
+// from value shape so a computed string cannot stand in for a tenant ticket.
+fn fv(label,src) { return {"label":label,"src":src}; }
+fn unknown_value() { return fv("unknown",{"mouth":true}); }
+fn fv_constant(value) {
+    require(kind(value)!="list" && kind(value)!="map","F02 constant is not scalar");
+    if value==null { return fv("null",{"null":true}); }
+    if kind(value)=="float" { return fv("float",{"mouth":true}); }
+    return fv(kind(value),{"const":text(value)});
+}
+fn fv_attr(ctx,base1,key) {
+    let label=base1["label"];
+    if label=="ctx" {
+        if key=="tenant_id" { return fv("str",{"ticket":"tenant"}); }
+        if key=="user_id" { return fv("str",{"ticket":"user"}); }
+    }
+    if label=="body" {
+        let ref="body."+key;
+        let f=get(ctx["fields"],ref,null);
+        if f!=null && f["required"] && !f["nullable"] { return fv(f["type"],{"input":ref}); }
+    }
+    if label=="row" {
+        let e=ctx["ex"][base1["name"]];
+        require(has(e["cols"],key),"F52 unknown row column "+key);
+        return fv("column",{"expr":e["key"],"col":key});
+    }
+    if label=="write" {
+        require(key=="rowcount","F53 unknown write result "+key);
+        put(ctx["counts"],base1["name"],true);
+        return fv("int",{"mouth":true});
+    }
+    return unknown_value();
+}
+fn fv_args(ctx,st,items) {
+    require(kind(items)=="list","F02 expected a list of arguments");
+    let vs=[];
+    for x in items { push(vs,flow_v(ctx,st,x)); }
+    return vs;
+}
+fn fv_call(ctx,st,op1,key,provs,args) {
+    let tag=ctx["c"]["id"]+"/"+key;
+    require(!front(key,"c.") && has(ctx["ex"],key),"F20 unknown expression "+tag);
+    let e=ctx["ex"][key];
+    let expected={"rows":"r","authz":"r","outbox":"w","enqueue":"w","audit":"a","write":"w"};
+    require(e["rw"]==expected[op1],"F20 expression type "+tag);
+    if op1!="authz" {
+        require(subset(ctx["authz"],st["gates"]),"F32 permission check required "+tag);
+        require(!st["pending"],"F41 unchecked input "+tag);
+    }
+    require(subset(column(e["after"],"expr"),st["must"]),"F24 missing prior call "+tag);
+    let alternatives=column(e["after_any"],"expr");
+    require(size(alternatives)==0 || size(intersection(alternatives,st["must"]))>0,"F24 missing alternative "+tag);
+    let offset=0;
+    if op1=="audit" {
+        require(size(provs)==4 && size(e["audit_emit"])==1,"F20 audit shape "+tag);
+        let ad=ctx["audits"][e["audit_emit"][0]];
+        provs=[fv_constant(ad["category"]),fv_constant(ad["action"])]+provs+[unknown_value(),unknown_value()];
+        offset=2;
+    }
+    require(size(e["args"])==size(provs),"F21 argument count "+tag);
+    let i=0;
+    for param in e["args"] {
+        let want=param["src"];let got=provs[i]["src"];
+        require(has(want,"mouth") || got==want,"F22 incorrect argument source "+tag+"/"+param["name"]);
+        if i>=offset && i-offset<size(args) && args[i-offset][0]=="l" && has(got,"mouth") && provs[i]["label"]=="unknown" {
+            put(st["locals"],args[i-offset][1],fv("arg",{"expr":key,"arg":param["name"]}));
+        }
+        i=i+1;
+    }
+    if !has(st["must"],key) { push(st["must"],key); }
+    put(st["called"],key,true);put(ctx["used"],key,true);
+    let cnt=get(st["count"],key,0)+1;
+    if st["loop"]>0 { cnt=99; }
+    require(cnt<=e["max_calls"] || (cnt>=99 && e["max_calls"]>1),"F25 call budget "+tag);
+    put(st["count"],key,cnt);
+    if e["rw"]=="w" { put(st,"owed",unique(st["owed"]+e["audit_need"])); }
+    put(st,"owed",except_keys(st["owed"],e["audit_emit"]));
+    if op1=="rows" || op1=="write" { return {"label":op1,"name":key,"src":{"mouth":true}}; }
+    return unknown_value();
+}
+fn fv_part(ctx,part) { require(has(ctx["c"]["parts"],"lib."+part),"F36 missing part lib."+part); }
+fn fv_families(name) {
+    let families=[];
+    if has(words("strip lstrip rstrip lower upper startswith endswith split replace find isdigit capitalize title encode casefold zfill count isoformat splitlines partition ljust rjust format rsplit rfind removeprefix removesuffix"),name) { push(families,"str"); }
+    if has(words("append extend pop index copy sort reverse insert remove clear count"),name) { push(families,"list"); }
+    if has(words("get keys values items update setdefault pop copy clear"),name) { push(families,"dict"); }
+    if has(words("add discard union intersection difference issubset update copy remove clear"),name) { push(families,"set"); }
+    if has(["isoformat","date"],name) { push(families,"dt"); }
+    require(size(families)>0,"F02 method "+name);
+    return families;
+}
+fn fv_method(ctx,name) {
+    for family in fv_families(name) { fv_part(ctx,family+"."+name); }
+}
+// A write through a local invalidates the local itself, even when its
+// previous value was a context or a scalar. Rows and body values also
+// invalidate aliases. A computed destination may point at any such value.
+fn fv_invalidate(ctx,st,target,val) {
+    put(ctx,"mutations",get(ctx,"mutations",0)+1);
+    let local=if target[0]=="l" { target[1] } else { null };
+    let prev=if local==null { val } else { get(st["locals"],local,val) };
+    for name in keys(st["locals"]) {
+        let item=st["locals"][name];
+        if name==local || (has(["row","rows","body"],item["label"]) && (local==null || item==prev)) {
+            put(st["locals"],name,unknown_value());
+        }
+    }
+}
+fn flow_v(ctx,st,x) {
+    require(kind(x)=="list" && size(x)>0 && kind(x[0])=="str","F02 malformed expression");
+    let k=x[0];
+    let arities={"ctx":1,"l":2,"c":2,"role":2,"ga":3,"gad":4,"gi":3,"sl":4,"bin":4,"cmp":4,"isinst":3,"neg":2,"not":2,
+        "first":2,"col0":2,"and":2,"or":2,"ife":4,"fstr":2,"list":2,"dict":2,"builtin":3,"meth":4,"callfn":3,
+        "rows":4,"write":3,"audit":3,"outbox":3,"enqueue":3,"str":2};
+    require(get(arities,k,0)==size(x),"F02 unsupported expression or arity "+k);
+    // Operation, function and local names must be strings before a map
+    // lookup or a diagnostic that concatenates the name.
+    if has(["l","builtin","meth","callfn","rows","write","audit","outbox","enqueue"],k) {
+        require(kind(x[1])=="str" && size(x[1])>0,"F02 expected a nonempty name for "+k);
+    }
+    if has(["fstr","dict","list","and","or"],k) { require(kind(x[1])=="list","F02 expected a list for "+k); }
+    if k=="isinst" { require(has(["none","bool","int","float","str","list","dict","set"],x[2]),"F02 instance type"); }
+    if k=="gad" { require(kind(x[2])=="str","F02 attribute name"); }
+    if k=="c" { return fv_constant(x[1]); }
+    if k=="ctx" { return fv("ctx",{"mouth":true}); }
+    if k=="l" {
+        require(has(st["locals"],x[1]),"F12 undefined local "+x[1]);
+        return st["locals"][x[1]];
+    }
+    if k=="role" { require(kind(x[1])=="str" && size(x[1])>0,"F02 role");return unknown_value(); }
+    if k=="ga" || k=="gad" || k=="gi" {
+        let value=flow_v(ctx,st,x[1]);let key=x[2];
+        if k=="gad" { fv_part(ctx,"bi.getattr");flow_v(ctx,st,x[3]);return unknown_value(); }
+        if k=="gi" {
+            flow_v(ctx,st,x[2]);
+            if x[2]==["c",0] && value["label"]=="rows" { return {"label":"row","name":value["name"],"src":{"mouth":true}}; }
+            if x[2][0]!="c" || kind(x[2][1])!="str" { return unknown_value(); }
+            key=x[2][1];
+        }
+        require(kind(key)=="str","F02 attribute name");
+        return fv_attr(ctx,value,key);
+    }
+    if k=="sl" { fv_args(ctx,st,slice(x,1,4));return unknown_value(); }
+    if k=="bin" || k=="cmp" {
+        if k=="cmp" { require(has(words("== != < <= > >= in notin is isnot"),x[1]),"F02 comparison"); }
+        else { require(x[1]=="+","F02 unsupported binary operation"); }
+        let a=flow_v(ctx,st,x[2]);let b=flow_v(ctx,st,x[3]);
+        if k=="cmp" { require(get(a["src"],"ticket",null)!="tenant" && get(b["src"],"ticket",null)!="tenant","N08c tenant check belongs in SQL"); }
+        return unknown_value();
+    }
+    if has(["neg","not","first","col0","isinst","str"],k) {
+        let value=flow_v(ctx,st,x[1]);
+        if k=="first" && value["label"]=="rows" { return {"label":"row","name":value["name"],"src":{"mouth":true}}; }
+        if k=="isinst" { fv_part(ctx,"bi.isinstance"); }
+        if k=="str" { fv_part(ctx,"bi.str"); }
+        return unknown_value();
+    }
+    if k=="and" || k=="or" {
+        require(size(x[1])>0,"F02 empty boolean expression");
+        let v=flow_v(ctx,st,x[1][0]);
+        for term in slice(x[1],1,size(x[1])) {
+            let alt=clone(st);let other=flow_v(ctx,alt,term);
+            merge(st,flow_join([st,alt]));
+            if v!=other { v=unknown_value(); }
+        }
+        return v;
+    }
+    if k=="ife" {
+        flow_v(ctx,st,x[1]);
+        let alt=clone(st);
+        let a=flow_v(ctx,st,x[2]);let b=flow_v(ctx,alt,x[3]);
+        merge(st,flow_join([st,alt]));
+        if a==b { return a; }
+        return unknown_value();
+    }
+    if k=="fstr" {
+        for p in x[1] {
+            if kind(p)!="str" {
+                require(kind(p)=="list" && size(p)==3 && p[0]=="fmt" && (p[2]==null || p[2]==""),"F02 formatting");
+                flow_v(ctx,st,p[1]);
+            }
+        }
+        return fv("str",{"mouth":true});
+    }
+    if k=="list" { fv_args(ctx,st,x[1]);return fv("list",{"mouth":true}); }
+    if k=="dict" {
+        let shape={};
+        for pair in x[1] {
+            require(kind(pair)=="list" && size(pair)==2 && kind(pair[0])=="list" && size(pair[0])==2 && pair[0][0]=="c","F02 dictionary pair");
+            flow_v(ctx,st,pair[0]);let name=text(pair[0][1]);
+            require(!has(shape,name),"F02 duplicate dictionary key "+name);
+            put(shape,name,flow_v(ctx,st,pair[1])["label"]);
+        }
+        return {"label":"dict","shape":shape,"src":{"mouth":true}};
+    }
+    if k=="builtin" { fv_part(ctx,"bi."+x[1]);fv_args(ctx,st,x[2]);return unknown_value(); }
+    if k=="meth" {
+        fv_method(ctx,x[1]);let value=flow_v(ctx,st,x[2]);fv_args(ctx,st,x[3]);
+        if has(words("append extend pop sort reverse insert remove clear update setdefault add discard"),x[1]) { fv_invalidate(ctx,st,x[2],value); }
+        return unknown_value();
+    }
+    if k=="callfn" {
+        let args=fv_args(ctx,st,x[2]);let before=get(ctx,"mutations",0);
+        let result=flow_proc(ctx,st,x[1],args);
+        // Returning from a procedure restores the caller's bindings. A
+        // modifying callee must not restore a stale argument origin.
+        if get(ctx,"mutations",0)!=before {
+            let i=0;
+            for arg in x[2] {
+                if arg[0]=="l" { fv_invalidate(ctx,st,arg,args[i]); }
+                i=i+1;
+            }
+        }
+        return result;
+    }
+    let key=expr_key(ctx["c"],k,x[1]);
+    if k=="write" {
+        require(!has(column(ctx["c"]["egress"],"expr"),key) && !has(column(ctx["c"]["enqueues"],"expr"),key),"F37 use outbox/enqueue");
+    }
+    if k=="rows" {
+        let tag=ctx["c"]["id"]+"/"+key;
+        require(!front(key,"c.") && has(ctx["ex"],key),"F20 unknown expression "+tag);
+        require(ctx["ex"][key]["rw"]=="r","F20 expression type "+tag);
+        require(x[3]==ctx["ex"][key]["col_types"],"F23 row type specification "+key);
+    }
+    return fv_call(ctx,st,k,key,fv_args(ctx,st,x[2]),x[2]);
+}

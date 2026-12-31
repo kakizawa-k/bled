@@ -1,0 +1,291 @@
+# Bled fragment grammars. Adapted from the pinned Bled ingest profile definitions.
+# See NOTICE and docs/grammars.md for generation history, syntax and boundaries.
+profile abap
+start: check | ledger
+ledger: "CLEAR"i NAME "." "LOOP"i "AT"i NAME "INTO"i NAME "WHERE"i NAME "=" CURRENCY "." NAME "=" NAME "+" NAME "-" NAME "." "ENDLOOP"i "."
+CURRENCY: @CURRENCY
+check: "CHECK"i comparison "."
+comparison: NAME ">=" INT
+
+profile alloy
+start: predicate | scalar_predicate
+predicate: "pred" NAME "[" NAME ":" "Int" "]" "{" comparison "}"
+comparison: NAME ">=" INT
+scalar_predicate: "pred" NAME "[" NAME ":" "Int" "]" "{" INT "<=" NAME "}"
+
+profile arm
+start: add_immediate | sub_immediate | comparison
+add_immediate: "add" dest "," source "," "#" immediate
+dest: REG
+source: REG
+REG: @WREG
+immediate: INT
+sub_immediate: "sub" dest "," source "," "#" immediate
+
+comparison: "movz" dest "," "#" immediate ASM_EOL mov_upper ASM_EOL compare_registers ASM_EOL set_result
+mov_upper: "movk" dest "," "#" immediate "," "lsl" "#" immediate
+compare_registers: "cmp" source "," source
+set_result: "cset" dest "," CONDITION_CODE
+CONDITION_CODE: "ge" | "gt"
+
+ASM_EOL: @EOL
+
+profile awk
+start: rule | signed_predicate
+rule: comparison "{" "print" field "}"
+comparison: field ">=" INT
+field: "$" INT
+signed_predicate: "{" decimal_guard assignment bounds_guard observe_branch "}"
+decimal_guard: "if" "(" "$" INT "!~" DECIMAL_PATTERN ")" "exit" INT ";"
+assignment: NAME "=" "$" INT "+" INT ";"
+bounds_guard: "if" "(" NAME "<" SIGNED_INT "||" NAME ">" INT ")" "exit" INT ";"
+observe_branch: "if" "(" NAME (">=" | ">") INT ")" "{" "print" BOOLEAN_TEXT ";" "}" "else" "{" "print" BOOLEAN_TEXT ";" "}"
+DECIMAL_PATTERN: "/^[+-]?[0-9]+$/"
+BOOLEAN_TEXT: @BOOLTEXT
+
+profile cobol
+start: item | posting | deduction | amount_threshold
+posting: "COMPUTE"i data_name rounding? "=" data_name "*" INT "/" INT "."
+rounding: "ROUNDED"i
+item: level data_name "PIC"i decimal_picture "."
+level: "01"
+data_name: @DASHNAME
+decimal_picture: "9" "(" whole_digits ")" "V"i "9" "(" fractional_digits ")"
+whole_digits: INT
+fractional_digits: INT
+deduction: wide_item wide_item net_compute
+wide_item: level data_name "USAGE"i "BINARY-DOUBLE"i "SIGNED"i "."
+net_compute: "COMPUTE"i data_name "=" data_name "-" INT "."
+amount_threshold: threshold_header unsigned_amount "procedure"i "division"i "." read_amount compare_amount "goback"i "."
+threshold_header: "identification"i "division"i "." "program-id"i "." data_name "." "data"i "division"i "." "working-storage"i "section"i "."
+unsigned_amount: level data_name "PIC"i "9" "(" INT ")" "."
+read_amount: "accept"i data_name
+compare_amount: "if"i data_name threshold_relation INT threshold_display "else"i threshold_display "end-if"i
+threshold_relation: ">" | ">="
+threshold_display: "display"i THRESHOLD_BIT
+THRESHOLD_BIT: @BITTEXT
+
+profile cypher
+start: "MATCH" "(" NAME ":" NAME ")" where_clause "RETURN" NAME | scalar_subtract | amount_eligible
+scalar_subtract: "RETURN" "$" NAME ("-"|"+") INT "AS" NAME
+where_clause: "WHERE" property ">=" INT
+property: NAME "." NAME
+amount_eligible: "RETURN" "(" "$" NAME (">=" | ">") INT ")" "AS" NAME
+
+profile dax
+start: measure | amount_eligible
+measure: NAME "=" "IF"i "(" comparison "," INT "," INT ")"
+comparison: "[" NAME "]" ">=" INT
+amount_eligible: "EVALUATE" "SELECTCOLUMNS" "(" TABLE "," LABEL "," column "," LABEL "," "IF" "(" column (">=" | ">") INT "," "TRUE" "(" ")" "," "FALSE" "(" ")" ")" ")" "ORDER" "BY" "[" NAME "]" "ASC"
+column: TABLE "[" NAME "]"
+TABLE: @QTABLE
+LABEL: @QLABEL
+
+profile fsharp
+start: function
+function: "let" NAME NAME "=" comparison
+comparison: NAME ">=" INT
+
+profile gcode
+start: linear_move | incremental_mode | incremental_block | flag_assignment
+linear_move: "G1" x_axis feed_rate
+x_axis: "X" SIGNED_NUMBER
+feed_rate: "F" INT
+incremental_mode: "G91"
+incremental_block: incremental_mode linear_move
+flag_assignment: "#<" NAME ">" "=" "[" INT "LE" "#<" NAME ">" "]"
+
+profile lean
+start: definition
+definition: "def" NAME "(" NAME ":" "Nat" ")" ":" "Prop" ":=" comparison
+comparison: NAME ">=" INT
+
+profile metal
+start: kernel
+kernel: "kernel" "void" NAME "(" "device" "int" "*" NAME "," "uint" NAME "[[" "thread_position_in_grid" "]]" ")" "{" (store | signed_subtract | flag_kernel) "}"
+store: NAME "[" NAME "]" "=" INT ";"
+signed_subtract: "if" "(" NAME "<" "uint" "(" NAME "[" INT "]" ")" ")" "{" subtract_store "}"
+subtract_store: NAME "[" NAME "+" INT "]" "=" NAME "[" NAME "+" INT "]" "-" INT ";"
+
+flag_kernel: "if" "(" NAME "<" "uint" "(" NAME "[" INT "]" ")" ")" "{" NAME "[" NAME "+" INT "]" "=" "(" INT "<=" NAME "[" NAME "+" INT "]" ")" "?" INT ":" INT ";" "}"
+
+profile modelica
+start: equation_section | static_conductance | limit_function
+equation_section: "equation" derivative "=" product ";"
+derivative: "der" "(" NAME ")"
+product: INT "*" NAME
+static_conductance: "model" NAME pin_decl pin_pair gain_decl real_decl "equation" differential current_law current_balance "end" NAME ";"
+pin_decl: "connector" NAME real_decl "flow" real_decl "end" NAME ";"
+pin_pair: NAME NAME "," NAME ";"
+real_decl: "Real" NAME unit_annotation ";"
+gain_decl: "constant" "Real" NAME unit_annotation "=" SIGNED_NUMBER ";"
+unit_annotation: "(" "unit" "=" CONDUCTANCE_UNIT ")"
+terminal: NAME "." NAME
+differential: NAME "=" terminal ("-"|"+") terminal ";"
+current_law: terminal "=" NAME "*" NAME ";"
+current_balance: terminal ("+"|"-") terminal "=" SIGNED_NUMBER ";"
+CONDUCTANCE_UNIT: @UNIT
+
+limit_function: "function" NAME input_integer output_boolean limit_constant "algorithm" threshold_assignment "end" NAME ";"
+input_integer: "input" "Integer" NAME ";"
+output_boolean: "output" "Boolean" NAME ";"
+limit_constant: "protected" "constant" "Integer" NAME "=" INT ";"
+threshold_assignment: NAME ":=" NAME (">" | ">=") NAME ";"
+
+profile opencl
+start: kernel | signed_subtract_kernel
+kernel: "__kernel" "void" NAME "(" "__global" "int" "*" NAME ")" "{" store "}"
+store: NAME "[" "get_global_id" "(" INT ")" "]" "=" INT ";"
+signed_subtract_kernel: "__attribute__" "(" "(" "reqd_work_group_size" "(" INT "," INT "," INT ")" ")" ")" "__kernel" "void" NAME "(" "__global" "const" "int" "*" NAME "," "__global" "uint" "*" NAME "," "uint" NAME ")" "{" index_declaration (guarded_subtract | guarded_flag) "}"
+index_declaration: "size_t" NAME "=" "get_global_id" "(" INT ")" ";"
+guarded_subtract: "if" "(" NAME ("<" | "<=") NAME ")" "{" NAME "[" NAME "+" UINT_LITERAL "]" "=" "as_uint" "(" NAME "[" NAME "]" ("-" | "+") INT ")" ";" "}"
+UINT_LITERAL: @UINTU
+
+guarded_flag: "if" "(" NAME "<" NAME ")" "{" NAME "[" NAME "+" UINT_LITERAL "]" "=" "(" INT "<=" NAME "[" NAME "]" ")" "?" UINT_LITERAL ":" UINT_LITERAL ";" "}"
+
+profile openqasm
+start: "OPENQASM" "3.0" ";" (declaration measure | amount_eligibility)
+declaration: "qubit" "[" width "]" NAME ";"
+width: INT
+measure: "measure" NAME "[" INT "]" ";"
+amount_eligibility: "input" "int" "[" INT "]" NAME ";" "qubit" NAME ";" "bit" NAME ";" "if" "(" NAME (">=" | ">") INT ")" "{" NAME NAME ";" "}" NAME "=" "measure" NAME ";"
+
+profile pli
+start: declaration | net_procedure
+declaration: "dcl"i NAME fixed_decimal ";"
+fixed_decimal: "fixed"i "decimal"i "(" precision "," scale ")"
+precision: INT
+scale: INT
+net_procedure: procedure_header parameter_declaration net_return "end"i NAME ";"
+procedure_header: NAME ":" "procedure"i "(" NAME ")" "returns"i "(" signed_integer ")" ";"
+parameter_declaration: "dcl"i NAME signed_integer ";"
+signed_integer: "fixed"i "binary"i "(" INT ")"
+net_return: "return"i "(" NAME "-" fee ")" ";"
+fee: INT
+
+profile plpgsql
+start: "BEGIN"i "RETURN"i (subtraction | amount_eligible) ";" "END"i ";"
+subtraction: NAME "-" INT
+amount_eligible: "(" NAME (">=" | ">") INT ")"
+
+profile plsql
+start: "BEGIN"i assignment "END"i ";" | amount_eligible
+assignment: NAME ":=" subtraction ";"
+subtraction: NAME "-" INT
+amount_eligible: "DECLARE" bound_subtotal "BEGIN" eligibility_assignment eligibility_result "END" ";"
+bound_subtotal: NAME "PLS_INTEGER" ":=" ":" NAME ";" NAME "BOOLEAN" ";"
+eligibility_assignment: NAME ":=" "(" NAME (">=" | ">") INT ")" ";"
+eligibility_result: "IF" NAME "THEN" output_value "ELSIF" "NOT" NAME "THEN" output_value "ELSE" output_value "END" "IF" ";"
+output_value: ":" NAME ":=" (INT | "NULL") ";"
+
+profile powerquery
+start: conditional | amount_eligible
+conditional: "if" comparison "then" INT "else" INT
+comparison: NAME ">=" INT
+amount_eligible: "(" NAME "as" "number" ")" "as" "logical" "=>" "(" NAME (">=" | ">") INT ")"
+
+profile prolog
+start: clause
+clause: ATOM "(" VAR ")" ":-" comparison "."
+comparison: VAR ">=" INT
+ATOM: @LONAME
+VAR: @UPNAME
+
+profile riscv
+start: add_immediate | comparison
+add_immediate: "addi" dest "," source "," immediate
+dest: REG
+source: REG
+REG: @AREG
+immediate: SIGNED_INT
+comparison: "lui" COMPARE_REG "," immediate ASM_EOL load_low ASM_EOL less_than (ASM_EOL invert)?
+load_low: "addi" COMPARE_REG "," COMPARE_REG "," immediate
+less_than: "slt" COMPARE_REG "," COMPARE_REG "," COMPARE_REG
+invert: "xori" COMPARE_REG "," COMPARE_REG "," immediate
+COMPARE_REG: @ATREG
+
+ASM_EOL: @EOL
+
+profile rpg
+start: declaration | net_procedure
+declaration: "dcl-s"i NAME packed_type ";"
+packed_type: "packed"i "(" precision ":" scale ")"
+precision: INT
+scale: INT
+net_procedure: FREE_DIRECTIVE "ctl-opt"i "nomain"i ";" procedure_header procedure_interface net_return "end-proc"i ";"
+FREE_DIRECTIVE: @FREE
+procedure_header: "dcl-proc"i NAME "export"i ";"
+procedure_interface: "dcl-pi"i "*n"i signed_integer ";" NAME signed_integer "value"i ";" "end-pi"i ";"
+signed_integer: "int"i "(" INT ")"
+net_return: "return"i NAME "-" fee ";"
+fee: INT
+
+profile sas
+start: data_step | net_amount_step
+data_step: "data"i NAME ";" "set"i NAME ";" where_clause ";" "run"i ";"
+where_clause: "where"i NAME ">=" INT
+net_amount_step: "data"i NAME "." NAME "(" "keep"i "=" NAME ")" ";" "set"i NAME "." NAME ";" NAME "=" NAME "-" INT ";" "run"i ";"
+
+profile st
+start: assignment
+assignment: NAME ":=" comparison ";"
+comparison: NAME ">=" INT
+
+profile tla
+start: definition
+definition: NAME "(" NAME ")" "==" comparison
+comparison: NAME ">=" INT
+
+profile tsql
+start: "SET"i variable "=" subtraction ";" | amount_eligible
+variable: "@" NAME
+subtraction: variable "-" INT
+amount_eligible: "SELECT" "CAST" "(" "CASE" "WHEN" "(" variable (">=" | ">") INT ")" "THEN" INT "ELSE" INT "END" "AS" "bit" ")" "AS" NAME ";"
+
+profile vba
+start: assignment
+assignment: NAME "=" comparison
+comparison: NAME ">=" INT
+
+profile verilogams
+start: "analog" (contribution | flag_contribution)
+contribution: access "<+" product ";"
+access: "I" "(" NAME "," NAME ")"
+product: INT "*" "V" "(" NAME "," NAME ")"
+flag_contribution: "V" "(" NAME "," NAME ")" "<+" "(" "(" "V" "(" NAME "," NAME ")" "*" SIGNED_NUMBER ")" ">" "(" INT "-" SIGNED_NUMBER ")" ")" "?" SIGNED_NUMBER ":" SIGNED_NUMBER ";"
+
+profile wolfram
+start: definition
+definition: SYMBOL "[" SYMBOL "_" "]" ":=" comparison
+comparison: SYMBOL ">=" INT
+SYMBOL: @ALNUM
+
+profile x86
+start: add_immediate | sub_immediate | comparison
+add_immediate: "add" dest "," immediate
+dest: @EREG
+immediate: INT
+sub_immediate: "sub" dest "," immediate
+
+comparison: "cmp" dest "," immediate ASM_EOL "mov" dest "," immediate ASM_EOL set_condition LOW_REG
+set_condition: "setg" | "setge"
+LOW_REG: @LOW8
+
+ASM_EOL: @EOL
+
+profile xpath
+start: path | gross_subtract | amount_eligible
+path: "/" NAME "/" NAME "[" predicate "]"
+predicate: "@" NAME ">=" INT
+gross_subtract: "number" "(" "/" NAME "/" NAME ")" "-" INT
+
+amount_eligible: "number" "(" "$" NAME ")" (">=" | ">") INT
+
+profile xquery
+start: flwor | gross_subtract | amount_eligible
+flwor: "for" variable "in" "/" NAME "/" NAME "where" comparison "return" variable
+variable: "$" NAME
+comparison: variable "/" "@" NAME ">=" INT
+gross_subtract: "xs:integer" "(" "/" NAME "/" NAME ")" "-" INT
+
+amount_eligible: "declare" "variable" "$" NAME "as" "xs:integer" "external" ";" "(" "$" NAME (">=" | ">") INT ")"

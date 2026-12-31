@@ -1,0 +1,283 @@
+// Expected symbolic observations computed directly from Bled contract trees.
+// This interpreter does not consume instruction lists or call the emitter.
+fn tree_ref(ctx,op1,key) {
+    if op1=="enqueue" {
+        for v in ctx["c"]["enqueues"] { if v["job"]==key { return v["expr"]; } }
+        fail("unknown job in flow");
+    }
+    if op1=="outbox" {
+        for v in ctx["c"]["egress"] { if v["key"]==key { return v["expr"]; } }
+        fail("unknown outbox in flow");
+    }
+    return key;
+}
+fn tree_calls(ctx,x,found) {
+    if kind(x)=="list" {
+        if size(x)>1 && has(["write","audit","rows","enqueue","outbox"],x[0]) && kind(x[1])=="str" {
+            let name=tree_ref(ctx,x[0],x[1]);
+            if !has(found,name) { push(found,name); }
+        }
+        for v in x { tree_calls(ctx,v,found); }
+    } else if kind(x)=="map" && !has(x,"op") { for k in keys(x) { tree_calls(ctx,x[k],found); } }
+}
+fn tree_role(r) { return ["list_in",["c",r],["ga",["ctx"],"roles"]]; }
+fn tree_deny(ctx,s,roles) {
+    let names=[];
+    for role in sorted(roles) {
+        let q="'";if has(role,"'") && !has(role,"\"") { q="\""; }
+        push(names,q+replace(replace(role,"\\","\\\\"),q,"\\"+q)+q);
+    }
+    let deny1=ctx["deny"];
+    let message=replace(ctx["texts"][deny1["text"]]["s"],"{0}","["+join(names,", ")+"]");
+    observe(s,["error",deny1["status"],deny1["code"],["c",message],["c",null]]);
+    put(s,"error",true);
+}
+fn tree_guards(ctx,s,step1) {
+    let calls=[];
+    for k in keys(step1) { tree_calls(ctx,step1[k],calls); }
+    for key in calls {
+        let roles=get(ctx["roles"],key,[]);
+        if size(roles)==0 { continue; }
+        let passed=false;
+        for r in roles {
+            if choose_path(s,tree_role(r)) { passed=true;break; }
+        }
+        if !passed { tree_deny(ctx,s,roles);return false; }
+    }
+    return true;
+}
+fn tree_arguments(ctx,s,env,items) {
+    let out=[];
+    for arg1 in items { push(out,tree_value(ctx,s,env,arg1)); }
+    return out;
+}
+fn tree_bool(ctx,s,env,x) {
+    let tag=x[0];
+    if tag=="c" { return flag(x[1]); }
+    if tag=="role" { return tree_role(x[1]); }
+    if tag=="not" {
+        let cond=tree_bool(ctx,s,env,x[1]);
+        if kind(cond)=="int" { return flag(!cond); }
+        if cond[0]=="invert" { return cond[1]; }
+        return ["invert",cond];
+    }
+    if tag=="cmp" {
+        let op1=x[1];
+        if op1=="is" || op1=="isnot" {
+            let term=x[2];if term==["c",null] { term=x[3]; }
+            let pred=["isnone",tree_value(ctx,s,env,term)];
+            if op1=="isnot" { return ["invert",pred]; }return pred;
+        }
+        let a=tree_value(ctx,s,env,x[2]);let b=tree_value(ctx,s,env,x[3]);
+        if op1=="notin" { return ["invert",["cmp","in",a,b]]; }
+        return ["cmp",op1,a,b];
+    }
+    if tag=="isinst" {
+        let types={"none":1,"bool":2,"int":3,"float":4,"str":5,"list":6,"dict":7,"set":10};
+        return ["isinst",tree_value(ctx,s,env,x[1]),types[x[2]]];
+    }
+    if tag=="and" || tag=="or" {
+        let terms=x[1];
+        for term in slice(terms,0,-1) {
+            let pass=choose_path(s,tree_bool(ctx,s,env,term));
+            if pass==(tag=="or") { return flag(pass); }
+        }
+        return tree_bool(ctx,s,env,terms[-1]);
+    }
+    return ["truthy",tree_value(ctx,s,env,x)];
+}
+fn tree_db(ctx,s,env,x) {
+    let op1=x[0];let key=tree_ref(ctx,op1,x[1]);
+    let args=tree_arguments(ctx,s,env,x[2]);let expr=ctx["exprs"][key];
+    if op1=="rows" {
+        let tags=walk_column_codes();let cols=[];let i=0;
+        for k in expr["cols"] { push(cols,[k,tags[x[3][i]]]);i=i+1; }
+        observe(s,["call","rows",key,args,cols]);return ["rows",key,args];
+    }
+    if op1=="audit" {
+        let ad=ctx["c"]["audits"][expr["audit_emit"][0]];
+        args=[["c",ad["category"]],["c",ad["action"]]]+args+[["rid"],["ip"]];
+    }
+    observe(s,["call","exec",key,args,[]]);
+    if op1=="audit" { return ["c",null]; }
+    return ["dict",[[["c","rowcount"],["int",["exec",key,args]]]]];
+}
+fn tree_value(ctx,s,env,x) {
+    walk_tick(s);
+    let k=x[0];
+    if k=="c" || k=="ctx" { return x; }
+    if k=="l" {
+        require(has(env,x[1]),"F12 symbolic path reads undefined local "+x[1]);
+        return env[x[1]];
+    }
+    if k=="ga" { return ["ga",tree_value(ctx,s,env,x[1]),x[2]]; }
+    if k=="gad" { return ["gad",tree_value(ctx,s,env,x[1]),x[2],tree_value(ctx,s,env,x[3])]; }
+    if k=="gi" || k=="sl" || k=="neg" || k=="first" || k=="col0" { return [k]+tree_arguments(ctx,s,env,slice(x,1,size(x))); }
+    if k=="str" { return ["str",tree_value(ctx,s,env,x[1])]; }
+    if k=="bin" { return ["bin",x[1],tree_value(ctx,s,env,x[2]),tree_value(ctx,s,env,x[3])]; }
+    if k=="list" { return ["list",tree_arguments(ctx,s,env,x[1])]; }
+    if k=="dict" {
+        let pairs=[];
+        for pair in x[1] { push(pairs,[["c",text(pair[0][1])],tree_value(ctx,s,env,pair[1])]); }
+        return ["dict",pairs];
+    }
+    if has(["write","rows","audit","outbox","enqueue"],k) { return tree_db(ctx,s,env,x); }
+    if has(["cmp","isinst","not","role"],k) {
+        let pred=tree_bool(ctx,s,env,x);
+        if kind(pred)=="int" { return ["c",pred!=0]; }
+        return ["bool",pred];
+    }
+    if k=="and" || k=="or" {
+        let value=tree_value(ctx,s,env,x[1][0]);
+        for term in slice(x[1],1,size(x[1])) {
+            if choose_path(s,["truthy",value])==(k=="or") { break; }
+            value=tree_value(ctx,s,env,term);
+        }
+        return value;
+    }
+    if k=="ife" {
+        if choose_path(s,tree_bool(ctx,s,env,x[1])) { return tree_value(ctx,s,env,x[2]); }
+        return tree_value(ctx,s,env,x[3]);
+    }
+    if k=="builtin" {
+        let codes=positions(words("invalid len int float str bool list dict set sorted min max sum any all enumerate zip reversed abs round tuple repr"));
+        return ["builtin",codes[x[1]],["list",tree_arguments(ctx,s,env,x[2])]];
+    }
+    if k=="meth" {
+        let obj=tree_value(ctx,s,env,x[2]);let args=tree_arguments(ctx,s,env,x[3]);
+        observe(s,["method",x[1],obj,args]);return ["result",x[1],obj,args];
+    }
+    if k=="fstr" {
+        let parts=[];
+        for part in x[1] {
+            if kind(part)=="str" { push(parts,["c",part]); }
+            else { push(parts,["str",tree_value(ctx,s,env,part[1])]); }
+        }
+        return ["fstr",parts];
+    }
+    if k=="callfn" {
+        let proc=ctx["procs"][x[1]];let args=tree_arguments(ctx,s,env,x[2]);
+        if has(s,"invocations") { return pp_result(s,x[1],args); }
+        let scope={};let i=0;
+        for name in proc["params"] { put(scope,name,args[i]);i=i+1; }
+        observe(s,["enter",args]);
+        let result=tree_steps(ctx,s,scope,proc["steps"]);
+        if has(s,"error") { return ["c",null]; }
+        let value=["c",null];
+        if result!=null { require(result[0]=="return","procedure control");value=result[1]; }
+        observe(s,["leave",value]);return value;
+    }
+    fail("unmodeled flow expression "+k);
+}
+fn tree_param(ctx,s,field) {
+    let f=ctx["fields"][field];let part=f["in"];let name=f["name"];
+    let v=["req",part,name];
+    if part=="path" { v=["req",part,at_index(ctx["params"],name)]; }
+    if part=="query" { push(v,0); }
+    let types={"str":0,"int":1,"float":2,"bool":3};
+    let limits=[];
+    for key in ["min","max","min_len","max_len"] { push(limits,["c",get(f,key,null)]); }
+    require(get(f,"enum",null)==null,"unmodeled: non-body enum");
+    observe(s,["param",v,field,types[f["type"]],flag(f["required"] || part=="path"),0,[["c",null]]+limits+[["c",null]]]);
+    return ["in",field];
+}
+fn tree_range(s,body,f) {
+    let name=f["name"];let loc1="body."+name;let numeric=false;let length=false;
+    if get(f,"min",null)!=null || get(f,"max",null)!=null { numeric=true; }
+    if get(f,"min_len",null)!=null || get(f,"max_len",null)!=null { length=true; }
+    if !numeric && !length && get(f,"enum",null)==null { return; }
+    let v=["gad",body,name,["ptr",0]];
+    if !choose_path(s,["nz",v]) || choose_path(s,["isnone",v]) { return; }
+    if numeric && choose_path(s,["isinst",v,3]) {
+        if get(f,"min",null)!=null && choose_path(s,["cmp","<",v,["c",f["min"]]]) {
+            observe(s,["validation",loc1,"greater_than_equal"]);return;
+        }
+        if get(f,"max",null)!=null && choose_path(s,["cmp",">",v,["c",f["max"]]]) {
+            observe(s,["validation",loc1,"less_than_equal"]);return;
+        }
+    }
+    if length {
+        for code in [5,6] {
+            if !choose_path(s,["isinst",v,code]) { continue; }
+            let prefix="";if code==5 { prefix="string_"; }
+            if get(f,"min_len",null)!=null && choose_path(s,["ltu",["leni",v],f["min_len"]]) {
+                observe(s,["validation",loc1,prefix+"too_short"]);
+            } else if get(f,"max_len",null)!=null && choose_path(s,["ltu",f["max_len"],["leni",v]]) {
+                observe(s,["validation",loc1,prefix+"too_long"]);
+            }
+            return;
+        }
+    }
+    if get(f,"enum",null)!=null {
+        let values=[];for item in f["enum"] { push(values,["c",item]); }
+        if !choose_path(s,["cmp","in",v,["list",values]]) { observe(s,["validation",loc1,"literal_error"]); }
+    }
+}
+fn tree_body(ctx,s,fields) {
+    let body=["body",flag(ctx["c"]["input"]["body"]["required"])];
+    observe(s,body);
+    if choose_path(s,["bodydict",body]) && fields!=null {
+        let tags={"any":0,"str":1,"int":2,"float":3,"bool":4,"list":5,"object":6};
+        for name in fields {
+            let f=ctx["fields"]["body."+name];
+            observe(s,["field",body,"body."+name,name,tags[f["type"]],flag(f["nullable"]),flag(f["required"])]);
+            tree_range(s,body,f);
+        }
+    }
+    return body;
+}
+fn tree_steps(ctx,s,env,seq) {
+    for node in seq {
+        walk_tick(s);
+        if !tree_guards(ctx,s,node) { return ["error"]; }
+        let k=node["op"];
+        if k=="authz" {
+            put(s,"facts",node["gates"]);put(s,"authz_expr",node["expr"]);
+            observe(s,["call","run",node["expr"],[],[]]);
+        } else if k=="gate" {
+            let idx=at_index(s["facts"],node["gate"]);
+            if !choose_path(s,["gate",idx,s["authz_expr"]]) {
+                tree_deny(ctx,s,ctx["gates"][node["gate"]]["roles"]);return ["error"];
+            }
+        } else if k=="in" { put(env,node["to"],tree_param(ctx,s,node["field"])); }
+        else if k=="body" { put(env,node["to"],tree_body(ctx,s,node["fields"])); }
+        else if k=="check" { observe(s,["check"]); }
+        else if k=="set" { put(env,node["to"],tree_value(ctx,s,env,node["v"])); }
+        else if k=="do" { tree_value(ctx,s,env,node["v"]); }
+        else if k=="setitem" {
+            let obj=tree_value(ctx,s,env,node["on"]);let key=tree_value(ctx,s,env,node["key"]);let v=tree_value(ctx,s,env,node["v"]);
+            observe(s,["setitem",obj,key,v]);
+        } else if k=="if" {
+            let arm="else";if choose_path(s,tree_bool(ctx,s,env,node["cond"])) { arm="then"; }
+            let result=tree_steps(ctx,s,env,node[arm]);if result!=null { return result; }
+        } else if k=="for" {
+            let it=["iter",tree_value(ctx,s,env,node["in"])];
+            if choose_path(s,["loop",0,it]) {
+                let value=["elem",it,0];let dest=node["to"];
+                if kind(dest)=="str" { put(env,dest,value); }
+                else { let i=0;for name in dest { put(env,name,["gi",value,["c",i]]);i=i+1; } }
+                let result=tree_steps(ctx,s,env,node["do"]);
+                if result!=null && !has(["continue","break"],result[0]) { return result; }
+            }
+        } else if k=="break" || k=="continue" { return [k]; }
+        else if k=="fail" {
+            let b=ctx["branches"][node["branch"]];
+            let message=ctx["texts"][b["text"]]["s"];
+            let detail=tree_value(ctx,s,env,node["det"]);
+            observe(s,["error",b["status"],b["code"],["c",message],detail]);
+            put(s,"error",true);return ["error"];
+        } else if k=="end" {
+            let b=ctx["branches"][node["branch"]];
+            let value=tree_value(ctx,s,env,node["v"]);
+            if has(s,"error") { return ["error"]; }
+            observe(s,["return",b["status"],value]);return ["end"];
+        } else if k=="return" { return ["return",tree_value(ctx,s,env,get(node,"v",["c",null]))]; }
+        else { fail("unmodeled statement "+k); }
+        if has(s,"error") { return ["error"]; }
+    }
+    return null;
+}
+fn walk_flow(ctx,s) {
+    let end=tree_steps(ctx,s,{},ctx["f"]["main"]["steps"]);
+    require(end!=null && has(["error","end"],end[0]),"unmodeled flow termination");
+}

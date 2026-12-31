@@ -1,0 +1,184 @@
+// Minimal, namespace-aware XML reader for Bled's two XML input profiles.
+// There is no DTD, entity loader, stylesheet execution, network or file resolver.
+// Name ranges below are adapted from pkg/xml/types.blood in Blood (MIT).
+fn xml_legal(n) {
+    return n==9 || n==10 || n==13 || (n>=32 && n<=55295) || (n>=57344 && n<=65533) || (n>=65536 && n<=1114111);
+}
+fn xml_value(s) {
+    let decode={"amp":"&","lt":"<","gt":">","quot":"\"","apos":"'"};
+    let out=buffer(0);let i=0;
+    while i<size(s) {
+        let p=find(s,"&",i);
+        if p<0 { append(out,slice(s,i,size(s)));break; }
+        append(out,slice(s,i,p));
+        let end=find(s,";",p+1);
+        require(end>p+1 && end-p<16,"XML entity");
+        let name=slice(s,p+1,end);
+        if front(name,"#") {
+            let n=0;
+            if front(name,"#x") { n=base(slice(name,2,size(name)),16); }
+            else { n=number(slice(name,1,size(name))); }
+            require(xml_legal(n),"invalid XML character");append(out,chr(n));
+        } else {
+            require(has(decode,name),"XML entity is not predefined");append(out,decode[name]);
+        }
+        i=end+1;
+    }
+    return bytes(out);
+}
+fn xml_skip(s,p) {
+    let i=p;
+    while i<size(s) && space(byte(s,i)) { i=i+1; }
+    return i;
+}
+// NameStartChar / NameChar ranges adapted from Blood pkg/xml/types.blood
+// lines 191-221. Copyright (c) 2026 Anomaly, MIT, see licenses/Blood-MIT.txt.
+// The caller validates the complete UTF-8 document before indexing bytes.
+fn xml_name_start(cp) {
+    if cp<128 { return az(cp); }
+    return (cp>=192 && cp<=214) || (cp>=216 && cp<=246) || (cp>=248 && cp<=767) ||
+        (cp>=880 && cp<=893) || (cp>=895 && cp<=8191) || (cp>=8204 && cp<=8205) ||
+        (cp>=8304 && cp<=8591) || (cp>=11264 && cp<=12271) || (cp>=12289 && cp<=55295) ||
+        (cp>=63744 && cp<=64975) || (cp>=65008 && cp<=65533) || (cp>=65536 && cp<=983039);
+}
+fn xml_name_more(cp) {
+    return xml_name_start(cp) || digit(cp) || cp==46 || cp==45 || cp==183 ||
+        (cp>=768 && cp<=879) || (cp>=8255 && cp<=8256);
+}
+fn xml_ncname_end(s,start) {
+    let i=start;
+    while i<size(s) {
+        let lead=byte(s,i);let cp=lead;let width=1;
+        if lead>=128 {
+            if lead<224 { width=2;cp=lead&31; }
+            else if lead<240 { width=3;cp=lead&15; }
+            else { width=4;cp=lead&7; }
+            let j=1;
+            while j<width { cp=(cp<<6)|(byte(s,i+j)&63);j=j+1; }
+        }
+        if i==start { require(xml_name_start(cp),"expected XML name"); }
+        else if !xml_name_more(cp) { break; }
+        i=i+width;
+    }
+    require(i>start,"missing XML name");return i;
+}
+fn xml_name(c) {
+    let s=c["s"];let start=c["p"];let i=xml_ncname_end(s,start);
+    if i<size(s) && byte(s,i)==58 { i=xml_ncname_end(s,i+1); }
+    require(i==size(s) || byte(s,i)!=58,"invalid XML name");
+    put(c,"p",i);return slice(s,start,i);
+}
+fn xml_expand(tag,ns,attr) {
+    let pos1=find(tag,":",0);
+    if pos1<0 {
+        if attr || get(ns,"","")=="" { return tag; }
+        return "{"+ns[""]+"}"+tag;
+    }
+    let prefix=slice(tag,0,pos1);
+    require(has(ns,prefix),"undeclared XML namespace "+prefix);
+    return "{"+ns[prefix]+"}"+slice(tag,pos1+1,size(tag));
+}
+fn xml_comment(s,i) {
+    let j=find(s,"--",i+4);
+    require(j>=0 && matchat(s,j,"-->"),"malformed XML comment");
+    return j+3;
+}
+fn xml_noise(s,i) {
+    i=xml_skip(s,i);
+    while matchat(s,i,"<!--") { i=xml_skip(s,xml_comment(s,i)); }
+    return i;
+}
+fn xml_prefix(ns,name,value) {
+    let key="";
+    if name!="xmlns" { key=slice(name,6,size(name)); }
+    require(key!="xmlns" && (key=="" || size(value)>0) && !has(value,"}"),"invalid XML binding");
+    require((key=="xml")== (value=="http://www.w3.org/XML/1998/namespace") && value!="http://www.w3.org/2000/xmlns/","reserved XML namespace");
+    put(ns,key,value);
+}
+fn xml_text(out,b,keep) {
+    if size(b)>0 {
+        let s=bytes(b);
+        if keep || xml_skip(s,0)<size(s) { push(out,["text",null,s]); }
+    }
+}
+fn xml_element(c,above,depth) {
+    require(depth<=40 && c["left"]>0,"XML budget");put(c,"left",c["left"]-1);
+    let s=c["s"];let p=c["p"];let ns={};merge(ns,above);
+    require(matchat(s,p,"<"),"missing XML element");put(c,"p",p+1);
+    let name=xml_name(c);let attrs={};let seen={};let empty1=false;
+    while true {
+        let i=xml_skip(s,c["p"]);
+        if matchat(s,i,"/>") { put(c,"p",i+2);empty1=true;break; }
+        if matchat(s,i,">") { put(c,"p",i+1);break; }
+        require(i>c["p"],"XML attributes require space");put(c,"p",i);
+        let key=xml_name(c);let j=xml_skip(s,c["p"]);
+        require(!has(seen,key) && matchat(s,j,"="),"duplicate or invalid XML attribute "+key);put(seen,key,true);
+        j=xml_skip(s,j+1);require(j<size(s) && has(["'","\""],s[j]),"quoted attribute required");
+        let z=find(s,s[j],j+1);require(z>=0,"missing attribute terminator");
+        let raw=slice(s,j+1,z);require(!has(raw,"<"),"invalid XML attribute text");
+        let val=xml_value(replace(replace(raw,"\t"," "),"\n"," "));
+        put(c,"p",z+1);
+        if key=="xmlns" || front(key,"xmlns:") { xml_prefix(ns,key,val); }
+        else { put(attrs,key,val); }
+    }
+    let tag=xml_expand(name,ns,false);let out=[];let expanded={};
+    for key in keys(attrs) {
+        let clean=xml_expand(key,ns,true);
+        require(!has(expanded,clean),"duplicate expanded XML attribute");put(expanded,clean,attrs[key]);
+    }
+    for key in sorted(keys(expanded)) {
+        let value=expanded[key];
+        push(out,["attribute",key,value]);
+    }
+    if empty1 { return [tag,null,out]; }
+    let buf=buffer(0);
+    while c["p"]<size(s) {
+        let i=c["p"];
+        if matchat(s,i,"</") {
+            put(c,"p",i+2);let closing=xml_name(c);let j=xml_skip(s,c["p"]);
+            require(name==closing && matchat(s,j,">"),"XML closing tag "+name);put(c,"p",j+1);
+            xml_text(out,buf,c["space"]);return [tag,null,out];
+        }
+        if matchat(s,i,"<!--") { put(c,"p",xml_comment(s,i));continue; }
+        if matchat(s,i,"<![CDATA[") {
+            let end=find(s,"]]>",i+9);require(end>=0,"unclosed CDATA");
+            append(buf,slice(s,i+9,end));put(c,"p",end+3);continue;
+        }
+        if s[i]=="<" {
+            xml_text(out,buf,c["space"]);buf=buffer(0);push(out,xml_element(c,ns,depth+1));
+        } else {
+            let j=find(s,"<",i);require(j>=0,"missing XML closing tag");
+            let raw=slice(s,i,j);require(!has(raw,"]]>"),"XML CDATA marker in text");
+            append(buf,xml_value(raw));put(c,"p",j);
+        }
+    }
+    fail("unterminated XML element "+name);
+}
+fn xml_children(nodes,key) {
+    let out=[];
+    for x in nodes {
+        if kind(x[2])!="list" { continue; }
+        for child in x[2] {
+            if kind(child[2])=="list" && (key=="" || child[0]==key) { push(out,child); }
+        }
+    }
+    return out;
+}
+fn xml_document(src) { return xml_preserve(src,false); }
+fn xml_preserve(src,keep) {
+    let s=replace(replace(utf8(src),"\r\n","\n"),"\r","\n");let i=0;
+    if front(s,chr(65279)) { i=3; }
+    require(!has(s,"<!DOCTYPE") && !has(s,"<!ENTITY"),"DTD and external entities are unsupported");
+    for ch in [chr(65534),chr(65535)] { require(!has(s,ch),"invalid XML scalar"); }
+    let k=0;while k<32 { if !xml_legal(k) { require(!has(s,chr(k)),"XML control character"); }k=k+1; }
+    if matchat(s,i,"<?xml ") {
+        let j=find(s,"?>",i+6);require(j>=0,"unclosed declaration");
+        let head=replace(replace(slice(s,i+6,j),"'","\"")," ","");
+        require(has(["version=\"1.0\"","version=\"1.0\"encoding=\"utf-8\""],lower(head)),"only XML 1.0 UTF-8 is supported");
+        i=j+2;
+    }
+    let ctx={"s":s,"p":xml_noise(s,i),"left":16384,"space":keep};
+    let tree=xml_element(ctx,{"xml":"http://www.w3.org/XML/1998/namespace"},0);
+    require(xml_noise(s,ctx["p"])==size(s),"extra XML document content");
+    return tree;
+}

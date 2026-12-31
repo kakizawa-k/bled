@@ -1,0 +1,149 @@
+// Interpreter of the projected rule subset used in the public examples.
+// These checks operate on a private, per-request record. The entry layer
+// owns the rules, actor, context and adapter result. None of these is
+// accepted in a proposal. This interpreter does not open a database.
+fn gc_catalog(project,roles) {
+    let p=gd_project(project);let rules={};
+    for key in keys(p["numbers"]) {
+        let path=p["numbers"][key];let e=null;let slot=number(key)/1000;
+        let entry=project["entries"][slot-1];
+        require(entry["id"]==path[0],"rule: owner");
+        for item in entry["contract"]["exprs"] { if item["key"]==path[1] { e=item; } }
+        let r=p["rows"][key];
+        require(e!=null && has(["r","w","a"],e["rw"]) && az_number(r["mx"],1,1000) &&
+            az_number(r["max_rows"],1,100000) && size(e["args"])<=64 && size(e["cols"])<=64 &&
+            subset(r["roles"],roles),"rule: unsupported projection");
+        if r["kind"]=="a" {
+            require(column(e["args"],"name")==words("category action status target_type target_id metadata request_id ip") &&
+                r["emit"]!=null && r["ac"]==null,"rule: audit shape");
+        }
+        put(rules,key,{"r":r,"args":size(e["args"]),"cols":size(e["cols"]),"owner":slot});
+    }
+    return {"rules":rules,"roles":clone(roles)};
+}
+fn gc_text(v) { return kind(v)=="str" && size(v)<=4096 && !has(v,"\0") && isutf8(v); }
+fn gc_start(book,slot,role,tenant,user) {
+    require(has(book["roles"],role) && gc_text(tenant) && gc_text(user) && size(tenant)>0 && size(user)>0 &&
+        az_number(slot,1,1000) && has(book["rules"],text(slot*1000)),"rule: session");
+    return {"owner":slot,"role":role,"tenant":tenant,"user":user,"closed":false,"pending":{},
+        "seen":{"1":{"calls":1,"rows":1}},"calls":0,"writes":0,"audits":0};
+}
+fn gc_role(book,key,role) {
+    if !has(book["roles"],role) || !has(book["rules"],key) { return false; }
+    let roles=book["rules"][key]["r"]["roles"];
+    return size(roles)==0 || has(roles,role);
+}
+fn gc_rows(seen,no) {
+    return get(get(seen,text(no),{}),"rows",0)>0;
+}
+fn gc_equal(seen,no,mode,index,v) {
+    let key=text(no);let from=get(seen,key,{});
+    if !has(from,mode) || (mode=="c" && !gc_rows(seen,no)) { return false; }
+    let values1=from[mode];
+    return az_number(index,0,size(values1)-1) && values1[index]==v;
+}
+fn gc_after(seen,r) {
+    for n in r["req"] { if !has(seen,text(n)) { return "requires"; } }
+    for n in r["rr"] { if !gc_rows(seen,n) { return "requires_rows"; } }
+    for item in r["req_eq"] {
+        if !gc_equal(seen,item[0],"c",item[1],item[2]) { return "requires_col"; }
+    }
+    if size(r["req_any"])>0 {
+        for alt in r["req_any"] {
+            let n=alt["e"];
+            if has(alt,"c") {
+                if gc_equal(seen,n,"c",alt["c"],alt["v"]) { return ""; }
+            } else if get(alt,"r",false) {
+                if gc_rows(seen,n) { return ""; }
+            } else if has(seen,text(n)) { return ""; }
+        }
+        return "requires_any";
+    }
+    return "";
+}
+fn gc_match(state,b,v) {
+    let mode=b[1];
+    if mode=="t" { return v==state["tenant"]; }
+    if mode=="u" { return v==state["user"]; }
+    if mode=="k" { return v==b[4]; }
+    if mode=="a" || mode=="c" { return gc_equal(state["seen"],b[2],mode,b[3],v); }
+    return false;
+}
+fn gc_audit(state,r,args1) {
+    // PostgreSQL renders a space after each comma for this flat array.
+    if size(dump(args1))+size(args1)-1>2048 { return "audit_size"; }
+    let name=r["emit"];let parts=split(name,"|");
+    if size(parts)!=2 || args1[0]!=parts[0] || args1[1]!=parts[1] { return "audit_kind"; }
+    let spec=get(r["akinds"],name,null);
+    if spec==null || size(spec["binds"])!=0 { return "audit_contract"; }
+    if spec["sa"] { return ""; }
+    if !has(state["pending"],name) { return "audit_cause"; }
+    for need in spec["after"] {
+        if has(state["pending"][name],text(need["e"])) && gc_rows(state["seen"],need["e"]) { return ""; }
+    }
+    return "audit_cause";
+}
+fn gc_before(book,state,no,args1) {
+    if state["closed"] { return "closed"; }
+    if !az_number(no,1000,1000999) { return "expression"; }
+    let key=text(no);let rule=get(book["rules"],key,null);
+    if rule==null || rule["owner"]!=state["owner"] { return "expression"; }
+    if !gc_role(book,key,state["role"]) { return "role"; }
+    let seen=state["seen"];let r=rule["r"];
+    if get(get(seen,key,{}),"calls",0)>=r["mx"] { return "max_calls"; }
+    if kind(args1)!="list" || size(args1)!=rule["args"] { return "arity"; }
+    let relation=gc_after(seen,r);if relation!="" { return relation; }
+    let j=0;let bytes=0;
+    for v in args1 {
+        if v!=null {
+            if !gc_text(v) { return if r["kind"]=="a" && kind(v)=="str" && size(v)>2048 { "audit_size" } else { "type" }; }
+            bytes=bytes+size(v);
+        } else {
+            let nullable=false;
+            for b in r["binds"] { if b[0]==j && b[1]=="k" && b[4]==null { nullable=true; } }
+            if !nullable { return "null"; }
+        }
+        j=j+1;
+    }
+    if r["kind"]=="a" {
+        let why=gc_audit(state,r,args1);if why!="" { return why; }
+    }
+    if bytes>16384 { return "argument_bytes"; }
+    for b in r["binds"] {
+        if !az_number(b[0],0,size(args1)-1) || !gc_match(state,b,args1[b[0]]) { return "binding"; }
+    }
+    return "";
+}
+// Trusted adapter supplies its row count and first row. Recheck before
+// keeping a copy. No local state is changed by a refusal.
+fn gc_step(book,state,no,args1,rows,cols) {
+    let reason=gc_before(book,state,no,args1);if reason!="" { return reason; }
+    let key=text(no);let rule=book["rules"][key];let r=rule["r"];
+    if !az_number(rows,0,r["max_rows"]) || kind(cols)!="list" ||
+        size(cols)!=if rows==0 { 0 } else { rule["cols"] } { return "result_shape"; }
+    for v in cols { if v!=null && !gc_text(v) { return "result_type"; } }
+    if r["kind"]!="r" && rows>0 && (size(cols)==0 || cols[0]!=text(rows)) { return "result_count"; }
+    if r["kind"]=="a" && rows!=1 { return "audit_count"; }
+    let saved={"calls":get(get(state["seen"],key,{}),"calls",0)+1,"rows":rows};
+    if r["keep_a"] { put(saved,"a",clone(args1)); }
+    if r["keep_c"] && rows>0 { put(saved,"c",clone(cols)); }
+    put(state["seen"],key,saved);
+    let due=state["pending"];
+    if r["kind"]=="w" && rows>0 {
+        for name in r["aud"] {
+            if !has(due,name) { put(due,name,{}); }
+            put(due[name],key,true);
+        }
+        put(state,"writes",state["writes"]+rows);
+    }
+    if r["kind"]=="a" {
+        if has(due,r["emit"]) { del(due,r["emit"]); }
+        put(state,"audits",state["audits"]+rows);
+    }
+    put(state,"calls",state["calls"]+1);return "";
+}
+fn gc_finish(state) {
+    if state["closed"] { return "closed"; }
+    if size(state["pending"])>0 { return "missing_audit"; }
+    put(state,"closed",true);return "";
+}

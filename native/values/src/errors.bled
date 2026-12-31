@@ -1,0 +1,21 @@
+// The command-line runtime treats invariant failures as fatal. Explicit
+// fail/require rejections have their own pending path and may be caught.
+fn vd_part(raw) { return sys_emit(1,raw,0,sys_len(raw)); }
+fn vd_open() { return vd_part("bledc: "); }
+fn vd_finish() {
+    if sys_state(1)>0 { let t=vt_trace();vs_emit(t,1); }
+    vd_part("\n");return sys_die(0);
+}
+fn vd_literal(msg) { vd_open();vd_part(msg);return vd_finish(); }
+fn vd_index(i,n) {
+    vd_open();vd_part("index ");vs_emit(vn_text(i),1);
+    vd_part(" out of range ");vs_emit(vn_text(n),1);
+    return vd_finish();
+}
+fn vd_data(msg,text1,cap) {
+    vd_open();vd_part(msg);let n=v_size(text1);
+    sys_emit(1,v_string(text1),32,if n<cap { n } else { cap });return vd_finish();
+}
+fn vd_kind(msg,x) {
+    vd_open();vd_part(msg);vs_emit(vn_kind(x),1);return vd_finish();
+}

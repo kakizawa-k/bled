@@ -1,0 +1,1001 @@
+// Repeated ranks on one list are reusable only inside a final read-only
+// phase of the unique program entry. The proof is over checked BTO1,
+// independent of function names, input values and thresholds.
+fn rnk_leaf(im,id) {
+    let f=im["functions"][id];let n=f["size"];let argc=f["argc"];
+    require(argc>=1 && argc<=8 && n>=21 && n<=48 &&
+        f["locals"]>=argc+2 && f["locals"]<=argc+3,"rank: signature");
+    let a=il_read(im,f,0,n-1);
+    require(a[0]==[0,0] && a[1]==[2,argc] && a[2]==[0,0] && a[3]==[2,argc+1] &&
+        a[n-4]==[1,argc+1] && a[n-3]==[11,0] && a[n-2]==[0,null] && a[n-1]==[11,0],
+        "rank: initial or final value");
+    let p=al_plan(im,f,4,n-5);let scan=sc_plan(p);
+    require(scan!=null && p["index"]==argc && scan["sum"]==argc+1 && p["list"]<argc &&
+        (scan["tmp"]== -1 || scan["tmp"]==argc+2),"rank: leaf shape");
+    return p["list"];
+}
+// A stable bound of one for the last counted loop makes the rank
+// table unnecessary if every path can make at most one relevant call.
+// This is only a choice between two exact scans. Failure to prove this
+// shape never affects eligibility for the existing implementation.
+fn rnk_bound(im,f,first,last,written) {
+    return rnk_counter(im,f,first,last,written,0);
+}
+fn rnk_counter(im,f,first,last,written,skip) {
+    if first<2 || last-first<9 || f["argc"]!=1 { return -1; }
+    let body=il_read(im,f,first-2,last);let n=size(body)-1;
+    let h=body[2];let limit=body[3];let slot=limit[1];
+    if h[0]!=1 || limit[0]!=1 || slot>=f["locals"] || has(written,text(slot)) ||
+        body[4]!=[7,"<"] || body[5]!=[13,last+1] ||
+        body[n-4]!=h || body[n-3]!=[0,1] || body[n-2]!=[7,"+"] || body[n-1]!=[2,h[1]] { return -1; }
+    // Permit a bounded number of independent constant initializations
+    // between setting the counter to zero and reading it at the header.
+    let code=f["code"];let init=first-2;
+    while skip>0 && init>=2 && byte(code,5*init)==0 &&
+        byte(code,5*init+5)==2 && unpack(code,5*init+6,4)!=h[1] {
+        init=init-2;skip=skip-1;
+    }
+    if init==first-2 {
+        if body[0]!=[0,0] || body[1]!=[2,h[1]] { return -1; }
+    } else if il_read(im,f,init,init+1)!=[[0,0],[2,h[1]]] { return -1; }
+    // Reject entry into or past any of those initializations.
+    let pc=0;
+    while pc<init {
+        let op=byte(code,pc*5);
+        if op>=12 && op<=15 {
+            let dst=unpack(code,pc*5+1,4);
+            if dst>init && dst<=last { return -1; }
+        }
+        pc=pc+1;
+    }
+    // Propagate presence of a prior call along all forward successors.
+    // A jump past the increment or a second write prevents this hint.
+    let pending={};let seen=false;pc=first+4;
+    while pc<last-4 {
+        let row=body[pc-first+2];let op=row[0];let to=row[1];
+        if has(pending,text(pc)) { seen=true; }
+        if op==9 { if seen { return -1; } seen=true; }
+        if op==2 && to==h[1] { return -1; }
+        if op>=12 && op<=15 {
+            if to<=pc || (to>last-4 && to<=last) { return -1; }
+            if seen { put(pending,text(to),true); }
+            if op==12 { seen=false; }
+        }
+        pc=pc+1;
+    }
+    return slot;
+}
+// Inspect a live, checked caller local before borrowing any frame
+// pointer. Begin pushes exactly one argument and Enter consumes it,
+// placing entry local 0 at stack index 0. A typed one suppresses only
+// the private table, via its existing invalid state. Never store the
+// value, an object pointer or a frame address in private storage.
+fn rnk_single(d,slot) {
+    require(slot>=0 && slot<4096,"rank: caller local");
+    let code=d["code"];let linux=d["sysv"];
+    il_state(d,if linux {"488b3d"}else{"488b0d"},2);
+    append(code,unhex(if linux {"be"}else{"ba"})+pack(slot,4));
+    il_rel(d,"e8",d["loops"]["get"]);
+    // Tagged 1 equals 7. A short JNE skips one seven-byte store.
+    // Its trailing immediate contributes one extra byte to next RIP.
+    append(code,unhex("4883f8077507"));
+    il_rel(d,"c605",d["loops"]["state"]+2784-1);append(code,pack(3,1));
+}
+// Accept only read-only leaf functions. A dispatch inside the leaf
+// can choose the comparison, but it cannot change either argument.
+// All eligible loops must read exactly the same ordered pair.
+fn dr_leaf(im,id) {
+    let f=im["functions"][id];let n=f["size"];let body=f["code"];let argc=f["argc"];
+    require(argc>=2 && argc<=12 && n<=512,"columns: leaf size");
+    let k=0;
+    while k<n {
+        let op=byte(body,5*k);
+        require(op<=3 || op==6 || op==7 || op==8 || (op>=11 && op<=16),"columns: leaf effect");
+        if op==2 { require(unpack(body,5*k+1,4)>=argc,"columns: parameter store"); }
+        k=k+1;
+    }
+    let all=al_find(im,f,{});let pair=[];
+    for key in keys(all) {
+        let p=all[key];
+        if has(p,"dual") {
+            let args=[p["list"],p["second"]];
+            require(args[0]<argc && args[1]<argc && (size(pair)==0 || pair==args),"columns: leaf source");
+            pair=args;
+        }
+    }
+    require(size(pair)==2,"columns: no pairs");return pair;
+}
+fn rnk_plan(im) { return rnk_sources(im,false); }
+fn rnk_sources(im,dual) {
+    let fs=im["functions"];let entry=im["entry"];let main1=fs[entry];let n=main1["size"];
+    require(size(fs)>=2 && size(fs)<=128 && im["instructions"]<=4096 &&
+        size(get(im,"byte_ops",{}))==0,"rank: program bounds");
+    let code=main1["code"];let begin= -1;let end1= -1;let i=0;
+    while i<n {
+        if byte(code,5*i)==12 {
+            let to=unpack(code,5*i+1,4);
+            if to<i { begin=to;end1=i; }
+        }
+        i=i+1;
+    }
+    require(begin>=0 && end1-begin<=256,"rank: final loop");
+    let points=vp_targets(main1);let calls={};let written={};let stable= -1;let other= -1;let sites=0;
+    i=begin;
+    while i<n {
+        let op=byte(code,5*i);let a=unpack(code,5*i+1,4);
+        if op==2 { put(written,text(a),true); }
+        if op==9 {
+            require(i<end1 && sites<8 && a!=entry,"rank: call position");
+            let f=fs[a];let pair=if dual { dr_leaf(im,a) } else { [rnk_leaf(im,a)] };
+            let arg=pair[0];let first=i-f["argc"];
+            require(first>=begin,"rank: call arguments");
+            // Every incoming edge sees all loads. The table must be
+            // exactly the same caller local for all accepted callees.
+            let k=first;
+            while k<=i {
+                require((k==first || !has(points,text(k))) && (k==i || byte(code,k*5)<=1),
+                    "rank: jump into arguments or computed argument");
+                k=k+1;
+            }
+            let j=5*(first+arg);let local=unpack(code,j+1,4);
+            require(byte(code,j)==1 && (stable<0 || stable==local),"rank: unstable source");
+            if dual {
+                let offset=5*(first+pair[1]);let right=unpack(code,offset+1,4);
+                require(byte(code,offset)==1 && (other<0 || other==right),"columns: unstable source");
+                other=right;
+            }
+            stable=local;put(calls,text(a),true);sites=sites+1;
+        } else if op==10 { require(im["pool"][a]=="print","rank: host effect"); }
+        else if op>=12 && op<=15 { require(a>=begin,"rank: edge to earlier writes"); }
+        // Bool reads just the expression stack. Snapshot and Next may
+        // store locals, including the list slot, so remain excluded.
+        else { require(op<12 || op==16,"rank: iterator or indirect effect"); }
+        i=i+1;
+    }
+    require(sites>0 && !has(written,text(stable)),"rank: assignment or missing source");
+    // A retained entry local keeps the block live for the whole phase.
+    // No recursive entry, other caller or earlier invocation may seed
+    // the table. Reject indirect attempts as well as ordinary calls.
+    for f in fs {
+        let body=f["code"];let k=0;
+        while k<f["size"] {
+            let op=byte(body,5*k);
+            if op==9 || op==19 {
+                let dst=unpack(body,5*k+1,4);
+                require(dst!=entry && (!has(calls,text(dst)) ||
+                    (op==9 && f["index"]==entry && k>=begin && k<end1)),"rank: external call");
+            }
+            k=k+1;
+        }
+    }
+    if dual { require(other>=0 && !has(written,text(other)),"columns: second assignment"); }
+    let bound=if dual { rnk_counter(im,main1,begin,end1,written,8) } else { rnk_bound(im,main1,begin,end1,written) };
+    for key in keys(calls) { put(calls,key,bound); }
+    return calls;
+}
+// Private writable space in a standalone process. Bytes 2784..2799
+// hold a phase, the checked length and a signed anchor. 2816..3839
+// hold 256 dword counters. No heap handle, pointer or owner is cached.
+// Classify v by v-anchor+128. For buckets 1 through 254 the
+// inclusive and exclusive prefix counts are exact; the two end buckets
+// bound the interior. Values below bucket 0 increase the low count.
+// Values beyond 255 cannot affect any interior prefix. Other queries
+// use the full scan.
+// These internal rows contain an optional label, the bytes before the
+// branch and either a relocation or an opcode/target pair. Resolve every
+// edge from its label, including backward short branches. The caller
+// supplies only the two addresses. No application text enters the rows.
+fn rnk_link(start,state,rows) {
+    let code=buffer(0);let d={"code":code,"start":start};
+    let targets={};let jumps=[];
+    for row in rows {
+        let n=size(row);require(n>=2 && n<=4,"rank: block shape");
+        if row[0]!="" {
+            require(!has(targets,row[0]),"rank: repeated label");
+            put(targets,row[0],size(code));
+        }
+        if row[1]!="" { append(code,unhex(row[1])); }
+        if n==3 {
+            require(row[2]=="state","rank: relocation");
+            il_rel(d,"4c8d1d",state+2784);
+        }else if n==4 {
+            let op=row[2];
+            require(has(["70","72","73","74","75","76","77","eb","e9"],op),"rank: branch form");
+            let width=if op=="e9" {4}else{1};
+            append(code,unhex(op));push(jumps,[size(code),width,row[3]]);
+            append(code,zeros(width));
+        }
+        require(size(code)<=512,"rank: helper limit");
+    }
+    for fix in jumps {
+        let pos=fix[0];let to=get(targets,fix[2],-1);
+        require(to>=0 && to<size(code),"rank: missing destination");
+        if fix[1]==4 { dx_fix(code,pos,to); }
+        else {
+            let delta=to-pos-1;
+            require(delta>= -128 && delta<=127,"rank: short branch");
+            copybytes(code,pos,pack(delta&255,1),0,1);
+        }
+    }
+    return bytes(code);
+}
+// At the first eligible read, build an exact prefix histogram of the
+// actual pairwise sums or differences. Phases 0, 2 and 3 mean new,
+// ready and permanently unusable. The kind at 2785, length at 2788,
+// signed anchor at 2792 and 256 counters at 2816 are process-private.
+// No heap address is retained. Mutually exclusive with one-list rank.
+fn dr_code(start,state) {
+    return rnk_link(start,state,[
+        // RAX is the tagged boundary and CL selects addition or subtraction.
+        // XMM4 keeps the original length and XMM5 the uncommitted ticks.
+        ["column_ranks","4883ec284c891c2466490f6eea66480f6ee2","state"],
+        ["","81fa00010000","72","fallback"],
+        ["","81fa00001000","77","fallback"],
+        ["","48c1f80241803b02","75","not_ready"],
+        ["","41384b01","75","fallback"],
+        ["","413b5304","76","fallback"],
+        ["","492b43084883c07f483dfd000000","77","fallback"],
+        // Return counts below and at or below the query. Advance both cursors
+        // over the prefix. The strictly nonempty tail uses the scalar checks.
+        ["lookup","458b5304418b4c8320418b4483244429d24f8d04d04f8d0cd1"],
+        ["restore","4c8b1c244883c428c3"],
+        ["not_ready","41803b00","74","build"],
+        ["fallback","66490f7eea66480f7ee24883c9ff","eb","restore"],
+        // Require AVX2 and OS support before using the upper halves. Mark the
+        // table unusable first. Keep at least 32 trailing pairs outside it.
+        ["build","4183bb1805000001","75","fallback"],
+        ["","41c6030341884b01448d52e04183e2fc4589530449894308660fd66c2408660fd664241048ba80ffffffffffff1f4801d0c4e1f96ed8c4e27d59db48b8fdffffffffffff3fc4e1f96ed0c4e27d59d2c5ddefe4c5d5efed4531d2"],
+        // Bias both tagged words by 2^62-3. OR every lane into YMM4
+        // to reject nonintegers and values outside [-2^60,2^60) at the end.
+        // Sum already has the sign bit inverted. Flip it for differences.
+        ["read_pair","c4816dd404d1c4816dd40cd0c5ddebe0c5ddebe141807b0100","75","plus"],
+        ["","c5fdfbc1c5f573f23fc5fdefc1","eb","bucket"],
+        ["plus","c5fdd4c1"],
+        // The unsigned shift leaves the result plus 2^61. Subtract the similarly
+        // biased lower boundary. The full signed difference fits in 64 bits.
+        // Count low outliers in YMM5. Truncating to a byte preserves only
+        // deltas in 0..255, so equality selects exactly the in-range lanes.
+        ["bucket","c5fd73d002c4e26537c8c5d5fbe9c5fdfbc3c5f573d236c5f5dbc8c4e27d29c1c4e27d17c0","74","advance"],
+        ["","c5f5dbc8c5f5efc8c5fd76c0c5f5efc8c4e37914c80041ff448320c4e37914c80841ff448320c4e37d39c901c4e37914c80041ff448320c4e37914c80841ff448320"],
+        // A nonempty mask records all four lanes. Use (x AND mask) XOR mask
+        // XOR all-ones to map rejected lanes to 255. Lookup reads buckets
+        // 0..254 only. Low outliers are counted separately in YMM5. Even
+        // including the unused final bucket the total is at most 2^21.
+        ["advance","4183c204453b5304","73","finish"],
+        ["","","e9","read_pair"],
+        // The type and range test covers the entire prefix. Restore both XMM
+        // values and clear upper halves before any fallback. Publish only after
+        // all prefix sums are complete. No heap address survives a return.
+        ["finish","c4e37d39e801c5d1d4e8c5f973dd08c5d1d4e8c5f97ee8c5f573f23fc5fd73d23cc5f5ebc8c4e27d17e1c5f877f30f7e6c2408f30f7e642410","74","valid"],
+        ["","","e9","fallback"],
+        ["valid","4101432031c9418b4320"],
+        ["prefix","fec14103448b204189448b2080f9ff","75","prefix"],
+        ["","41c60302b87f00000066480f7ee2","e9","lookup"]
+    ]);
+}
+
+fn rnk_code(start,state) {
+    return rnk_link(start,state,[
+        // All exits use a 40-byte frame. RCX=-1 requests the normal scan.
+        // Reject a nonzero start index and short, unaligned or excessive spans.
+        ["start","4883ec284883c9ff4983f803","75","exit"],
+        ["","81fa00010000","72","exit"],
+        ["","81fa00001000","77","exit"],
+        ["","f6c203","75","exit"],
+        // Save R10 (ticks) and R11 (frame) before borrowing either of them.
+        // Private storage at +2784 has state 0 (empty), 2 (ready) or 3 (invalid).
+        ["","4c8914244c895c2408","state"],
+        ["","48c1f802458b034585c0","74","init"],
+        ["","4183f802","75","restore"],
+        ["","41395304","75","restore"],
+        // The two consecutive inclusive prefix counts give < and <=.
+        // Unsigned comparison also excludes negative indices.
+        ["","492b43084883c07f483dfd000000","77","restore"],
+        ["lookup","418b4c8320418b4483244d8d0cd1"],
+        ["restore","4531c041b0034c8b14244c8b5c2408"],
+        ["exit","4883c428c3"],
+        // Require the AVX2+OS flag and representable tagged endpoints
+        // before the first vector instruction or the first table write.
+        // R8 is the tagged lower endpoint. RDX is the exclusive end.
+        ["init","4183bb1805000001","75","restore"],
+        ["","41895304498943084883c0804c6bc004","70","restore"],
+        ["","4983c0034c89c04805fc030000","70","restore"],
+        ["","4c894c2420498d14d1"],
+        // Broadcast the endpoints. YMM3 collects tag bits, YMM2 low
+        // outliers, AL the remaining consecutive nonempty masks.
+        ["","c4c1f96ee8c4e27d59edc4e1f96ee0c4e27d59e4c5e576dbc5edefd2b810000000"],
+        // Build the in-range mask. A zero mask restarts the streak.
+        // Only the four low bits can select a source lane.
+        ["sparse","c4c17e6f01c5e5dbd8c4e25537c8c5edfbd1c4e27d37c4c5f5ebc8c5fd50c983f10f","75","bucket"],
+        ["","b010","eb","advance"],
+        // BSF and BTR process each selected bit once. MOVZX limits
+        // the destination even when a noninteger was read.
+        ["bucket","440fbcd1440fb3d14f8b14d14d29c249c1ea02450fb6d243ff44932085c9","75","bucket"],
+        ["","fec8","74","change"],
+        ["advance","4983c1204939d1","75","sparse"],
+        ["","","eb","reduce"],
+        // Advance past the sixteenth hit group exactly once. Account
+        // for low outliers before switching or finishing at the boundary.
+        ["change","4983c120"],
+        ["reduce","c4e37d39d001c5e9d4d0c5f973da08c5e9d4d0c5f97ed141014b204939d1","74","tags"],
+        // Clamp each outlier to bucket 0 or 255. VPEXTRB bounds every
+        // destination address to one of the 256 dword counters.
+        ["dense","c4c17e6f01c5e5dbd8c4e25537c8c4e27d37d4c5fdfbc5c5f5dfc0c5fdebc2c5fd73d002c4e37d39c101"],
+        ["","c4e37914c00041ff448320c4c37914c00843ff448320c4c37914ca0043ff449320c4e37914c90841ff448b204983c1204939d1","75","dense"],
+        // CF after VPTEST is set iff all tags end in 11. VZEROUPPER
+        // and the two restores keep flags intact. Poison on failure.
+        ["tags","c5f576c9c5f573d13ec4e27d17d9c5f8774c8b4c2420418b5304","73","failed"],
+        // INC CL wraps after slot 255. Publish only when every prefix
+        // is complete. The first query always uses index 127.
+        ["","31c9ffc1458b4320"],
+        ["prefix","4503448b204589448b20fec1","75","prefix"],
+        ["","41c6030231c0b07f","e9","lookup"],
+        ["failed","41c603034883c9ff","e9","restore"]
+    ]);
+}
+fn rnk_lookup(d,plan,done) {
+    let code=d["code"];let miss=[];let op=plan["op"];
+    sc_load(code,plan["threshold"]);
+    il_rel(d,"e8",d["loops"]["rank_at"]);
+    append(code,unhex("4885c9"));il_jump(d,"0f88",miss);
+    // RCX is the count below, RAX the count at or below.
+    if op=="<=" || op==">" { append(code,unhex("89c1")); }
+    if op=="==" || op=="!=" { append(code,unhex("29c889c1")); }
+    if op==">=" || op==">" || op=="!=" { append(code,unhex("48f7d94801d1")); }
+    il_jump(d,"e9",done);il_patch(d,miss);
+}
+
+fn rnk_sample(leaf,pre,mid,post) {
+    let src=leaf+"fn main(args) { let a=[-1,0,1];let b=[2,3,4];let alias=a;"+
+        "let j=0;let s=0;let t=1;let n=3;"+pre+"while j<6 {"+mid+" j=j+1; }"+post+"return s; }";
+    return ti_load(dk_image(src));
+}
+// A bound is only a performance hint. Verify one call on a path,
+// distinct calls on mutually exclusive paths, and all the ways the
+// counting shape can be lost while remaining a valid rank program.
+fn rnk_caller_checks(leaf) {
+    let call="s=s+pick(a,n,t);";let split1="if t>1 {"+call+"}else{"+call+"}";
+    let good=0;let skipped=0;let sites=0;let tight=0;
+    for row in [
+        ["","0","j<m",call,"1",true],
+        ["","0","j<m",split1,"1",true],
+        ["let extra=2;","0","j<m","if t>1 {"+call+"}","1",true],
+        ["","0","j<m",call+call,"1",false],
+        ["","1","j<m",call,"1",false],
+        ["","0","j<=m",call,"1",false],
+        ["","0","j<3",call,"1",false],
+        ["","0","j<m",call,"2",false],
+        ["","0","j<m",call+"m=m+1;","1",false],
+        ["","0","j<m","j=j+1;"+call,"1",false],
+        ["","0","j<m","if t>1 {"+call+"}"+call,"1",false]
+    ] {
+        let src=leaf+"fn main(args){let a=[1];let t=2;let s=0;let n=1;"+row[0]+
+            "let m=number(args[0]);let j="+row[1]+";while "+row[2]+" {"+row[3]+"j=j+"+row[4]+";}return s;}";
+        let im=ti_load(dk_image(src));let ranks=rnk_plan(im);let bound=ranks["0"];
+        if !row[5] { require(bound== -1,"rank: unproved caller");skipped=skipped+1;continue; }
+        require(bound==(if size(row[0]) {6}else{5}),"rank: caller slot");good=good+1;
+        let f=im["functions"][0];let p=al_plan(im,f,4,f["size"]-5);
+        for linux in [false,true] {
+            let loops={"state":4096,"get":8192,"length":8208,"span":8224,
+                "vector":true,"ranks":ranks,"rank_at":12288};
+            let d={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            require(al_emit(d,f,p) && d["reductions"]["list_rank"]==1 &&
+                d["reductions"]["list_once"]==1,"rank: caller emission");
+            let raw=bytes(d["code"]);let at=find(raw,unhex("4883f8077507c605"),0);
+            require(at>=17 && byte(raw,at-10)==(if linux {190}else{186}) && unpack(raw,at-9,4)==bound &&
+                byte(raw,at-5)==232 && lck_rel(raw,at-5,5)+65536==8192 &&
+                lck_rel(raw,at+6,6)+1+65536==4096+2784 && byte(raw,at+12)==3,
+                "rank: hint address or value");
+            sites=sites+1;
+            // Insufficient room for the hint must preserve the old scan.
+            let cap=523264-d["loop_bytes"]+1;
+            let rest={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":cap};
+            require(al_emit(rest,f,p) && rest["reductions"]["list_rank"]==1 &&
+                !has(rest["reductions"],"list_once") &&
+                find(bytes(rest["code"]),unhex("4883f8077507c605"),0)<0 &&
+                rest["loop_bytes"]<=523264,"rank: hint fallback");
+            tight=tight+1;
+        }
+    }
+    return {"selected":good,"ignored":skipped,"sites":sites,"fallback":tight};
+}
+// Prove the caller as well as the loop. Fixtures use the ordinary
+// checked bytecode reader, and inspect the output without running it.
+fn dr_fixture(leaf,pre,between,body,post) {
+    let src=leaf+"fn main(args){let a=[1];let b=[2];let alias=b;let n=1;let t=1;"+
+        "let m=number(args[0]);let s=0;"+pre+"let j=0;"+between+
+        "while j<m {"+body+"j=j+1;}"+post+"return s;}";
+    return ti_load(dk_image(src));
+}
+fn dr_self() {
+    let head="fn pick(a,b,n,t){let i=0;let s=0;while i<n {";
+    let tail="i=i+1;}return s;}";
+    let plain=head+"if a[i]<b[i] {s=s+3;}"+tail;let run="s=s+pick(a,b,n,t);";
+    let selected=0;let emitted=0;let denied=0;let edges=0;let layouts=0;let hints=0;let skipped=0;let narrow=0;
+    for cmp in ["<","<=",">",">=","==","!="] {
+        for form in [0,1,2,3,4] {
+            let tmp=form>=3;let expr=if form==2 || form==4 { "a[i]+b[i]" } else { "a[i]-b[i]" };
+            let cond=if form==0 { "a[i]"+cmp+"b[i]" }else{ (if tmp {"z"}else{expr})+cmp+"t" };
+            let leaf=head+(if tmp {"let z="+expr+";"}else{""})+"if "+cond+" {s=s+3;}"+
+                (if form%2==1 || cmp=="==" {"else{s=s-2;}"}else{""})+tail;
+            let im=dr_fixture(leaf,"put(alias,0,7);","",run+"t=t+1;"+run,"print(s);");
+            let ids=rnk_sources(im,true);let f=im["functions"][0];let plans=al_find(im,f,{});
+            let p=plans[keys(plans)[0]];
+            require(size(ids)==1 && ids["0"]== -1 && p["dual"]["op"]==cmp,"columns: rank proof");
+            selected=selected+1;
+            for linux in [false,true] {
+                let loops={"state":4096,"get":8192,"length":8208,"span":8224,
+                    "vector":true,"column_ranks":ids,"rank_at":12288};
+                let d={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":0};
+                require(al_emit(d,f,p) && d["reductions"]["column_rank"]==1 &&
+                    d["reductions"]["column_vector"]==1 && !has(d["reductions"],"column_once") &&
+                    d["loop_bytes"]==size(d["code"])+sc_guard_cost(linux) && size(d["code"])<=1024,
+                    "columns: rank emission");
+                let raw=bytes(d["code"]);let at=find(raw,unhex("85c978"),0);
+                let finish=at+4+byte(raw,at+3);let scalar=find(raw,unhex("66490f6eea66480f6ee231c9"),0);
+                require(at>=5 && byte(raw,at-5)==232 && lck_rel(raw,at-5,5)+65536==12288 &&
+                    finish>at+4 && finish<scalar && byte(raw,finish-5)==233 &&
+                    lck_rel(raw,finish-5,5)==scalar+12,"columns: prefix or tail branch");
+                emitted=emitted+1;
+            }
+        }
+    }
+    let repeat=run+run+run+run;
+    let relay="fn relay(x,y){return pick(x,y,1,0);}";
+    let change="fn change(x){put(x,0,1);return 0;}";
+    for row in [
+        [plain,"",run+"a=b;",""],[plain,"",run+"b=a;",""],
+        [plain,"",run+"put(a,0,8);",""],[plain,"",run+"put(alias,0,8);",""],
+        [plain,"",run+"push(b,t);",""],[plain,"",run+"pop(alias);",""],
+        [plain+change,"",run+"change(alias);",""],[plain+change,"",run+"let q=attempt change(alias);",""],
+        [plain,"",run+"s=pick(b,a,n,t);",""],[plain,"",run+"s=pick(a,alias,n,t);",""],
+        [plain,run,run,""],[plain,"",run,run],[plain+relay,"s=relay(a,b);",run,""],
+        [plain,"let q=attempt pick(a,b,n,t);",run,""],[plain,"if t>1 {return main(args);}",run,""],
+        [plain,"","s=pick(a,b,n,t+1);",""],[plain,"","s=pick(a,[1],n,t);",""],
+        [plain,"","s=pick(if j>0 { a }else{ b },b,n,t);",""],
+        [plain,"","let q=attempt pick(a,b,n,t);",""],[plain,"",repeat+repeat+run,""],
+        [head+"if a[i]<b[i] {s=s+1;}b=a;"+tail,"",run,""],
+        [head+"if a[i]<b[i] {s=s+1;}print(t);"+tail,"",run,""],
+        [head+"if a[i]<b[i] {s=s+1;}put(a,0,t);"+tail,"",run,""],
+        [head+"if a[i]<b[i] {s=s+1;}"+tail,"",run+"for v in b {s=s+v;}",""],
+        [plain,"",run+"if j==3 { b=a; }",""],[plain,"","s=s+j;",""],
+        [head+"if a[i]<b[t] {s=s+3;}"+tail,"",run,""],
+        [head+"if a[i]<b[i] {s=s+3;}i=i+1;}i=0;while i<n {if b[i]<a[i] {s=s+3;}"+tail,"",run,""]
+    ] {
+        let im=dr_fixture(row[0],row[1],"",row[2],row[3]);let r=attempt rnk_sources(im,true);
+        require(!r["ok"],"columns: unsafe phase "+text(denied));denied=denied+1;
+    }
+    let init="s=1;s=2;s=3;s=4;";let either="if t==1 {"+run+"}else{"+run+"}";
+    for row in [
+        ["",run,true],["s=3;",run,true],[init+init,either,true],["s=0;s=1;","if t>0 {"+run+"}",true],
+        [init+init+"s=2;",run,false],["s=t;",run,false],["j=1;",run,false],
+        ["",run+run,false],["","if t>0 {"+run+"}"+run,false],
+        ["",run+"m=m-1;",false],["",run+"j=j+1;",false],["if t>0 {j=1;}",run,false]
+    ] {
+        let im=dr_fixture(plain,"",row[0],row[1],"");let ids=rnk_sources(im,true);
+        if !row[2] { require(ids["0"]== -1,"columns: unexpected hint "+text(skipped));skipped=skipped+1;continue; }
+        require(ids["0"]==6,"columns: repeat slot");hints=hints+1;
+        let f=im["functions"][0];let plans=al_find(im,f,{});let p=plans[keys(plans)[0]];
+        for linux in [false,true] {
+            let loops={"state":4096,"get":8192,"length":8208,"span":8224,
+                "vector":true,"column_ranks":ids,"rank_at":12288};
+            let d={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            require(al_emit(d,f,p) && d["reductions"]["column_rank"]==1 &&
+                d["reductions"]["column_once"]==1,"columns: single pass");
+            let raw=bytes(d["code"]);let at=find(raw,unhex("4883f8077507c605"),0);
+            require(at>=17 && byte(raw,at-10)==(if linux {190}else{186}) && unpack(raw,at-9,4)==6 &&
+                byte(raw,at-5)==232 && lck_rel(raw,at-5,5)+65536==8192 &&
+                lck_rel(raw,at+6,6)+1+65536==4096+2784 && byte(raw,at+12)==3,
+                "columns: hint address or value");
+            let cap=523264-d["loop_bytes"]+1;
+            let rest={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":cap};
+            require(al_emit(rest,f,p) && rest["reductions"]["column_rank"]==1 &&
+                !has(rest["reductions"],"column_once") && rest["loop_bytes"]<=523264 &&
+                find(bytes(rest["code"]),unhex("4883f8077507c605"),0)<0,"columns: byte limit");
+            narrow=narrow+1;
+        }
+    }
+    for linux in [false,true] {
+        let start=if linux {40960}else{65536};let state=if linux {12288}else{4096};
+        let h=dr_code(start,state);
+        require(size(h)==511 && lck_rel(h,18,7)+start==state+2784,"columns: private address");
+        let raw=buffer(0);append(raw,h);copybytes(raw,21,zeros(4),0,4);
+        require(fingerprint(bytes(raw))=="b618c07f58677a83a18108fcd031459ff2fe17d46fe2956325e3bfc2171cb533",
+            "columns: normalized helper");
+        for edge in [[31,2,119,114],[39,2,119,119],[49,2,113,117],[55,2,119,117],[61,2,119,118],[77,2,119,119],[117,2,135,116],[133,2,104,235],[143,2,119,117],[260,2,277,117],[275,2,281,235],[318,2,386,116],[394,2,401,115],[396,5,235,233],[458,2,465,116],[460,5,119,233],[490,2,475,117],[506,5,79,233]] {
+            let i=edge[0];let to=0;
+            if edge[1]==2 {
+                let delta=byte(h,i+1);if delta>=128 { delta=delta-256; }
+                to=i+2+delta;
+            }else{ to=lck_rel(h,i,5); }
+            require(to==edge[2] && byte(h,i)==edge[3],"columns: helper edge");edges=edges+1;
+        }
+        layouts=layouts+1;
+    }
+    return {"selected":selected,"emitted":emitted,"denied":denied,"hints":hints,"skipped":skipped,
+        "narrow":narrow,"layouts":layouts,"edges":edges};
+}
+fn rnk_self() {
+    let head="fn pick(x,n,t) { let i=0;let s=0;while i<n {";
+    let tail=" i=i+1; }return s; }";let run="s=s+pick(a,n,t);";
+    let plain=head+"if x[i]<t {s=s+3;}"+tail;
+    let selected=0;let emitted=0;let refused=0;let edges=0;let layouts=0;let altered=0;
+    for op in ["<","<=",">",">=","==","!="] {
+        for both in [false,true] {
+            let cond=if both {"let z=x[i];if z"}else{"if x[i]"};
+            let action=if both {"{s=s-1;}else{s=s+3;}"}else{"{s=s+3;}"};
+            let leaf=head+cond+op+"t "+action+tail;
+            let im=rnk_sample(leaf,"put(alias,0,7);",run+"if j>=0 && j<5 { t=t+1; }"+run,"print(s);");
+            let ids=rnk_plan(im);let f=im["functions"][0];let p=al_plan(im,f,4,f["size"]-5);
+            require(size(ids)==1 && has(ids,"0") && sc_plan(p)["op"]==op,"rank: selection");
+            selected=selected+1;
+            for linux in [false,true] {
+                let loops={"state":4096,"get":8192,"length":8208,"span":8224,
+                    "vector":true,"ranks":ids,"rank_at":12288};
+                let d={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),
+                    "loop_count":0,"loop_bytes":0};
+                require(al_emit(d,f,p) && sc_use_vector(d) && d["reductions"]["list_rank"]==1 &&
+                    d["loop_bytes"]==size(d["code"])+sc_guard_cost(linux) && size(d["code"])<=1024,
+                    "rank: selected loop");
+                let raw=bytes(d["code"]);let at=find(raw,unhex("4885c90f88"),0);
+                require(at>=5 && byte(raw,at-5)==232 && lck_rel(raw,at-5,5)+65536==12288 &&
+                    lck_rel(raw,at+3,6)>at+9 && lck_rel(raw,at+3,6)<size(raw),"rank: call target");
+                emitted=emitted+1;
+            }
+        }
+    }
+    let repeat=run+run+run+run;
+    let other="fn relay(x,n,t){return pick(x,n,t);}";
+    let write="fn change(x){put(x,0,1);return 0;}";
+    for row in [
+        [plain,"",run+"a=b;",""],[plain,"",run+"put(a,0,8);",""],
+        [plain,"",run+"put(alias,0,8);",""],[plain,"",run+"push(alias,t);",""],
+        [plain,"",run+"pop(a);",""],[plain+write,"",run+"change(alias);",""],
+        [plain+write,"",run+"let q=attempt change(alias);",""],
+        [plain,"",run+"s=s+pick(b,n,t);",""],[plain,run,run,""],
+        [plain,"",run,run],[plain+other,"s=relay(b,n,t);",run,""],
+        [plain,"let q=attempt pick(b,n,t);",run,""],
+        [plain,"if j>1 {return main(args);}",run,""],
+        [plain,"","s=s+pick(a,n,t+1);",""],[plain,"","s=s+pick([1,2,3],n,t);",""],
+        [plain,"","s=s+pick(if j>0 { a }else{ b },n,t);",""],
+        [plain,"","let q=attempt pick(a,n,t);",""],[plain,"",repeat+repeat+run,""],
+        [head+"if x[i]<t {s=s+i;}"+tail,"",run,""],
+        [head+"if x[i]<t {s=s+3;}put(x,0,t);"+tail,"",run,""],
+        [head+"if x[i]<t {s=s+3;}"+tail,"",run+"for v in a {s=s+v;}",""],
+        [plain,"",run+"if j==3 { a=b; }",""],[plain,"","s=s+j;",""],
+        ["fn pick(x,n,t) { let i=1;let s=0;while i<n {if x[i]<t {s=s+3;}"+tail,"",run,""]
+    ] {
+        let im=rnk_sample(row[0],row[1],row[2],row[3]);let r=attempt rnk_plan(im);
+        require(!r["ok"],"rank: unsafe phase "+text(refused));refused=refused+1;
+    }
+    let im=rnk_sample(plain,"",run,"");let n=im["instructions"];
+    put(im,"instructions",4097);let a=attempt rnk_plan(im);require(!a["ok"],"rank: program size");
+    put(im,"instructions",n);put(im,"byte_ops",{"pick":1});
+    let b=attempt rnk_plan(im);require(!b["ok"],"rank: private procedure");altered=altered+2;
+    for linux in [false,true] {
+        let start=if linux {40960}else{65536};let state=if linux {12288}else{4096};
+        let h=rnk_code(start,state);
+        require(size(h)==504 && lck_rel(h,44,7)+start==state+2784,"rank: scratch address");
+        for probe in [[0,"4883ec284883c9ff4983f803756a"],[14,"81fa00010000726281fa00001000775af6c2037555"],[120,"4883c428c3"],[125,"4183bb180500000175e2"],[177,"c4c1f96ee8"],[269,"450fb6d243ff449320"],[375,"c4e37914c00041ff448320c4c37914c00843ff448320c4c37914ca0043ff449320c4e37914c90841ff448b20"],[428,"c5f576c9c5f573d13ec4e27d17d9c5f877"],[474,"fec175f241c60302"],[491,"41c603034883c9ff"]] {
+            require(matchat(h,probe[0],unhex(probe[1])),"rank: guard or counter");
+        }
+        for edge in [[12,2,120,117],[20,2,120,114],[28,2,120,119],[33,2,120,117],[61,2,125,116],[67,2,105,117],[73,2,105,117],[89,2,105,119],[133,2,105,117],[151,2,105,112],[166,2,105,112],[244,2,250,117],[248,2,286,235],[280,2,250,117],[284,2,297,116],[293,2,210,117],[295,2,301,235],[331,2,428,116],[426,2,333,117],[454,2,491,115],[476,2,464,117],[486,5,91,233],[499,5,105,233]] {
+            let i=edge[0];let to=0;
+            if edge[1]==2 {
+                let delta=byte(h,i+1);if delta>=128 { delta=delta-256; }
+                to=i+2+delta;
+            }else{ to=lck_rel(h,i,5); }
+            require(byte(h,i)==edge[3] && to==edge[2],"rank: helper edge");edges=edges+1;
+        }
+        layouts=layouts+1;
+    }
+    // These byte arrays test the linker only and are never executed.
+    let pad=hex(zeros(126));let far=pad+"90";
+    let left=rnk_link(0,0,[["a",pad,"eb","a"]]);
+    let right=rnk_link(0,0,[["","","75","a"],["",far],["a","c3"]]);
+    require(size(left)==128 && byte(left,127)==128 && size(right)==130 &&
+        byte(right,1)==127,"rank: inclusive branch limits");
+    let denied=0;
+    for rows in [
+        [["a",far,"eb","a"]],[["","","75","a"],["",far+"90"],["a","c3"]],
+        [["a","90"],["a","c3"]],[["","","e9","absent"]],
+        [["","","74","end"],["end",""]],[["a","90","00","a"]],
+        [["","90","other"]],[["","90"],["",hex(zeros(512))]],[["a"]]
+    ] {
+        let fail=attempt rnk_link(0,0,rows);
+        require(!fail["ok"] && has(fail["error"],"rank:"),"rank: accepted invalid block");
+        denied=denied+1;
+    }
+    return {"caller":rnk_caller_checks(plain),"bounds":2,"invalid":denied,"selected":selected,"emitted":emitted,"refused":refused,"edges":edges,"layouts":layouts,"altered":altered};
+}
+
+// Reuse a suffix only in the final mutation-free phase of the
+// standalone entry. The unique call site keeps both column arguments
+// alive in unchanged entry locals. No heap handle is kept in the cache.
+fn rfs_arguments(main1,first,call,n) {
+    let code=main1["code"];let edges=vp_targets(main1);let slots={};let k=call;
+    // Walk the postfix expression of each argument in reverse. Other
+    // arguments may include arithmetic. Columns must be direct loads.
+    while n>0 {
+        let need=1;let after=k;n=n-1;
+        while need>0 {
+            require(k>first && !has(edges,text(k)),"range: edge into arguments");
+            k=k-1;let op=byte(code,5*k);
+            if op==7 { need=need+1; }
+            else { require(op<=1,"range: argument expression");need=need-1; }
+        }
+        if k+1==after && byte(code,5*k)==1 {
+            put(slots,text(n),unpack(code,5*k+1,4));
+        }
+    }
+    return slots;
+}
+fn rfs_body(im,f,start,local) {
+    let code=f["code"];let i=start;let written={};let call= -1;
+    while i<f["size"] {
+        let op=byte(code,5*i);let a=unpack(code,5*i+1,4);
+        if op==2 { put(written,text(a),true); }
+        else if op==9 {
+            if local {
+                require(call<0 && a!=im["entry"],"range: other call");call=i;
+            } else { nsu_difference(im,[op,a]); }
+        } else if op==10 {
+            require(im["pool"][a]==(if local { "print" } else { "unpack" }),"range: host effect");
+        } else if op>=12 && op<=15 { require(a>=start,"range: earlier writes"); }
+        else {
+            require(op<=3 || (op>=6 && op<=8) || op==11 || op==16,"range: other effect");
+        }
+        i=i+1;
+    }
+    return [call,written];
+}
+fn rfs_plan(im) {
+    let fs=im["functions"];let entry=im["entry"];let main1=fs[entry];let n=main1["size"];
+    require(size(fs)>=2 && size(fs)<=128 && im["instructions"]<=4096 &&
+        size(get(im,"byte_ops",{}))==0,"range: program bounds");
+    let code=main1["code"];let begin= -1;let last= -1;let i=0;
+    while i<n {
+        if byte(code,5*i)==12 {
+            let to=unpack(code,5*i+1,4);
+            if to<i { begin=to;last=i; }
+        }
+        i=i+1;
+    }
+    require(begin>=0 && last-begin<=256,"range: final loop");
+    let phase=rfs_body(im,main1,begin,true);let call=phase[0];
+    require(call>begin && call<last,"range: missing call");
+    let id=unpack(code,5*call+1,4);let f=fs[id];let argc=f["argc"];
+    require(argc>=2 && argc<=12 && f["size"]<=512,"range: callee");
+    let args=rfs_arguments(main1,begin,call,argc);
+    let writes=rfs_body(im,f,0,false)[1];
+    // No earlier call can seed the record with values from another
+    // invocation, including an attempt or a recursive invocation.
+    for g in fs {
+        let body=g["code"];let k=0;
+        while k<g["size"] {
+            let op=byte(body,5*k);
+            if op==9 || op==19 {
+                let dst=unpack(body,5*k+1,4);
+                require(dst!=entry && (dst!=id || (op==9 && g["index"]==entry && k==call)),
+                    "range: alternative entry");
+            }
+            k=k+1;
+        }
+    }
+    let plans=al_find(im,f,{});let offsets={};
+    for key in sorted(keys(plans)) {
+        let p=plans[key];
+        if has(get(p,"checked_scan",{}),"net_sum") {
+            for arg in [p["list"],p["second"]] {
+                let slot=get(args,text(arg),-1);
+                require(arg<argc && slot>=0 && !has(writes,text(arg)) &&
+                    !has(phase[1],text(slot)),"range: unstable column");
+            }
+            // Mutually exclusive with the rank table at 2816..3839.
+            require(size(offsets)<24,"range: storage limit");
+            put(offsets,text(p["start"]),2816+40*size(offsets));
+        }
+    }
+    require(size(offsets)>0,"range: no eligible reductions");
+    let result={};put(result,text(id),offsets);return result;
+}
+// Two frameless leaf routines. RAX is the tagged starting position,
+// RCX the private record, RDX the current length, R9 and R8 the two
+// checked spans already advanced to that position. No heap mutation,
+// calls or allocations. Only volatile registers of both ABIs are used.
+// Compact storage is restricted to a non-escaping list. A sealed
+// producer has one empty initializer, one push loop, and one direct
+// use at the unique call in the final loop. No branch can re-enter
+// the writer after completion, skip the load, or create a second use.
+fn pcw_writer(m,plans,edges,slot,begin) {
+    let writer=null;
+    for key in keys(plans) {
+        let p=plans[key];
+        if get(p,"output","")=="push" && p["list"]==slot {
+            require(writer==null && pk_plan(p)!=null && p["end"]<begin,"private column: producer");
+            writer=p;
+        }
+    }
+    require(writer!=null && slot>=m["argc"],"private column: missing writer");
+    let code=m["code"];let end1=writer["end"];let start=writer["start"];
+    let dest=end1-7-size(writer["value"]);let init=0;let reads=0;let i=0;
+    while i<m["size"] {
+        let op=byte(code,5*i);let x=unpack(code,5*i+1,4);
+        if op==2 && x==slot {
+            require(i>0 && i<start && byte(code,5*i-5)==4 && unpack(code,5*i-4,4)==0 &&
+                !has(edges,text(i)),"private column: non-empty initializer");
+            init=init+1;
+        }
+        if op==1 && x==slot {
+            require(i==dest || i>=begin,"private column: intervening use");reads=reads+1;
+        }
+        require(op!=17 && op!=18,"private column: implicit iterator");
+        if op>=12 && op<=15 {
+            require((x<=start || x>end1) && (i<=end1 || x>end1),"private column: branch into writer");
+        }
+        i=i+1;
+    }
+    require(reads==2 && init==1 && byte(code,5*dest)==1 && unpack(code,5*dest+1,4)==slot,
+        "private column: list reference count");
+    return start;
+}
+// Only used after rfs_plan proved a unique ordinary call, a stable
+// phase and pure, checked subtraction. Verify all argument uses again:
+// a column cannot be inspected as an object, returned, or modified.
+fn pcw_plan(im,ranges) {
+    let m=im["functions"][im["entry"]];let id=number(keys(ranges)[0]);
+    let f=im["functions"][id];let code=m["code"];let call= -1;let begin= -1;let i=0;
+    while i<m["size"] {
+        let op=byte(code,5*i);let x=unpack(code,5*i+1,4);
+        if op==12 && x<i { begin=x; }
+        if op==9 && x==id { call=i; }
+        i=i+1;
+    }
+    require(begin>=0 && call>begin,"private column: caller");
+    let args=rfs_arguments(m,begin,call,f["argc"]);
+    let plans=al_find(im,f,{});let allowed={};let columns={};let loops={};
+    let jumps=vp_targets(f);
+    for key in keys(ranges[text(id)]) {
+        let p=plans[key];let q=p["checked_scan"];
+        if !has(q,"words") {
+            require(has(q,"net_sum") && q["mask"]== -17179869181,"private column: unsigned domain");
+            put(loops,key,true);
+            for off in [5,8] {
+                let load=p["start"]+off;
+                require(!has(jumps,text(load+1)) && !has(jumps,text(load+2)),"private column: branch into read");
+                put(allowed,text(load),true);
+            }
+            for a in [p["list"],p["second"]] { put(columns,text(a),args[text(a)]); }
+        }
+    }
+    require(size(columns)>0 && size(columns)<=4,"private column: column count");
+    let body=f["code"];i=0;
+    while i<f["size"] {
+        let op=byte(body,5*i);let x=unpack(body,5*i+1,4);
+        if op==1 && has(columns,text(x)) { require(has(allowed,text(i)),"private column: untracked use"); }
+        i=i+1;
+    }
+    let writers={};let main_plans=al_find(im,m,{});let edges=vp_targets(m);
+    for arg in keys(columns) {
+        let slot=columns[arg];
+        for other in keys(args) {
+            require(other==arg || args[other]!=slot,"private column: aliased argument");
+        }
+        let at=pcw_writer(m,main_plans,edges,slot,begin);put(writers,text(at),slot);
+    }
+    return {"main":im["entry"],"writers":writers,"reader":id,"reads":loops};
+}
+fn rfs_code(start,words) {
+    return rnk_link(start,0,[
+        // Save the post-base budget and the borrowed frame pointer.
+        // A miss leaves both cursors and the entire length untouched.
+        ["","4c89512066490f6edb4c8d1c904c3b19","75","miss"],
+        // An unsigned delta in [0,256] excludes a backwards move.
+        // Both endpoints have tag 3. At most 64 elements were removed.
+        ["","482b4108483d00010000","77","miss"],
+        ["","66480f6ee2c1e80289c2488b41188b491085d2","74","ready"],
+        // Each previous term was checked, including signedness and
+        // upper bounds. Read only elements in the old checked interval.
+        ["repeat",if words { "4983e8044983e904458b19453b18" } else { "4983e8084983e9084d8b194d3b18" },"76","next"],
+        ["",if words { "452b184c29d8ffc9" } else { "4d2b184c29d8ffc9" }],
+        ["next","ffca","75","repeat"],
+        ["ready","66480f7ee2"],
+        ["restore","66490f7edbc3"],
+        ["miss","b9ffffffff","eb","restore"]
+    ]);
+}
+
+// Exercise the proof on bytecode, including changes through aliases,
+// other callers and branches that join inside an argument expression.
+fn rfs_sample(pre,step,after,extra,inside,expr) {
+    let src="fn check(v){ require(kind(v)==\"int\" && v>=0 && v<=4294967295,\"bad\");return v; }"+
+        "fn diff(x,y){let d=check(x)-check(y);return if d>0 { d } else { 0 };}"+
+        "fn total(a,b,i,n,s){"+inside+"while i<n {s=s"+expr+";i=i+1;}return s;}"+extra+
+        "fn main(args){let a=[3,4,5];let b=[1,3,5];let alias=a;let j=0;let s=0;let n=3;"+
+        pre+"while j<3 {"+step+"j=j+1;}"+after+"return s;}";
+    return ti_load(dk_image(src));
+}
+// Recheck the proof against complete programs. Negative programs are
+// legal Bled. A change in their data flow must keep the ordinary layout.
+fn pcw_sample(edit) {
+    let src="fn amount(n){require(kind(n)==\"int\" && n>=0 && n<=4294967295,\"amount\");return n;}"+
+        "fn delta(x,y){let d=amount(x)-amount(y);return if d>0 {d}else{0};}"+
+        "fn reduce(a,b,i,n,s){while i<n {s=s+delta(a[i],b[i]);i=i+1;}return s;}"+
+        "fn main(args){let n=number(args[0]);let a=[];let b=[];let i=0;let x=376;let y=489;"+
+        "while i<n { x=x*48271%2147483647;push(a,x%100);i=i+1; }i=0;"+
+        "while i<n { y=y*8191%2147483647;push(b,y);i=i+1; }"+
+        "let j=0;let s=0;while j<3 {s=reduce(a,b,j,n,s);j=j+1;}return s;}";
+    for row in edit {
+        require(has(src,row[0]),"column: test edit");src=replace(src,row[0],row[1]);
+    }
+    return ti_load(dk_image(src));
+}
+fn pcw_find(im) { return pcw_plan(im,rfs_plan(im)); }
+fn pcw_ready(cols,stats) {
+    return get(stats,"private_writers",0)==size(cols["writers"]) &&
+        get(stats,"private_reads",0)==size(cols["reads"]);
+}
+fn pcw_self() {
+    let chosen=0;let stored=0;let readers=0;let denied=0;let ordinary=0;let bounded=0;let all=0;
+    for edit in [
+        [],[["x%100","x"]],[["push(b,y)","push(b,y%5001)"]],
+        [["s+delta(a[i],b[i])","s-delta(b[i],a[i])"]],
+        [["x=376","x=number(args[1])"],["i=0;let x","i=7;let x"]],
+        [["i<n { x","i<70 { x"],["i<n { y","i<67 { y"]]
+    ] {
+        let im=pcw_sample(edit);let ranges=rfs_plan(im);let cols=pcw_plan(im,ranges);
+        let main1=im["functions"][cols["main"]];let f=im["functions"][cols["reader"]];
+        let writes=al_find(im,main1,{});let plans=al_find(im,f,{});
+        require(size(cols["writers"])==2 && size(cols["reads"])==1 &&
+            !pcw_ready(cols,{"private_reads":1,"private_writers":1}) &&
+            !pcw_ready(cols,{"private_reads":0,"private_writers":2}),"column: partial");
+        chosen=chosen+1;
+        for linux in [false,true] {
+            let loops={"state":4096,"get":8192,"length":8208,"span":8224,"resize":8240,
+                "vector":true,"net_ranges":ranges,"range_list":12288,"range_word":12385,"private_u32":cols};
+            let d={"start":65536,"sysv":linux,"code":buffer(0),"loop_count":0,"loop_bytes":0,
+                "jmp":unhex("e900000000"),"loops":loops};
+            for key in keys(cols["writers"]) {
+                let p=writes[key];let before=size(d["code"]);
+                require(wr_emit(d,main1,p),"column: write");
+                let raw=slice(bytes(d["code"]),before,size(d["code"]));
+                let cap=find(raw,unhex("483d00001000760cb800001000ba00008000eb0c488d50034883e2fc48c1e202486bc8"),0);
+                let tail=find(raw,unhex("ffc8a8027504660f6fc8a8017405660f73d908"),0);
+                let full=find(raw,unhex("b900001000418b44891c488d048503000000498944c918ffc975eab800001000"),0);
+                let done=find(raw,unhex("49c70108000000"),0);
+                require(size(raw)<=1024 && cap>0 && tail>cap && full>tail && done>full &&
+                    byte(raw,cap+35)==p["cost"] && p["cost"]==p["end"]-p["start"]+1 &&
+                    matchat(raw,cap+36,unhex("4939ca0f82")) && lck_rel(raw,cap+39,6)==size(raw),
+                    "column: charge and publish");
+                let call=find(raw,unhex(if linux {"48c1ef02488d7220e8"}else{"48c1e9024883c220e8"}),0);
+                require(call>cap && call<tail && lck_rel(raw,call+8,5)+before+65536==8240 &&
+                    byte(raw,call+13)==233 && lck_rel(raw,call+13,5)==0,"column: reserve and recheck");
+                stored=stored+1;bounded=bounded+1;
+            }
+            for key in keys(cols["reads"]) {
+                let start=size(d["code"]);require(al_emit(d,f,plans[key]),"column: reading");
+                let raw=slice(bytes(d["code"]),start,size(d["code"]));
+                require(size(raw)<=1024 && find(raw,unhex("48833808"),0)>=0 &&
+                    find(raw,unhex("4881fa00004000"),0)>=0,"column: read type and byte limit");
+                readers=readers+1;
+            }
+            require(pcw_ready(cols,d["reductions"]),"column: complete layout");all=all+1;
+            del(loops,"resize");
+            let old={"start":65536,"sysv":linux,"code":buffer(0),"loop_count":0,"loop_bytes":0,
+                "jmp":unhex("e900000000"),"loops":loops};
+            for key in keys(cols["writers"]) {
+                require(wr_emit(old,main1,writes[key]) && !has(old["reductions"],"private_writers"),
+                    "column: missing allocator");ordinary=ordinary+1;
+            }
+        }
+    }
+    for edit in [
+        ["let a=[]","let a=[1]"],["let b=[]","let b=[0]"],
+        ["i=0;let x","i=0;let alias=a;let x"],["let j=0;","let alias=b;let j=0;"],
+        ["let j=0;","print(a);let j=0;"],["let j=0;","print(size(b));let j=0;"],
+        ["let j=0;","put(a,0,1);let j=0;"],["let j=0;","push(b,3);let j=0;"],
+        ["let j=0;","a=[];let j=0;"],["let j=0;","b=a;let j=0;"],
+        ["let j=0;","for v in [1] {print(v);}let j=0;"],
+        ["let j=0;","while i<n { y=y*5%7;push(b,y);i=i+1; }let j=0;"],
+        ["push(a,x%100)","push(a,x%0)"],["push(a,x%100)","push(a,i)"],
+        ["push(a,x%100)","push(a,x%100+1)"],["x*48271","x*0"],
+        ["x*48271%2147483647","x*7%55"],["push(b,y)","push(a,y)"],
+        ["s=reduce(a,b,j,n,s);","s=reduce(a,a,j,n,s);"],
+        ["s=reduce(a,b,j,n,s);","s=reduce(a,b,j,n,s);print(b);"],
+        ["s=reduce(a,b,j,n,s);","s=reduce(a,b,j,n,s);s=reduce(a,b,j,n,s);"],
+        ["return s;}fn main","return a;}fn main"],
+        ["return s;}fn main","return s+a[0];}fn main"],
+        ["while i<n {s=","b=a;while i<n {s="],
+        ["4294967295","65535"],["j=j+1;}return s;","j=j+1;}return b;"]
+    ] {
+        let im=pcw_sample([edit]);let probe=attempt pcw_find(im);
+        require(!probe["ok"],"column: accepted "+text(denied));denied=denied+1;
+    }
+    return {"selected":chosen,"writes":stored,"reads":readers,"denied":denied,"ordinary":ordinary,
+        "bounded":bounded,"complete":all};
+}
+
+fn rfs_self() {
+    let run="s=total(a,b,j,n,s);";let pair="+diff(a[i],b[i])";
+    let x="unpack(a,i*4,4)";let y="unpack(b,i*4,4)";
+    let chosen=0;let linked=0;let saved=0;let fallback=0;let denied=0;let stale=0;
+    for row in [
+        [run,pair],["s=total(a,b,j*2+1,n,s-j);","-diff(b[i],a[i])"],
+        ["s=total(alias,b,0,n,s);","+diff(a[i],a[i])"],
+        [run,"+diff("+x+","+y+")"],[run,"-diff("+y+","+x+")"],
+        ["s=total(a,a,j,n,s);","+diff("+y+","+y+")"]
+    ] {
+        let im=rfs_sample("put(alias,1,0);",row[0],"print(s);","","",row[1]);
+        let f=im["functions"][2];let ids=rfs_plan(im);let all=al_find(im,f,{});
+        require(size(ids)==1 && size(all)==1 && size(ids["2"])==1,"range: plan");
+        let p=all[keys(all)[0]];let words=has(p["checked_scan"],"words");
+        require(ids["2"][text(p["start"])]==2816,"range: offset");chosen=chosen+1;
+        for linux in [false,true] {
+            let loops={"state":4096,"get":8192,"length":8208,"span":8224,
+                "vector":true,"net_ranges":ids,"range_list":12288,"range_word":12385};
+            let d={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            require(al_emit(d,f,p) && sc_use_vector(d) && d["reductions"]["net_ranges"]==1 &&
+                d["loop_bytes"]==size(d["code"])+sc_guard_cost(linux) && size(d["code"])<=1024,
+                "range: bounded loop");
+            let raw=bytes(d["code"]);let a=find(raw,unhex("85c90f88"),0);
+            let b=find(raw,unhex("4929ca0f82"),a);let target=if words { 12385 }else{ 12288 };
+            require(a>=12 && byte(raw,a-5)==232 && lck_rel(raw,a-5,5)+65536==target &&
+                matchat(raw,a-12,unhex("488d0d")) && lck_rel(raw,a-12,7)+65536==4096+2816 &&
+                b==a+8 && lck_rel(raw,b+3,6)==size(raw) && lck_rel(raw,a+2,6)==b+14,
+                "range: entry, miss and budget");linked=linked+1;
+            let add=find(raw,unhex(if p["checked_scan"]["subtract"] { "4829c10f80" } else { "4801c10f80" }),b);
+            let save=find(raw,unhex("488905"),add);
+            require(add>b && lck_rel(raw,add+3,6)==size(raw) && save>add+9 &&
+                lck_rel(raw,save,7)+65536==4096+2816+24 &&
+                lck_rel(raw,save+7,7)+65536==4096+2816+32 &&
+                lck_rel(raw,save+17,7)+65536==4096+2816+16 &&
+                lck_rel(raw,save+28,7)+65536==4096+2816+8 &&
+                lck_rel(raw,save+35,7)+65536==4096+2816,"range: final publication");
+            saved=saved+1;
+            let full={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),
+                "loop_count":0,"loop_bytes":523265-d["loop_bytes"]};
+            require(al_emit(full,f,p) && sc_use_vector(full) && !has(full["reductions"],"net_ranges") &&
+                full["loop_bytes"]<=523264 && size(full["code"])<size(raw),"range: space fallback");
+            fallback=fallback+1;
+        }
+    }
+    let other="fn relay(a,b){return total(a,b,0,3,0);}";
+    let change="fn update(a){put(a,0,5);return 0;}";
+    for row in [
+        ["",run+"a=b;","","",""],["",run+"b=a;","","",""],
+        ["",run+"put(alias,1,2);","","",""],["","push(a,1);"+run,"","",""],
+        ["",run+"pop(b);","","",""],["",run+"update(alias);","",change,""],
+        ["",run+"let r=attempt update(a);","",change,""],["",run+run,"","",""],
+        [run,run,"","",""],["",run,run,"",""],["s=relay(a,b);",run,"",other,""],
+        ["let r=attempt total(a,b,0,n,s);",run,"","",""],
+        ["if j>1 {return main(args);}",run,"","",""],
+        ["","s=total([3,4,5],b,j,n,s);","","",""],
+        ["","s=total(if j>0 {a}else{b},b,j,n,s);","","",""],
+        ["","s=total(a,b,j,if j>0 {n}else{2},s);","","",""],
+        ["","s=total(a+b,b,j,n,s);","","",""],
+        ["","let r=attempt total(a,b,0,n,s);","","",""],
+        ["",run,"","","put(b,0,1);"],["",run,"","","a=b;"],
+        ["",run,"","","b=a;"],["",run,"","","let r=a;put(r,0,1);"],
+        ["",run,"",change,"update(a);"],["",run,"put(a,0,0);","",""],
+        ["",run+"for v in a {s=s+v;}","","",""],["","s=j;","","",""]
+    ] {
+        let im=rfs_sample(row[0],row[1],row[2],row[3],row[4],pair);
+        let decision=attempt rfs_plan(im);
+        require(!decision["ok"],"range: unsafe phase "+text(denied));denied=denied+1;
+    }
+    let im=rfs_sample("",run,"","","",pair);let count=im["instructions"];
+    put(im,"instructions",4097);let high=attempt rfs_plan(im);
+    put(im,"instructions",count);put(im,"byte_ops",{"check":0});let alt=attempt rfs_plan(im);
+    require(!high["ok"] && !alt["ok"],"range: unverified program");stale=stale+2;
+    let leaves=0;
+    for words in [false,true] {
+        let raw=rfs_code(12288,words);
+        require(size(raw)==97 && matchat(raw,0,unhex("4c89512066490f6edb4c8d1c904c3b197548")) &&
+            matchat(raw,18,unhex("482b4108483d00010000773c")) &&
+            matchat(raw,51,unhex(if words { "4983e8044983e904458b19453b18" } else { "4983e8084983e9084d8b194d3b18" })) &&
+            matchat(raw,75,unhex("ffca75e466480f7ee266490f7edbc3b9ffffffffebf3")),
+            "range: guarded suffix helper");
+        leaves=leaves+1;
+    }
+    return {"chosen":chosen,"linked":linked,"saved":saved,"fallback":fallback,"denied":denied,"stale":stale,"leaves":leaves};
+}

@@ -1,0 +1,142 @@
+// Bled's non-recursive fragment grammar compiler. A named rule is compiled
+// to a bounded set of alternatives. The graph pass validates the complete table.
+fn gr_good(s) {
+    if size(s)==0 || size(s)>96 || !az(byte(s,0)) { return false; }
+    let i=1;while i<size(s) { if !gr_ident(byte(s,i)) { return false; }i=i+1; }
+    return true;
+}
+fn gr_ws(s,i) {
+    while i<size(s) && (space(byte(s,i)) || byte(s,i)==12) { i=i+1; }
+    return i;
+}
+fn gr_word_end(s,i) {
+    while i<size(s) && gr_ident(byte(s,i)) { i=i+1; }
+    return i;
+}
+fn gr_tokens(line,i,where) {
+    let tokens=[];
+    while i<size(line) {
+        i=gr_ws(line,i);if i==size(line) { break; }
+        let c=line[i];let start=i;i=i+1;
+        if has(["|","(",")","?"],c) { push(tokens,[c,""]); }
+        else if c=="\"" {
+            while i<size(line) && line[i]!="\"" {
+                if line[i]=="\\" { i=i+1; }i=i+1;
+            }
+            require(i<size(line),where+" unterminated literal");
+            i=i+1;
+            let value=json(slice(line,start,i),where);
+            require(size(value)>0,where+" empty literal");
+            let style="literal";
+            if i<size(line) && line[i]=="i" { style="fold";i=i+1; }
+            push(tokens,[style,value]);
+        } else {
+            if c=="@" { start=i; }
+            else { require(az(byte(c,0)),where+" unexpected grammar character "+c); }
+            i=gr_word_end(line,i);
+            let name=slice(line,start,i);
+            require(gr_good(name),where+" invalid name");
+            if c=="@" || has(["NAME","INT","SIGNED_INT","SIGNED_NUMBER"],name) {
+                require(has(gr_classes(),name),where+" unknown lexical class "+name);
+                push(tokens,["class",name]);
+            } else { push(tokens,["rule",name]); }
+        }
+        require(size(tokens)<=512,where+" too many grammar tokens");
+    }
+    return tokens;
+}
+fn gr_peek(state) { return get(state["tokens"],state["at"],["end",""])[0]; }
+fn gr_step(state) {
+    let i=state["at"];put(state,"at",i+1);return state["tokens"][i];
+}
+fn gr_expand(state,depth) {
+    let where=state["where"];let out=[];let current=[[]];
+    require(depth<=16,where+" grammar depth");
+    while true {
+        let k=gr_peek(state);
+        if k=="end" || k==")" || k=="|" {
+            require(size(current[0])>0,where+" empty branch");
+            require(size(current)+size(out)<=128,where+" too many alternatives");
+            out=out+current;
+            if k=="|" { gr_step(state);current=[[]];continue; }
+            return out;
+        }
+        let a=gr_step(state);let choices=[[a]];
+        if k=="(" {
+            choices=gr_expand(state,depth+1);
+            require(gr_peek(state)==")",where+" missing closing parenthesis");gr_step(state);
+        } else { require(k!="?",where+" unmatched optional marker"); }
+        if gr_peek(state)=="?" { gr_step(state);push(choices,[]); }
+        let product=[];
+        require(size(current)*size(choices)<=128,where+" grammar expansion limit");
+        for seq in current { for variant in choices {
+            require(size(seq)+size(variant)<=256,where+" grammar sequence too long");
+            push(product,seq+variant);
+        } }
+        current=product;
+    }
+}
+fn gr_check(rules,language) {
+    require(has(rules,"start"),language+" missing start rule");
+    let edges={};let cost=0;
+    for name in keys(rules) {
+        let refs={};
+        for seq in rules[name] {
+            require(size(seq)>0,language+" nullable rule "+name);
+            cost=cost+size(seq);require(cost<=65536,"grammar expansion budget");
+            for token in seq {
+                if token[0]=="rule" { put(refs,token[1],true); }
+            }
+        }
+        put(edges,name,keys(refs));
+    }
+    let g=graph_index(edges,false);
+    require(size(graph_order(g))==size(rules),"recursive grammar in "+language);
+}
+fn gr_compile(spec) {
+    require(size(spec)<=262144,"grammar input limit");utf8(spec);
+    let profiles={};let current=null;let line_no=0;let cost=0;
+    for line in split(spec,"\n") {
+        line_no=line_no+1;
+        let start=gr_ws(line,0);
+        if start==size(line) || line[start]=="#" { continue; }
+        let where="grammar line "+text(line_no);
+        let header=words(line);
+        if header[0]=="profile" {
+            require(size(header)==2 && gr_good(header[1]) && !has(profiles,header[1]),where+" duplicate or invalid profile");
+            current={};put(profiles,header[1],current);continue;
+        }
+        require(current!=null,where+" expected a profile");
+        let end=gr_word_end(line,start);let name=slice(line,start,end);end=gr_ws(line,end);
+        require(gr_good(name) && !has(current,name) && end<size(line) && line[end]==":",where+" invalid or duplicate rule "+name);
+        let state={"tokens":gr_tokens(line,end+1,where),"where":where,"at":0};
+        let seqs=gr_expand(state,0);
+        require(gr_peek(state)=="end",where+" unbalanced group");
+        for xs in seqs { cost=cost+size(xs); }
+        require(cost<=65536,"total grammar size limit");
+        put(current,name,seqs);
+    }
+    require(size(profiles)>0,"grammar contains no profiles");
+    for lang in keys(profiles) { gr_check(profiles[lang],lang); }
+    return profiles;
+}
+fn gr_select(profiles,lang) {
+    if !has(profiles,lang) { fail("unknown input profile "+lang+spelling_hint(lang,keys(profiles))); }
+    return profiles[lang];
+}
+fn gr_grammar(args) {
+    require(size(args)>=3,"grammar check | compile | parse FILE.blg ...");
+    let profiles=gr_compile(gr_source(read(args[2])));
+    if args[1]=="check" && size(args)==3 {
+        let summary1={};
+        for name in keys(profiles) { put(summary1,name,size(profiles[name])); }
+        print(dump(summary1));return 0;
+    }
+    if args[1]=="compile" && size(args)==5 && args[3]=="--out" {
+        write(args[4],dump({"format":"bled-grammar/1","profiles":profiles})+"\n");return 0;
+    }
+    if args[1]=="parse" && size(args)==5 {
+        print(dump(gr_parse(gr_select(profiles,args[3]),gr_source(read(args[4])),args[3])));return 0;
+    }
+    fail("grammar check FILE.blg | compile FILE.blg --out NEW.json | parse FILE.blg PROFILE SOURCE");
+}

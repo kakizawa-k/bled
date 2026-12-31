@@ -1,0 +1,101 @@
+// Synthetic data from the public local-safety tests. These are bytes
+// for scanning. None of the extensions selects an interpreter or a key.
+fn pvy_marker() { return "ignore-"+"this-private-value"; }
+fn pvy_inputs() {
+    let data={};
+    for ext in words("html md swift go rs sql ps1 py ts jsonl") {
+        put(data,"test."+ext,"test\n"+pvy_marker()+"\n");
+    }
+    for name in [".env",".env.local","secret.pw","seal.priv","file.pem"] { put(data,name,pack(255,1)); }
+    require(size(data)==15,"privacy: fixture count");return data;
+}
+fn pvy_plan() {
+    let args=["scan","@/inputs","--words","@/words.json"];
+    return [["compiler",args+["--json"],1,"json"],["compiler",args,1,"en"],
+        ["compiler",args+["--lang","ja"],1,"ja"],["compiler",["scan","@/inputs","--json"],1,"filenames"],
+        ["compiler",["scan","@/clean","--json"],0,"clean"],
+        ["compiler",["seal","destinations","@/public","@/public"],1,"only_public"],
+        ["compiler",["seal","destinations","@/inputs","@/clean"],1,"only_private"],
+        ["compiler",["seal","destinations","@/inputs","@/public"],1,"both"],
+        ["compiler",["seal","destinations","@/clean","@/clean"],0,"neither"]];
+}
+fn pvy_files(path,data,check) {
+    let dir1=path+"/inputs";let clean=path+"/clean";let wordfile=path+"/words.json";
+    let words1=dump({"words":[pvy_marker()]})+"\n";let safe="plain text\n";
+    if !check {
+        require(pathpart(path,"kind")=="unknown","privacy: choose a new directory");
+        mkdir(path);mkdir(dir1);mkdir(clean);mkdir(path+"/logs");mkdir(path+"/public");
+        write(path+"/public/seal.pub","existing");
+        for name in sorted(keys(data)) { write(dir1+"/"+name,data[name]); }
+        write(wordfile,words1);write(clean+"/normal.txt",safe);
+    }
+    require(files(path+"/public")==["seal.pub"] && sv_path(path+"/public/seal.pub",8)=="existing",
+        "privacy: changed public placeholder");
+    require(files(path)==["clean","inputs","logs","public","words.json"] && files(clean)==["normal.txt"] &&
+        files(dir1)==sorted(keys(data)),"privacy: wrong input names");
+    for name in sorted(keys(data)) { require(sv_path(dir1+"/"+name,128)==data[name],"privacy: changed synthetic input"); }
+    require(sv_path(wordfile,256)==words1 && sv_path(clean+"/normal.txt",128)==safe,"privacy: different rules or control");
+}
+fn pvy_expected(data,mode) {
+    if has(["only_public","only_private","both","neither"],mode) {
+        let pub=mode=="only_public" || mode=="both";let priv=mode=="only_private" || mode=="both";
+        return dump({"format":"bled.seal-destinations/1","public_occupied":pub,"private_occupied":priv,
+            "occupied":mode!="neither","contents_read":false,"created":false,"generated":false,
+            "signed":false,"approved":false})+"\n";
+    }
+    if mode=="clean" { return dump({"files":1,"lines":1,"bytes":11,"entries":2,"count":0,"findings":[]})+"\n"; }
+    let results=[];let lines=[];let bytes1=0;
+    for name in sorted(keys(data)) {
+        let hidden=!front(name,"test.");let code=if hidden { "sensitive_file" } else { "word" };
+        let n=if hidden { 0 } else { 2 };
+        if !hidden {
+            bytes1=bytes1+size(data[name]);if mode=="filenames" { continue; }
+        }
+        push(results,{"file":name,"line":n,"kind":code});push(lines,quote(name)+"  "+text(n)+"  "+code);
+    }
+    if mode=="en" || mode=="ja" {
+        push(lines,if mode=="en" { "Scanned files 15  findings 15" } else { "検査ファイル 15 件　検出 15" });
+        return join(lines,"\n")+"\n";
+    }
+    return dump({"files":15,"lines":20,"bytes":bytes1,"entries":16,"count":size(results),"findings":results})+"\n";
+}
+fn pvy_check(path,expected,out,err) {
+    require(!has(out,pvy_marker()) && !has(err,pvy_marker()) && !has(out,path) && !has(err,path),"privacy: leaked text");
+    require(out==expected && size(err)==0,"privacy: result differs");return fingerprint(out);
+}
+fn pvy_verify(path,plan,data) {
+    pvy_files(path,data,true);probe_preflight(path,plan);
+    let marks={};let i=0;
+    for row in plan {
+        let file=path+"/logs/"+text(i);let expected=pvy_expected(data,row[3]);i=i+1;
+        put(marks,row[3],pvy_check(path,expected,sv_path(file+".out",65536),sv_path(file+".err",65536)));
+    }
+    let expected=pvy_expected(data,"json");let refused=0;
+    for row in [[expected+pvy_marker(),""],[expected,path],[expected,pvy_marker()],[path,""],["{}",""]] {
+        let bad=attempt pvy_check(path,expected,row[0],row[1]);
+        require(!bad["ok"] && front(bad["error"],"privacy: "),"privacy: missed control");refused=refused+1;
+    }
+    require(i==9 && size(marks)==9,"privacy: missing check");
+    return {"format":"bled.local-scan-checks/1","actions":i,"destination_checks":4,"key_generation":false,"word_lines":10,"sensitive_names":5,"files":15,
+        "sha256":marks,"refused":refused,"passed":true,"python_required":false,"live_data":false,"approved":false};
+}
+fn pvy_link(path) {
+    require(pathpart(path,"kind")=="directory" && files(path)==["other.txt","target"] &&
+        pathpart(path+"/other.txt","kind")=="link" && pathpart(path+"/target","kind")=="file",
+        "privacy: expected link fixture");
+    let report=scan_result(path,scan_patterns({}));let hit={"file":"other.txt","line":0,"kind":"link"};
+    require(report=={"files":0,"lines":0,"bytes":0,"entries":3,"count":1,"findings":[hit]},
+        "privacy: followed link or unexpected result");return report;
+}
+fn pvy_command(args) {
+    if size(args)==4 && args[2]=="--link-dir" {
+        print(dump(pvy_link(scan_local(args[3]))));return 0;
+    }
+    require(size(args)==5 && has(["--out","--verify"],args[3]),"dev privacy TARGET --out NEW | --verify DIR");
+    dk_mode(args[2]);let path=scan_local(args[4]);let plan=pvy_plan();let data=pvy_inputs();
+    if args[3]=="--out" {
+        pvy_files(path,data,false);
+        print(dump({"prepared":true,"executed":false,"synthetic":true,"actions":size(plan)}));return 0;
+    }
+    print(dump(pvy_verify(path,plan,data)));return 0;
+}

@@ -1,0 +1,66 @@
+// Ported from examples/tickets/gen.py, Bled 08be9c29. Keep field order
+// when writing the 46 reference documents. No template is read from them.
+fn tg_role(role) {
+    require(has(["admin","agent"],role),"tickets: invalid role");
+    if role=="admin" { return ["admin"]; }
+    return ["agent","admin"];
+}
+fn tg_tenant() { return {"name":"tenant","use":"key","src":{"ticket":"tenant"}}; }
+fn tg_user() { return {"name":"author","use":"value","src":{"ticket":"user"}}; }
+fn tg_input(name,path,use) { return {"name":name,"use":use,"src":{"input":path}}; }
+fn tg_id_args() { return [tg_tenant(),tg_input("id","path.id","key")]; }
+fn tg_after(key,rows) { return [{"expr":key,"rows":rows}]; }
+fn tg_expr(key,rw,reads,writes,args,cols,types,sql,after,opts) {
+    let scope=get(opts,"scope","tenant");
+    return {"key":key,"slot":0,"tx":1,"rw":rw,"scope":scope,"guards":if scope!="none" { ["row"] } else { [] },
+        "enforces":get(opts,"enforces",[]),"reads":reads,"writes":writes,"args":args,"cols":cols,"col_types":types,
+        "after":after,"after_any":[],"max_calls":get(opts,"max_calls",1),"max_rows":100,
+        "audit_need":get(opts,"need",[]),"audit_emit":get(opts,"emit",[]),"sql":[sql]};
+}
+fn tg_authz(role) {
+    let names=[];for name in tg_role(role) { push(names,"'"+name+"'"); }
+    return tg_expr("authz_facts","r",[],[],[],["g2"],["text"],
+        "select bled.has_role(array["+join(names,", ")+"])::text as g2",tg_after("c.ctx",true),{"scope":"none"});
+}
+fn tg_audit(key,act,previous,emit,target) {
+    let fixed={"status":{"const":"success"},"target_type":{"const":"ticket"},"target_id":{"input":target}};
+    let args=[];
+    for name in words("category action status target_type target_id metadata request_id ip") {
+        push(args,{"name":name,"use":"value","src":get(fixed,name,{"mouth":true})});
+    }
+    let sql="insert into app.audit_log (tenant_id, user_id, category, action, status, target_type, target_id, metadata, created_at) "+
+        "values (bled.tenant(), bled.ticket_user(), 'tickets', '"+act+"', $1->>2, $1->>3, $1->>4, $1->>5::jsonb, now())";
+    return tg_expr(key,"a",[],["app.audit_log"],args,["n"],["int"],sql,tg_after(previous,false),{"emit":[emit]});
+}
+fn tg_audit_step(key,target,extra) {
+    let rows=[[["c","rowcount"],["ga",["l","r"],"rowcount"]]];
+    return {"op":"do","v":["audit",key,[["c","success"],["c","ticket"],["l",target],["dict",rows+extra]]]};
+}
+fn tg_field(place,name,typ,other) {
+    let d={"in":place,"name":name,"type":typ,"required":true,"nullable":false};
+    merge(d,other);return d;
+}
+fn tg_path() { return tg_field("path","id","str",{}); }
+fn tg_item(name,typ) { return {"name":name,"type":typ,"nullable":false}; }
+fn tg_result() { return [tg_item("rowcount","int")]; }
+fn tg_input_error(part) { return {"by":"input","in":[part],"status":422,"code":"E_VALIDATION","text":"c.t_validation"}; }
+fn tg_error() { return {"by":"state","status":404,"code":"E_NOT_FOUND","text":"t_not_found"}; }
+fn tg_conflict() { return {"by":"state","status":409,"code":"E_CONFLICT","text":"t_conflict"}; }
+fn tg_ok() { return {"by":"ok","status":200,"code":null,"text":null,"out":"ok"}; }
+fn tg_ok_audit(id) { let d=tg_ok();put(d,"audit",id);return d; }
+fn tg_none() { let d=tg_ok();put(d,"effect","none");return d; }
+fn tg_not_found() { return {"t_not_found":{"s":"ticket not found","n":0}}; }
+fn tg_audits(id,action) {
+    let d={};put(d,id,{"category":"tickets","action":action,"origin":"added"});return d;
+}
+fn tg_ten() { return ["ga",["l","user"],"tenant_id"]; }
+fn tg_read_id() { return {"op":"in","field":"path.id","to":"tid"}; }
+fn tg_check(part) { return {"op":"check","branches":["input_"+part]}; }
+fn tg_assign(name,x) { return {"op":"set","to":name,"v":x}; }
+fn tg_if(cond1,body) { return {"op":"if","cond":cond1,"then":body,"else":[]}; }
+fn tg_fail(branch) { return {"op":"fail","branch":branch,"msg":["text"],"det":["c",null]}; }
+fn tg_end(branch,v) { return {"op":"end","branch":branch,"v":v}; }
+fn tg_no_result() { return tg_if(["not",["l","rows"]],[tg_fail("not_found")]); }
+fn tg_types(n) {
+    let xs=[];while size(xs)<n { push(xs,"text"); }return xs;
+}

@@ -1,0 +1,29 @@
+// Report only records verified in this invocation. An output file is never
+// trusted as evidence for a later query.
+fn lc_select(report,opts) {
+    if !has(opts,"--from") && !has(opts,"--to") { return report; }
+    let s=get(opts,"--from",null);let t=get(opts,"--to",null);
+    let ids=report["ids"];let rows=[];let counts={};
+    require((s==null || has(ids,s)) && (t==null || has(ids,t)),"directions: unknown input or target");
+    for a in ids {
+        if s!=null && s!=a { continue; }
+        for b in ids {
+            if t!=null && t!=b { continue; }
+            let status=report["cells"][a][b];let route=report["routes"][a][b];
+            sv_count(counts,status);
+            push(rows,{"from":a,"to":b,"state":status,"route":route,"recorded_match":status=="✓",
+                "source_observed":report["sources"][a]=="PASS","target_observed":status=="✓" || status=="S",
+                "reimport_only":route=="reimport","generated":route!="missing"});
+        }
+    }
+    return {"format":"bled.selected-directions/1","rows":rows,"counts":counts,"directions":size(rows),
+        "cells_sha256":report["cells_sha256"],"additional_sources":false,"external_runtimes":false,
+        "new_reference_runs":0,"approved":false,"independently_verified":false};
+}
+fn lc_command(args) {
+    require(size(args)>=3,"measure directions TESTS [--all] [--from ID] [--to ID] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--all":"flag","--from":"maybe","--to":"maybe","--out":"maybe","--compare":"maybe"});
+    let all_cases=has(opts,"--all");let data=lc_report(args[2],all_cases);
+    let report=if all_cases { ld_select(data,opts) } else { lc_select(data,opts) };
+    stable_report(report,opts);return 0;
+}

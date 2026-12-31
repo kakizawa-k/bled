@@ -1,0 +1,163 @@
+// Bled runtime word functions. Nil=0, false=1, true=2, small integers
+// have low bits 11. Other values use a checked block number shifted by 2.
+// Block header is [type, owners, length, scalar or map index or string metadata].
+// All accessors borrow inputs. A returned heap value owns one reference
+// unless the function explicitly reads a slot or a table without copying.
+fn v_tag(x) {
+    if x==0 { return 0; }
+    if x<=2 && x>0 { return 1; }
+    if (x&3)==3 { return 2; }
+    return sys_get(x>>2,0);
+}
+fn v_heap(x) { return x!=0 && (x&3)==0; }
+fn v_must(ok,msg) { if !ok { vd_literal(msg); }return 0; }
+fn v_new(tag,len,extra,bytes) {
+    let h=sys_new(32+bytes);sys_put(h,0,tag);sys_put(h,1,1);
+    if len { sys_put(h,2,len); }
+    if extra { sys_put(h,3,extra); }
+    return h<<2;
+}
+fn v_check(x,t) { if v_tag(x)!=t { vd_literal("unexpected value kind"); }return x; }
+fn v_share(x) {
+    if v_heap(x) {
+        let h=x>>2;sys_put(h,1,sys_get(h,1)+1);
+    }
+    return x;
+}
+// Queue an object after its last owner leaves. Reuse the owner field
+// for the next link so long chains do not consume the C call stack.
+fn v_defer(x,head) {
+    if v_heap(x) {
+        let h=x>>2;let n=sys_get(h,1);
+        if n==1 { sys_put(h,1,head);return h; }
+        sys_put(h,1,n-1);
+    }
+    return head;
+}
+fn v_drop(x) {
+    // An immediate has no owner. Shared blocks usually stay alive.
+    // Link only a block with its final owner into the pending queue.
+    if !v_heap(x) { return 0; }
+    let head=x>>2;let owners=sys_get(head,1);
+    sys_put(head,1,owners-1);
+    if owners!=1 { return 0; }
+    while head {
+        let h=head;head=sys_get(h,1);let tag=sys_get(h,0);
+        if tag==5 || tag==6 {
+            let n=sys_get(h,2);
+            if tag==6 {
+                let tab=sys_get(h,3);if tab { sys_free(tab); }
+                n=n*2;
+            }
+            let i=0;while i<n { head=v_defer(sys_get(h,4+i),head);i=i+1; }
+        }
+        sys_free(h);
+    }
+    return 0;
+}
+fn v_int(n) {
+    if n>=-2305843009213693952 && n<2305843009213693952 { return (n<<2)|3; }
+    return v_new(2,0,n,0);
+}
+fn v_number(x) {
+    if (x&3)==3 {
+        if x<0 { return (x>>2)|(-4611686018427387904); }
+        return x>>2;
+    }
+    if !v_heap(x) || sys_get(x>>2,0)!=2 { vd_kind("expected integer, got ",x); }
+    return sys_get(x>>2,3);
+}
+fn v_bool(a) { if a { return 2; }return 1; }
+fn v_truth(x) {
+    if x==0 || x==1 { return 0; }
+    if x==2 { return 1; }
+    if (x&3)==3 { return x!=3; }
+    let h=x>>2;let t=sys_get(h,0);
+    if t==2 { return sys_get(h,3)!=0; }
+    if t==3 { return (sys_get(h,3)<<1)!=0; }
+    return sys_get(h,2)!=0;
+}
+fn v_size(x) {
+    if v_tag(x)<4 { vd_literal("value has no length"); }return sys_get(x>>2,2);
+}
+fn v_offset(k,n,end) {
+    if k<0 { k=k+n; }
+    if k<0 || k>n || (!end && k==n) { vd_index(k,n); }
+    return k;
+}
+fn v_limit(n) { v_must(n>=0 && n<=33554432,"byte limit");return n; }
+fn v_room(h,bytes) {
+    let cap=sys_len(h);
+    if bytes+32>cap {
+        let more=cap*2;
+        if more<bytes+32 { more=bytes+32; }
+        sys_resize(h,more);
+    }
+    return 0;
+}
+fn v_list() { return v_new(5,0,0,0); }
+fn v_reserve(count) {
+    v_must(count>=0 && count<=1048576,"list too large");
+    return v_new(5,0,0,count*8);
+}
+fn v_take(x,v) {
+    v_check(x,5);let h=x>>2;let n=sys_get(h,2);v_must(n<1048576,"list too large");
+    v_room(h,(n+1)*8);sys_put(h,4+n,v);sys_put(h,2,n+1);return 0;
+}
+fn v_add(x,v) { return v_take(x,v_share(v)); }
+fn v_item(x,i) { return sys_get(x>>2,i+4); }
+fn v_set_item(x,i,val) {
+    let old=v_item(x,i);sys_put(x>>2,i+4,v_share(val));v_drop(old);return 0;
+}
+fn v_pop(x) {
+    v_check(x,5);let n=v_size(x);v_must(n>0,"pop expects non-empty list");
+    sys_put(x>>2,2,n-1);return v_item(x,n-1);
+}
+fn v_seq(x,lo,hi) {
+    let out=v_reserve(hi-lo);let i=lo;
+    while i<hi { v_add(out,v_item(x,i));i=i+1; }
+    return out;
+}
+fn v_raw(x) {
+    let tag=v_tag(x);v_must(tag==4 || tag==7,"expected string or buffer");
+    return x>>2;
+}
+fn v_string(x) { v_check(x,4);return x>>2; }
+fn v_block(t,n) { return v_new(t,v_limit(n),0,n); }
+fn v_copy(t,id,offset,n) {
+    let x=v_block(t,n);
+    if n>0 { sys_move(x>>2,32,id,offset,n); }
+    return x;
+}
+fn v_literal(id) { return v_copy(4,id,0,sys_len(id)); }
+fn v_const_bytes(x,id) {
+    return v_tag(x)==4 && v_size(x)==sys_len(id) && sys_compare(x>>2,32,id,0,sys_len(id))==0;
+}
+fn v_byte(x,i) { return sys_byte(x>>2,32+i); }
+fn v_store(x,i,v) { return sys_store(x>>2,32+i,v); }
+fn v_cat(x,y) {
+    let a=v_size(x);let b=v_size(y);let t=v_tag(x);
+    if t==5 {
+        v_check(y,5);let out=v_reserve(a+b);let i=0;
+        while i<a { v_add(out,v_item(x,i));i=i+1; }
+        i=0;while i<b { v_add(out,v_item(y,i));i=i+1; }
+        return out;
+    }
+    v_check(x,4);v_check(y,4);let out=v_block(4,a+b);
+    sys_move(out>>2,32,x>>2,32,a);sys_move(out>>2,32+a,y>>2,32,b);
+    return out;
+}
+fn v_append_bytes(buf,id,offset,amount) {
+    v_check(buf,7);let h=buf>>2;let n=sys_get(h,2);let more=v_limit(n+amount);
+    v_room(h,more);sys_move(h,32+n,id,offset,amount);sys_put(h,2,more);return 0;
+}
+fn v_append_byte(buf,c) {
+    v_check(buf,7);let h=buf>>2;let n=sys_get(h,2);
+    v_room(h,v_limit(n+1));sys_store(h,32+n,c);sys_put(h,2,n+1);return 0;
+}
+fn v_text_order(a,b) {
+    let n=v_size(a);let m=v_size(b);
+    let compared=sys_compare(v_string(a),32,v_string(b),32,if n<m { n } else { m });
+    if compared { return compared; }
+    return n-m;
+}

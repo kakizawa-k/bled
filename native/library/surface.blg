@@ -1,0 +1,249 @@
+# Bled-native structural profiles for the small source forms covered in
+# Bled's layer-one documentation. These are not complete language grammars.
+# The parser consumes an entire form. Identifiers and values are read at runtime.
+
+profile javascript
+start: function | arrow
+function: "function" NAME "(" NAME ")" "{" "return" binary_expression ";"? "}"
+arrow: "const" NAME "=" "(" NAME ")" "=>" binary_expression ";"?
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "===" | "!=="
+
+profile typescript
+start: function
+function: "export"? "function" NAME "(" NAME ":" NAME ")" ":" NAME "{" "return" binary_expression ";"? "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "===" | "!=="
+
+profile java
+start: modifiers "class" NAME "{" method "}" | "class" NAME "{" method "}"
+modifiers: "public" | "private" | "protected"
+method: modifiers? "static"? NAME NAME "(" NAME NAME ")" "{" "return" binary_expression ";" "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile csharp
+start: "public"? "class" NAME "{" method "}"
+method: "public"? "static"? NAME NAME "(" NAME NAME ")" "{" "return" binary_expression ";" "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile php
+start: "<?php" "function" NAME "(" "$" NAME ")" "{" "return" binary_expression ";" "}" "?>"?
+binary_expression: "$" NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile ruby
+start: "def" NAME "(" NAME ")" "return"? binary "end"
+binary: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile go
+start: ("package" NAME)? "func" NAME "(" NAME NAME ")" NAME "{" "return" binary_expression ";"? "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile c
+start: "static"? NAME NAME "(" NAME NAME ")" "{" "return" binary_expression ";" "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile cpp
+start: "constexpr"? NAME NAME "(" NAME NAME ")" "noexcept"? "{" "return" binary_expression ";" "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile rust
+start: "pub"? "fn" NAME "(" NAME ":" NAME ")" "->" NAME "{" body "}"
+body: binary_expression | "return" binary_expression ";"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile ada
+start: "function"i NAME "(" NAME ":" NAME ")" "return"i NAME "is"i "begin"i "return"i expression ";" "end"i NAME? ";"
+expression: NAME relation SIGNED_INT
+relation: ">=" | ">" | "<=" | "<" | "=" | "/="
+
+profile swift
+start: "func" NAME "(" "_"? NAME ":" NAME ")" "->" NAME "{" "return"? infix_expression "}"
+infix_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile kotlin
+start: "fun" NAME "(" NAME ":" NAME ")" ":" NAME "=" comparison_expression
+comparison_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile objc
+start: "@implementation" NAME method "@end"
+method: ("-"|"+") "(" NAME ")" NAME ":" "(" NAME ")" NAME "{" "return" binary_expression ";" "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile dart
+start: NAME NAME "(" NAME NAME ")" "=>" relational_expression ";"
+relational_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile pascal
+start: "unit"i NAME ";" "interface"i "implementation"i body "end"i "."
+body: "function"i NAME "(" NAME ":" NAME ")" ":" NAME ";" "begin"i NAME ":=" exprBinary ";" "end"i ";"
+exprBinary: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "=" | "<>"
+
+profile apex
+start: "public"? "class" NAME "{" method "}"
+method: "public"? "static"? NAME NAME "(" NAME NAME ")" "{" "return" binary_expression ";" "}"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile erlang
+start: "-" "module" "(" NAME ")" "." export? function
+export: "-" "export" "(" "[" NAME "/" INT "]" ")" "."
+function: NAME "(" NAME ")" "->" binary_op_expr "."
+binary_op_expr: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "=<" | "==" | "/="
+
+profile elixir
+start: "defmodule" NAME "do" "def" NAME "(" NAME ")" "," "do:" binary_operator "end"
+binary_operator: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile scala
+start: "object" NAME "{" "def" NAME "(" NAME ":" NAME ")" ":" NAME "=" infix_expression "}"
+infix_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile clojure
+start: "(" "defn" NAME "[" NAME "]" list_lit ")"
+list_lit: "(" relation NAME SIGNED_INT ")"
+relation: ">" | ">=" | "<" | "<=" | "=" | "not="
+
+profile haskell
+start: NAME NAME "=" infix
+infix: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "/="
+
+profile ocaml
+start: "let" NAME NAME "=" infix_expression ";;"?
+infix_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "=" | "<>"
+
+profile fortran
+start: "logical"i "function"i NAME "(" NAME ")" declaration NAME "=" relational_expression "end"i "function"i NAME?
+declaration: "integer"i "::"? NAME
+relational_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "/=" | ".ge."i | ".gt."i
+
+profile r
+start: NAME ("<-"|"=") "function" "(" NAME ")" binary_operator
+binary_operator: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile julia
+start: NAME "(" NAME ")" "=" binary_expression
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile matlab
+start: "function" NAME "=" NAME "(" NAME ")" NAME "=" comparison_operator ";"? "end"
+comparison_operator: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "~="
+
+profile sql
+start: "select"i (NAME|"*") "from"i NAME where ";"?
+where: "where"i NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "=" | "<>"
+
+profile sparql
+start: "select"i @QUERYVAR "where"i "{" triple filter "}"
+triple: @QUERYVAR "<" NAME ":" NAME ">" @QUERYVAR "."
+filter: "filter"i "(" @QUERYVAR relation SIGNED_INT ")"
+relation: ">" | ">=" | "<" | "<=" | "=" | "!="
+
+profile cuda
+start: "__global__" "void" NAME "(" NAME "*" NAME ")" "{" assignment_expression ";" "}"
+assignment_expression: NAME "[" NAME "." NAME "]" "=" SIGNED_INT
+
+profile glsl
+start: "void" NAME "(" ")" "{" assignment_expression ";" "}"
+assignment_expression: NAME "=" NAME "(" SIGNED_NUMBER ")"
+
+profile hlsl
+start: NAME NAME "(" ")" ":" NAME "{" "return" call_expression ";" "}"
+call_expression: NAME "(" SIGNED_NUMBER ("," SIGNED_NUMBER "," SIGNED_NUMBER "," SIGNED_NUMBER)? ")"
+
+profile wgsl
+start: "@compute" attribute "fn" NAME "(" ")" "{" "}"
+attribute: "@" NAME "(" INT ("," INT)? ("," INT)? ")"
+
+profile lua
+start: "local"? "function" NAME "(" NAME ")" "return" binary_expression "end"
+binary_expression: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "~="
+
+profile gdscript
+start: "func" NAME "(" NAME ":" NAME ")" "->" NAME ":" "return" binary_operator
+binary_operator: NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile verilog
+start: "module" NAME "(" inputs "," "output" "reg" NAME ")" ";" always_construct "endmodule"
+inputs: "input" NAME "," "input" NAME ("," "input" NAME)?
+always_construct: "always" "@" "(" ("posedge"|"negedge") NAME ")" NAME "<=" NAME ";"
+
+profile systemverilog
+start: "module" NAME "(" "input" "logic" NAME "," NAME ("," NAME)? "," "output" "logic" NAME ")" ";" always_construct "endmodule"
+always_construct: "always_ff" "@" "(" ("posedge"|"negedge") NAME ")" NAME "<=" NAME ";"
+
+profile vhdl
+start: entity architecture
+entity: "entity"i NAME "is"i "port"i "(" NAME "," NAME ("," NAME)? ":" "in"i NAME ";" NAME ":" "out"i NAME ")" ";" "end"i NAME ";"
+architecture: "architecture"i NAME "of"i NAME "is"i "begin"i "process"i "(" NAME ")" "begin"i if_statement "end"i "process"i ";" "end"i NAME ";"
+if_statement: "if"i NAME "'" "event"i "and"i NAME "=" ("'0'"|"'1'") "then"i NAME "<=" NAME ";" "end"i "if"i ";"
+
+profile bash
+start: "if" "[[" binary_expression "]]" ";" "then" "echo" NAME ";" "fi"
+binary_expression: "$" NAME relation SIGNED_INT
+relation: "-ge" | "-gt" | "-lt" | "-le" | "-eq" | "-ne"
+
+profile powershell
+start: @DOLLARVAR "=" comparison_expression
+comparison_expression: @DOLLARVAR relation SIGNED_INT
+relation: "-ge"i | "-gt"i | "-lt"i | "-le"i | "-eq"i | "-ne"i
+
+profile perl
+start: "my" "$" NAME "=" relational_expression ";"
+relational_expression: "$" NAME relation SIGNED_INT
+relation: ">" | ">=" | "<" | "<=" | "==" | "!="
+
+profile make
+start: rule recipe
+rule: NAME ":" NAME
+recipe: @RECIPE
+
+profile cmake
+start: normal_command
+normal_command: "set"i "(" NAME (NAME|SIGNED_INT) ")"
+
+profile hcl
+start: attribute
+attribute: NAME "=" (SIGNED_INT|NAME)
+
+profile nix
+start: "{" binding "}"
+binding: NAME "=" (SIGNED_INT|NAME) ";"
+
+profile html
+start: table | cell
+table: "<table>" "<tr>" cell "</tr>" "</table>"
+cell: "<td" attribute ">" NAME "</td>"
+attribute: NAME "=" "\"" (NAME|INT) "\""
+
+profile css
+start: ("."|"#") NAME "{" declaration ";"? "}"
+declaration: @DASHNAME ":" SIGNED_NUMBER NAME
+
+profile latex
+start: generic_command
+generic_command: @COMMAND "{" NAME "}" "{" SIGNED_INT "}"

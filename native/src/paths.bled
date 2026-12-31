@@ -1,0 +1,94 @@
+// Separate interpreters, one for flow trees and one for decoded instructions.
+// Replay the same decision prefix through both. Explore both outcomes of a
+// branch; loops use zero and one iteration, matching the reference abstraction.
+// Exceeding any bound rejects the candidate. This layer never writes a store.
+fn walk_state(prefix) { return {"prefix":prefix,"taken":[],"events":[],"steps":0,"status":200}; }
+fn walk_tick(s) {
+    put(s,"steps",s["steps"]+1);
+    require(s["steps"]<=65536,"unmodeled: symbolic step budget");
+}
+fn observe(s,event) { push(s["events"],event); }
+fn choose_path(s,value) {
+    if kind(value)=="int" { return value!=0; }
+    if kind(value)=="bool" { return value; }
+    if value[0]=="invert" { return !choose_path(s,value[1]); }
+    if value[0]=="loop" && value[1]!=0 {
+        require(value[1]==1,"unmodeled: loop index update");return false;
+    }
+    let n=size(s["taken"]);
+    require(n<192,"unmodeled: decision depth");
+    let outcome=get(s["prefix"],n,true);
+    push(s["taken"],outcome);observe(s,["test",value,outcome]);
+    return outcome;
+}
+fn walk_column_codes() { return {"text":0,"int":1,"float":2,"num":3,"bool":4,"ts":5,"date":6,"json":9}; }
+fn walk_word(x) { if x>=2147483648 { return x-4294967296; } return x; }
+fn start_walk(c,f,p,lib,common,numbers) {
+    let fields={};let params=[];let names={};let roles={};
+    for v in c["input"]["fields"] { put(fields,v["in"]+"."+v["name"],v); }
+    for k in keys(numbers) { put(names,text(numbers[k]),k); }
+    for e in c["exprs"] { if get(e,"roles",null) { put(roles,e["key"],sorted(unique(e["roles"]))); } }
+    for v in split(c["trigger"]["path"],"/") { if front(v,"{") { push(params,slice(v,1,-1)); } }
+    let by=index_by(c["exprs"],"key");let gates=index_by(c["gates"],"key");
+    let deny1=common["gate_kinds"]["role"]["deny"][0];
+    return {"c":c,"f":f,"p":p,"lib":lib["names"],"params":params,"fields":fields,"names":names,"roles":roles,
+            "exprs":by,"gates":gates,"branches":index_by(c["branches"],"key"),"texts":common_refs(c,common,"texts"),
+            "deny":deny1,"procs":index_by(f["procs"],"name"),"covered":{}};
+}
+fn walk_compare(c,f,p,lib,common,numbers) {
+    let score=walk_probe(c,f,p,lib,common,numbers);
+    if has(score,"difference") {
+        let d=score["difference"];
+        require(has(d,"path"),"conform route literals or method");
+        fail("conform "+c["id"]+" path "+text(d["path"]-1)+" event "+text(d["common_events"])+" source="+d["source_event"]+" BLEX="+d["binary_event"]);
+    }
+    return score;
+}
+fn walk_probe(c,f,p,lib,common,numbers) {
+    let ctx=start_walk(c,f,p,lib,common,numbers);
+    let header=walk_header(ctx);
+    if has(header,"difference") { return header; }
+    return walk_prefix(ctx,c,header["handler"],[]);
+}
+fn walk_prefix(ctx,c,root,initial) {
+    let p=ctx["p"];let todo=[initial];let count=0;let total=0;
+    while size(todo)>0 {
+        let prefix=pop(todo);let expected=walk_state(prefix);let actual=walk_state(prefix);
+        walk_flow(ctx,expected);
+        walk_binary(ctx,actual,root);
+        if expected["events"]!=actual["events"] || expected["taken"]!=actual["taken"] {
+            let d=ex_diff(c,expected["events"],actual["events"]);
+            put(d,"path",count+1);return {"difference":d};
+        }
+        require(size(expected["taken"])>=size(initial),"segments: incomplete decision prefix");
+        path_audit(ctx,expected["events"]);
+        let taken=expected["taken"];let i=size(taken)-1;
+        while i>=size(prefix) { push(todo,slice(taken,0,i)+[false]);i=i-1; }
+        count=count+1;total=total+actual["steps"];
+        require(count<=60000 && total<=12000000,"unmodeled: symbolic path budget exceeded");
+    }
+    return {"paths":count,"steps":total,"handler_instructions":size(p["ins"])-root,"seen":size(ctx["covered"])};
+}
+fn walk_score(project) {
+    let n=0;let steps1=0;let seen=0;let total=0;let ops={};
+    for item in project["entries"] {
+        let check=item["paths"];put(ops,item["id"],check);
+        n=n+check["paths"];steps1=steps1+check["steps"];seen=seen+check["seen"];total=total+check["handler_instructions"];
+    }
+    return {"operations":ops,"total_paths":n,"visits":steps1,"seen":seen,"handler_instructions":total,
+            "loop_iterations":[0,1],"approved":false};
+}
+fn path_command(args) {
+    require(size(args)==2 || size(args)==3,"paths PROJECT [BLEX]");
+    let project=compile_folder(args[1]);
+    if size(args)==2 { print(dump(walk_score(project)));return 0; }
+    let lib=project["library"];let raw=read(args[2]);let p=verify_image(raw,lib);
+    for item in project["entries"] {
+        if item["image"]["mid"]==p["mid"] {
+            let score=walk_compare(item["contract"],item["flow"],p,lib,json(asset("common"),"common"),item["numbers"]);
+            require(item["raw"]==raw,"re-emission mismatch after path comparison");
+            put(score,"approved",false);print(dump(score));return 0;
+        }
+    }
+    fail("no source operation for this BLEX id");
+}

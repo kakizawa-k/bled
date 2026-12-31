@@ -1,0 +1,87 @@
+// Public route selection only. Adapted from Bled 08be9c29,
+// repro/layer3_domains.py, layer3_patterns.py and layer3_alternate_sources.py.
+// The runtime records are separate inputs. Compute every output anew.
+fn lc_domains() {
+    let scalar=words("python javascript sql pascal ocaml fortran");
+    let scripts=words("python javascript");
+    return {"subtract":scalar,"counter":scalar,"current":scalar,"derivative":scalar,
+        "add32":scripts,"variable":scripts,"attribute":scripts,"edge":scripts,
+        "rung":["python","javascript","st"],"grid-store":["opencl"],"block-store":["opencl"],
+        "move":scripts,"store":scripts,"rounded":["python"],"quantum":["python"],
+        "nodes":["xslt"],"first-text":["xpath"]};
+}
+fn lc_families() {
+    return [
+        ["decimal-dynamic",["decimal-fit"],["ruby","php"]],
+        ["record-powershell",["filter-rows"],["powershell"]],
+        ["ladder-comparison",["predicate","bounded-predicate"],["ladder"]],
+        ["predicate-gcode",["predicate","bounded-predicate"],["gcode"]],
+        ["predicate-openqasm",["predicate"],["openqasm"]],
+        ["predicate-analog",["predicate","bounded-predicate"],["verilogams"]],
+        ["predicate-alloy",["predicate"],["alloy"]],
+        ["gcode-travel",["subtract","counter"],["gcode"]],
+        ["predicate-css",["predicate","bounded-predicate"],["css"]],
+        ["predicate-html",["predicate","bounded-predicate"],["html"]],
+        ["scalar-swift-ts",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["swift","typescript"]],
+        ["scalar-build",["subtract","counter","fee","bounded-predicate","invocations"],["bash","cmake"]],
+        ["scalar-modelica",["predicate","bounded-predicate","fee","subtract","counter","invocations"],["modelica"]],
+        ["make-comparison",["predicate","fee","echo-if"],["make"]],
+        ["record-lua",["select","graph-nodes","bindings","filter-rows","echo-if","awk","outdated"],["lua"]],
+        ["xml-dynamic",["first-text","nodes"],["ruby","php"]],
+        ["scalar-st",["subtract","counter","fee","bounded-predicate","invocations"],["st"]],
+        ["scalar-hdl",["subtract","counter","fee","bounded-predicate","invocations"],["verilog","systemverilog","vhdl"]],
+        ["config-scripts",["variable","attribute"],["ruby","php","perl"]],
+        ["record-nix",["select","graph-nodes","bindings","filter-rows","echo-if","awk","outdated"],["nix"]],
+        ["scalar-nix",["subtract","counter","fee","bounded-predicate","invocations"],["nix"]],
+        ["predicate-metal",["predicate"],["metal"]],
+        ["predicate-cuda",["predicate"],["cuda"]],
+        ["predicate-dax",["predicate"],["dax"]],
+        ["scalar-fortran-csharp",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["fortran","csharp"]],
+        ["scalar-tsql",["counter","fee","bounded-predicate","invocations","current","derivative"],["tsql"]],
+        ["scalar-powerquery",["subtract","counter","bounded-predicate","invocations","current","derivative"],["powerquery"]],
+        ["predicate-cobol",["predicate"],["cobol"]],
+        ["predicate-nix",["predicate"],["nix"]],
+        ["record-hcl",["select","graph-nodes","bindings","filter-rows","echo-if","awk","outdated"],["hcl"]],
+        ["predicate-hcl",["predicate"],["hcl"]],
+        ["predicate-windows",["predicate"],["tsql","powerquery"]],
+        ["record-perl",["select","graph-nodes","bindings","filter-rows","echo-if","awk","outdated"],["perl"]],
+        ["scalar-r-julia",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["r","julia"]],
+        ["scalar-matlab",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["matlab"]],
+        ["conductance-modelica",["current"],["modelica"]],
+        ["scalar-jvm",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["java","kotlin","scala"]],
+        ["record-dynamic",["select","graph-nodes","bindings","filter-rows","echo-if","awk","outdated"],["ruby","php"]],
+        ["record-sql",["graph-nodes","bindings","filter-rows"],["sql"]],
+        ["make-variable",["variable"],["make"]],
+        ["scalar-xslt",["predicate","bounded-predicate","fee","subtract","counter","invocations"],["xslt"]],
+        ["scalar-dynamic",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["ruby","php","perl"]],
+        ["scalar-query-arithmetic",["subtract","counter","current","derivative"],["xpath","awk"]],
+        ["scalar-query-values",["fee","bounded-predicate","invocations"],["sql","xpath","awk"]],
+        ["predicate-postgres",["predicate"],["plpgsql"]],
+        ["predicate-database",["predicate"],["plsql","cypher"]],
+        ["predicate-opencl",["predicate"],["opencl"]],
+        ["predicate-wgsl",["predicate"],["wgsl"]],
+        ["predicate-build",["predicate"],["bash","cmake","latex"]],
+        ["predicate-hdl",["predicate"],["verilog","systemverilog","vhdl"]],
+        ["xml-scripts",["first-text","nodes"],["python","javascript"]],
+        ["predicate-graphics",["predicate"],["glsl","hlsl"]],
+        ["remaining-scripts",["fee","grid-store","block-store","decimal-fit"],["python","javascript"]],
+        ["remaining-js",["rounded","quantum"],["javascript"]],
+        ["predicate-queries",["predicate"],["sql","xpath","awk"]],
+        ["predicate-xml-rdf",["predicate"],["xquery","sparql"]],
+        ["predicate-machine",["predicate"],["x86","arm","riscv"]],
+        ["host-scripts",["echo-if","awk","outdated","cell","margin","bounded-predicate"],["python","javascript"]],
+        ["scalar-machine",["subtract","counter","fee","bounded-predicate","invocations"],["x86","arm","riscv"]],
+        ["shader-scripts",["position","pixel","invocations"],["python","javascript"]],
+        ["scalar-compiled",["subtract","counter","fee","bounded-predicate","invocations","current","derivative"],["c","cpp","rust","go"]],
+        ["query-scripts",["select","graph-nodes","bindings","filter-rows"],["python","javascript"]]
+    ];
+}
+// Three public target byte pairs with missing native runtime evidence.
+// They require a fresh parse and observation, and remain unconfirmed.
+fn lc_reimport() {
+    return {
+        "rpg":["fb0696cdc93162c48f12f45e7471928b89c018110c5b2f332a6d82a1ccf0757c","a48626a8f61edc1856b042159744431872d0ef9acc1eef1008698b200ab0343e"],
+        "pli":["e2be335042fc6b4014fb298b52dd08e9f7cfd03041a07120fb11bd04379845c8","34265c0e7bc5bbad5c2989d6a993ff22d191b51fcb42353b32613baa9eda08c5"],
+        "sas":["7c3d08def17d68c45a7ddb1accc30e6b6052501a20938ea2d7c4f0cfb51ba96f","d0a1cd8c7d60561e98132f768573379cf068645816181bfe0fbbce5ab16f6dce"]
+    };
+}

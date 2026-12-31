@@ -1,0 +1,153 @@
+// The output is an unsigned candidate directory, separate from Bled's approved store.
+fn units(folder) {
+    require(dir(folder),"expected project directory "+folder);
+    let sources=files(folder);let result=[];
+    for name in sources {
+        if back(name,".contract.json") { push(result,slice(name,0,-14)); }
+    }
+    require(size(result)>0,"no .contract.json files");
+    for name in sources {
+        for suffix in [".flow.json",".exprno.json"] {
+            if back(name,suffix) { require(has(result,slice(name,0,-size(suffix))),"orphan source "+name); }
+        }
+    }
+    return result;
+}
+fn project_load(folder) {
+    let source=null;
+    if !dir(folder) {
+        require(back(folder,".bled"),"expected project directory or .bled service");
+        source=svc_read(read(folder),folder);
+    }
+    return source;
+}
+fn compile_folder(folder) {
+    return compile_source(folder,project_load(folder));
+}
+// Keep service builds and individual operation commands on the same
+// schema, semantic, binary and path checks.
+fn unit_validate(c,f,common,cs,fs,name) {
+    let label=if name==null { "operation" } else { name };
+    source_schema(c,cs,label+".contract",true);
+    source_schema(f,fs,label+".flow",false);
+    if name!=null { require(c["id"]==name,"file name must match id "+name); }
+    let ctx=contract_ctx(c,common);validate_flow(ctx,f);
+    return default_numbers(c);
+}
+fn unit_emit(c,f,nums,lib,common) {
+    let raw=emit_operation(c,f,nums,lib,common);
+    let p=verify_image(raw,lib);
+    let paths=walk_compare(c,f,p,lib,common,nums);
+    return {"id":c["id"],"raw":raw,"contract":c,"flow":f,"numbers":nums,"image":p,"paths":paths};
+}
+fn compile_source(folder,source) {
+    return compile_using(folder,source,library());
+}
+// A single invocation may recheck several sources against the same assembled library.
+fn compile_using(folder,source,lib) {
+    let common=json(asset("common"),"common");
+    let cs=json(asset("contract"),"contract schema");
+    let fs=json(asset("flow"),"flow schema");
+    let entries=[];let ids={};let routes={};let index={};
+    let order=if source==null { units(folder) } else { sorted(keys(source["units"])) };
+    for name in order {
+        let base1=folder+"/"+name;let c=null;let f=null;
+        if source==null {
+            c=loadjson(base1+".contract.json");f=loadjson(base1+".flow.json");
+        } else {
+            let unit=source["units"][name];c=unit["contract"];f=unit["flow"];
+        }
+        let nums=unit_validate(c,f,common,cs,fs,name);let id=c["id"];
+        if source==null {
+            if exists(base1+".exprno.json") { require(loadjson(base1+".exprno.json")==nums,"S40 expression number mismatch: "+name); }
+        } else {
+            let supplied=source["units"][name]["numbers"];
+            require(supplied==null || supplied==nums,"S40 expression number mismatch: "+name);
+        }
+        let entry=unit_emit(c,f,nums,lib,common);
+        let raw=entry["raw"];let mid=text(entry["image"]["mid"]);
+        let route=c["trigger"]["method"]+" "+c["trigger"]["path"];
+        require(!has(ids,mid) && !has(routes,route),"duplicate binary id or route");
+        put(ids,mid,true);put(routes,route,true);
+        push(entries,entry);
+        put(index,id,{"route":route,"bytes":size(raw),"sha256":fingerprint(raw)});
+    }
+    let bundle=make_bundle(entries,common);
+    let figures=null;let contracts=column(entries,"contract");
+    if source==null { figures=whole_figures(folder,contracts,false); }
+    else {
+        figures=source["figures"];let form=json(asset("whole"),"whole form");
+        require(sorted(keys(form["figures"])+["world"])==sorted(keys(figures)),"E01 figure set mismatch");
+        let ctx=world_projection(contracts,figures["world"],form);put(ctx,"form",form);
+        check_figures(ctx,pv_except(figures,["world"]));
+    }
+    return {"entries":entries,"library":lib,"index":index,"bundle":bundle,"figures":figures};
+}
+// Production and development comparisons use the same unsigned payloads,
+// byte comparator and exact name check. No expected response is embedded.
+fn candidate_members(project) {
+    let lib=project["library"];
+    let data={"lib.blex":lib["binary"],"lib.names.json":dump(lib["names"])+"\n"};
+    for e in project["entries"] {
+        let name=e["id"]+".blex";
+        require(!has(data,name),"duplicate candidate file");put(data,name,e["raw"]);
+    }
+    put(data,"bundle.bin",project["bundle"]["binary"]);
+    put(data,"candidate.json",dump(manifest(project))+"\n");return data;
+}
+fn candidate(project,out) {
+    let data=candidate_members(project);
+    mkdir(out);for name in keys(data) { write(out+"/"+name,data[name]); }
+    print("unsigned candidate: "+text(size(project["entries"]))+" operations in "+out);
+}
+fn compare_data(path1,expected,actual) {
+    if actual!=expected {
+        // Skip equal blocks, then narrow the last block down to one byte.
+        // The length test and the first differing byte are both byte based.
+        let i=0;let limit=small(size(actual),size(expected));let width=16384;
+        while width>0 {
+            while i+width<=limit && sliceat(actual,i,width)==sliceat(expected,i,width) { i=i+width; }
+            width=width>>1;
+        }
+        fail("byte mismatch in "+path1+" offset="+text(i)+" expected size="+text(size(expected))+" actual="+text(size(actual)));
+    }
+}
+fn compare_blob(path1,expected) { compare_data(path1,expected,read(path1)); }
+fn candidate_check(data,out,provided) {
+    for name in keys(data) {
+        let path=out+"/"+name;
+        if provided==null { compare_blob(path,data[name]); }
+        else {
+            require(has(provided,name),"missing candidate file "+name);
+            compare_data(path,data[name],provided[name]);
+        }
+    }
+    let listed=if provided==null { files(out) } else { sorted(keys(provided)) };
+    require(sorted(keys(data))==listed,"unexpected candidate files");
+}
+fn require_folder(project,out) { candidate_check(candidate_members(project),out,null); }
+fn compare_folder(project,out) {
+    require_folder(project,out);
+    print("re-emission identical: "+text(size(project["entries"]))+" operations, unsigned");
+}
+fn project_command(args) {
+    let op=args[0];
+    if op=="check" {
+        require(size(args)==2,"check PROJECT");
+        let p=compile_folder(args[1]);
+        print(dump(p["index"]));return 0;
+    }
+    if size(args)==4 && args[2]=="--mock" && has(["compile","compare"],op) {
+        return mock_command(args[1],args[3],op=="compare");
+    }
+    if op=="compile" {
+        require(size(args)==4 && args[2]=="--out","compile PROJECT --out NEW_DIRECTORY");
+        require(!exists(args[3]),"output exists");
+        candidate(compile_folder(args[1]),args[3]);return 0;
+    }
+    if op=="compare" {
+        require(size(args)==3,"compare PROJECT CANDIDATE");
+        compare_folder(compile_folder(args[1]),args[2]);return 0;
+    }
+    fail("unknown command "+op);
+}

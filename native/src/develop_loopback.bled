@@ -1,0 +1,211 @@
+// Static source checks and positive configuration checks. Open no socket,
+// run no legacy source, and do not accept arbitrary paths in the file list.
+fn lbo_files(old) {
+    if old {
+        return {"devdb/__init__.py":"77321a9569717915ee078d04c8f6e4d9792949fdaf63ca6d18d0a3700abb9804",
+            "devup.py":"6400e72e8eb8c206586989c412c06e8ae665b22dbfcf7621734622dd9871f5da",
+            "runtime/proc.py":"dd5ce9103def7662c3d8718ffc008115bf8ea295250bc01c2acce012f61dbbb8"};
+    }
+    return {"develop_ports.bled":"","develop_demo_safety.bled":"","supervisor_plan.bled":""};
+}
+fn lbo_source(raw,pin) {
+    require(!has(raw,"0.0.0.0"),"loopback: wildcard address in local tool");
+    require(has(raw,"127.0.0.1"),"loopback: expected local address");
+    if pin!="" { require(fingerprint(raw)==pin,"loopback: different legacy source"); }
+    return true;
+}
+fn lbo_load(base,old) {
+    let files1=lbo_files(old);let found={};let refused=0;
+    for key in sorted(keys(files1)) {
+        let raw=replace(sv_path(base+"/"+key,1048576),"\r\n","\n");
+        let pin=files1[key];lbo_source(raw,pin);
+        // Keep the original Python check independent of any hash failure.
+        let wildcard=attempt lbo_source(raw+"\n0.0.0.0",pin);
+        require(!wildcard["ok"] && has(wildcard["error"],"wildcard address"),"loopback: wildcard accepted");
+        let absent=attempt lbo_source(replace(raw,"127.0.0.1","192.0.2.1"),pin);
+        require(!absent["ok"] && has(absent["error"],"expected local address"),"loopback: non-local accepted");
+        refused=refused+2;
+        if old {
+            let changed=attempt lbo_source(raw+"\n",pin);
+            require(!changed["ok"] && has(changed["error"],"different legacy source"),"loopback: legacy identity");
+            refused=refused+1;
+        }
+        put(found,key,fingerprint(raw));
+    }
+    return {"files":size(found),"refused":refused,"sha256":found,"legacy":old,"executed":false};
+}
+fn lbo_tests(root) {
+    let base=if dir(root+"/native/src") { root+"/native/src" } else { root+"/src" };
+    let source=lbo_load(base,false);let plans=0;let blocked=0;
+    for config in [{},{"--env-range":"1024-1027","--env-port":"1024","--env-db":"1027"},
+            {"--env-range":"65532-65535","--port":"65532","--db-port":"65535"}] {
+        let result=prt_plan(config);
+        require(result["valid"] && result["address"]=="127.0.0.1" && !result["listening"] &&
+            !result["connected"] && !result["busy_checked"],"loopback: ports address");
+        let db=dms_options(result["db_port"]);
+        require(db==["-p",text(result["db_port"]),"-c","listen_addresses=127.0.0.1",
+            "-c","unix_socket_directories=","-c","max_connections=30","-c","shared_buffers=32MB"],
+            "loopback: database startup options");
+        plans=plans+2;
+        for platform in ["windows","linux"] {
+            let range=[result["allowed"][0],result["allowed"][-1]];
+            let local={"platform":platform,"port":result["port"],"db_port":result["db_port"],"ports":range};
+            require(sv_config(local)["address"]=="127.0.0.1","loopback: supervisor address");plans=plans+1;
+            for name in ["host","address","bind"] {
+                let other=cx_shallow(local);put(other,name,"0.0.0.0");
+                let fail1=attempt sv_config(other);
+                require(!fail1["ok"] && has(fail1["error"],"unknown configuration"),"loopback: override accepted");
+                blocked=blocked+1;
+            }
+        }
+    }
+    require(plans==12 && blocked==18 && source["files"]==3 && source["refused"]==6,"loopback: expected checks");
+    return {"files":source["files"],"source_controls":source["refused"],"configurations":plans,
+        "overrides_refused":blocked,"listening":false,"connected":false,"legacy_required":false};
+}
+fn lbo_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--original":"maybe","--out":"maybe","--compare":"maybe"});
+    let report={"format":"bled.local-address/1","current":lbo_tests(scan_local(get(opts,"--root","."))),
+        "network":false,"python_required":false,"approved":false,"independently_verified":false};
+    if has(opts,"--original") { put(report,"original",lbo_load(scan_local(opts["--original"]),true)); }
+    stable_report(report,opts);return 0;
+}
+
+// These independent tables describe the only driver operation allowed to
+// reserve a port. Audit its parsed call sites without opening any sockets.
+fn lbw_pins(sysv) {
+    let shared={
+        "lp_skip":"dbf04b0ed12f3137cc01b651ae730364b39cd22e0dd30d82918a2485bc1687ba",
+        "lp_next":"1849d9dcc3400da09fc47ed6e963edb73fa787ad5626f916775b874de9c1459a",
+        "lp_base":"e4c7203599ceec108634b084a3e33649bd46d368840c0eaa0f3d1cdcf8ae974d",
+        "lp_settings":"abcf94cc787168df313c4b66c6908650b8110fea2e65d64ce9f6c2a40567f48c",
+        "lp_name":"7776c52ace4f6fc4d4064ad9a49b83c287a048bcde24b65f3f7e7bcfa94ddb36",
+        "lp_open":"3846d7d9831aee4977fd002cfc35282ac4c7ae020c7bf8d6b96c8454bbaa12dd",
+        "lp_ephemeral":"d314d830ed77028eef3603efb607559cdf0e93796b5480b74e63a3d572f6513e",
+        "lp_number":"54258d531fb5bcb61db977fd3e9fa92397bada3fbdffb5de6b0633981def4c51",
+        "lp_group":"ea8ebfea1d2861184ed87a68e7a485199e01cd3e801702f9b78cfae2c831a929",
+        "lp_collision":"c7b440642a6518345abfc8cf0eafa77e03cf5b132b54a94da40e259bbcdd21c5",
+        "lp_print":"af55a5cbc6b4286f12b71609f938bc6cae9c008aef35489ac0624fcdc2f361d2",
+        "lp_run":"50d7613ec55f6ff2d2bc8212c3bdc36dbe125b02a60439c18de8847b8a66d0eb"
+    };
+    if sysv { return merge(shared,{
+        "lp_start":"de33c36a6439d0d85445219d1a38d72dd9e8c467c7d93cf02a793f7148279def",
+        "lp_finish":"b2568b2ec01f7a53093210a58c4ae3140951b16f644923cbe1ad4cba0910b174",
+        "lp_socket":"9cc3c4f1d7f6142bc5dce974583d2d72af976f233e10d59c9e26cf85d5956d88",
+        "lp_bind":"3ef51dd6a9c0bf3291c0f7e084968fc467509a63df17ad6c8083a46eed37ee3d",
+        "lp_getname":"63ae44db54cebe5ff849b7142eff435a7cf0e66dc0385e7c771e4f18ae460eda",
+        "lp_close":"dfe46360d4908b888f4dfead6e5ed8c2a32a52943979bb7470c5c26fd6d5afc9",
+        "lp_occupied":"f1d5bd125a49f7024214e87a78270b4f2ffd8e0aadf63f87ecdefc3e9a445630"
+    }); }
+    return merge(shared,{
+        "lp_start":"833917c63b8b868b0d0a43c024317a175846c67bc933570e60feb69e026f3b24",
+        "lp_finish":"2eba4dca2f9a75df593141151e27f979cbeb7954fe2cdf589f0bf81d874fa689",
+        "lp_socket":"c75415c8c08b78d5fe29edeb7125f3813847e5af1d12b666e83b04deb9603ba2",
+        "lp_bind":"a19df9d9a1cce94ebede22df71f463feb229c0ef02a46ff73b09de6f703f82be",
+        "lp_getname":"9684eb3eeece35287c25350c4cd8a5d29520fb393fcec6d0dcc96ca5994949d3",
+        "lp_close":"d7e16543ad7999751470bacfb9c943d782ee6a2c6494c9c5a285274d009a19e2",
+        "lp_occupied":"c3e269646c5b43fb7a77c6a925feba0a52aac3b8275589110d99b0e4b7f63f69"
+    });
+}
+fn lbw_sites(sysv) {
+    let common={
+        "lp_skip":["lp_next","lp_next"],
+        "lp_next":["lp_base","lp_base"],
+        "lp_base":["lp_settings","lp_settings"],
+        "lp_name":["lp_open"],
+        "lp_socket":["lp_open"],
+        "lp_bind":["lp_open"],
+        "lp_occupied":["lp_open"],
+        "lp_close":["lp_collision","lp_collision","lp_collision","lp_collision","lp_group","lp_open"],
+        "lp_getname":["lp_ephemeral"],
+        "lp_open":["lp_collision","lp_collision","lp_collision","lp_group"],
+        "lp_ephemeral":["lp_collision","lp_collision","lp_group"],
+        "lp_group":["lp_collision","lp_run"],
+        "lp_settings":["lp_run"],
+        "lp_start":["lp_run"],
+        "lp_collision":["lp_run"],
+        "lp_finish":["lp_run"],
+        "lp_number":["lp_run","lp_run"],
+        "lp_print":["lp_run","lp_run"],
+        "lp_run":["kr_dispatch"]
+    };
+    if sysv { return merge(common,{
+        "posix_socket":["lp_socket"],
+        "posix_bind":["lp_bind"],
+        "posix_getsockname":["lp_getname"]
+    }); }
+    return merge(common,{
+        "win_WSAStartup":["lp_start"],
+        "win_WSACleanup":["lp_finish"],
+        "win_socket":["lp_socket"],
+        "win_setsockopt":["lp_socket"],
+        "win_closesocket":["lp_close","lp_socket"],
+        "win_bind":["lp_bind"],
+        "win_getsockname":["lp_getname"],
+        "win_WSAGetLastError":["lp_occupied"]
+    });
+}
+fn lbw_audit(sysv,pins,found) {
+    let reviewed=lbw_pins(sysv);let sites=lbw_sites(sysv);let n=0;
+    require(pins==reviewed,"local bind: reservation code differs");
+    require(sorted(keys(found))==sorted(keys(sites)),"local bind: site list");
+    for name in keys(sites) {
+        require(sorted(found[name])==sites[name],"local bind: call outside reservation path");
+        n=n+size(found[name]);
+    }
+    return n;
+}
+fn lbw_imports(sysv,owner,entries) {
+    let expected=if sysv { words("socket bind getsockname") } else {
+        words("WSAStartup WSACleanup WSAGetLastError socket setsockopt bind getsockname closesocket") };
+    let prefix=if sysv { "posix_" } else { "win_" };let seen=[];
+    let deny=words("connect listen accept send recv sendto recvfrom getaddrinfo gethostbyname socketpair");
+    for item in entries {
+        let key=item[1];let lc=lower(key);
+        require(!has(deny,lc) && (!front(lc,"wsa") || has(expected,key)),"local bind: unexpected network facility");
+        if has(expected,key) {
+            require(owner && item[0]==prefix+key,"local bind: invalid driver role");
+            push(seen,key);
+        }
+    }
+    require(seen==if owner { expected } else { [] },"local bind: missing or duplicate facility");
+    return size(seen);
+}
+fn lbw_check(sysv) {
+    let host=kr_imports(sysv);let plain=sy_os_table(sysv);
+    let unit=sy_driver_parts(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }));
+    let bodies={};let funcs=sy_read(sysv,host,unit[0],unit[1],bodies);
+    let expected=lbw_sites(sysv);let pins={};let found={};
+    for f in funcs {
+        let name=f["name"];if front(name,"lp_") { put(pins,name,fingerprint(bodies[name])); }
+        ke_scan(f["body"],name,expected,found,0);
+    }
+    let count=lbw_audit(sysv,pins,found);let refused=0;
+    let facilities=lbw_imports(sysv,true,host);let compiler=lbw_imports(sysv,false,plain);
+    for name in sorted(keys(pins)) {
+        let changed=clone(pins);put(changed,name,fingerprint(bodies[name]+" "));
+        let bad=attempt lbw_audit(sysv,changed,found);
+        require(!bad["ok"] && has(bad["error"],"reservation code differs"),"local bind: changed body accepted");
+        refused=refused+1;
+    }
+    let extra=clone(found);push(extra["lp_run"],"other");
+    let unknown=attempt lbw_audit(sysv,pins,extra);
+    let absent=clone(found);del(absent,"lp_bind");
+    let absent1=attempt lbw_audit(sysv,pins,absent);
+    require(!unknown["ok"] && !absent1["ok"],"local bind: altered call accepted");
+    let leaked=attempt lbw_imports(sysv,false,host);
+    let missing=attempt lbw_imports(sysv,true,plain);
+    let dup=attempt lbw_imports(sysv,true,host+[host[-1]]);
+    require(!leaked["ok"] && !missing["ok"] && !dup["ok"],"local bind: import role");
+    refused=refused+5;
+    for bad_name in ["connect","listen","send","recv","getaddrinfo"] {
+        let bad=attempt lbw_imports(sysv,true,host+[["other",bad_name,3,"i"]]);
+        require(!bad["ok"] && has(bad["error"],"unexpected network facility"),"local bind: extra network call");
+        refused=refused+1;
+    }
+    require(size(pins)==19 && count==(if sysv { 38 } else { 44 }) && refused==29,"local bind: incomplete audit");
+    return {"imports":facilities,"compiler_imports":compiler,"pinned":size(pins),"sites":count,"refused":refused};
+}
+fn lbw_suite() {
+    return {"win64":lbw_check(false),"linux64":lbw_check(true),"sockets_opened":0};
+}

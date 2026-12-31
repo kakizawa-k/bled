@@ -1,0 +1,623 @@
+// Select a small region from verified BTO1 instructions. All values below
+// refer to constants or local slots, never to user-supplied addresses.
+// Entry is opportunistic. Every instruction of the original loop remains.
+fn il_operand(ctx,ins,allow_index) {
+    if ins[0]==0 {
+        require(kind(ins[1])=="int" && ins[1]>=-536870911 && ins[1]<=536870911,"loops: immediate");
+        return ins;
+    }
+    require(ins[0]==1 && (allow_index || ins[1]!=ctx["index"]) && ins[1]!=ctx["sum"],"loops: stable local");
+    put(ctx["slots"],text(ins[1]),ins[1]);return ins;
+}
+fn il_increment(ctx,code,at) {
+    let slot=ctx["sum"];
+    require(code[at]==[1,slot] && code[at+3]==[2,slot] &&
+        (code[at+2]==[7,"+"] || code[at+2]==[7,"-"]),"loops: accumulation");
+    let term=il_operand(ctx,code[at+1],true);
+    return [code[at+2][1],term];
+}
+fn il_compare(item) {
+    require(item[0]==7 && has(["<","<=",">",">=","==","!="],item[1]),"loops: comparison");
+    return item[1];
+}
+// Pure selectors have two constant or invariant results. Match the
+// complete verified callee, including both jumps, both returns and
+// the implicit null return. A name, signature or prefix is insufficient.
+fn ic_value(ctx,ins,args) {
+    if ins[0]==0 { return il_operand(ctx,ins,false); }
+    require(ins[0]==1 && ins[1]>0 && ins[1]<size(args),"loops: selector input");
+    return args[ins[1]];
+}
+// The host primitives are referenced through the verified pool. Match
+// every instruction including both short circuits and the returned value.
+// A range miss must call the original validator, with its own message.
+fn zn_body(im,call,argc,locals,n) {
+    require(call[0]==9,"checked: ordinary call");
+    let f=im["functions"][call[1]];
+    require(f["argc"]==argc && f["locals"]==locals && f["size"]==n &&
+        !has(get(im,"byte_ops",{}),f["name"]),"checked: callee frame");
+    return il_read(im,f,0,n-1);
+}
+fn zn_limit(im,call) {
+    let a=zn_body(im,call,1,1,21);let high=a[11][1];let msg=a[14][1];
+    require(a[1][0]==10 && im["pool"][a[1][1]]=="kind" &&
+        a[15][0]==10 && im["pool"][a[15][1]]=="require" && kind(msg)=="str" &&
+        kind(high)=="int" && high>=0 && high<=4294967295,"checked: primitives and cap");
+    require(a==[[1,0],a[1],[0,"int"],[7,"=="],[14,9],[1,0],[0,0],[7,">="],[16,0],
+        [14,14],[1,0],[0,high],[7,"<="],[16,0],[0,msg],a[15],[3,0],[1,0],[11,0],
+        [0,null],[11,0]],"checked: validation and return");
+    return high;
+}
+// Recognize selector(max(validate(x)-validate(d),0)). A positive cut
+// permits the comparison to use x and d+cut. The extra jump at x>d
+// belongs to the clamp, independently of which selector arm runs.
+fn nsu_difference(im,call) {
+    let a=zn_body(im,call,2,3,16);
+    require(a==[[1,0],a[1],[1,1],a[3],[7,"-"],[2,2],[1,2],[0,0],[7,">"],[13,12],
+        [1,2],[12,13],[0,0],[11,0],[0,null],[11,0]],"checked: nonnegative difference");
+    let cap=zn_limit(im,a[1]);require(a[3]==a[1],"checked: different domains");
+    return [a[1],cap];
+}
+fn zn_clamp(ctx,im,body,args) {
+    require(size(args)==2 && body==[[1,0],[1,1],body[2],body[3],[11,0],[0,null],[11,0]],
+        "checked: composition");
+    let domain=nsu_difference(im,body[2]);let cap=domain[1];
+    let b=zn_body(im,body[3],1,1,11);
+    require(b[0]==[1,0] && b[1]==domain[0] && b[2][0]==0 && kind(b[2][1])=="int" &&
+        b[2][1]>0 && (b[3]==[7,"<"] || b[3]==[7,">="]) &&
+        b[5][0]==0 && b[7][0]==0,"checked: positive cut and constant arms");
+    put(ctx,"offset",args[1]);put(ctx,"upper",cap);return b;
+}
+fn ic_selector(ctx,im,seq,n) {
+    let count=n-12;let call=seq[n-7];let index=ctx["index"];let sum=seq[4][1];
+    require(seq[4][0]==1 && sum!=index && seq[n-5]==[2,sum] &&
+        (seq[n-6]==[7,"+"] || seq[n-6]==[7,"-"]) && seq[5]==[1,index],"loops: call site");
+    let fn1=ic_frame(im,call);let argc=fn1["argc"];
+    put(ctx,"sum",sum);put(ctx["slots"],text(sum),sum);
+    let args=[seq[5]];let at=6;
+    if count==argc+2 {
+        require(seq[7]==[7,"%"],"loops: selector argument expression");
+        put(ctx,"mod",il_operand(ctx,seq[6],false));at=8;
+    } else { require(count==argc,"loops: selector argument count"); }
+    while at<n-7 { push(args,il_operand(ctx,seq[at],false));at=at+1; }
+    return ic_result(ctx,im,fn1,args,seq[n-6][1],count);
+}
+fn ic_frame(im,call) {
+    require(call[0]==9,"loops: ordinary call");
+    let fn1=im["functions"][call[1]];let argc=fn1["argc"];let len=fn1["size"];
+    require(argc>=1 && argc<=6 && fn1["locals"]==argc && ((len>=10 && len<=13) || (len==7 && argc==2)) &&
+        !has(get(im,"byte_ops",{}),fn1["name"]),"loops: selector frame");
+    return fn1;
+}
+fn ic_result(ctx,im,fn1,args,op,count) {
+    let argc=fn1["argc"];let len=fn1["size"];
+    let body=il_read(im,fn1,0,len-1);require(body[0]==[1,0],"loops: selector subject");
+    let branch=3;let extra=0;let reserve=argc+3;
+    if len==7 || body[1][0]==9 {
+        require(ctx["step"]==1 && ctx["test"]=="<","checked: ascending interval");
+        branch=4;
+        if len==7 {
+            body=zn_clamp(ctx,im,body,args);len=size(body);
+            // Wrapper 5, subtraction and clamp 12, three validators 3*19.
+            extra=74;reserve=argc+8;put(ctx,"frames",3);
+        } else {
+            put(ctx,"upper",zn_limit(im,body[1]));
+            extra=19;reserve=argc+4;put(ctx,"frames",2);
+        }
+    } else if body[2]==[7,"%"] {
+        require(ctx["mod"]==null,"loops: nested remainder");
+        put(ctx,"mod",ic_value(ctx,body[1],args));branch=5;
+    }
+    require(ctx["mod"]!=[0,0] && body[-2]==[0,null] && body[-1]==[11,0],"loops: selector ending");
+    put(ctx,"threshold",ic_value(ctx,body[branch-2],args));put(ctx,"condition",il_compare(body[branch-1]));
+    let jump=0;let other=branch+3;
+    if body[branch+2]==[12,branch+4] { jump=1; }
+    else {
+        require(body[branch+2]==[11,0],"loops: selector first return");
+        if body[other]==[12,branch+6] { other=other+1; }
+    }
+    require(body[branch]==[13,other] && len==other+4 && body[other+1]==[11,0],"loops: selector control flow");
+    put(ctx,"then",[op,ic_value(ctx,body[branch+1],args)]);
+    put(ctx,"else",[op,ic_value(ctx,body[other],args)]);
+    // Header, step and back edge (9), load the accumulator, arguments,
+    // call, comparison, value, return, arithmetic and store. Both arms
+    // are charged four common operations separately by il_count.
+    put(ctx,"base",11+count+branch+1+extra);put(ctx,"arm_jump",jump);
+    put(ctx,"callee",argc);put(ctx,"reserve",reserve);
+    return null;
+}
+fn il_read(im,f,pc,end1) {
+    let seq=[];let body=f["code"];let k=pc;
+    while k<=end1 {
+        let op=byte(body,5*k);let a=unpack(body,5*k+1,4);
+        if op==0 || op==7 { a=im["pool"][a]; }
+        push(seq,[op,a]);k=k+1;
+    }
+    return seq;
+}
+// Match a standalone arithmetic expression after the accumulator load.
+// Use only already verified instructions, preserving the original order.
+// A maximum of six input values fits XMM0..5 on both calling conventions.
+fn ix_assign(ctx,seq,n) {
+    let sum=seq[4][1];let index=ctx["index"];
+    require(seq[4][0]==1 && sum!=index && seq[n-5]==[2,sum] &&
+        (seq[n-6]==[7,"+"] || seq[n-6]==[7,"-"]),"loops: expression assignment");
+    put(ctx,"sum",sum);put(ctx["slots"],text(sum),sum);
+    let expr=slice(seq,5,n-6);let height=0;let peak=0;
+    for item in expr {
+        if item[0]==7 {
+            require(height>=2 && has(["+","-","*","/","%"],item[1]),"loops: arithmetic operation");
+            height=height-1;
+        } else {
+            il_operand(ctx,item,true);height=height+1;
+            if height>peak { peak=height; }
+        }
+    }
+    require(height==1 && peak<=6,"loops: expression stack");
+    put(ctx,"math",expr);put(ctx,"reserve",peak+1);
+    put(ctx,"then",[seq[n-6][1],null]);put(ctx,"base",8+size(expr));
+    if size(expr)==3 && expr[0]==[1,index] && expr[2]==[7,"%"] && expr[1]!=[1,index] &&
+        (expr[1][0]==1 || expr[1][1]>0) && ctx["step"]==1 {
+        put(ctx,"mod",expr[1]);put(ctx,"residue",true);
+    }
+    return null;
+}
+// A conditional expression can feed a sum directly, or through a
+// separate local. Only pure loads may be skipped. Preserve the last store
+// even when the caller reads that local after leaving the loop.
+fn iq_choice(ctx,seq,n) {
+    let index=ctx["index"];let sum=seq[n-5][1];let op=seq[n-6];let pc=ctx["start"];
+    let saved=seq[n-9][0]==2;let first=4;let branch=n-13;
+    require(seq[n-5][0]==2 && index!=sum && (op==[7,"+"] || op==[7,"-"]),"choice: sum");
+    if saved {
+        let tmp=seq[n-9][1];
+        require(tmp!=sum && tmp!=index &&
+            ((seq[n-8]==[1,sum] && seq[n-7]==[1,tmp]) ||
+             (op==[7,"+"] && seq[n-8]==[1,tmp] && seq[n-7]==[1,sum])),"choice: local");
+        put(ctx,"choice_temp",tmp);
+    } else if seq[4]==[1,sum] {
+        first=5;branch=n-10;put(ctx,"reserve",3);
+    } else {
+        require(op==[7,"+"] && seq[n-7]==[1,sum],"choice: reversed input");
+        branch=n-11;
+    }
+    require(ctx["step"]==1 && ctx["test"]=="<" && seq[first]==[1,index] &&
+        seq[branch]==[13,pc+branch+3] && seq[branch+2]==[12,pc+branch+4],"choice: targets");
+    put(ctx,"sum",sum);put(ctx["slots"],text(sum),sum);
+    if branch==first+5 {
+        require(seq[first+2]==[7,"%"],"choice: remainder");
+        put(ctx,"mod",il_operand(ctx,seq[first+1],false));
+        require(ctx["mod"]!=[0,0],"choice: zero divisor");
+    } else { require(branch==first+3,"choice: comparison"); }
+    put(ctx,"threshold",il_operand(ctx,seq[branch-2],false));
+    put(ctx,"condition",il_compare(seq[branch-1]));
+    put(ctx,"then",[op[1],il_operand(ctx,seq[branch+1],false)]);
+    put(ctx,"else",[op[1],il_operand(ctx,seq[branch+3],false)]);
+    // A false path skips the true load and its jump. A true path
+    // skips the false load. il_matches charges the extra jump per hit.
+    put(ctx,"base",n-5);put(ctx,"choice",true);
+}
+fn il_plan(im,f,pc,end1) {
+    let n=end1-pc;
+    require(pc>=0 && end1<f["size"] && n>=8 && n<=26,"loops: range");
+    let seq=il_read(im,f,pc,end1);
+    require(seq[0][0]==1 && seq[3]==[13,end1+1] && seq[n]==[12,pc],"loops: header");
+    let index=seq[0][1];let cmp=il_compare(seq[2]);
+    require(seq[n-4]==[1,index] && seq[n-1]==[2,index] &&
+        (seq[n-2]==[7,"+"] || seq[n-2]==[7,"-"]) && seq[n-3][0]==0 &&
+        kind(seq[n-3][1])=="int" && seq[n-3][1]>0 && seq[n-3][1]<=536870911,"loops: counter");
+    let delta=seq[n-3][1];if seq[n-2][1]=="-" { delta= -delta; }
+    require((delta>0 && (cmp=="<" || cmp=="<=")) || (delta<0 && (cmp==">" || cmp==">=")),"loops: direction");
+    let ctx={"index":index,"sum": -1,"slots":{},"step":delta,"test":cmp,"start":pc,"end":end1,
+        "then":null,"else":null,"mod":null,"condition":null,"base":9,"threshold":null};
+    put(ctx["slots"],text(index),index);
+    if n>=13 && n<=20 && seq[n-7][0]==9 { ic_selector(ctx,im,seq,n); }
+    else if (n==18 || n==20 || n==22) && (seq[n-13][0]==13 || seq[n-10][0]==13 || seq[n-11][0]==13)
+        && seq[n-5][0]==2 && seq[n-6][0]==7 {
+        iq_choice(ctx,seq,n);
+    }
+    else if n>=14 && n<=22 && n%2==0 && seq[4][0]==1 && seq[4][1]!=index { ix_assign(ctx,seq,n); }
+    else if n>8 {
+        let start=n-8;require(seq[start][0]==1 && seq[start][1]!=index,"loops: separate sum");
+        let sum=seq[start][1];put(ctx,"sum",sum);put(ctx["slots"],text(sum),sum);
+        if n==12 { put(ctx,"then",il_increment(ctx,seq,4)); }
+        else {
+            require(seq[4]==[1,index],"loops: branch index");let p=5;
+            if seq[6]==[7,"%"] {
+                put(ctx,"mod",il_operand(ctx,seq[5],false));p=7;
+                require(ctx["mod"]!=[0,0],"loops: zero divisor");
+            }
+            put(ctx,"threshold",il_operand(ctx,seq[p],false));put(ctx,"condition",il_compare(seq[p+1]));
+            let branch=p+2;let first=branch+1;
+            put(ctx,"base",9+first-4);put(ctx,"then",il_increment(ctx,seq,first));
+            if first+4==n-4 { require(seq[branch]==[13,pc+n-4],"loops: true target"); }
+            else {
+                require(first+9==n-4 && seq[branch]==[13,pc+first+5] && seq[first+4]==[12,pc+n-4],"loops: else target");
+                put(ctx,"else",il_increment(ctx,seq,first+5));
+            }
+        }
+    }
+    put(ctx,"limit",il_operand(ctx,seq[1],false));
+    if has(ctx,"choice_temp") { require(!has(ctx["slots"],text(ctx["choice_temp"])),"choice: unstable input"); }
+    return ctx;
+}
+fn il_find(im,f) {
+    let body=f["code"];let i=8;let loops={};
+    while i<f["size"] {
+        if byte(body,i*5)==12 {
+            let pc=unpack(body,i*5+1,4);let n=i-pc;
+            if (n==8 || (n>=12 && n<=23)) && !has(loops,text(pc)) {
+                let plan=attempt il_plan(im,f,pc,i);
+                if plan["ok"] { put(loops,text(pc),plan["value"]); }
+            }
+        }
+        i=i+1;
+    }
+    return loops;
+}
+
+// Compiler regression suite. Selection and emission are tested for both
+// targets. These tests do not execute generated bytes in the compiler.
+fn il_self_image(loop) {
+    let src="fn main(args) { let i=0;let s=0;let n=17;let m=5;let t=2;let a=3;let b=8;"+loop+" return s+i; }";
+    return ti_load(dk_image(src));
+}
+// Check both equality forms independently of branch offsets. A residue
+// must have the unsigned domain guard and two full-width divisions.
+fn il_equal_check(d,plan) {
+    let b=bytes(d["code"]);
+    if plan["mod"]==null {
+        require(find(b,unhex("4531c04839d1410f9dc04839c10f9cc04120c0"),0)>=0,
+            "loops: signed membership");
+    } else {
+        let guard1=find(b,unhex("48c1f9024531c04c39c90f83"),0);
+        let op=unhex("48c1e80231d249f7f14839d14883d000");
+        let lo=find(b,op,0);let hi=find(b,op,lo+size(op));
+        require(guard1>=0 && lo>guard1 && hi>lo && find(b,op,hi+size(op))<0,
+            "loops: residue bounds");
+        let skip=guard1+16+unpack(b,guard1+12,4);
+        require(skip==hi+size(op)+3 && slice(b,skip-3,skip)==unhex("4929c0"),
+            "loops: residue miss target");
+    }
+    return true;
+}
+fn il_self() {
+    let chosen=0;let intervals=0;let scalar=0;let missed=0;let emitted=0;
+    let equal=0;let blocked=0;
+    for row in [
+        ["while i<n { i=i+1; }",9,true],
+        ["while i<n { s=s-a;i=i+1; }",9,true],
+        ["while i<n { s=s+i;i=i+1; }",9,true],
+        ["while i<n { if i<t { s=s+a; } i=i+1; }",13,true],
+        ["while i<n { if i>=t { s=s+a; } else { s=s-b; } i=i+1; }",13,true],
+        ["while i<n { if i%m<t { s=s+a; } i=i+1; }",15,true],
+        ["while i<n { if i%m>t { s=s-a; } else { s=s-b; } i=i+1; }",15,true],
+        ["while i<n { if i%m!=t { s=s+a; } i=i+1; }",15,true],
+        ["while i<n { if i%m==t { s=s+a; } else { s=s+b; } i=i+1; }",15,true],
+        ["while i<n { if i==t { s=s-a; } i=i+1; }",13,true],
+        ["while i<n { if i!=t { s=s+a; } else { s=s-b; } i=i+1; }",13,true],
+        ["while i<n { if i%m!=t { s=s+i; } i=i+1; }",15,false],
+        ["while i<=n { if i%7<2 { s=s+a; } i=i+1; }",15,false],
+        ["while i>n { s=s+a;i=i-1; }",9,false],
+        ["while i<n { if i%m<t { s=s+i; } i=i+1; }",15,false],
+        ["while i<n { if i<t { s=s+a; } else { s=s-i; } i=i+2; }",13,false]
+    ] {
+        let im=il_self_image(row[0]);let f=im["functions"][0];let loops=il_find(im,f);
+        require(size(loops)==1,"loops: missed selection "+row[0]);
+        let p=loops[keys(loops)[0]];let wide=il_interval(p);
+        require(p["base"]==row[1] && wide==row[2],"loops: wrong plan "+row[0]);
+        if wide { intervals=intervals+1; } else { scalar=scalar+1; }
+        for linux in [false,true] {
+            let d={"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            let links=[];il_emit(d,f,p,links);
+            require(d["loop_count"]==1 && size(d["code"])==d["loop_bytes"] && d["loop_bytes"]>200 &&
+                size(links)==(if wide { 2 } else { 1 }),"loops: emission count");
+            if has(["==","!="],p["condition"]) {
+                if wide && il_equal_check(d,p) { equal=equal+1; }
+                else { require(!wide && size(links)==1,"loops: changing equality term");blocked=blocked+1; }
+            }
+            for link in links {
+                require(link[0]>=1 && link[0]+4<=size(d["code"]) && byte(d["code"],link[0]-1)==233 &&
+                    link[1]==p["end"]+1,"loops: exit target");
+            }
+            emitted=emitted+1;
+        }
+        chosen=chosen+1;
+    }
+    for loop in [
+        "while i<n { i=i+0; }","while i<n { i=i-1; }","while i<n { i=i+a; }",
+        "while i<s { s=s+a;i=i+1; }","while i<i { i=i+1; }","while i<n { s=s+s;i=i+1; }",
+        "while i<n { if i%0<t { s=s+a; } i=i+1; }","while i<n { if i%i<t { s=s+a; } i=i+1; }",
+        "while i<n { if i%m<s { s=s+a; } i=i+1; }","while i<n { if i<t { s=s+a; } else { b=b+a; } i=i+1; }",
+        "while i<n { s=s*a;i=i+1; }","while i<n { print(i);i=i+1; }",
+        "while i<n { s=s+536870912;i=i+1; }","while i<n { s=s+a;a=a+1;i=i+1; }"
+    ] {
+        let im=il_self_image(loop);
+        require(size(il_find(im,im["functions"][0]))==0,"loops: unsafe selection "+loop);
+        missed=missed+1;
+    }
+    return {"selected":chosen,"intervals":intervals,"scalar":scalar,"rejected":missed,"emitted":emitted,
+        "equal":equal,"changing":blocked};
+}
+
+// Exact instruction accounting for each supported return form. Altering
+// a branch body, a parameter source or the callee must prevent selection.
+fn ic_self_image(signature,body,arguments) {
+    let src="fn rate("+signature+") { "+body+" }\n"+
+        "fn main(args) { let i=0;let n=21;let s=0;let m=7;let t=4;let a=13;let b=1;"+
+        "while i<n { s=s+rate("+arguments+");i=i+1; } return s; }";
+    return ti_load(ti_link(ti_load(dk_image(src))));
+}
+// Check the complete call graph without relying on source-level names.
+// Compare exact BTO steps, maximum depth, host counts, output and locals
+// with the instruction-by-instruction evaluator, including the last jump.
+fn zn_case(cap,value,body,expr,init) {
+    let src="fn domain(x) { require(kind(x)==\"int\" && x>=0 && x<="+text(cap)+",\"bad\");return "+value+"; }"+
+        "fn floor0(x,d) { let v=domain(x)-domain(d);return if v>0 { v } else { 0 }; }"+
+        "fn decide(x) { "+body+" }"+
+        "fn rate(x,t,v) { if domain(x)<t { return v; } return 2; }"+
+        "fn offer(x,d) { return decide(floor0(x,d)); }"+
+        "fn main(args) { let s=2;let i=1;let n=262;let m=17;let t=5;let v=3;"+init+
+        "while i<n { s=s+"+expr+";i=i+1; } return [i,s]; }";
+    return ti_load(ti_link(ti_load(dk_image(src))));
+}
+fn zn_self() {
+    let body="if domain(x)>=7 { return 0; } return 6;";
+    let selected=0;let emit=0;let entered=0;let rejected=0;let special=0;let misses=0;
+    for a in [
+        ["decide(i)",40,2,4294967295,1],["rate(i%m,t,v)",44,2,16,1],
+        ["offer(i%m,t)",98,3,16,3],["offer(i,t)",96,3,261,3]
+    ] {
+        let im=zn_case(a[3],"x",body,a[0],"");let f=im["functions"][im["entry"]];
+        let plans=il_find(im,f);require(size(plans)==1,"checked: missed selector");
+        let p=plans[keys(plans)[0]];
+        require(p["frames"]==a[2] && p["base"]+4==a[1] && p["upper"]==a[3] &&
+            il_interval(p) && p["arm_jump"]==0,"checked: cost");
+        for linux in [true,false] {
+            let d={"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            let links=[];il_emit(d,f,p,links);let code=bytes(d["code"]);
+            require(size(links)==1 && size(code)<=1024 &&
+                find(code,unhex("483d")+pack(385-a[2],4)+unhex("0f83"),0)>=0 &&
+                find(code,unhex("48ba")+pack(4*(a[3]+1)+3,8),0)>=0,"checked: guards");
+            emit=emit+1;
+        }
+        let row=vmi_compare(im,100000,192-a[2],1);
+        require(row[0]["ok"] && row[0]["value"]["ok"] && row[1]["depth"]==192 &&
+            row[1]["hosts"]=={"kind":a[4]*261,"require":a[4]*261},"checked: observed calls");
+        entered=entered+1;
+        let too_deep=vmi_compare(im,100000,193-a[2],0);
+        require(!too_deep[0]["ok"] && has(too_deep[0]["error"],"depth limit"),"checked: depth");
+        put(im,"byte_ops",{"domain":1});require(size(il_find(im,f))==0,"checked: special validator");
+        special=special+1;selected=selected+1;
+    }
+    for a in [
+        ["x+1",body,"decide(i)"],["x","if domain(x)>=0 { return 1; } return 0;","offer(i,t)"],
+        ["x","if domain(x)>7 { return 1; } return 0;","offer(i,t)"],
+        ["x","print(x);"+body,"decide(i)"],["x",body,"rate(i%m,t,s)"],
+        ["x",body,"offer(i,s)"],["x",body,"offer(i,i)"]
+    ] {
+        let im=zn_case(33,a[0],a[1],a[2],"");
+        require(size(il_find(im,im["functions"][im["entry"]]))==0,"checked: accepted alternate");
+        rejected=rejected+1;
+    }
+    for init in ["t=0-1;","t=17;","t=null;","m=23;"] {
+        let im=zn_case(16,"x",body,"offer(i%m,t)",init);
+        let row=vmi_compare(im,100000,1,0);
+        require(row[0]["ok"] && !row[0]["value"]["ok"] &&
+            row[0]["value"]["error"]=="bad","checked: changed rejection");
+        misses=misses+1;
+    }
+    return {"selected":selected,"emitted":emit,"compared":entered,"special":special,
+        "rejected":rejected,"misses":misses};
+}
+fn ic_self() {
+    let selected=0;let refused=0;let disabled=0;let emits=0;
+    for row in [
+        ["x","if x<3 { return 5; } return 7;","i",16,0,1],
+        ["x","if x<3 { return 5; } else { return 7; }","i%m",18,0,1],
+        ["x","return if x>=5 { 5 } else { 0 };","i%10",18,1,1],
+        ["x,m,t,a,b","if x%m<t { return a; } return b;","i,m,t,a,b",22,0,5],
+        ["x,t,a,b","return if x==t { a } else { b };","i%m,t,a,b",21,1,4],
+        ["x,m,t,a,b,d","return if x%m>t { a } else { b };","i,m,t,a,b,n",23,1,6]
+    ] {
+        let im=ic_self_image(row[0],row[1],row[2]);let f=im["functions"][im["entry"]];
+        let loops=il_find(im,f);require(size(loops)==1,"selector: missing pure call");
+        let plan=loops[keys(loops)[0]];
+        require(plan["base"]==row[3] && plan["arm_jump"]==row[4] && plan["callee"]==row[5] &&
+            plan["reserve"]==row[5]+3,"selector: call accounting");
+        for linux in [true,false] {
+            let d={"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            let links=[];il_emit(d,f,plan,links);
+            require(size(links)==(if il_interval(plan) { 2 } else { 1 }) &&
+                find(bytes(d["code"]),unhex("483d800100000f83"),0)>=0,"selector: depth guard");
+            emits=emits+1;
+        }
+        selected=selected+1;
+        put(im,"byte_ops",{"rate":1});
+        require(size(il_find(im,f))==0,"selector: special entry inlined");disabled=disabled+1;
+    }
+    for row in [
+        ["x","if x<3 { return x; } return 1;","i"],
+        ["x","if x<3 { print(x);return 5; } return 7;","i"],
+        ["x","if x<3 { return 4+1; } return 7;","i"],
+        ["x","if x<3 { return 5; } return 7;","s"],
+        ["x","if x<3 { return 5; } return 7;","i+1"],
+        ["x","if x<3 { return 5; } return 7;","i%0"],
+        ["x","if x%7<3 { return 5; } return 7;","i%5"],
+        ["x,y","if x<y { return 5; } return 7;","i,s"],
+        ["x,y","if x<y { return 5; } return 7;","i,i"],
+        ["x","if x<3 { return 5; } return -x;","i"],
+        ["x","if x<3 { return true; } return false;","i"],
+        ["x","if x<3 { return 5; } return 7;","i%s"]
+    ] {
+        let im=ic_self_image(row[0],row[1],row[2]);
+        require(size(il_find(im,im["functions"][im["entry"]]))==0,"selector: unsafe call");
+        refused=refused+1;
+    }
+    return {"selected":selected,"rejected":refused,"special":disabled,"emitted":emits};
+}
+
+// Expression depth, the accumulator already on the stack and the exact
+// cost of each operator are independently checked on compiler inputs.
+// Cross-check the sites charged to both arms and the exact merge.
+// Heap values formerly held by a local must go through Store and drop.
+fn iq_self() {
+    let count=0;let targets=0;let blocked=0;let generated=0;let retained=0;
+    for row in [
+        ["s=s+if i%m<t { a } else { b };",15,3,false],
+        ["s=s-if i>=t { a } else { 7 };",13,3,false],
+        ["s=(if i%m==t { b } else { a })+s;",15,2,false],
+        ["let w=if i%m!=t { a } else { b };s=s+w;",17,2,true],
+        ["let w=if i<=t { a } else { b };s=s-w;",15,2,true],
+        ["let w=if i%m>t { a } else { b };s=w+s;",17,2,true],
+        ["let w=if i%7<2 { 11 } else { 0 };s=s+w;",17,2,true]
+    ] {
+        let im=il_self_image("while i<n { "+row[0]+"i=i+1; }");
+        let f=im["functions"][0];let plans=il_find(im,f);require(size(plans)==1,"choice: missing");
+        let p=plans[keys(plans)[0]];let saved=row[3];
+        require(p["choice"] && il_interval(p) && p["base"]==row[1] && get(p,"reserve",2)==row[2] &&
+            has(p,"choice_temp")==saved && p["else"]!=null,"choice: accounting");
+        let seq=il_read(im,f,p["start"],p["end"]);let n=size(seq)-1;
+        let k=n-(if saved { 13 }else{ if row[2]==3 { 10 }else{ 11 } });
+        for offset in [k,k+2] {
+            let old=seq[offset];put(seq,offset,[old[0],old[1]+1]);
+            let r=attempt iq_choice(p,seq,n);put(seq,offset,old);
+            require(!r["ok"],"choice: changed target");targets=targets+1;
+        }
+        for linux in [true,false] {
+            let d={"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            let links=[];il_emit(d,f,p,links);let code=bytes(d["code"]);
+            require(d["loop_count"]==1 && size(code)<=1024 && size(links)==(if saved { 1 }else{ 2 }),"choice: generated");
+            if saved {
+                let pos=pack(8*p["choice_temp"],4);
+                let check=find(code,unhex("498b83")+pos+unhex("4885c00f84"),0);
+                let store=find(code,unhex("498983")+pos,0);
+                require(check>=0 && store>check+28 && slice(code,check+16,check+24)==unhex("83e00383f8030f85") &&
+                    check+28+unpack(code,check+24,4)==size(code) && store<links[0][0],"choice: retained local");
+                retained=retained+1;
+            }
+            generated=generated+1;
+        }
+        count=count+1;
+    }
+    for expr in [
+        "t=if i<t { a } else { b };s=s+t;",
+        "m=if i%m<t { a } else { b };s=s+m;",
+        "n=if i<t { a } else { b };s=s+n;",
+        "b=if i<t { a } else { b };s=s+b;",
+        "s=if i<t { a } else { b };s=s+s;",
+        "let w=if i<t { s } else { b };s=s+w;",
+        "let w=if i<t { a } else { i };s=s+w;",
+        "let w=if i<t { a } else { b };s=w-s;",
+        "s=s+if i%0<t { a } else { 0 };",
+        "s=s+if i<t { a+1 } else { b };",
+        "s=s+if i<s { a } else { b };",
+        "s=s+if i<t { true } else { b };"
+    ] {
+        let im=il_self_image("while i<n { "+expr+"i=i+1; }");
+        require(size(il_find(im,im["functions"][0]))==0,"choice: unsafe "+expr);
+        blocked=blocked+1;
+    }
+    return {"selected":count,"generated":generated,"targets":targets,"blocked":blocked,"retained":retained};
+}
+
+fn ix_self() {
+    let selected=0;let refused=0;let generated=0;let periodic=0;
+    for row in [
+        ["i%m",3,3,true],["i%7",3,3,true],["i*i",3,3,false],
+        ["i/m",3,3,false],["(i%m)*(i%13)",7,4,false],
+        ["i+(a+(b+(m+(t+n))))",11,7,false],
+        ["((i+a)*(i-b))*(m+t)",11,4,false],
+        ["(i*m)/(a+b)",7,4,false]
+    ] {
+        let im=il_self_image("while i<n { s=s+("+row[0]+");i=i+1; }");
+        let f=im["functions"][0];let loops=il_find(im,f);
+        require(size(loops)==1,"expression: missing "+row[0]);
+        let plan=loops[keys(loops)[0]];
+        require(size(plan["math"])==row[1] && plan["base"]==8+row[1] &&
+            plan["reserve"]==row[2] && il_interval(plan)==row[3],"expression: wrong plan "+row[0]);
+        if row[3] { periodic=periodic+1; }
+        for linux in [true,false] {
+            let d={"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "jmp":unhex("e900000000"),"code":buffer(0),"loop_count":0,"loop_bytes":0};
+            let links=[];il_emit(d,f,plan,links);
+            require(d["loop_count"]==1 && size(links)==(if row[3] { 2 } else { 1 }),"expression: exits");
+            generated=generated+1;
+        }
+        selected=selected+1;
+    }
+    for expr in ["s+i","(s+m)*(a+b)","i<2","i&1","i<<2","size(args)+a","i+(a+(b+(m+(t+(n+1)))))","i%(-m)"] {
+        let im=il_self_image("while i<n { s=s+("+expr+");i=i+1; }");
+        require(size(il_find(im,im["functions"][0]))==0,"expression: unsafe selection "+expr);
+        refused=refused+1;
+    }
+    return {"selected":selected,"rejected":refused,"generated":generated,"periodic":periodic};
+}
+
+// Exercise both the machine branch and its destination. A forward jump
+// into a loop tries the same checked path as ordinary fall-through.
+// A backward jump after fallback must still use the normal header.
+fn fd_image(body,sysv) {
+    let src="fn main(args) { let i=0;let j=0;let n=43;let s=0;let k=0;let a=[1,2,3];let b=buffer(43);"+
+        body+" return s; }";
+    let im=ti_load(dk_image(src));let iat={};
+    for name in words("startup Begin End Enter Abort Return Const Load Store Drop Array At Tick Host False Binary .checked-pair") {
+        put(iat,name,16384);
+    }
+    let ro={"iat":iat,"sysv":sysv,"unwind":1024,"pool":8192,
+        "loops":{"state":4096,"get":8192,"length":8208,"span":8224}};
+    return dx_emit(im,ro,65536,64);
+}
+fn fd_self() {
+    let selected=0;let skipped=0;let linked=0;let back=0;
+    for sysv in [false,true] {
+        for body in [
+            "i=i+1;","s=s+i;i=i+1;",
+            "if i%7<3 { s=s+5; } i=i+1;",
+            "s=s+i%13;i=i+1;",
+            "s=s+a[k];k=(k+1)%3;i=i+1;",
+            "s=s+byte(b,i);i=i+1;"
+        ] {
+            let loop="while i<n { "+body+" }";
+            let out=fd_image("if j { s=7; }else { "+loop+" }",sysv);
+            let code=out["code"];let branch=find(code,unhex("0f85"),out["main_size"]);
+            require(branch>=0 && out["reductions"]["forward_edges"]==1,"loop entry: no forward edge");
+            let entry=branch+6+unpack(code,branch+2,4);
+            let first=unhex(if sysv { "488b3d" } else { "488b0d" })+pack(4096+128+32-65536-entry-7,4);
+            require(entry+7<=size(code) && slice(code,entry,entry+7)==first,"loop entry: bypass");
+            selected=selected+1;
+            // The compiler also accounts for one shared walk routine at
+            // the end of the image. It is not part of the inline guard.
+            let after=entry+out["loop_bytes"]-out["loop_shared"];
+            require((out["loop_shared"]>0)==has(out["reductions"],"walk"),"loop entry: shared size");
+            let target=find(code,unhex("e9"),after);
+            let ok=false;
+            while target>=0 && target+5<=size(code) {
+                let dest=target+5+unpack(code,target+1,4)-4294967296;
+                if dest==after { ok=true; }
+                require(dest!=entry,"loop entry: fallback retries");
+                target=find(code,unhex("e9"),target+1);
+            }
+            require(ok,"loop entry: ordinary back edge "+body);back=back+1;
+            let chain=fd_image("while j<17 { j=j+1; }"+loop,sysv);
+            require(chain["reductions"]["forward_edges"]>=2,"loop entry: completion");linked=linked+1;
+        }
+        for src in [
+            "while i<n { i=i+1; }",
+            "if j { while i<n { s=s+1;i=i+1; } }",
+            "if j { s=7; }else { while i<n { push(a,i);i=i+1; } }",
+            "if j { s=7; }else { while i<n { append(b,pack(i,1));i=i+1; } }",
+            "if j { s=7; }else { while i<n { i=i+size(a);i=i+1; } }",
+            "if j { s=7; }else { i=i+1; }"
+        ] {
+            let output=fd_image(src,sysv);
+            require(!has(output["reductions"],"forward_edges"),"loop entry: changed plain edge");
+            skipped=skipped+1;
+        }
+    }
+    return {"selected":selected,"skipped":skipped,"linked":linked,"back":back};
+}

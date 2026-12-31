@@ -1,0 +1,164 @@
+// Public duplicate_and_prefix.py, seed 1. The historical comment lists
+// 20 normal operations. Keep the three body-range variants as a separate
+// set so a change in them cannot mask a missing normal operation.
+fn duf_id(rng) { return "op_00"+hex(be32(1048576+ms_index(rng,4293918719))); }
+fn duf_front(rng) {
+    let first=ms_word(rng);ms_word(rng);return first<2147483648;
+}
+fn duf_other(c,f,id) { put(c,"id",id);put(f,"contract",id); }
+fn duf_field(c,rng,n) {
+    let how=ms_index(rng,3);let fields=[];
+    for item in c["input"]["fields"] { if get(item,"max_len",null)!=null { push(fields,item); } }
+    if how==2 && size(fields)>0 {
+        let x=fields[ms_index(rng,size(fields))];put(x,"min_len",0);put(x,"max_len",100000+n);return "field";
+    }
+    if how==1 && has(c,"limits") && size(c["limits"])>0 {
+        let keys1=sorted(keys(c["limits"]));let key=keys1[ms_index(rng,size(keys1))];
+        let value=c["limits"][key];require(kind(value)=="int","duplicates: non-integer limit");
+        put(c["limits"],key,value+1+n);return "limit";
+    }
+    put(c,"title",get(c,"title","")+" (copy "+text(ms_index(rng,1000000))+")");return "title";
+}
+fn duf_change(u,mode,rng,n) {
+    let c=clone(u["contract"]);let f=clone(u["flow"]);let path=c["trigger"]["path"];
+    let id=duf_id(rng);let how=mode;let route=c["trigger"];
+    if mode=="a" { how=duf_field(c,rng,n); }
+    else if mode=="b" { duf_other(c,f,id); }
+    else if mode=="c" { put(route,"path",path+"/x"+text(ms_index(rng,1000000))); }
+    else if mode=="d" {
+        duf_other(c,f,id);
+        let ways=words("slash upper escape dslash");if has(path,"{") { push(ways,"param"); }
+        how=ways[ms_index(rng,size(ways))];
+        if how=="param" {
+            let key="x"+text(n);
+            put(route,"path",replace(path,"{id}","{"+key+"}"));
+            for field in c["input"]["fields"] {
+                if get(field,"in","")=="path" && field["name"]=="id" { put(field,"name",key); }
+            }
+            f=json(replace(dump(f),quote("path.id"),quote("path."+key)),"flow");
+            c=json(replace(dump(c),quote("path.id"),quote("path."+key)),"contract");
+        } else if how=="slash" { put(route,"path",path+"/"); }
+        else if how=="upper" { put(route,"path","/"+upper(slice(path,1,2))+slice(path,2,size(path))); }
+        else if how=="escape" { put(route,"path","/%"+hex(slice(path,1,2))+slice(path,2,size(path))); }
+        else { put(route,"path","/"+path); }
+    } else {
+        require(mode=="e","duplicates: unknown mode");duf_other(c,f,id);
+        put(route,"path","/zz/new"+text(ms_index(rng,1000000)));
+    }
+    require(c!=u["contract"] && f["contract"]==c["id"],"duplicates: ineffective mutation");
+    return {"contract":c,"flow":f,"id":c["id"],"numbers":u["numbers"],"edit":how};
+}
+fn duf_input(row) {
+    let c=json(row[2],"contract");let f=json(row[3],"flow");let nums=json(row[4],"numbers");
+    require(c["id"]==row[1] && f["contract"]==row[1],"duplicates: input identity");
+    return {"id":row[1],"contract":c,"flow":f,"numbers":nums};
+}
+fn duf_figure(ctx,items,figures) {
+    let form=ctx["form"];let proj=world_projection(column(items,"contract"),figures["world"],form);
+    put(proj,"form",form);check_figures(proj,pv_except(figures,["world"]));return true;
+}
+fn duf_checked(ctx,input,figures) {
+    let claims={};let ids={};
+    for item in input {
+        op_claim(claims,item["contract"]);let mid=text(unpack(sha256(item["id"]),0,4));
+        require(!has(ids,mid),"duplicate binary id or route");put(ids,mid,true);
+    }
+    route_rows(input);duf_figure(ctx,input,figures);return true;
+}
+fn duf_gate(ctx,items,v,figures,front1) {
+    let input=if front1 { [v]+items } else { items+[v] };
+    let test=attempt duf_checked(ctx,input,figures);
+    if test["ok"] { return "admitted"; }
+    let reason=split(test["error"],"\n")[0];
+    if front(reason,"chain: not one-to-one") { return "id"; }
+    if front(reason,"overlapping route ") { return "route"; }
+    if front(reason,"D1_pair missing element in org") { return "figures"; }
+    if front(reason,"invalid path") || front(reason,"malformed route") { return "path"; }
+    fail("duplicates: unexpected refusal "+reason);
+}
+fn duf_item(ctx,items,v,figures,rng) {
+    let c=v["contract"];let f=v["flow"];
+    let res=attempt emit_operation(c,f,v["numbers"],ctx["lib"],ctx["common"]);
+    if !res["ok"] {
+        let reason=split(res["error"],"\n")[0];
+        require(v["edit"]=="e" && reason=="unknown path parameter id","duplicates: emission failed "+reason);
+        return [v["edit"],v["id"],c["trigger"]["path"],null,"emit",null];
+    }
+    let first=if rng==null { false } else { duf_front(rng) };
+    let raw=res["value"];
+    require(unpack(raw,8,4)==unpack(sha256(c["id"]),0,4),"duplicates: wrong emitted operation");
+    let stage=duf_gate(ctx,items,v,figures,first);
+    require(stage!="admitted","duplicates: missed "+v["edit"]+" "+c["id"]+" "+c["trigger"]["path"]);
+    return [v["edit"],v["id"],c["trigger"]["path"],first,stage,fingerprint(raw)];
+}
+fn duf_project(root,ctx,name) {
+    let p=compile_folder(sample_path(root,name)["source"]);let items=p["entries"];
+    require(duf_checked(ctx,items,p["figures"]),"duplicates: valid project refused");return p;
+}
+fn duf_hand(ctx,p) {
+    let a=p["entries"][1];require(a["id"]=="op_0000000a02","duplicates: expected note creation");
+    let result=[];
+    for index in [0,1,2] {
+        let c=clone(a["contract"]);let f=clone(a["flow"]);
+        if index==0 { put(c["trigger"],"path","/notes2"); }
+        else {
+            let field=c["input"]["fields"][0];put(field,"min_len",0);put(field,"max_len",100000);
+            if index==2 { duf_other(c,f,"op_0000010001"); }
+        }
+        let v={"contract":c,"flow":f,"numbers":a["numbers"],"id":c["id"],"edit":"hand"+text(index)};
+        let checked=duf_item(ctx,p["entries"],v,p["figures"],null);
+        require(checked[4]==(if index<2 { "id" } else { "route" }),"duplicates: wrong manual rejection");push(result,checked);
+    }
+    return result;
+}
+fn duf_report(root,quick) {
+    let source=rpr_fixture(root);let ctx=rpr_context();put(ctx,"form",json(asset("whole"),"whole"));
+    let notes=duf_project(root,ctx,"notes");let tickets=duf_project(root,ctx,"tickets");let rng=ms_random(1);
+    let counts={};let kinds={};let details=[];let ordinary=0;let extra=0;let start=0;let tested=0;
+    let per=if quick { 1 } else { 3 };
+    for row in source["rows"] {
+        let p=if row[0]=="notes" { notes } else { tickets };let u=duf_input(row);let entries=[];
+        for item in p["entries"] {
+            if item["id"]==row[1] {
+                if row[0]=="range" { continue; }
+                require(item["contract"]==u["contract"] && item["flow"]==u["flow"] &&
+                    item["numbers"]==u["numbers"],"duplicates: inconsistent sample");
+            }
+            push(entries,item);
+        }
+        if row[0]=="range" { push(entries,u); }
+        require(size(entries)==size(p["entries"]) && duf_checked(ctx,entries,p["figures"]),"duplicates: missing original");
+        let before=dump(u);let trials=[];
+        for mode in ["a","b","c","d","e"] {
+            let n=0;
+            while n<per {
+                let v=duf_change(u,mode,rng,n);
+                let x=duf_item(ctx,entries,v,p["figures"],rng);let stage=x[4];
+                if x[3]==true { start=start+1; }
+                if mode=="a" || mode=="c" { require(stage=="id","duplicates: duplicate ID reached next stage"); }
+                if mode=="b" { require(stage=="route","duplicates: duplicate route reached next stage"); }
+                if mode=="e" { require(stage=="figures" || stage=="emit","duplicates: missing figure was not caught"); }
+                push(trials,[mode,n]+x);cx_count(counts,stage);cx_count(kinds,mode);tested=tested+1;n=n+1;
+            }
+        }
+        require(before==dump(u),"duplicates: original changed");
+        if row[0]=="range" { extra=extra+size(trials); } else { ordinary=ordinary+size(trials); }
+        push(details,[row[0],row[1],trials]);
+    }
+    let hand=duf_hand(ctx,notes);
+    require(ordinary==100*per && extra==15*per && tested==ordinary+extra && size(details)==23 &&
+        start>0 && start<tested && size(hand)==3,"duplicates: incomplete coverage");
+    let emitted=tested-get(counts,"emit",0);
+    require(emitted==100*per && counts["emit"]==15*per && counts["id"]==46*per &&
+        counts["figures"]==(if quick { 22 } else { 69 }) && counts["route"]==(if quick { 32 } else { 93 }) &&
+        start==(if quick { 49 } else { 134 }),"duplicates: unexpected stage counts");
+    return {"format":"bled.duplicate-operations/1","seed":1,"quick":quick,"operations":23,
+        "ordinary":ordinary,"body_range":extra,"hand":hand,"source_sha256":source["sha256"],
+        "tested":tested,"emitted":emitted,"admitted":0,"first":start,"last":emitted-start,"stages":counts,"kinds":kinds,"details":details,
+        "positive":23,"passed":true,"python_required":false,"signed":false,"signing_attempted":false,
+        "approved":false,"independently_verified":false};
+}
+fn duf_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--quick":"flag","--out":"maybe","--compare":"maybe"});
+    stable_report(duf_report(scan_local(get(opts,"--root",".")),has(opts,"--quick")),opts);return 0;
+}

@@ -1,0 +1,78 @@
+// Check every published notes operation in a separate, bounded child.
+// The six digests identify complete captured reports, never results to emit.
+fn lvs_plan() {
+    let steps=[];
+    for n in [1,2,3,4,5,6] {
+        let id="op_0000000a0"+text(n);
+        push(steps,["compiler",["selftest","changes","examples/notes.bled",id,"--limit","65536"],0,id]);
+    }
+    return steps;
+}
+fn lvs_validate(row,id,n) {
+    require(get(row,"format","")=="bled.source-fingerprints/1" && row["id"]==id &&
+        row["total"]==n && row["from"]==1 && row["through"]==n,"leaves: incomplete operation");
+    require(row["tested"]+row["annotations"]+row["unchanged_edits"]==n && row["tested"]>0 &&
+        row["different"]==row["tested"] && row["unexpected_same"]==0 && row["examples_same"]==[] &&
+        row["matched"] && !row["source_modified"] && !row["approved"] && !row["independently_verified"],
+        "leaves: unexpected outcome");
+    let kinds=0;for key in keys(row["kinds"]) { kinds=kinds+mr_int(row["kinds"][key],1,n,"change count"); }
+    require(kinds==row["tested"],"leaves: incomplete change classification");return row["tested"];
+}
+fn lvs_verify(dir1,plan) {
+    let hashes=lvs_hashes();
+    let sizes=[647,1219,1545,2082,1077,1658];let i=0;let count=0;let total=0;let notes=0;let omitted=0;
+    let rows=[];let refused=0;
+    require(files(dir1)==["logs"] && pathpart(dir1+"/logs","kind")=="directory","leaves: expected logs");
+    let logs=[];let at=0;let seen=[];
+    while at<size(plan) {
+        for ext in [".out",".err",".rc"] { push(logs,text(at)+ext); }
+        at=at+1;
+    }
+    require(files(dir1+"/logs")==sorted(logs),"leaves: missing or unexpected log");
+    at=0;
+    for step in plan {
+        let report=rpl_read(dir1,at);
+        require(report[1]==hashes[at],"leaves: changed report "+step[3]);
+        push(seen,report[0]);at=at+1;
+    }
+    let src=compile_folder(sample_path(".","notes")["source"]);
+    let items=index_by(src["entries"],"id");
+    require(size(items)==6 && size(hashes)==6 && size(plan)==6,"leaves: six operations expected");
+    for step in plan {
+        let id=step[3];let n=sizes[i];let item=items[id];
+        let row=seen[i];let controls=cx_controls(item);
+        let original=digest(item["contract"],item["flow"],item["numbers"],src["library"]["names"]);
+        require(row["original"]==hex(original) && find(item["raw"],original,0)>=0 &&
+            size(controls)==n,"leaves: baseline differs "+id);
+        count=count+lvs_validate(row,id,n);total=total+n;notes=notes+row["annotations"];omitted=omitted+row["unchanged_edits"];
+        for patch in [{"id":"other"},{"through":n-1},{"tested":0},{"unexpected_same":1},{"kinds":{}},{"matched":false}] {
+            let copy=clone(row);merge(copy,patch);let bad=attempt lvs_validate(copy,id,n);
+            require(!bad["ok"] && front(bad["error"],"leaves: "),"leaves: invalid control accepted");
+            refused=refused+1;
+        }
+        push(rows,{"operation":id,"checked":row["tested"],"sha256":hashes[i]});i=i+1;
+    }
+    require(total==8228 && count>5000 && count+notes+omitted==total && refused==36,"leaves: incomplete run");
+    return {"format":"bled.source-tests/1","actions":i,"operations":rows,"candidates":total,"annotations":notes,
+        "unchanged_edits":omitted,"checked":count,"different":count,"unexpected_same":0,"controls":refused,"passed":true,
+        "python_required":false,"approved":false,"independently_verified":false};
+}
+fn lvs_command(args) {
+    require(size(args)==5 && has(["--out","--verify"],args[3]),"dev leaves TARGET --out NEW | --verify DIR");
+    dk_mode(args[2]);let dir1=scan_local(args[4]);let plan=lvs_plan();
+    if args[3]=="--out" {
+        require(pathpart(dir1,"kind")=="unknown","leaves: new directory expected");mkdir(dir1);mkdir(dir1+"/logs");
+        print(dump({"prepared":true,"executed":false,"actions":size(plan),"candidates":8228}));return 0;
+    }
+    print(dump(lvs_verify(dir1,plan)));return 0;
+}
+fn lvs_hashes() {
+    return [
+        "c788c54600a1a8044fa954a3bdb704bd04ffc19f2b41768e38971237a7d2dfec",
+        "f6fca34ab78104e8c30db1c7b4d63055bb8bae4dde8766697c8c7d68290a9dff",
+        "a6c505caa322583eab233d898b2318fa12db3f23d45e64c10d85724d358d9279",
+        "19a2792263c97813b35a9c18e57c5187cab037c9b9b0dbba2ef8f2ee31f5e16c",
+        "bd2def986f0dd9b4599232de8eb9a16d401543fabd0cd48caa7f30db2d44c905",
+        "8362a5188a4d3c1718eec06caf5a06debb7e419a04cd9ec5b9ccaf6f54246b8f"
+    ];
+}

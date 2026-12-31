@@ -1,0 +1,41 @@
+// All data checks are reproducible in a single compiler invocation.
+// The development driver adds the two process checks separately.
+fn mal_require(row,seed,role) {
+    require(row["format"]=="bled.measure-sort/1" && row["seed"]==seed && row["subject"]==role &&
+        row["full_baseline"]==(role=="original") && row["sizes"]==[203,200,200,52,5] && row["skipped"]==[],
+        "pair: incomplete sort run");
+    let result=row["subjects"];let check=row["checkers"];
+    require(size(result["caught"])==11 && result["survivors"]==[] && result["equivalent"]==["mid_ceil"] &&
+        result["lines"]["original"]==[true,true,true,true,true] &&
+        result["lines"]["mid_ceil"]==[true,true,true,true,true],"pair: subject verdicts");
+    require(row["S6"]["cases"]==3000 && row["S6"]["values"]>0 &&
+        size(row["S6"]["lengths_and_heads_sha256"])==64 && size(row["inputs_sha256"])==64 &&
+        row["probe"]["cases"]==364,"pair: missing input probes");
+    require(size(check["caught"])>=3 && size(check["caught"])+size(check["survivors"])==9 &&
+        check["known_bad"]==7 && check["matrix_runs"]==72 && row["isolated"]["detected"]==9,
+        "pair: checker verdicts");
+    require(row["approved"]==false && row["independently_verified"]==false && row["python_required"]==false,
+        "pair: unsupported assurance");
+    return null;
+}
+fn mal_join(first,second,changed,seed) {
+    require(seed!=11 && seed>=0 && seed<100000000,"pair: second seed must differ from 11");
+    mal_require(first,11,"original");mal_require(second,seed,"original");mal_require(changed,11,"equivalent");
+    require(first["inputs_sha256"]!=second["inputs_sha256"] &&
+        first["S6"]["lengths_and_heads_sha256"]!=second["S6"]["lengths_and_heads_sha256"],
+        "pair: repeated inputs");
+    for column in ["S6","inputs_sha256","probe","subjects","checkers","isolated"] {
+        require(first[column]==changed[column],"pair: ceil division differs");
+    }
+    return {"format":"bled.measure-pair/1","seeds":[11,seed],"fixed":first,"second":second,
+        "equivalent":changed,"controls":msl_run(),"matched":true,"approved":false,
+        "python_required":false,"independently_verified":false};
+}
+fn mal_run(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--pair":"flag","--seed":"maybe","--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--pair") && has(opts,"--seed") && !(has(opts,"--out") && has(opts,"--compare")),
+        "measure selftest --pair --seed NUMBER [--out NEW_FILE | --compare FILE]");
+    let seed=me_number(opts);require(seed!=11,"pair: second seed must differ from 11");
+    let first=mst_run(11,"original");let second=mst_run(seed,"original");let equivalent=mst_run(11,"equivalent");
+    let report=mal_join(first,second,equivalent,seed);stable_report(report,opts);return 0;
+}

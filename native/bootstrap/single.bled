@@ -1,0 +1,90 @@
+// The initial compiler has no embedded data of its own. Build the native
+// program and runtime directly, or compile the portable C17 path.
+fn initial_image(root,data) {
+    let program=tool_finish(c17_program(["--source-dir",root,"--data-dir",data]));
+    let original=ti_load(bytes(bto_program(program)));
+    let linked=ti_link(original);let im=ti_load(linked);
+    require(ti_link(im)==linked && ti_reach(im,"main")==ti_reach(original,"main"),"initial: link differs on second pass");
+    return [im,linked,program];
+}
+// Explicit initial build from reviewed Bled distribution sources. The
+// regular compiler command has no override for the private system module.
+fn initial_native(args) {
+    require(size(args)==7 && has(["win64","linux64"],args[2]) && has(["--out","--compare"],args[5]),
+        "initial native win64|linux64 NATIVE_ROOT DATA_DIR --out NEW_FILE | --compare FILE");
+    let sysv=args[2]=="linux64";let root=scan_local(args[3]);let data=scan_local(args[4]);
+    let path=scan_local(args[6]);let compare=args[5]=="--compare";
+    let name=if sysv { "bledc" } else { "bledc.exe" };
+    require(pathpart(path,"name")==name && (compare || !exists(path)) && pathpart(root,"kind")=="directory" &&
+        pathpart(data,"kind")=="directory","initial native: source, data, or output name");
+    let from=wx_stage(root+"/values/src");let unit=sy_words(from[0],from[1],sysv);
+    let local=data+"/src/system/";let code=sv_path(local+"common.bled",1048576);
+    let system1=sy_from(sysv,code,sv_path(local+args[2]+".bled",1048576));
+    let pair=initial_image(root+"/src",data);let im=pair[0];
+    // Match sy_assemble before emitting the first native compiler. A changed
+    // body still falls back to ordinary Bled just as in later generations.
+    put(im,"byte_ops",fp_select(pair[2],unit));
+    let pool=slice(pair[1],16,im["functions"][0]["offset"]-12);
+    let result=if sysv { sy_elf(im,pool,unit,system1) } else { sy_pe(im,pool,unit,system1) };
+    let raw=result[0];let info=result[1];
+    if !compare { write(path,raw); }
+    require(sv_path(path,33554432)==raw,"initial native: executable differs");
+    put(info,"compared",compare);put(info,"matched",true);put(info,"notices_required",true);
+    print(dump(info));return 0;
+}
+fn initial_core(args) {
+    require(size(args)==7 && has(["win64","linux64"],args[2]) && has(["--out","--compare"],args[5]),
+        "initial core win64|linux64 NATIVE_ROOT DATA_DIR --out NEW_PROGRAM | --compare PROGRAM");
+    let sysv=args[2]=="linux64";let root=scan_local(args[3]);let data=scan_local(args[4]);
+    let path=scan_local(args[6]);let compare=args[5]=="--compare";
+    let name=if sysv { "bledc-core" } else { "bledc-core.exe" };
+    require(pathpart(path,"name")==name && (compare || !exists(path)) && pathpart(root,"kind")=="directory" &&
+        pathpart(data,"kind")=="directory","initial core: source, data, or output name");
+    let unit=du_unit(root+"/values/src",sysv);
+    let pair=initial_image(root+"/src",data);
+    let app=if sysv { dl_elf(pair[0],pair[1],unit) } else { dx_pe(pair[0],pair[1],unit) };
+    let raw=app[0];let info=app[1];
+    if !compare { write(path,raw); }
+    require(sv_path(path,33554432)==raw,"initial core: executable differs");
+    print(dump({"format":"bled.initial.core/1","target":args[2],"program":name,"host":info["host"],
+        "bytes":size(raw),"functions":info["functions"],"word_functions":unit["functions"],
+        "compared":compare,"matched":true,"approved":false,"notices_required":true}));
+    return 0;
+}
+fn initial_object(args) {
+    require(size(args)==7 && has(["tool","words"],args[1]) && has(["win64","linux64"],args[2]) &&
+        has(["--out","--compare"],args[5]),"initial tool|words win64|linux64 SOURCE_DIR DATA_DIR --out FILE | --compare FILE");
+    let sysv=args[2]=="linux64";let root=scan_local(args[3]);let data=scan_local(args[4]);
+    let path=scan_local(args[6]);let check=args[5]=="--compare";
+    require(pathpart(root,"kind")=="directory" && pathpart(data,"kind")=="directory" && (check || !exists(path)),"initial: source, data or destination");
+    let suffix=if sysv { ".o" } else { ".obj" };
+    require(back(path,suffix),"initial: object extension");
+    let raw="";let n=0;let name="";
+    if args[1]=="tool" {
+        let pair=initial_image(root,data);let im=pair[0];let linked=pair[1];
+        raw=xo_image(im,linked,sysv)[0];n=size(im["functions"]);name="bled-app"+suffix;
+    } else {
+        let stage=wv_inputs();let files1=tool_files(root);
+        require(size(files1)>0 && size(files1)<=128,"initial: word source count");
+        for item in files1 { tool_add(stage,item,sv_path(item,8388608-stage["total"]),{}); }
+        let unit=wx_generate(stage,sysv);
+        raw=if sysv { xo_elf(unit) } else { xo_coff(unit) };
+        require(size(raw)<=16777216,"initial: word object limit");
+        n=unit["functions"];name="bled-words"+suffix;
+    }
+    if check { require(sv_path(path,33554432)==raw,"initial: object differs"); }
+    else { write(path,raw); }
+    print(dump({"format":"bled.initial/1","kind":args[1],"object":name,"target":args[2],
+        "bytes":size(raw),"sha256":fingerprint(raw),"functions":n,"compared":check,
+        "matched":true,"approved":false,"notices_required":true}));
+    return 0;
+}
+fn main(args) {
+    if get(args,0,"")=="initial" {
+        if get(args,1,"")=="native" { return initial_native(args); }
+        if get(args,1,"")=="core" { return initial_core(args); }
+        return initial_object(args);
+    }
+    if get(args,0,"")=="runtime" && get(args,1,"")=="values" { return wv_command(args); }
+    return c17_unit(args);
+}

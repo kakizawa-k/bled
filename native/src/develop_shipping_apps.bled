@@ -1,0 +1,138 @@
+// End-to-end development checks for Bled's published shipping example.
+// Child paths and arguments are fixed in the driver. No caller can choose
+// the program, its code or a host path for a subprocess.
+fn shp_plan(target) {
+    let rows=[];
+    wf(rows,words("wasm extract @/shipping.wasm --out @/unit.blx4"),"project");
+    wf(rows,words("wasm extract @/shipping.wasm --compare @/unit.blx4"),"recheck");
+    wf(rows,words("new @/orders --tool-project --shipping --rates @/unit.blx4"),"new");
+    wf(rows,words("wasm bindings @/unit.blx4 --prefix rates --compare @/orders/src/rates.bled"),"bindings");
+    wf(rows,words("test @/orders --tool"),"test");
+    wf(rows,words("build @/orders --tool --out @/dist"),"build");
+    wf(rows,words("build @/orders --tool --compare @/dist"),"build");
+    wf_reject(rows,words("build @/orders --tool --out @/dist"),"expected a new folder");
+    wf_reject(rows,words("new @/bad --tool-project --shipping --rates @/shipping.wasm"),"expected a checked BLX4 unit");
+    for os in ["win64","linux64"] {
+        let line=["compile",os,"tool"];
+        for name in ["rates","fee","receipt","main"] { push(line,"@/orders/src/"+name+".bled"); }
+        wf(rows,line+["--out","@/"+os],os);
+    }
+    wf(rows,["dev","shipping",target,"--stage","@/apps"],"stage");
+    for batch in shx_batches() {
+        push(rows,["apps/orders",batch[0],batch[1],"application",batch[2]]);
+    }
+    require(size(rows)==30,"shipping: plan");return rows;
+}
+fn shp_header(target,plan) {
+    return dump({"format":"bled.shipping-actions/1","count":size(plan),"target":target,
+        "plan_sha256":fingerprint(dump(plan)),"executed":false})+"\n";
+}
+fn shp_reports(job) {
+    let out={};let raw=job["input"];let unit=job["unit"];let plan=job["plan"];
+    let meta={"globals":[],"excluded_global_exports":{},"excluded_memory_exports":[]};
+    let m=wa_check(wa_parse_module(raw,meta));require(wa_open(unit)==m,"shipping: projected code differs");
+    for key in ["project","recheck"] {
+        let note={"format":"bled.wasm-extract/1","profile":"pure-i32","source_sha256":fingerprint(raw),
+            "source_bytes":size(raw),"bytes":size(unit),"sha256":fingerprint(unit),"exports":m["exports"],
+            "procedures":size(m["procs"]),"excluded":meta,"excluded_globals":3,
+            "global_access":false,"memory_access":false,"executed":false,"approved":false,
+            "compared":key=="recheck","written":key=="project"};
+        put(out,key,dump(note)+"\n");
+    }
+    let first={"format":"bled.tool-starter-project/1","files":sorted(keys(job["files"])),
+        "tests":plan["report"]["counts"],"rates":job["binding"],"executed_main":false,"approved":false};
+    put(out,"new",dump(first)+"\n");
+    let binding=cx_shallow(job["binding"]);merge(binding,{"created":false,"compared":true,"input_sha256":fingerprint(unit)});
+    put(out,"bindings",dump(binding)+"\n");
+    let tests=ptx_report(plan);put(tests,"production_functions",size(plan["program"]));
+    put(out,"test",dump(tests)+"\n");put(tests,"mode","build");
+    let products=tp_outputs(plan,tests);put(out,"build",products["build.json"]);
+    return [products,out];
+}
+fn shp_stage(root,target,save) {
+    let app=root+"/apps";
+    if save { require(pathpart(app,"kind")=="unknown" && !exists(app),"shipping: expected new application folder"); }
+    require(sv_path(root+"/plan.json",2048)==shp_header(target,shp_plan(target)),"shipping: target or plan differs");
+    let job=shx_project();let docs=shp_reports(job);let products=docs[0];let records=docs[1];
+    let plan=job["plan"];let data={};let hashes={};
+    require(sv_path(root+"/shipping.wasm",1048576)==job["input"] && sv_path(root+"/unit.blx4",1048576)==job["unit"],
+        "shipping: source or extracted unit differs");
+    dk_store(job["files"],root+"/orders",true);dk_store(products,root+"/dist",true);
+    for system1 in ["win64","linux64"] {
+        let sysv=dk_mode(system1);let correct=sy_render(plan["program"],"tool",0,sysv,bo_values(sysv,null,true));
+        let bundle=zip_read_verified(products[system1+".zip"]);let fields=correct[0];let meta=correct[1];
+        require(bundle[1]==fields,"shipping: archive different from executable");
+        let sha=ptx_binary(fields,bundle[0],meta,system1,9+job["binding"]["functions"]);put(hashes,system1,sha);
+        dk_store(fields,root+"/"+system1,true);
+        put(meta,"matched",true);put(meta,"compared",false);put(records,system1,dump(meta)+"\n");
+        if target==system1 { for name in keys(fields) { put(data,"orders/"+name,fields[name]); } }
+    }
+    require(size(data)==6 && hashes["linux64"]!=hashes["win64"],"shipping: executable count");
+    dk_store(data,app,!save);
+    put(records,"stage",dump({"format":"bled.shipping-app/1","programs":hashes,"target":target,"executed":false,
+        "approved":false,"python_required":false})+"\n");
+    return [records,hashes];
+}
+fn shp_verify(root,target) {
+    let plan=shp_plan(target);let saved=shp_stage(root,target,false);let records=saved[0];
+    require(files(root)==sorted(words("apps dist linux64 logs orders plan.json shipping.wasm unit.blx4 win64")),
+        "shipping: missing or extra file");
+    let index=0;let good=0;let failed=0;let native1=[];let logs=[];let seen={};let evidence=[];
+    for row in plan {
+        let name=text(index);let stem=root+"/logs/"+name;let code=row[2];let key=row[4];
+        for ext in [".rc",".out",".err"] { push(logs,name+ext); }
+        require(sv_path(stem+".rc",1)==text(code),"shipping: exit differs "+name);
+        let out=sv_path(stem+".out",65536);let err=sv_path(stem+".err",65536);
+        if row[3]=="application" {
+            if code==0 { require(out==key && err=="","shipping: result differs "+name); }
+            else {
+                require(code==2 && out=="" && (has(err,"invalid_order_amount") || has(err,"expected SUBTOTAL DISCOUNT") ||
+                    has(err,"expected 1..128 amounts or 1..64 orders")),"shipping: rejection missing "+name);
+            }
+            push(native1,[row[1],code,out,err]);
+        } else if code==2 { require(out=="" && has(err,key),"shipping: input accepted "+name); }
+        else { require(out==records[key] && err=="","shipping: record differs "+name+" "+key);put(seen,key,true); }
+        if code==0 { good=good+1; } else { failed=failed+1; }
+        push(evidence,[code,fingerprint(out),fingerprint(err)]);index=index+1;
+    }
+    require(index==30 && good==21 && failed==9 && size(native1)==18 && sorted(keys(seen))==sorted(keys(records)) &&
+        files(root+"/logs")==sorted(logs),"shipping: incomplete records");
+    return {"format":"bled.shipping-runs/1","target":target,"programs":saved[1],"bindings":2,"tests":5,
+        "actions":index,"successes":good,"refusals":failed,"subtotals":74,"orders":142,"fees":142,
+        "native_runs":size(native1),"native_sha256":fingerprint(dump(native1)),"logs_sha256":fingerprint(dump(evidence)),
+        "passed":true,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn shp_pair(a,b) {
+    require(a!=b,"shipping: expected different host results");
+    let win=shp_verify(a,"win64");let linux=shp_verify(b,"linux64");
+    require(win["programs"]==linux["programs"] && win["native_sha256"]==linux["native_sha256"],
+        "shipping: host comparison differs");
+    let ids={};
+    for rel in words("shipping.wasm unit.blx4 orders/src/rates.bled dist/build.json dist/win64.zip dist/linux64.zip") {
+        let raw=sv_path(a+"/"+rel,33554432);
+        require(raw==sv_path(b+"/"+rel,33554432),"shipping: changed build "+rel);put(ids,rel,fingerprint(raw));
+    }
+    return {"format":"bled.shipping-comparison/1","actions":win["actions"]+linux["actions"],"files":ids,
+        "native_runs":win["native_runs"]+linux["native_runs"],"programs":win["programs"],
+        "matched":true,"approved":false,"independently_verified":false,"python_required":false};
+}
+fn shp_command(args) {
+    if size(args)==5 && args[2]=="compare" {
+        print(dump(shp_pair(scan_local(args[3]),scan_local(args[4]))));return 0;
+    }
+    require(size(args)==5 && has(["--out","--verify","--stage"],args[3]),"dev shipping TARGET --out NEW | --verify DIR");
+    let target=args[2];dk_mode(target);let root=scan_local(args[4]);
+    if args[3]=="--stage" {
+        require(pathpart(root,"name")=="apps","shipping: expected apps folder");
+        let result=shp_stage(pathpart(root,"parent"),target,true)[0]["stage"];
+        print(slice(result,0,size(result)-1));return 0;
+    }
+    if args[3]=="--out" {
+        require(pathpart(root,"kind")=="unknown" && !exists(root),"shipping: expected a fresh folder");
+        let plan=shp_plan(target);let raw=shx_module();
+        mkdir(root);mkdir(root+"/logs");write(root+"/plan.json",shp_header(target,plan));write(root+"/shipping.wasm",raw);
+        print(dump({"target":target,"actions":size(plan),"executed":false,"prepared":true}));return 0;
+    }
+    require(pathpart(root,"kind")=="directory","shipping: expected a run directory");
+    print(dump(shp_verify(root,target)));return 0;
+}

@@ -1,0 +1,97 @@
+// A closed list of source files and tests for one local tool.
+// Plan from one in-memory snapshot, keeping the production namespace separate.
+fn tp_new(args) {
+    let rates=size(args)==6 && args[3]=="--shipping" && args[4]=="--rates" && !front(args[5],"--");
+    let shipping=rates || (size(args)==4 && args[3]=="--shipping");let bindings=null;
+    require((size(args)==3 || shipping) && !front(args[1],"--") && !back(lower(args[1]),".bled"),
+        "new DIR --tool-project [--shipping [--rates FILE.blx4]]");
+    let dest=scan_local(args[1]);
+    require(pathpart(dest,"kind")=="unknown" && !exists(dest) && pathpart(pathpart(dest,"parent"),"kind")=="directory",
+        "new --tool-project: expected a new folder");
+    let config={"format":"bled.tool-project/1","sources":["fee.bled","main.bled"],"tests":["threshold.bled"]};
+    let files1={};let expected=2;
+    if shipping {
+        put(config,"sources",["fee.bled","receipt.bled","main.bled"]);put(config,"tests",["prices.bled"]);
+        put(files1,"src/fee.bled",ox_prices());put(files1,"src/receipt.bled",if rates { ox_bound_receipt() } else { ox_receipt() });
+        put(files1,"src/main.bled",ox_main());put(files1,"tests/prices.bled",ox_tests());expected=5;
+        if rates { bindings=wb_rates(args[5],config,files1); }
+    } else {
+        put(files1,"src/fee.bled",ht_fee());put(files1,"src/main.bled",ht_main());
+        put(files1,"tests/threshold.bled",ht_checks());
+    }
+    put(files1,"bled.json",dump(config)+"\n");
+    let plan=tp_plan(config,files1);
+    require(plan["report"]["tests_passed"] && plan["report"]["executed"]==expected,
+        "new --tool-project: starter tests failed");
+    mkdir(dest);mkdir(dest+"/src");mkdir(dest+"/tests");
+    for key in sorted(keys(files1)) { write(dest+"/"+key,files1[key]); }
+    for key in sorted(keys(files1)) {
+        require(sv_path(dest+"/"+key,if key=="src/rates.bled" { 8388608 } else { 65536 })==files1[key],"new --tool-project: new file differs");
+    }
+    let note={"format":"bled.tool-starter-project/1","files":sorted(keys(files1)),
+        "tests":plan["report"]["counts"],"executed_main":false,"approved":false};
+    if bindings!=null { put(note,"rates",bindings); }
+    print(dump(note));return 0;
+}
+fn tp_names(config,field,dir1) {
+    let items=config[field];
+    require(kind(items)=="list" && size(items)>=1 && size(items)<=256,
+        "tool project: expected 1..256 file names for "+field);
+    let used={};let result=[];
+    for item in items {
+        require(kind(item)=="str" && size(item)>5 && size(item)<=80 && back(item,".bled") &&
+            !has(item,"/") && !has(used,lower(item)),"tool project: invalid or repeated file in "+field);
+        let path=dir1+"/"+item;
+        require(zip_name(path)==[dir1,item],"tool project: expected a single file name");
+        put(used,lower(item),true);push(result,path);
+    }
+    return result;
+}
+fn tp_layout(config) {
+    require(kind(config)=="map" && sorted(keys(config))==["format","sources","tests"] &&
+        config["format"]=="bled.tool-project/1","tool project: expected bled.tool-project/1");
+    return [tp_names(config,"sources","src"),tp_names(config,"tests","tests")];
+}
+fn tp_read(root) {
+    let files1={};let total=0;let path=root+"/bled.json";let raw=sv_path(path,65536);
+    put(files1,"bled.json",raw);
+    let config=json(raw,path);let layout=tp_layout(config);
+    for group in layout {
+        let dir1=split(group[0],"/")[0];let dir2=scan_local(root+"/"+dir1);
+        let needed=[];
+        for path1 in group { push(needed,split(path1,"/")[1]); }
+        require(pathpart(dir2,"kind")=="directory" && sorted(needed)==files(dir2),
+            "tool project: file list differs in "+dir1);
+        for name in group {
+            let src=sv_path(root+"/"+name,8388608-total);
+            require(size(src)>0,"tool project: empty source "+name);
+            total=total+size(src);put(files1,name,src);
+        }
+    }
+    return tp_plan(config,files1);
+}
+fn tp_plan(config,files1) {
+    let layout=tp_layout(config);let paths=layout[0]+layout[1];
+    let prod=tool_inputs(null);let full=tool_inputs(null);put(full,"lint",true);
+    let hashes=[];let inventory={"bled.json":fingerprint(files1["bled.json"])};
+    for name in paths {
+        let code=files1[name];let definitions={};let tests=0;
+        // Request spans to reject "embed assets" in ordinary tool projects.
+        tool_add(full,name,code,definitions);
+        for n in keys(definitions) { if front(n,"test_") { tests=tests+1; } }
+        require(size(definitions)>0,"tool project: no definitions in "+name);
+        if front(name,"src/") {
+            require(tests==0,"tool project: test_ functions belong in tests/");
+            tool_add(prod,name,code,{});
+        } else {
+            require(tests>0,"tool project: each tests/ file needs a test_ function");
+        }
+        let digest=fingerprint(code);push(hashes,digest);put(inventory,name,digest);
+    }
+    let production=tool_finish(prod);
+    let suite=tu_collect(full,paths,hashes,{});
+    let report=tu_evaluate(suite,false,{},100000);
+    require(!report["synthetic_main"] && report["executed"]<=report["discovered"],
+        "tool project: inconsistent test plan");
+    return {"program":production,"report":report,"inputs":inventory};
+}

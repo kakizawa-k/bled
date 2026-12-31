@@ -1,0 +1,97 @@
+// Enumerate the public requests against every Bled output writer.
+// Compare typed plans, exact generated text and omissions as a single
+// canonical JSON sequence per group. Never execute the programs.
+fn mx_sources(root,key) {
+    if key=="patterns" {
+        let a=sv_json(root+"/patterns1.inputs.json",1048576);
+        let b=sv_json(root+"/patterns2.inputs.json",1048576);
+        require(kind(a)=="list" && kind(b)=="list" && size(a)==180 && size(b)==144,"matrix: need both pattern groups");
+        return a+b;
+    }
+    let file=if key=="public" { "translation" } else { "edited" };
+    return sv_json(root+"/"+file+".inputs.json",1048576);
+}
+fn mx_headers() { return [["public",164],["patterns",324],["edited",89]]; }
+fn mx_ref(data,targets) {
+    require(data["format"]=="bled.translation-reference/1" && data["targets"]==targets &&
+        size(targets)==82 && size(data["groups"])==3,"matrix: expected 82 output profiles and three groups");
+    for pair in mx_headers() {
+        let row=data["groups"][pair[0]];
+        require(row["cases"]==pair[1] && row["emitted"]+row["unsupported"]==pair[1]*82 &&
+            kind(row["sha256"])=="str" && size(row["sha256"])==64 &&
+            kind(row["input_sha256"])=="str" && size(row["input_sha256"])==64,"matrix: bad reference group "+pair[0]);
+    }
+    return data["groups"];
+}
+fn mx_measure(ctx,reqs,limit) {
+    require(kind(reqs)=="list" && size(reqs)==limit,"matrix: wrong number of inputs");
+    let records=[];let budget=0;let count=0;let languages={};let kinds={};
+    let index=size(ctx["rows"])*82;
+    for req in reqs {
+        require(kind(req)=="map" && sorted(keys(req))==["language","source"] && kind(req["source"])=="str" &&
+            size(req["source"])<=65536,"matrix: full target set required");
+        let r=xt_request(ctx["config"],ctx["profiles"],ctx["forms"],req);
+        let id=r["language"];let k=r["kind"];put(languages,id,true);put(kinds,k,true);
+        push(ctx["rows"],[id,k]);
+        let encoded=dump(r);budget=budget+size(encoded)+1;
+        require(budget<=8388608,"matrix: translation output limit");push(records,encoded);
+        for t in ctx["targets"] {
+            let available=has(r["outputs"],t);
+            if available {
+                let code=r["outputs"][t];
+                require(kind(code)=="str" && size(code)>0,"matrix: expected nonempty target source");
+                mx_append(ctx["runs"],index);count=count+1;
+            }
+            append(ctx["bits"],chr(if available { 1 } else { 0 }));
+            index=index+1;
+        }
+    }
+    return {"cases":limit,"profiles":size(languages),"kinds":size(kinds),"emitted":count,
+        "unsupported":limit*82-count,"input_sha256":fingerprint(dump(reqs)+"\n"),
+        "sha256":fingerprint("["+join(records,",")+"]\n")};
+}
+fn mx_stats(rows,targets,runs) {
+    require(size(rows)==577 && size(targets)==82,"matrix: invalid dimensions");
+    let pair=mx_decode(runs,size(rows)*82);
+    let total=pair[1];let vector=pair[0];let offset=0;let sources={};let counts={};
+    for t in targets { put(counts,t,0); }
+    for row in rows {
+        require(kind(row)=="list" && size(row)==2 && has(counts,row[0]) &&
+            kind(row[1])=="str" && size(row[1])>0 && size(row[1])<=128,"matrix: unknown source sample");
+        let id=row[0];let record=get(sources,id,[0,0]);let n=0;
+        for t in targets {
+            if byte(vector,offset)==1 { put(counts,t,counts[t]+1);n=n+1; }
+            offset=offset+1;
+        }
+        put(sources,id,[record[0]+1,record[1]+n]);
+    }
+    require(size(sources)==82,"matrix: source profiles missing");
+    return {"source_counts":sources,"target_counts":counts,"coverage_sha256":fingerprint(vector),
+        "samples":size(rows),"emitted":total,"unsupported":size(vector)-total};
+}
+fn mx_report(path) {
+    let root=scan_local(path);let cfg=json(asset("targets"),"translation targets");
+    let targets=sorted(keys(cfg["targets"]));
+    let ref=mx_ref(sv_json(root+"/translation-reference.json",65536),targets);
+    let ctx={"config":cfg,"profiles":ingest_profiles(),"forms":json(asset("observations"),"observations"),
+        "rows":[],"targets":targets,"runs":[],"bits":buffer(0)};
+    let stats={};let different=[];
+    for header in mx_headers() {
+        let name=header[0];let result=mx_measure(ctx,mx_sources(root,name),header[1]);
+        put(stats,name,result);
+        if !iu_equal(result,ref[name]) { push(different,name); }
+    }
+    let rows=ctx["rows"];let runs=ctx["runs"];
+    require(mx_decode(runs,47314)[0]==bytes(ctx["bits"]),"matrix: decoded support differs");
+    let report=merge(mx_stats(rows,targets,runs),{"format":"bled.translation-matrix/1","groups":stats,
+        "different":different,"match":size(different)==0,"targets":targets,"runs":runs,"rows":rows,
+        "input_code_executed":false,"target_code_executed":false,"independently_verified":false,"approved":false});
+    put(report,"report_sha256",fingerprint(dump(report)));
+    return report;
+}
+fn mx_command(args) {
+    require(size(args)>=3,"measure translations TESTS [--out FILE.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let r=mx_report(args[2]);stable_report(r,opts);
+    return if r["match"] { 0 } else { 1 };
+}

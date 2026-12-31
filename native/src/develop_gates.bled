@@ -1,0 +1,106 @@
+// Paired positive and negative controls for ordinary, unsigned builds.
+// The test can replace one recorded verdict with its positive control.
+// None of the compiler checks has a fault switch.
+fn gko_list() {
+    return [
+        ["contract",0,"J schema contract missing field form"],
+        ["flow",0,"F03 operation id or revision mismatch"],
+        ["inherit",1,"N02 write result is unused"],
+        ["reemit",0,"conform: binary differs from re-emission"],
+        ["conform",0,"conform undeclared expression"],
+        ["audit_flow",1,"F34 missing or unexpected call"],
+        ["gates",2,"F45 gate facts or order"],
+        ["route",0,"conform route literals or method"],
+        ["facts",1,"facts input status must be 422"],
+        ["lib",0,"chain: library differs from the one built from this package's source"],
+        ["onemap",0,"chain: not one-to-one: duplicate contract id"],
+        ["whole_op",1,"D1_pair missing element in org"],
+        ["whole",0,"E01 invalid figure org"],
+        ["rejected",0,"F03 operation id or revision mismatch"]
+    ];
+}
+fn gko_fault(ctx,p,row) {
+    let u=p["entries"][row[1]];let name=row[0];
+    let c=clone(u["contract"]);let f=clone(u["flow"]);let raw=u["raw"];let lib=ctx["lib"];
+    let extra=null;let before=null;let after=null;
+    if name=="contract" { c=pv_except(c,["form"]); }
+    else if name=="flow" { put(c,"rev",c["rev"]+1); }
+    else if name=="inherit" { pop(f["main"]["steps"][4]["v"][2][3][1]); }
+    else if name=="reemit" { put(c,"title",c["title"]+"!"); }
+    else if name=="conform" || name=="route" {
+        let target=if name=="route" { "binary_route" } else { "numbers" };
+        for patch in mt_binary(u,lib) { if patch[0]==target { raw=patch[4]; } }
+        require(raw!=u["raw"],"gates: missing binary change "+name);
+    } else if name=="audit_flow" { er_at(f,4,[],1); }
+    else if name=="gates" { er_at(f,1,[clone(f["main"]["steps"][1])],0); }
+    else if name=="facts" {
+        let b=c["branches"][1];put(b,"status",b["status"]+1);
+    } else if name=="lib" { before=lib["binary"];after=dk_mutate(before,100); }
+    else if name=="onemap" { before=p["entries"][1]["contract"];after=c; }
+    else if name=="whole_op" {
+        before=p["entries"];duf_other(c,f,"op_00000ffff3");put(c["trigger"],"path","/not_in_figures");
+        extra=op_prepare(c,f,c["id"],lib,ctx);after=before+[extra];
+    } else if name=="whole" {
+        before=p["figures"];after=clone(before);put(after["org"],"form","unknown");
+    } else if name=="rejected" {
+        before=fx3_context(p)["source"];after=clone(before);
+        let flow=after["units"][u["id"]]["flow"];put(flow,"contract_rev",flow["contract_rev"]+1);
+    } else { fail("gates: unknown case "+name); }
+    return [{"contract":u["contract"],"flow":u["flow"],"raw":u["raw"],"value":before},
+        {"contract":c,"flow":f,"raw":raw,"value":after}];
+}
+fn gko_check(ctx,p,row,input) {
+    let c=input["contract"];let f=input["flow"];let v=input["value"];let n=row[0];
+    let u=p["entries"][row[1]];let nums=u["numbers"];let raw=input["raw"];
+    if n=="contract" || n=="facts" { mt_contract(ctx,c); }
+    else if n=="flow" || n=="audit_flow" || n=="gates" { mt_flow(ctx,mt_contract(ctx,c),f); }
+    else if n=="inherit" { check_inherit(mt_contract(ctx,c),f); }
+    else if n=="reemit" { mt_canonical(ctx,c,f,nums,raw); }
+    else if n=="conform" || n=="route" { mt_conform(ctx,c,f,nums,raw); }
+    else if n=="lib" { op_library_match(v,ctx["lib"]); }
+    else if n=="onemap" { let claims={};op_claim(claims,c);op_claim(claims,v); }
+    else if n=="whole_op" { duf_figure(ctx,v,p["figures"]); }
+    else if n=="whole" { duf_figure(ctx,p["entries"],v); }
+    else if n=="rejected" { compile_using("memory",v,ctx["lib"]); }
+    else { fail("gates: unknown stage "+n); }
+    return true;
+}
+fn gko_missing(spec,results) {
+    let lost=[];let seen={};
+    for row in spec {
+        let name=row[0];require(!has(seen,name),"gates: repeated stage");put(seen,name,true);
+        if !has(results,name) || !front(results[name],row[2]) { push(lost,name); }
+    }
+    require(subset(keys(results),seen),"gates: unknown verdict");return lost;
+}
+fn gko_report(root) {
+    let ctx=rpr_context();put(ctx,"form",json(asset("whole"),"whole"));
+    let p=duf_project(root,ctx,"notes");let spec=gko_list();let results={};let positives={};
+    for row in spec {
+        let pair=gko_fault(ctx,p,row);let n=row[0];
+        require(gko_check(ctx,p,row,pair[0]),"gates: rejected original "+n);
+        put(positives,n,"ok");
+        let probe=attempt gko_check(ctx,p,row,pair[1]);
+        require(!probe["ok"],"gates: missed "+n);
+        let why=split(probe["error"],"\n")[0];
+        require(front(why,row[2]),"gates: unexpected reason "+n+" "+why);put(results,n,why);
+    }
+    require(size(spec)==14 && size(gko_missing(spec,results))==0,"gates: missing refusal");
+    let changes=[];
+    for row in spec {
+        let name=row[0];let copy1=clone(results);put(copy1,name,positives[name]);
+        let lost=gko_missing(spec,copy1);require(lost==[name],"gates: wrong verdict "+name);
+        del(copy1,name);require(gko_missing(spec,copy1)==[name],"gates: missing verdict "+name);
+        put(copy1,name,"other error");require(gko_missing(spec,copy1)==[name],"gates: incorrect reason "+name);
+        push(changes,name);
+    }
+    let pending=words("seal_lib seal_recheck seal_onemap shared readback store_odd seal_snapshot");
+    return {"format":"bled.gate-controls/1","passed":true,"complete":false,"positive":size(positives),
+        "rejected":size(results),"changed":size(changes),"verdict_controls":3*size(changes),"reasons":results,
+        "stages":changes,"pending":pending,"tested_original_knockout":false,"production_switches":false,
+        "approved":false,"signed":false,"signing_attempted":false,"python_required":false,"independently_verified":false};
+}
+fn gko_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(gko_report(scan_local(get(opts,"--root","."))),opts);return 0;
+}

@@ -1,0 +1,12 @@
+// Small value checks shared by the compiler, VM and offline mock programs.
+fn flag(v) { if v { return 1; } return 0; }
+fn subset(a,b) { for x in a { if !has(b,x) { return false; } } return true; }
+fn charset(s,alphabet) {
+    let i=0;
+    while i<size(s) {
+        if !has(alphabet,s[i]) { return false; }
+        i=i+1;
+    }
+    return true;
+}
+fn nonempty_set(s,alphabet) { return size(s)>0 && charset(s,alphabet); }

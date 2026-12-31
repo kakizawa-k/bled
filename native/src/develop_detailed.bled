@@ -1,0 +1,231 @@
+// Each section runs in a newly launched compiler with its own 120 s and
+// 4 GiB limits. The driver repeats every section before asking for a summary.
+fn dtl_ids() { return words("evidence notes figures systems inventory edits trees state refresh messages tutorial abi measurement"); }
+fn dtl_refresh(dir1) {
+    let base=scan_local(dir1);let result={};
+    require(fup_sample(base,"--check-fixture")==0 && fup_sample(base+"/one","--check-one")==0,
+        "detailed: refresh fixture");
+    for name in ["rollback","retry","repeat"] {
+        let store=base+"/figures/.bled-save-"+name+"/plan";
+        let record=fup_check(store,base,"--settled");
+        let changed=if name=="repeat" { [] } else { ["org.json","relation.json"] };
+        let created=if name=="repeat" { [] } else { ["relation.json"] };
+        require(record["changed"]==changed && record["created"]==created,"detailed: wrong changes");
+        put(result,name,fingerprint(dump(record)));
+    }
+    require(result["rollback"]==result["retry"],"detailed: retry input changed");
+    for n in [1,2,3] {
+        let bad=base+"/bad"+text(n);
+        let trial=attempt fup_check(bad+"/figures/.bled-save-x",bad,"--compare");
+        require(!trial["ok"] && has(trial["error"],"duplicate") &&
+            pathpart(bad+"/figures/.bled-save-x","kind")=="unknown","detailed: missing duplicate key rejection");
+    }
+    return {"plans":result,"single_file":true,"duplicates":3,"changed":2,"created":1,"repeat_changes":0};
+}
+fn dtl_mk(root,dir1,name) {
+    if name=="abi" { return abi_matrix(); }
+    if name=="measurement" { return mtr_report(dir1+"/measurement"); }
+    if name=="messages" { return lng_report(); }
+    if name=="tutorial" { return dtu_report(dir1+"/tutorial"); }
+    if name=="evidence" { return ecq_report(root); }
+    if name=="notes" { return ngd_suite(root,null); }
+    if name=="figures" { return fgx_matrix(root); }
+    if name=="systems" { return plt_self(root); }
+    if name=="inventory" {
+        return {"migration":mg_suite(root),"coverage":cvg_suite(root),"contents":cnt_self(root)};
+    }
+    if name=="edits" { return ech_report(root); }
+    if name=="trees" { return vuc_report(root); }
+    if name=="state" { return {"win64":wst_one(false),"linux64":wst_one(true)}; }
+    require(name=="refresh","detailed: unknown section");
+    return dtl_refresh(dir1+"/refresh");
+}
+fn dtl_metrics(name,data) {
+    if name=="abi" {
+        require(data["machine_cases"]==20 && data["refused"]==27 && !data["started"] && !data["server"] &&
+            !data["python_required"] && data["format"]=="bled.abi/1" && !data["approved"] &&
+            data["profiles"]["windows"]["driver"]["container"]=="PE32+" &&
+            data["profiles"]["linux"]["driver"]["container"]=="ELF64","detailed: driver profiles");
+        return {"targets":2,"cases":20,"refused":27};
+    }
+    if name=="measurement" {
+        let p=data["profiles"];let pins=mtr_pins();
+        let groups=data["groups"];
+        require(groups["format"]=="bled.measure-group-test/1" && groups["counts"]=={"seen":60,"blind":20,"sealed":20} &&
+            groups["review"] && groups["refused"]==0 && groups["recorded"] && !groups["private_input"] &&
+            vrs_hash(groups["sha256"]) && vrs_hash(groups["use_sha256"]),"detailed: measurement partition");
+        require(size(p)==4 && data["format"]=="bled.measurement-trial/2" && data["caught"]==2 &&
+            data["wrong_pin_refusals"]==4 && data["pending_failed"] && data["edited_plan_failed"] &&
+            !data["approved"] && !data["independently_verified"] && !data["python_required"] &&
+            vrs_hash(data["mutants"]),"detailed: measurement controls");
+        for key in ["ja","en","demo","changed"] {
+            let report=p[key];let edits=key=="changed";let demo=edits || key=="demo";
+            let n=if edits { 4 } else { if demo { 5 } else { 1 } };
+            let pin=if edits { "demo" } else { key };
+            require(report["total"]==pins[pin] && report["checks"]["PASS"]==n && report["checks"]["FAIL"]==5-n &&
+                report["matched"]==!edits && vrs_hash(report["report"]) &&
+                report["inputs"]==if demo { 6 } else { 5 },"detailed: measurement profile "+key);
+        }
+        return {"profiles":4,"caught":2,"pending":8,"edited":1,"wrong_pins":4,"synthetic_ids":100};
+    }
+    if name=="messages" {
+        require(data["translated"]==22 && data["unmatched"]==5 && data["schema"]==4 && data==lng_report(),
+            "detailed: diagnostic messages");
+        return {"translations":22,"unmatched":5,"schema":4};
+    }
+    if name=="tutorial" {
+        let a=data["before"];let b=data["after"];
+        require(a["altered"]==25 && a["route"]=="/items/recent" && size(a["source"])==11 &&
+            size(a["draft"])==14 && b["slot"]==1 && b["number"]==10000 && b["statuses"]==[200,200,404,405] &&
+            b["changed"]==["org.json"] && b["backup_files"]==11 && b["mock"] && !b["approved"] &&
+            !data["database"] && !data["signed"] && !data["approved"],"detailed: recent operation");
+        return {"file_controls":25,"responses":b["statuses"],"backup_files":11};
+    }
+    if name=="evidence" {
+        require(data["passed"] && data["profiles"]==82 && data["generated_pairs"]==3723 &&
+            data["examples"]==12 && data["targets"]==30 && data["alternate_inputs"]==68 &&
+            data["refused"]==564 && size(unique(data["faults"]))==564 && data["external_executions"]==0,
+            "detailed: evidence totals");
+        return {"profiles":82,"pairs":3723,"faults":564};
+    }
+    if name=="notes" {
+        require(data["product"]=="notes" && !data["catalog_supplied"] && data["operations"]==6 &&
+            data["detected"]==111 && data["prior_missed"]==34 && data["missed"]==0 &&
+            data["baseline_differences"]==0 && size(data["cases_sha256"])==64,"detailed: note drift totals");
+        return {"detected":111,"missed":0,"prior_missed":34};
+    }
+    if name=="figures" {
+        let rows=data["cases"];let rejected=0;
+        require(data["passed"] && data["tried"]==79 && size(rows)==79 && data["rules"]==9 &&
+            size(data["baseline"])==5 && fgx_score(rows,"")==data["baseline"],"detailed: figure baseline");
+        for code in fgx_rules() {
+            let ids=fgx_score(rows,code);let extra=[];
+            for id in ids { if !has(data["baseline"],id) { push(extra,id); } }
+            require(size(extra)>0 && extra==data["witnesses"][code] &&
+                size(ids)==data["omitted_acceptances"][code],"detailed: missing witness");
+            rejected=rejected+size(extra);
+        }
+        require(rejected==17 && data["production_refused"]==rejected,"detailed: rejection totals");
+        return {"changes":79,"rules":9,"refused":rejected};
+    }
+    if name=="systems" {
+        require(data["passed"] && data["refused"]==7 && data["layout_only"] &&
+            !data["driver"]["win64"]["writable_executable"] && !data["driver"]["linux64"]["writable_executable"],
+            "detailed: system layout");
+        return {"drivers":2,"refused":7};
+    }
+    if name=="inventory" {
+        let m=data["migration"];let c=data["coverage"];let p=data["contents"];
+        let counts=c["counts"];let u=m["summary"]["unmapped"];let mapped=m["summary"]["mapped_including_partial"];
+        require(c["methods"]==219 && c["files"]==26 && counts["adapted"]+counts["partial"]+counts["pending"]==219 &&
+            !c["executed_original_tests"] && c["refusals"]>0 && m["refused"]>0 && u+mapped==368 &&
+            m["summary"]["python_files"]==386 && m["summary"]["package_markers"]==18 &&
+            p["negative"]==34 && p["passed"],"detailed: inventory totals");
+        return {"python_sources":386,"mapped_including_partial":mapped,"unmapped":u,"public_tests":counts,"archive_controls":34};
+    }
+    if name=="edits" {
+        let rows=data["records"];let cases=0;let calls=0;let ticks=0;let images={};
+        require(data["passed"] && data["mock"] && data["operation"]=="op_0000000a03" &&
+            !data["approved"] && !data["python_required"] && !data["python_executed"] && !data["independently_verified"] &&
+            data["admitted"]==3 && data["refused"]==4 && data["stale_refused"]==3 &&
+            data["comparisons"]==30 && size(rows)==7,"detailed: edit totals");
+        for k in ["cond","bound","step"] {
+            let r=rows[k];let h=r["image"];
+            require(r["accepted"] && r["stale_refused"] && vrs_hash(h) && h!=data["original"] &&
+                vrs_hash(r["text"]) && size(r["checks"])==10,"detailed: accepted edit");
+            put(images,h,true);calls=calls+r["calls"];ticks=ticks+r["instructions"];
+            for item in r["checks"] {
+                require(size(item)==2 && lks_uint(item[0],100,599) && vrs_hash(item[1]),"detailed: edit check");
+                cases=cases+1;
+            }
+        }
+        let expected={"const":"F22 incorrect argument source ","bad_expr":"F20 unknown expression ",
+            "bad_branch":"F30 invalid error branch","bad_code":"F30 unsupported inline error"};
+        for k in keys(expected) {
+            let r=rows[k];require(!r["accepted"] && front(r["reason"],expected[k]) && vrs_hash(r["text"]),
+                "detailed: refused edit");
+        }
+        require(size(images)==3 && cases==30 && calls==83 && ticks==209114,"detailed: edit calls or instructions");
+        return {"comparisons":cases,"calls":calls,"instructions":ticks,"stale_refused":3,"rejected":4};
+    }
+    if name=="trees" {
+        let gate=data["barrier"];let tags=data["keys"];let rows=data["records"];let n=0;let marked=0;
+        require(data["passed"] && data["operations"]==20 && data["steps"]==187 && data["marked"]==52 &&
+            !data["approved"] && !data["python_required"] && !data["python_executed"] && !data["independently_verified"] &&
+            size(rows)==20 && gate["marker_absent"] && gate["refused"]==5 && size(gate["errors"])==5 &&
+            gate["controls"]==2 && vrs_hash(gate["response"]) && tags["original"]=={"refusals":4,"removed":2} &&
+            tags["removed"]==2,"detailed: tree totals");
+        for key in vrs_operations() {
+            let row=rows[key];let stats=row[0];
+            require(size(row)==2 && size(row[1])==2 && vrs_hash(row[1][0]) && vrs_hash(row[1][1]) &&
+                lks_uint(stats["n"],1,187) && lks_uint(stats["marked"],0,stats["n"]),"detailed: tree identity");
+            n=n+stats["n"];marked=marked+stats["marked"];
+        }
+        require(n==187 && marked==52,"detailed: marker count");
+        return {"operations":20,"statements":n,"marked":marked,"refused":5,"marker_absent":true};
+    }
+    if name=="state" {
+        let slots=data["win64"];
+        require(size(data)==2 && slots==data["linux64"] && slots["refused"]==16 && slots["constant_tests"]==256 &&
+            slots["fallbacks"]==10 && slots["nested"] && slots["reads"]>=12 && slots["writes"]>=8,
+            "detailed: private state coverage");
+        return {"targets":2,"per_target":slots};
+    }
+    require(name=="refresh" && data["single_file"] && data["duplicates"]==3 && data["changed"]==2 &&
+        data["created"]==1 && data["repeat_changes"]==0 && data["plans"]["rollback"]==data["plans"]["retry"],
+        "detailed: saved updates");
+    return {"changed":2,"created":1,"duplicates":3,"repeat_changes":0};
+}
+fn dtl_envelope(name,data) {
+    return {"format":"bled.detail-section/1","section":name,"metrics":dtl_metrics(name,data),"data":data,
+        "approved":false,"python_required":false,"independently_verified":false};
+}
+fn dtl_verify(name,raw) {
+    let item=json(raw,"detailed "+name);let saved=dtl_envelope(name,item["data"]);
+    require(dump(saved)+"\n"==raw,"detailed: report differs "+name);return saved["metrics"];
+}
+fn dtl_collect(dir1,prior) {
+    let files1={};let scores={};let refused=0;let names=[];
+    let batch=dir1+"/reports";
+    for key in dtl_ids() {
+        let file=key+".json";push(names,file);let raw=sv_path(batch+"/"+file,2097152);
+        let stats=dtl_verify(key,raw);put(scores,key,stats);put(files1,file,fingerprint(raw));
+        let altered=json(raw,"detailed control");put(altered,"approved",true);
+        let bad=attempt dtl_verify(key,dump(altered)+"\n");
+        require(!bad["ok"] && has(bad["error"],"report differs"),"detailed: changed approval accepted");
+        refused=refused+1;
+        if prior!=null { require(sv_path(prior+"/reports/"+file,2097152)==raw,"detailed: prior report differs "+key); }
+    }
+    require(files(batch)==sorted(names) && refused==13 && size(names)==13,"detailed: incomplete reports");
+    let result={"format":"bled.detailed/4","sections":size(names),"files":files1,"metrics":scores,
+        "summary_controls":refused,"approved":false,"python_required":false,"independently_verified":false,
+        "original_tests_executed":false,"external_executions":false,"passed":true};
+    if prior!=null {
+        require(files(prior+"/reports")==sorted(names) && sv_path(prior+"/summary.json",65536)==dump(result)+"\n",
+            "detailed: previous summary differs");
+    }
+    return result;
+}
+fn dtl_command(args) {
+    require(size(args)>=4,"dev detailed SECTION|summary RUN [--against PRIOR] [--root KIT] --out FILE | --compare FILE");
+    if args[2]=="prepare-tutorial" {
+        require(size(args)==4,"dev detailed prepare-tutorial NEW_DIR");return dtu_prepare(scan_local(args[3]));
+    }
+    let key=args[2];let dir1=scan_local(args[3]);require(dir(dir1),"detailed: need a run directory");
+    let opts=cli_options(slice(args,4,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe","--against":"maybe"});
+    require(has(opts,"--out")!=has(opts,"--compare"),"detailed: use exactly one output");
+    let path=scan_local(get(opts,"--out",get(opts,"--compare","")));
+    require(pathpart(path,"kind")==if has(opts,"--out") { "unknown" } else { "file" },"detailed: expected new file or regular input");
+    let root=scan_local(get(opts,"--root","."));
+    let summary=key=="summary";let prior=null;
+    if has(opts,"--against") {
+        prior=scan_local(opts["--against"]);require(summary && dir(prior) && prior!=dir1,"detailed: invalid comparison");
+    }
+    require(summary || has(dtl_ids(),key),"detailed: unknown section");
+    let report=if summary { dtl_collect(dir1,prior) } else { dtl_envelope(key,dtl_mk(root,dir1,key)) };
+    let data=dump(report)+"\n";require(size(data)<=2097152,"detailed: report size");
+    if has(opts,"--out") { write(path,data); }
+    require(sv_path(path,2097152)==data,"detailed: recomputed bytes differ "+key);
+    if summary { print(dump(report)); } else { print(dump({"section":key,"sha256":fingerprint(data),"metrics":report["metrics"]})); }
+    return 0;
+}

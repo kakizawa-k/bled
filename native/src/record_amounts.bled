@@ -1,0 +1,179 @@
+// Fixed point, threshold, range and indexed write observations. All input
+// is data. Nothing in the generated scripts is evaluated by a host runtime.
+fn aq_modes() { return words("decimal-fit rounded fee block-store grid-store quantum"); }
+fn aq_dest(k) {
+    if k=="decimal-fit" { return words("ruby php python javascript"); }
+    if k=="rounded" || k=="quantum" { return ["javascript"]; }
+    return ["python","javascript"];
+}
+fn aq_output(k,a,t) {
+    require(has(aq_modes(),k) && has(aq_dest(k),t) && kind(a)=="map","amounts: unsupported profile");
+    let unit=if t=="ruby" || t=="php" { xt_decimal_dynamic_emit([k,a],t) } else { xt_remaining_scripts_emit([k,a],t) };
+    require(kind(unit)=="str" && size(unit)>0 && size(unit)<=4096,"amounts: invalid settings");return unit;
+}
+fn aq_parts(s,fit) {
+    require(kind(s)=="str" && size(s)>0 && size(s)<=26,"amounts: expected a decimal string");
+    let i=flag(fit && front(s,"-"));let start=i;
+    while i<size(s) && digit(byte(s,i)) { i=i+1; }
+    require(i>start && i-start<=(if fit { 18 } else { 12 }),"amounts: whole digits");
+    let j=start;while j<i && byte(s,j)==48 { j=j+1; }
+    let integer=slice(s,j,i);let fraction="";
+    if i<size(s) {
+        require(byte(s,i)==46,"amounts: expected decimal point");i=i+1;let at=i;
+        while i<size(s) && digit(byte(s,i)) { i=i+1; }
+        require(i>at && i-at<=6 && i==size(s),"amounts: fraction digits");fraction=slice(s,at,i);
+    }
+    return [integer,fraction];
+}
+fn aq_fixed(k,a,s) {
+    let fit=k=="decimal-fit";let fields=aq_parts(s,fit);let x=fields[0];let tail=fields[1];let scale=a["scale"];
+    if fit {
+        while back(tail,"0") { tail=slice(tail,0,-1); }
+        return size(x)+scale<=a["digits"] && size(tail)<=scale;
+    }
+    if x=="" { x="0"; }
+    while size(tail)<scale+1 { tail=tail+"0"; }
+    let raw=x+slice(tail,0,scale);let carry=flag(byte(tail,scale)>=53);let i=size(raw);let out="";
+    while i>0 {
+        i=i-1;let value=byte(raw,i)-48+carry;carry=value/10;out=chr(48+(value%10))+out;
+    }
+    if carry { out="1"+out; }
+    let point=size(out)-scale;
+    if point>a["digits"] { return "overflow"; }
+    return slice(out,0,point)+"."+slice(out,point,size(out));
+}
+fn aq_calculate(k,a,x) {
+    if k=="decimal-fit" || k=="rounded" { return aq_fixed(k,a,x); }
+    if k=="fee" {
+        let amount=obs_int(x,0,2147483647);
+        return if amount>=a["n"]+flag(a["op"]==">") { a["yes"] } else { a["no"] };
+    }
+    if k=="quantum" {
+        let count=obs_int(x,0,256);return [0,if count>=a["n"] { "out-of-range" } else { 0 }];
+    }
+    require(kind(x)=="map" && has(x,"buffer") && has(x,"lanes") && has(x,"groups"),"amounts: expected a buffer and extent");
+    let b=x["buffer"];
+    require(kind(b)=="list" && size(b)>0 && size(b)<=65536,"amounts: buffer size");
+    let width=obs_int(x["lanes"],1,size(b));let height=obs_int(x["groups"],1,size(b));
+    require((k!="block-store" || height==1) && width<=size(b)/height,"amounts: invalid launch range");
+    let out=[];
+    for v in b {
+        obs_int(v,-2147483648,2147483647);
+        if size(out)<width*height { push(out,a["n"]); } else { push(out,v); }
+    }
+    return out;
+}
+fn aq_request(item) {
+    require(kind(item)=="map" && (sorted(keys(item))==["inputs","kind","settings","target"] ||
+        sorted(keys(item))==["inputs","kind","settings","stream","target"]),"amounts: request shape");
+    let k=item["kind"];let a=item["settings"];let t=item["target"];let xs=item["inputs"];
+    let src=aq_output(k,a,t);
+    require(kind(xs)=="list" && size(xs)<=2048,"amounts: observation count");
+    let wire=rk_ascii(rk_wire(xs,true));require(size(wire)<=131072,"amounts: input limit");
+    let values=[];
+    for x in xs {
+        let value=aq_calculate(k,a,x);
+        require(iu_equal(value,obs_execute([k,a],x)),"amounts: arithmetic disagreement");
+        push(values,value);
+    }
+    if has(item,"stream") {
+        let stream=item["stream"];require(kind(stream)=="str" && size(stream)<=1048576,"amounts: invalid capture");
+        let got=json(stream,"amount observations");
+        require(kind(got)=="list" && size(got)==size(xs),"amounts: wrong count");
+        if k=="decimal-fit" { for v in got { require(kind(v)=="bool","amounts: expected boolean"); } }
+        require(iu_equal(got,values),"amounts: result differs");
+    }
+    return {"kind":k,"target":t,"source_sha256":fingerprint(src),"inputs":wire,"values":values,"stream_checked":has(item,"stream")};
+}
+fn aq_controls() {
+    let d={"digits":18,"scale":2};let r={"digits":9,"scale":2};
+    let bounds=["9999999999999999.99","-9999999999999999.99","10000000000000000","0.0100","0.0101","-000.000000","000000000000000001"];
+    let checks=0;
+    for p in [["decimal-fit",d,bounds,[true,true,false,true,false,true,true]],
+        ["decimal-fit",{"digits":3,"scale":3},["0","-0.9990","000.001","0.0001","1"],[true,true,true,false,false]],
+        ["rounded",r,["0","0.004999","0.005","12.345","999999999.994","999999999.995"],
+            ["0.00","0.00","0.01","12.35","999999999.99","overflow"]],
+        ["fee",{"n":9,"op":">=","yes":0,"no":6},[0,8,9,10,2147483647],[6,6,0,0,0]],
+        ["quantum",{"n":9},[0,8,9,256],[[0,0],[0,0],[0,"out-of-range"],[0,"out-of-range"]]],
+        ["block-store",{"n":9},[{"buffer":[-2147483648,-1,0,7,2147483647],"lanes":2,"groups":1}],[[9,9,0,7,2147483647]]],
+        ["grid-store",{"n":9},[{"buffer":[-2147483648,-1,0,7,2147483647],"lanes":2,"groups":2}],[[9,9,9,9,2147483647]]]] {
+        for t in aq_dest(p[0]) {
+            let item={"kind":p[0],"settings":p[1],"inputs":p[2],"target":t,"stream":dump(p[3])};
+            let result=aq_request(item);require(result["stream_checked"],"amounts: missed control");
+            checks=checks+size(p[2]);
+        }
+    }
+    let refused=0;
+    for x in ["0.00\n","1e2",12,"1.",".1","0.0000000","1111111111111111111","+1",true,"--7","",null] {
+        let reject=attempt aq_fixed("decimal-fit",d,x);let other=attempt obs_decimal("decimal-fit",d,x);
+        require(!reject["ok"] && !other["ok"],"amounts: malformed input accepted");refused=refused+1;
+    }
+    for p in [["fee",[true,decimal("1.5"),-1,2147483648]],["quantum",[-1,257,true]],
+        ["rounded",["0.005\n","-1","1e2"]],["block-store",[{"buffer":[0,0,0,0],"lanes":2,"groups":2}]],
+        ["grid-store",[{"buffer":[0,0,0],"lanes":2,"groups":2},{"buffer":[0],"lanes":1,"groups":0},
+        {"buffer":[true],"lanes":1,"groups":1},{"buffer":[2147483648],"lanes":1,"groups":1}]]] {
+        for x in p[1] {
+            let test=attempt aq_calculate(p[0],if p[0]=="rounded" { r } else { {"n":9} },x);
+            require(!test["ok"],"amounts: invalid argument accepted");refused=refused+1;
+        }
+    }
+    let probe={"kind":"decimal-fit","settings":d,"target":"ruby","inputs":["-0.01"]};
+    for change in [{"stream":"[1]"},{"stream":"[false]"},{"stream":"[]"},{"stream":"[true,false]"},
+        {"settings":{"digits":19,"scale":2}},{"settings":{"digits":2,"scale":3}},{"settings":{"digits":1,"scale":true}},
+        {"settings":{"digits":9,"scale":0}},{"target":"other"}] {
+        let reject=attempt aq_request(merge(clone(probe),change));
+        require(!reject["ok"],"amounts: unexpected acceptance");refused=refused+1;
+    }
+    require(checks==72 && refused==36,"amounts: controls");return {"checked":checks,"refused":refused};
+}
+fn aq_report(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let info=lv2_inputs(dir1)["layer2-results.json"];let ix=index_by(info["cases"],"id");
+    let pattern=rq_input(dir1,"pattern-evidence");let items={};
+    for rec in pattern {
+        if has(["remaining-scripts","remaining-js","decimal-dynamic"],rec["family"]) {
+            let id=rec["kind"]+"/"+rec["target"];require(!has(items,id),"amounts: duplicate case");put(items,id,rec);
+        }
+    }
+    let sources={"decimal-fit":["rpg","pli"],"fee":["dax","powerquery"],"grid-store":["metal"],
+        "block-store":["cuda"],"rounded":["cobol"],"quantum":["openqasm"]};
+    let output=[];let count=0;
+    for k in aq_modes() {
+        let form=info["observations"][k];let xs=form["inputs"];let plans=ix[sources[k][0]]["plans"];
+        for name in sources[k] {
+            require(ix[name]["kind"]==k && iu_equal(ix[name]["plans"],plans),"amounts: input plans differ");
+        }
+        for t in aq_dest(k) {
+            let record=items[k+"/"+t];lc_record(record["runtime"]);
+            require(record["inputs_sha256"]==fingerprint(dump(xs)) && size(record["values"])==2 &&
+                size(record["outputs"])==2,"amounts: historical input");
+            let rows=[];
+            for i in [0,1] {
+                let r=aq_request({"kind":k,"target":t,"inputs":xs,"settings":plans[i]});
+                require(iu_equal(r["values"],form["expected"][i]) && iu_equal(r["values"],record["values"][i]) &&
+                    r["source_sha256"]==record["outputs"][i],"amounts: historical comparison differs "+k+"/"+t);
+                push(rows,r["values"]);count=count+1;
+            }
+            require(!iu_equal(rows[0],rows[1]),"amounts: no changed observation");
+            push(output,{"kind":k,"sources":sources[k],"target":t,"observations":rows,"artifacts":record["outputs"],
+                "runtime_record":record["runtime"]});
+        }
+    }
+    require(count==24 && size(items)==12 && size(output)==12,"amounts: incomplete comparisons");
+    return {"comparisons":count,"records":output};
+}
+fn aq_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--input":"maybe","--out":"maybe",
+        "--compare":"maybe","--self":"flag"});
+    let report={"format":"bled.amount-comparison/1","python_required":false,"external_executions":0,
+        "approved":false,"independently_verified":false};
+    if has(opts,"--input") {
+        require(!has(opts,"--root") && !has(opts,"--self"),"amounts: choose one input");
+        put(report,"result",aq_request(sv_json(opts["--input"],1048576)));
+    } else {
+        put(report,"controls",aq_controls());
+        if !has(opts,"--self") { merge(report,aq_report(scan_local(get(opts,"--root",".")))); }
+        else { require(!has(opts,"--root"),"amounts: self does not use a project"); }
+    }
+    put(report,"passed",true);stable_report(report,opts);return 0;
+}

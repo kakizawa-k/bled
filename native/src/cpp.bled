@@ -1,0 +1,83 @@
+// AOT backend for a stand-alone bledc. Each call uses a braced initializer
+// to evaluate arguments left to right. Locals are numbered at binding time.
+fn cpp_args(xs) {
+    let parts=[];
+    for x in xs { push(parts,cpp_expr(x)); }
+    return join(parts,",");
+}
+fn cpp_name(s) {
+    // Avoid reserved C++ names, even when tool identifiers contain "__".
+    if s=="main" { return "b_main"; }
+    return "bF"+hex(s);
+}
+fn cpp_expr(e) {
+    let tag=e[0];let a=e[1];
+    if tag=="value" {
+        if a==null { return "V()"; }
+        if kind(a)=="bool" { return "V("+text(a)+")"; }
+        if kind(a)=="int" { return "V(i64("+text(a)+"LL))"; }
+        return "lit("+cppquote(a)+")";
+    }
+    if tag=="choice" {
+        return "(("+cpp_expr(a)+").truth()?("+cpp_expr(e[2])+"):("+cpp_expr(e[3])+"))";
+    }
+    if tag=="var" { return "v"+text(a); }
+    if tag=="list" { return "list({"+cpp_args(a)+"})"; }
+    if tag=="map" { return "object({"+cpp_args(a)+"})"; }
+    if tag=="unary" { return "unary("+cppquote(a)+","+cpp_expr(e[2])+")"; }
+    if tag=="at" { return "("+cpp_expr(a)+").at("+cpp_expr(e[2])+")"; }
+    if tag=="host" { return "host("+cppquote(a)+",{"+cpp_args(e[2])+"})"; }
+    if tag=="attempt" { return "attempt_call("+cpp_name(a)+",{"+cpp_args(e[2])+"})"; }
+    if tag=="call" { return cpp_name(a)+"({"+cpp_args(e[2])+"})"; }
+    require(tag=="op","unknown expression");
+    let l=cpp_expr(e[2]);let r=cpp_expr(e[3]);
+    if a=="&&" || a=="||" { return "V(("+l+").truth()"+a+"("+r+").truth())"; }
+    return "binary("+cppquote(a)+",{"+l+","+r+"})";
+}
+fn cpp_block(out,stmts) {
+    append(out,"{\n");
+    for stmt in stmts {
+        let tag=stmt[0];
+        if tag=="break" || tag=="continue" { append(out,tag+";\n");continue; }
+        let a=stmt[1];
+        if tag=="let" || tag=="set" {
+            if tag=="let" { append(out,"V "); }
+            append(out,"v"+text(a)+"="+cpp_expr(stmt[2])+";\n");
+        } else if tag=="drop" { append(out,"(void)("+cpp_expr(a)+");\n"); }
+        else if tag=="return" { append(out,"return "+cpp_expr(a)+";\n"); }
+        else {
+            if tag=="for" {
+                append(out,"for(V v"+text(stmt[3]+2)+":std::vector<V>(("+cpp_expr(a)+").items()))");
+            } else {
+                require(tag=="if" || tag=="while","unknown statement");
+                append(out,tag+"(("+cpp_expr(a)+").truth())");
+            }
+            cpp_block(out,stmt[2]);
+            if tag=="if" && size(stmt[3])>0 { append(out,"else ");cpp_block(out,stmt[3]); }
+        }
+    }
+    append(out,"}\n");
+}
+fn cpp_program(program) {
+    let out=buffer(0);
+    append(out,"#include \"host.hpp\"\nnamespace bt {\n");
+    for f in program { append(out,"V "+cpp_name(f["name"])+"(Args);\n"); }
+    for f in program {
+        append(out,"V "+cpp_name(f["name"])+"(Args a){\nFrame frame("+cppquote(f["name"])+");\n");
+        let i=0;
+        while i<f["arity"] { append(out,"V v"+text(i)+"=arg(a,"+text(i)+");\n");i=i+1; }
+        cpp_block(out,f["body"]);append(out,"return V();\n}\n");
+    }
+    append(out,"}\n");return out;
+}
+fn cppquote(s) {
+    let out=buffer(0);let i=0;append(out,"\"");
+    while i<size(s) {
+        let c=byte(s,i);
+        if c==34 || c==92 { append(out,"\\"+s[i]); }
+        else if c>=32 && c<127 { append(out,s[i]); }
+        else { append(out,"\\"+text(c>>6)+text((c>>3)&7)+text(c&7)); }
+        i=i+1;
+    }
+    append(out,"\"");return bytes(out);
+}

@@ -1,0 +1,51 @@
+// Bled BLEX library ABI. Adapted from bled/lib/rvabi.py, rvlib_app.py and rvc.py at
+// 08be9c297ddbb8506c470a961e3717ee51219378. Offsets are in bytes.
+fn rv_constants() {
+    return {
+        "HP":0,"HEND":4,"EXC":8,"EXCV":12,
+        "CTX":16,"STATUS":20,"DCTX":24,"HBASE":28,
+        "HDR":32,"W0":36,"W1":40,"W2":44,
+        "W3":48,"W4":52,"W5":56,"W6":60,
+        "NONE_OFF":64,"FALSE_OFF":80,"TRUE_OFF":96,"T_NONE":1,
+        "T_BOOL":2,"T_INT":3,"T_FLOAT":4,"T_STR":5,
+        "T_LIST":6,"T_DICT":7,"T_DEC":8,"T_DT":9,
+        "T_SET":10,"NO_VAL":4294967295,"TOO_BIG":4294967294,"M1":4294967295,
+        "SIGN":2147483648,"A_PATHT":112,"A_BPTR":176,"A_BLEN":180,
+        "A_BST":184,"A_TXD":188,"A_JP":192,"A_JE":196,
+        "A_RP":200,"A_RE":204,"A_VERR":208,"CX_tkl":0,
+        "CX_pql":4,"CX_mthl":8,"CX_xffl":12,"CX_ridl":16,
+        "CX_tsl":20,"CX_pdl":24,"CX_ipl":28,"CX_qpos":32,
+        "CX_o_MSG":36,"CX_o_DET":40,"CX_nerr":44,"CX_e_pend":48,
+        "CX_outp":52,"CX_outc":56,"CX_ARGV":60,"CX_TK":188,
+        "CX_PQ":1888,"CX_METH":4000,"CX_XFF":4032,"CX_RID":4304,
+        "CX_TS":4384,"CX_PD":4464,"CX_G":6576,"CX_IP":6592,
+        "CX_NUM":6864,"CX_NB":6896,"CX_NT":6928,"CX_MSG":6960,
+        "CX_DET":8496
+    };
+}
+// Each template substitutes expression trees without executing any text.
+fn rv_templates() {
+    return {
+        "lts":[["a","b"],"((a ^ 2147483648) < (b ^ 2147483648))"],
+        "les":[["a","b"],"((a ^ 2147483648) <= (b ^ 2147483648))"],
+        "gts":[["a","b"],"((a ^ 2147483648) > (b ^ 2147483648))"],
+        "ges":[["a","b"],"((a ^ 2147483648) >= (b ^ 2147483648))"],
+        "sx":[["a"],"(0 - (a >> 31))"],
+        "tag":[["h"],"ld32(h)"],
+        "slen":[["h"],"ld32(h, 4)"],
+        "sptr":[["h"],"ld32(h, 8)"],
+        "lget":[["l","i"],"rt_lget(l, i)"],
+        "dkey":[["d","i"],"rt_dkey(d, i)"],
+        "dval":[["d","i"],"rt_dval(d, i)"],
+        "lset":[["l","i","v"],"st32((ld32(l, 12) + (i << 2)), v)"],
+        "dvset":[["d","i","v"],"st32((ld32(d, 16) + (i << 2)), v)"],
+        "PUT":[["x"],"rt_sb_put(S(x), SL(x))"],
+        "WS":[["c"],"or_else((c == 32), ((c - 9) <= 4), ((c - 28) <= 3))"],
+        "OOM":[[],"st32((V(EXC) & 0), 1)"],
+        "ARG":[["args","i"],"if (i < ld32(args, 4)) { lget(args, i) } else { 0 }"],
+        "ISINT":[["h"],"((12 >> ld32(h)) & 1)"],
+        "ISNUM":[["h"],"((268 >> ld32(h)) & 1)"],
+        "ISCONT":[["h"],"((1216 >> ld32(h)) & 1)"],
+        "TAGIN":[["t","m"],"((m >> t) & 1)"]
+    };
+}

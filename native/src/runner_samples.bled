@@ -1,0 +1,144 @@
+// Same explicit two public data sets as the original packaging task.
+// Paths, native operations and the validation program all come from Bled.
+fn sm_names() {
+    let names=[];
+    for group in ["notes","tickets"] {
+        let base="examples/"+group+"/";let notes=group=="notes";
+        for file in ["dev.db.json","lib.names.json","world.sql","db/product.sql"] { push(names,base+file); }
+        for id in ["org","relation","correlation","dependency","world"] { push(names,base+"figures/"+id+".json"); }
+        let i=1;let count=if notes { 6 } else { 14 };
+        while i<=count {
+            let key=base+(if notes { "op_0000000a" } else { "op_0000000c" })+hex(pack(i,1));
+            for suffix in ["contract","flow","exprno"] { push(names,key+"."+suffix+".json"); }
+            i=i+1;
+        }
+    }
+    require(size(names)==78 && size(unique(names))==78,"samples: wrong input list");
+    return names;
+}
+fn sm_dirs() {
+    return ["examples","examples/notes","examples/tickets","examples/notes/figures","examples/notes/db",
+        "examples/tickets/figures","examples/tickets/db"];
+}
+fn sm_plan() {
+    let tree={"":[]};
+    for d in sm_dirs() { put(tree,d,[]); }
+    for path in sm_dirs()+sm_names() {
+        let fs=split(path,"/");let base=join(slice(fs,0,size(fs)-1),"/");
+        push(tree[base],fs[-1]);
+    }
+    for k in keys(tree) { put(tree,k,sorted(tree[k])); }
+    let src=join([
+        "fn sm_list() { return NAMES; }",
+        "fn sm_root(root,compare) {",
+        "    let s=replace(root,\"\\\\\",\"/\");",
+        "    require(size(s)>0 && slice(s,0,if size(s)<2 { size(s) } else { 2 })!=\"//\" &&",
+        "        find(s,\":\",2)<0 && s[0]!=\":\",\"samples: expected local path\");",
+        "    let cur=pathpart(root,\"absolute\");let seen=0;",
+        "    while cur!=\"\" {",
+        "        require(pathpart(cur,\"kind\")==\"directory\",\"samples: expected directory without links\");",
+        "        let prev=pathpart(cur,\"parent\");if cur==prev { break; }cur=prev;",
+        "        seen=seen+1;require(seen<=256,\"samples: parent depth\");",
+        "    }",
+        "    let dirs=TREE;",
+        "    for name in keys(dirs) {",
+        "        let path=root;if name!=\"\" { path=root+\"/\"+name; }",
+        "        require(pathpart(path,\"kind\")==\"directory\",\"samples: missing or linked directory\");",
+        "        if compare {",
+        "            let entries=directory_entries(path);",
+        "            require(size(entries)==size(dirs[name]),\"samples: extra or missing entry \"+name);",
+        "            for file in entries { require(has(dirs[name],file),\"samples: unexpected entry \"+file); }",
+        "        }",
+        "    }",
+        "    let remaining=33554432;",
+        "    for rel in sm_list() {",
+        "        let path=root+\"/\"+rel;",
+        "        require(pathpart(path,\"kind\")==\"file\",\"samples: missing or linked file \"+rel);",
+        "        let n=pathpart(path,\"length\");",
+        "        require(n>=0 && n<=remaining,\"samples: input budget\");remaining=remaining-n;",
+        "    }",
+        "    return true;",
+        "}"
+    ],"\n");
+    return replace(replace(src,"NAMES",dump(sm_names())),"TREE",dump(tree))+"\n";
+}
+fn sm_native(sysv) {
+    let lines=["fn kr_sm_name(i) {"];let i=0;
+    for path in sm_names() {
+        push(lines,"    if i=="+text(i)+" { return "+quote("/"+path)+"; }");i=i+1;
+    }
+    push(lines,"    return os_fault(\"sample index\");");push(lines,"}");
+    push(lines,"fn kr_sm_folders(dest) {");
+    for path in sm_dirs() { push(lines,"    kr_file(kr_append(dest,"+quote("/"+path)+"),2);"); }
+    push(lines,"    return 0;");push(lines,"}");
+    let platform=if sysv { [
+        "// x86-64 Linux. Reject the final symlink before checking the open file.",
+        "fn kr_sm_open(path) {",
+        "    let id=kr_id(path);let p=ol_path(id,os_length(path));sys_free(id);",
+        "    let fd=posix_open(p,657408,0);os_release(p);let st=io_state()+1600;",
+        "    if fd<0 { return os_fault(\"cannot open sample\"); }",
+        "    if posix_fstat(fd,st) || (io_read32(st+24)&61440)!=32768 || io_read64(st+16)!=1 {",
+        "        posix_close(fd);return os_fault(\"sample must be a regular file with one link\");",
+        "    }",
+        "    let n=io_read64(st+48);",
+        "    if n<0 || n>33554432 { posix_close(fd);return os_fault(\"sample size\"); }",
+        "    let buf=sys_new(n+32);let at=0;",
+        "    while at<n {",
+        "        let got=posix_read(fd,os_span(buf,32+at,n-at,1),n-at);",
+        "        if got<0 && ol_error()==4 { continue; }",
+        "        if got<=0 || got>n-at { posix_close(fd);return os_fault(\"incomplete sample read\"); }",
+        "        at=at+got;",
+        "    }",
+        "    let bad=posix_read(fd,st,1)!=0 || posix_fstat(fd,st) || io_read64(st+16)!=1;",
+        "    if posix_close(fd) || bad { return os_fault(\"sample changed during read\"); }",
+        "    return buf;",
+        "}"
+    ] } else { [
+        "// BY_HANDLE_FILE_INFORMATION is read from the same disk handle as the payload.",
+        "fn kr_sm_open(path) {",
+        "    let id=kr_id(path);let p=ow_path(id,os_length(path));sys_free(id);",
+        "    let h=win_CreateFileW(p,2147483648,1,0,3,2097152,0);os_release(p);",
+        "    let info=io_state()+1600;let got=info+64;",
+        "    if h== -1 { return os_fault(\"cannot open sample\"); }",
+        "    if win_GetFileType(h)!=1 || !win_GetFileInformationByHandle(h,info) ||",
+        "       (io_read32(info)&1040) || io_read32(info+40)!=1 {",
+        "        win_CloseHandle(h);return os_fault(\"sample must be a regular file with one link\");",
+        "    }",
+        "    let n=io_read32(info+36);",
+        "    if io_read32(info+32) || n>33554432 { win_CloseHandle(h);return os_fault(\"sample size\"); }",
+        "    let buf=sys_new(n+32);",
+        "    let bad= !win_ReadFile(h,os_span(buf,32,n,1),n,got,0) || io_read32(got)!=n ||",
+        "        !win_ReadFile(h,got+8,1,got,0) || io_read32(got)!=0 ||",
+        "        !win_GetFileInformationByHandle(h,info) || io_read32(info+40)!=1;",
+        "    if !win_CloseHandle(h) || bad { return os_fault(\"incomplete sample read\"); }",
+        "    return buf;",
+        "}"
+    ] };
+    return join(lines+platform+[
+        "fn kr_samples(root,dest,compare) {",
+        "    kr_ready();",
+        "    let holds=os_alloc(8*78);let remaining=33554432;let i=0;",
+        "    while i<78 {",
+        "        let src=kr_append(root,kr_sm_name(i));let item=kr_sm_open(src);let n=sys_len(item)-32;",
+        "        if n<0 || n>remaining { return os_fault(\"samples: input budget\"); }",
+        "        remaining=remaining-n;io_write64(holds+8*i,item);i=i+1;",
+        "    }",
+        "    if !compare {",
+        "        if kr_file(dest,0)!=0 { return os_fault(\"samples: expected new destination\"); }",
+        "        kr_file(dest,2);kr_sm_folders(dest);",
+        "    }",
+        "    i=0;",
+        "    while i<78 {",
+        "        let file=kr_append(dest,kr_sm_name(i));let item=io_read64(holds+8*i);let n=sys_len(item)-32;",
+        "        if !compare { kr_write(file,item,n); }",
+        "        let other=kr_sm_open(file);",
+        "        if sys_len(other)!=n+32 || sys_compare(item,32,other,32,n) { return os_fault(\"sample bytes differ\"); }",
+        "        sys_free(other);sys_free(item);i=i+1;",
+        "    }",
+        "    os_release(holds);",
+        "    let msg=\"{\\\"files\\\":78,\\\"compared\\\":false,\\\"read_back\\\":true,\\\"approved\\\":false}\\n\";",
+        "    if compare { msg=\"{\\\"files\\\":78,\\\"compared\\\":true,\\\"read_back\\\":true,\\\"approved\\\":false}\\n\"; }",
+        "    os_print(0,msg,os_length(msg));return 0;",
+        "}"
+    ],"\n")+"\n";
+}

@@ -1,0 +1,82 @@
+// Compatibility for bled/decompile/__main__.py. The entire text passes
+// through the data grammar. Only a newly emitted, checked image can run.
+fn dc_command(args) {
+    require(size(args)>=3,"decompile to-python FLOW | to-flow VIEW --like FLOW | run VIEW --contract FILE");
+    let cmd=args[1];let source=args[2];
+    if cmd=="run" { return dc_run(source,slice(args,3,size(args))); }
+    let native=cmd=="to-bled";let render=cmd=="to-python";let from_part=back(source,".bled");
+    require(native || render || cmd=="to-flow","decompile: unexpected subcommand");
+    let spec={"--out":"maybe","-o":"maybe"};
+    if !render && !native && !from_part { put(spec,"--like","one"); }
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    require(!has(opts,"--out") || !has(opts,"-o"),"decompile: duplicate output");
+    let out=get(opts,"--out",get(opts,"-o",null));
+    if out!=null {
+        out=scan_local(out);
+        require(!exists(out) && pathpart(out,"kind")=="unknown","decompile: output exists");
+    }
+    let raw="";
+    if native {
+        require(out==null || back(out,".bled"),"decompile: expected a .bled output");
+        raw=sp_write(sp_input(source,"flow"),"flow");
+    } else if render {
+        let doc=sp_input(source,"flow");let form=pv_write(doc);
+        require(iu_equal(pv_parse(form["source"],form["meta"]),doc),"decompile: scalar type mismatch");
+        raw=form["source"];
+    } else {
+        let doc=null;
+        if from_part {
+            doc=sp_input(source,"flow");sp_shape(doc,"flow");
+        } else {
+            let meta=pv_write(sp_input(opts["--like"],"flow"))["meta"];
+            doc=pv_parse(sv_path(source,33554432),meta);
+        }
+        raw=request_json(doc)+"\n";
+        require(iu_equal(json(raw,"decompile"),doc),"decompile: flow round trip");
+    }
+    require(size(raw)>0 && size(raw)<=33554432,"decompile: output size");
+    if out!=null { write(out,raw);compare_blob(out,raw); }
+    else { if back(raw,"\n") { raw=slice(raw,0,size(raw)-1); }print(raw); }
+    return 0;
+}
+fn dc_run(source,flags) {
+    let opts=cli_options(flags,{"--contract":"one","--exprno":"maybe","--db":"maybe","--req":"maybe","--fuel":"maybe","--trace":"flag"});
+    let path=scan_local(opts["--contract"]);let c=sp_input(opts["--contract"],"contract");
+    let spec=op_inputs();cr_validate(spec,c);
+    let meta={"top":{"form":"bled-figure/1","contract":c["id"],"contract_rev":c["rev"],
+        "frame":"http_tx1","filled":"machine","unknown":[],"differs":[]}};
+    let numbers=null;
+    if back(path,".contract.json") {
+        let base1=slice(path,0,size(path)-size(".contract.json"));
+        if !back(source,".bled") && exists(base1+".flow.json") { meta=pv_write(op_json(base1+".flow.json"))["meta"]; }
+        if exists(base1+".exprno.json") { numbers=op_json(base1+".exprno.json"); }
+    }
+    if back(replace(path,"\\","/"),"/contract.bled") {
+        let adjacent=slice(path,0,size(path)-size("contract.bled"))+"numbers.bled";
+        if exists(adjacent) { numbers=sp_numbers(sp_input(adjacent,"numbers")); }
+    }
+    if has(opts,"--exprno") {
+        let given_numbers=sp_numbers(sp_input(opts["--exprno"],"numbers"));
+        require(numbers==null || iu_equal(numbers,given_numbers),"decompile: conflicting expression numbers");
+        numbers=given_numbers;
+    }
+    let f=if back(source,".bled") { sp_input(source,"flow") } else { pv_for_run(sv_path(source,33554432),meta) };
+    let lib=library();
+    let row=op_prepare(c,f,null,lib,spec);
+    if numbers!=null { require(iu_equal(numbers,row["numbers"]),"decompile: expression numbers differ"); }
+    let project={"entries":[row],"library":lib};
+    let req={"method":c["trigger"]["method"],"path":c["trigger"]["path"]};
+    if has(opts,"--req") {
+        let given=sv_json(opts["--req"],33554432);
+        require(kind(given)=="map" && subset(keys(given),["method","path","body","headers","ticket"]) &&
+            kind(get(given,"ticket",""))=="str","decompile: unexpected request fields");
+        merge(req,given);
+    }
+    let db={};if has(opts,"--db") { db=sv_json(opts["--db"],33554432); }
+    let trace=has(opts,"--trace");let fuel=number(get(opts,"--fuel","30000000"));
+    let result=run_case(project,req,db,row["id"],fuel,trace);
+    put(result,"mock",true);put(result,"approved",false);
+    put(result,"call_summary",rn_calls(project,result));put(result,"db_calls",size(result["calls"]));
+    if !trace { del(result,"calls"); }
+    print(dump(result));if result["stop"]!=0 { return 3; }return 0;
+}

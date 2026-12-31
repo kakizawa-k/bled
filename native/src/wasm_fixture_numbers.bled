@@ -1,0 +1,95 @@
+// Arithmetic needed only by the six fixed public Wasm test functions.
+// Tool integers are checked. Use small limbs so each partial product fits
+// a signed 64-bit integer even when the Wasm result must wrap.
+fn wfx_i64add(x,y) {
+    let lo=u32(x)+u32(y);
+    return u32(lo)|((u32(x>>32)+u32(y>>32)+(lo>>32))<<32);
+}
+fn wfx_i64mul(x,y) {
+    let z=0;let carry=0;let i=0;
+    while i<4 {
+        let j=0;let a=carry;
+        while j<=i {
+            a=a+((x>>(16*j))&65535)*((y>>(16*(i-j)))&65535);
+            j=j+1;
+        }
+        z=z|((a&65535)<<(i*16));carry=a>>16;i=i+1;
+    }
+    return z;
+}
+fn wfx_sign(x) {
+    return if x>=2147483648 { x-4294967296 } else { x };
+}
+// Encode m * 2^scale. Only normals, zero and positive overflow are
+// needed here. Reject inputs outside those cases. Round to nearest,
+// choosing the even significand for an exact tie.
+fn wfx_encode(m,scale,width,bias) {
+    if m==0 { return 0; }
+    let sign=0;
+    if m<0 { sign=(2*bias+2)<<width;m=0-m; }
+    let shifted=m;let bit1=0;
+    while shifted>=2 { shifted=shifted>>1;bit1=bit1+1; }
+    let exponent=bit1+scale+bias;let cut=bit1-width;
+    if cut>0 {
+        let half=1<<(cut-1);let drop=m&((1<<cut)-1);m=m>>cut;
+        if drop>half || (drop==half && (m&1)==1) { m=m+1; }
+        if m==(1<<(width+1)) { m=m>>1;exponent=exponent+1; }
+    } else { m=m<<(0-cut); }
+    require(exponent>0,"fixed Wasm: subnormal");
+    if exponent>2*bias { return sign|((2*bias+1)<<width); }
+    return sign|(exponent<<width)|(m&((1<<width)-1));
+}
+fn wfx_decode(bits,width,bias) {
+    let exp=(bits>>width)&(2*bias+1);
+    let mantissa=bits&((1<<width)-1);
+    if exp==0 && mantissa==0 { return [0,0]; }
+    require(exp>0 && exp<=2*bias,"fixed Wasm: expected finite normal");
+    mantissa=mantissa|(1<<width);
+    if (bits&((2*bias+2)<<width))!=0 { mantissa=0-mantissa; }
+    return [mantissa,exp-bias-width];
+}
+fn wfx_sum(x,y,width,bias) {
+    let inf=(2*bias+1)<<width;
+    if x==inf || y==inf { return inf; }
+    let a=wfx_decode(x,width,bias);let b=wfx_decode(y,width,bias);
+    if !a[0] { return y; }if !b[0] { return x; }
+    let shift=if a[1]<b[1] { a[1] } else { b[1] };
+    require(a[1]-shift<=60-width && b[1]-shift<=60-width,"fixed Wasm: exponent gap");
+    let m=(a[0]<<(a[1]-shift))+(b[0]<<(b[1]-shift));
+    return wfx_encode(m,shift,width,bias);
+}
+fn wfx_mul32(x,y) {
+    let a=wfx_decode(x,23,127);let b=wfx_decode(y,23,127);
+    return wfx_encode(a[0]*b[0],a[1]+b[1],23,127);
+}
+// The fixed f64 function multiplies each operand by itself. Split
+// the exact 106-bit square before rounding to a 53-bit significand.
+fn wfx_square(x) {
+    let v=wfx_decode(x,52,1023);let m=v[0];if !m { return 0; }
+    if m<0 { m=0-m; }
+    let a=m>>26;let b=m&67108863;let cross=2*a*b;
+    let lo=b*b+((cross&67108863)<<26);
+    let hi=a*a+(cross>>26)+(lo>>52);
+    let cut=if hi>=9007199254740992 { 1 } else { 0 };
+    let retained=hi>>cut;let half=1<<(51+cut);
+    let drop=(lo&4503599627370495)|((hi&cut)<<52);
+    if drop>half || (drop==half && (retained&1)==1) { retained=retained+1; }
+    return wfx_encode(retained,v[1]*2+52+cut,52,1023);
+}
+// Restore two radicand bits per step. When the remainder is larger
+// than the integer root, the nearest binary64 value is the next one.
+fn wfx_sqrt64(x) {
+    if x==0 || x==9218868437227405312 { return x; }
+    let v=wfx_decode(x,52,1023);require(v[0]>0,"fixed Wasm: negative root");
+    let exp=v[1]+52;let odd=exp&1;let m=v[0]<<odd;
+    let root1=0;let rest=0;let i=52;
+    while i>=0 {
+        rest=rest<<2;
+        if i>=26 { rest=rest|((m>>(2*i-52))&3); }
+        let trial=(root1<<2)|1;root1=root1<<1;
+        if rest>=trial { rest=rest-trial;root1=root1+1; }
+        i=i-1;
+    }
+    if rest>root1 { root1=root1+1; }
+    return wfx_encode(root1,(exp-odd)/2-52,52,1023);
+}

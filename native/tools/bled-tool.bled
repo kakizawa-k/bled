@@ -1,0 +1,2 @@
+// Standalone Bled-written tool reader, linker and evaluator.
+fn main(args) { return ti_command(["bto"]+args); }

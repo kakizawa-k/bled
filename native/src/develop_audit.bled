@@ -1,0 +1,63 @@
+// A locally reproducible developer check. Read only the declared inputs,
+// compile them twice and optionally compare both installed executables.
+fn dau_lint(data) {
+    let st=tool_inputs(null);put(st,"lint",true);let names=[];
+    for path in sorted(keys(data)) {
+        if front(path,"src/") && size(split(path,"/"))==2 && back(path,".bled") {
+            push(names,path);tool_add(st,path,data[path],null);
+        }
+    }
+    // These are the existing exported entry points used by standalone tools.
+    let entries=words("hw_mock wi_arg wi_product wi_signed wi_shift wi_rotate wi_count");
+    let report=tl_report(st,names,entries);
+    require(report["clean"] && report["functions"]==report["reachable"],
+        "dev audit: compiler lint failed "+dump(slice(report["findings"],0,small(4,size(report["findings"])))));
+    return report;
+}
+fn dau_target(root,target,data,linked) {
+    let sysv=dk_mode(target);let cc=zip_system_program(sysv);let driver=zip_driver_name(sysv);
+    let bin=root+"/bin";let entries=sorted([pathpart(cc,"name"),pathpart(driver,"name")]);
+    require(pathpart(bin,"kind")=="directory" && files(bin)==entries,"dev audit: expected the two kit binaries");
+    let built=dk_kit(data,sysv,true,linked);let items={};
+    for file in [cc,driver] {
+        let output=built[0][file];let actual=sv_path(root+"/"+file,33554432);
+        compare_data(file,output,actual);
+        put(items,file,{"bytes":size(actual),"sha256":fingerprint(actual)});
+    }
+    require(files(bin)==entries,"dev audit: bin membership changed");
+    return items;
+}
+fn dau_verify(root,target) {
+    let layout=ed_layout(root);let catalog=layout[0];let checkout=layout[1];
+    require(!checkout || target=="source","dev audit: installed binaries require a developer kit");
+    let prefix=if checkout { root+"/native" } else { root };
+    ed_all(catalog[1],catalog[2],catalog[3]);let list1=sorted(zip_selected(catalog[1]));
+    let input=dk_capture(root,checkout,list1);let data=input[0];
+    require(replace(data["src/package_paths.bled"],"\r\n","\n")==catalog[0],"dev audit: unreviewed catalog");
+    let lint=dau_lint(data);let linked=zip_system_link(data);
+    let original=bytes(bto_program(linked["program"]));let reduced=ti_encode(linked["image"]);
+    let paths=tool_files(prefix+"/src");require(size(paths)==lint["files"],"dev audit: compiler file count");
+    let fresh=bytes(bto_program(tool_with_data(paths,data)));
+    compare_data("compiler.bto",original,fresh);
+    let reread=ti_load(fresh);
+    require(ti_encode(reread)==fresh && ti_link(reread)==reduced && ti_link(ti_load(reduced))==reduced,
+        "dev audit: image round trip or reachability");
+    let binaries={};
+    if target!="source" { binaries=dau_target(root,target,data,linked); }
+    let again=ed_layout(root);
+    require(again[1]==checkout && again[0][0]==catalog[0] && dk_capture(root,checkout,list1)[0]==data,
+        "dev audit: source changed during comparison");
+    return {"format":"bled.compiler-audit/1","target":target,"checkout":checkout,"source_sha256":dk_identity(data),
+        "source_files":size(data),"runtime_objects":bo_audit(data),"compiler":lint,"builds":2,"bto_sha256":fingerprint(original),
+        "linked_sha256":fingerprint(reduced),"image_functions":linked["before_link"],
+        "linked_functions":size(linked["image"]["functions"]),"installed":binaries,"executed_generated_program":false,
+        "checked_executables":size(binaries),"matched":true,"python_required":false,"approved":false,
+        "independently_verified":false};
+}
+fn dau_command(args) {
+    require(size(args)>=3 && has(["source","win64","linux64"],args[2]),"dev audit source|win64|linux64 [--root DIR]");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--compare") || !has(opts,"--out"),"dev audit: choose one report");
+    let root=scan_local(get(opts,"--root","."));let report=dau_verify(root,args[2]);
+    stable_report(report,opts);return 0;
+}

@@ -1,0 +1,108 @@
+// The second pass over the public body is a normal source control.
+// Its entry points are recovered from flow data, not fixed path counts.
+fn ws_example(root,multiple,short1) {
+    let input=rpr_fixture(root);let ctx=rpr_context();
+    let key="range/op_0000000c03";let idx=at_index(input["names"],key);let row=input["rows"][idx];
+    let c=json(row[2],"contract");let f=json(row[3],"flow");let original=json(row[4],"numbers");
+    if short1 { let field=c["input"]["fields"][2];del(field,"min_len");del(field,"max_len"); }
+    if multiple { f=cx_apply(f,["flow","dupitem",["main","steps",2],null]); }
+    let common=ctx["common"];let lib=ctx["lib"];
+    let nums=unit_validate(c,f,common,ctx["cs"],ctx["fs"],row[1]);require(nums==original,"segments: numbers");
+    let raw=emit_operation(c,f,nums,lib,common);let p=verify_image(raw,lib);
+    let computed=ws_probe(c,f,p,lib,common,nums);
+    require(computed!=null,"segments: no recorded split");
+    let trial=attempt ws_score(computed);
+    put(computed,"within_limits",trial["ok"]);
+    put(computed,"complete",trial["ok"]);
+    if !trial["ok"] {
+        require(multiple && !short1 && has(trial["error"],"symbolic path budget exceeded"),"segments: unexpected limit");
+        put(computed,"rejection","symbolic path budget exceeded");
+    }
+    return [c,f,p,lib,common,nums,computed,fingerprint(raw)];
+}
+fn ws_case(root,multiple,short1) {
+    let data=ws_example(root,multiple,short1);
+    let score=walk_compare(data[0],data[1],data[2],data[3],data[4],data[5]);
+    require(score==data[6]["score"],"segments: replay and shared states differ");
+    return {"split":data[6],"full":score,"sha256":data[7]};
+}
+fn ws_lines(data) {
+    let ctx=start_walk(data[0],data[1],data[2],data[3],data[4],data[5]);
+    let parts=ws_plan(ctx,walk_header(ctx)["handler"]);require(size(parts)==3,"segments: expected two bodies");
+    let todo=[[]];let lines=[];
+    while size(todo)>0 {
+        let prefix=pop(todo);let a=walk_state(prefix);
+        require(tree_steps(ctx,a,{},parts[0][0])==null,"segments: early end");
+        let taken=a["taken"];push(lines,taken);require(size(lines)<=512,"segments: prefix budget");
+        let i=size(taken)-1;
+        while i>=size(prefix) { push(todo,slice(taken,0,i)+[false]);i=i-1; }
+    }
+    return lines;
+}
+fn ws_branch(data,lines,index) {
+    require(index>=1 && index<=size(lines),"segments: branch out of range");
+    let seed=lines[index-1];let ctx=start_walk(data[0],data[1],data[2],data[3],data[4],data[5]);
+    let root=walk_header(ctx)["handler"];
+    let result=walk_prefix(ctx,data[0],root,seed);
+    require(!has(result,"difference"),"segments: full replay found a mismatch");
+    return {"format":"bled.path-prefix/1","index":index,"prefix":seed,"prefixes":size(lines),
+        "sha256":data[7],"score":result,"covered":sorted(keys(ctx["covered"])),"approved":false};
+}
+fn ws_merge(data,lines,dir1) {
+    let wanted=[];let paths=0;let steps=0;let union={};let target=data[6]["score"];
+    let i=0;
+    for prefix in lines {
+        i=i+1;let name=text(i)+".json";push(wanted,name);
+        let row=sv_json(dir1+"/"+name,1048576);let covered=row["covered"];let score=row["score"];
+        require(row["format"]=="bled.path-prefix/1" && row["index"]==i && row["prefix"]==prefix &&
+                row["prefixes"]==size(lines) && row["sha256"]==data[7] && row["approved"]==false &&
+                size(row)==8 && size(score)==4 && string_list(covered) && sorted(unique(covered))==covered &&
+                size(covered)==score["seen"] && score["handler_instructions"]==target["handler_instructions"] &&
+                kind(score["paths"])=="int" && kind(score["steps"])=="int" && score["paths"]>=1 &&
+                score["paths"]<=60000 && score["steps"]>=1 && score["steps"]<=12000000,
+                "segments: prefix record "+name);
+        paths=paths+score["paths"];steps=steps+score["steps"];
+        for key in covered {
+            let n=number(key);require(n>=0 && n<size(data[2]["ins"]) && text(n)==key,"segments: invalid instruction");
+            put(union,key,true);
+        }
+    }
+    require(files(dir1)==sorted(wanted),"segments: prefix set");
+    require(paths==target["paths"] && steps==target["steps"] && size(union)==target["seen"] &&
+        fingerprint(dump(sorted(keys(union))))==data[6]["coverage_sha256"],"segments: totals differ");
+    let allowed=paths<=60000 && steps<=12000000;
+    require(allowed==data[6]["within_limits"],"segments: inconsistent limit");
+    return {"format":"bled.path-replay/1","prefixes":size(lines),"split":data[6],"sha256":data[7],
+        "paths":paths,"steps":steps,"seen":size(union),"within_limits":allowed,"matched":true,"approved":false,"independently_verified":false};
+}
+fn ws_limits() {
+    let data={"score":{"paths":60000,"steps":12000000},"max_flow":65536,"max_binary":65536,"decisions":192};
+    require(ws_score(data)==data["score"],"segments: inclusive limits");
+    for k in ["paths","steps","max_flow","max_binary","decisions"] {
+        let copy=clone(data);let entry=if has(data,k) { copy } else { copy["score"] };
+        put(entry,k,entry[k]+1);let trial=attempt ws_score(copy);
+        require(!trial["ok"] && front(trial["error"],"unmodeled:"),"segments: missing limit "+k);
+    }
+    return 5;
+}
+fn ws_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe",
+        "--branch":"maybe","--merge":"maybe","--plan":"flag","--short":"flag"});
+    let root=scan_local(get(opts,"--root","."));let result=null;
+    let modes=flag(has(opts,"--branch"))+flag(has(opts,"--merge"))+flag(has(opts,"--plan"));
+    require(modes<=1,"segments: one action at a time");
+    let short1=has(opts,"--short");
+    if modes==0 {
+        result={"format":"bled.path-examples/1","limits":ws_limits(),"short":short1,
+            "case":ws_case(root,short1,short1),"matched":true,"approved":false};
+    } else {
+        let data=ws_example(root,true,short1);let all=ws_lines(data);
+        let checked=data[6]["visited_prefixes"];
+        require(checked>0 && checked<=size(all) && (!data[6]["complete"] || checked==size(all)),"segments: prefix range");
+        let lines=slice(all,0,checked);
+        if has(opts,"--branch") { result=ws_branch(data,lines,number(opts["--branch"])); }
+        else if has(opts,"--merge") { result=ws_merge(data,lines,scan_local(opts["--merge"])); }
+        else { result={"format":"bled.path-plan/1","prefixes":size(lines),"available":size(all),"sha256":data[7],"split":data[6],"approved":false}; }
+    }
+    stable_report(result,opts);return 0;
+}

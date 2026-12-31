@@ -1,0 +1,221 @@
+// Parse the previous comparison suite's logs as data. No command line or
+// path is taken from a log. Names of input files are derived from integers.
+fn cvl_nat(s) {
+    require(size(s)>0 && size(s)<=4 && digit(byte(s,0)),"logs: invalid count");
+    let n=number(s);require(n>=1 && n<=4096 && text(n)==s,"logs: noncanonical count");return n;
+}
+fn cvl_seconds(s) {
+    let pair=split(s,".");
+    require(size(pair)==2 && size(pair[0])>0 && size(pair[0])<=6 && size(pair[1])==2,"logs: time precision");
+    let n=0;let i=0;
+    while i<size(s) {
+        if i!=size(pair[0]) {
+            let b=byte(s,i);require(digit(b),"logs: invalid time");n=n*10+b-48;
+        }
+        i=i+1;
+    }
+    return n;
+}
+fn cvl_id(t) {
+    require(size(t)>=3 && front(t,"#") && back(t,":"),"logs: test id");
+    return cvl_nat(slice(t,1,-1));
+}
+fn cvl_header(v) {
+    return (size(v)>=2 && v[0]=="Test" && v[1]=="project") ||
+        (size(v)>=5 && slice(v,0,5)==["Internal","ctest","changing","into","directory:"]);
+}
+fn cvl_inventory(raw) {
+    let ordered=[];let seen={};let count=null;
+    for line in split(raw,"\n") {
+        let v=words(line);if size(v)==0 { continue; }
+        require(count==null,"logs: trailing inventory record");
+        if size(ordered)==0 && cvl_header(v) { continue; }
+        if size(v)==3 && v[0]=="Total" && v[1]=="Tests:" {
+            count=cvl_nat(v[2]);continue;
+        }
+        require(size(v)==3 && v[0]=="Test" && cvl_id(v[1])==size(ordered)+1 &&
+            size(v[2])<=128 && !has(seen,v[2]),"logs: missing or repeated test");
+        put(seen,v[2],true);push(ordered,v[2]);
+    }
+    require(count==size(ordered),"logs: incomplete inventory");
+    return [ordered,seen];
+}
+fn cvl_plan(inventory) {
+    let names=inventory[0];let seen=inventory[1];let limits=[];let first=1;let i=0;let cuts={};
+    let modern=has(seen,"development_handlers");let previous=has(seen,"text_locations");
+    if modern {
+        limits=words("direct run_inputs language_checks tool_project wrap_checks direction_checks alternate_checks alternate_changes receipt_checks table_checks table_english ticket_generation development development_handlers development_catalog development_safety development_values development_replay development_wasm runner_checks process_checks workflow_checks sdk_checks reproduce_checks forms_runner view_runs cli_faults role_cases origin_cases platform_checks development_published development_records record_checks predicate_checks note_drift_checks figure_refresh_checks detailed_checks edit_chain_checks source_kit_checks abi_checks measurement_checks sources_checks exit_checks store_tests figure_advice compiler_audit conform_advice coverage_checks native_layout receipt_tables rewrite_checks parity_checks maintainer standalone store resources_plan samples");
+    } else if previous {
+        limits=words("tool_project wrap_checks direction_checks alternate_checks alternate_changes receipt_checks table_checks table_english wasm_bindings ticket_generation development development_replay development_wasm runner_checks process_checks workflow_checks sdk_checks measure_plan reproduce_checks forms_checks forms_runner roundtrip_checks view_edits view_faults view_runs view_suite view_errors mutants cli_faults duplicate_ops prefix_ops role_cases gate_cases case_suite field_ranges kit_contents closure_cases reproduce_all whole_cases origin_cases store_tests suite_replay figure_faults figure_advice compiler_audit path_segments conform_advice collect_kits regression_checks unpack_kit coverage_checks native_layout link_runner rewrite_checks parity_checks maintainer store resources_plan samples figure_help");
+        if has(seen,"scalar_checks") { limits=limits+words("platform_checks development_published record_checks"); }
+    }
+    for name in limits {
+        if name=="figure_help" && has(seen,"scalar_checks") { continue; }
+        put(cuts,name,true);
+    }
+    let batches=[];
+    for name in names {
+        i=i+1;
+        if i==size(names) || has(cuts,name) || (!modern && (i==21 || (!previous && i==48))) {
+            let id="ctest-"+text(first)+"-"+text(i);
+            push(batches,{"first":first,"last":i,"log":id+".log"});first=i+1;
+        }
+    }
+    require(size(batches)>0 && size(batches)<=64 && first==size(names)+1,"logs: too many runs");
+    return batches;
+}
+fn cvl_result(raw,names,part,passed) {
+    let first=part["first"];let last=part["last"];let total=last-first+1;
+    let started={};let done=0;let count=null;let seconds=null;
+    for line in split(raw,"\n") {
+        let v=words(line);let n=size(v);if n==0 { continue; }
+        require(seconds==null,"logs: trailing result");
+        if size(started)==0 && cvl_header(v) { continue; }
+        if v[0]=="Start" {
+            require(count==null && n==3,"logs: invalid start");
+            let i=cvl_id("#"+v[1]);let key=text(i);
+            require(i>=first && i<=last && !has(started,key) && names[i-1]==v[2],"logs: unplanned start");
+            put(started,key,v[2]);continue;
+        }
+        if v[0]=="100%" {
+            let short=n==6 && slice(v,1,5)==["tests","passed","out","of"];
+            let long=n==9 && slice(v,1,8)==["tests","passed,","0","tests","failed","out","of"];
+            require(count==null && (short || long) && cvl_nat(v[-1])==total && done==total &&
+                size(started)==total,"logs: incomplete summary");count=total;continue;
+        }
+        if v[0]=="Total" {
+            require(count==total && n==7 && slice(v,1,5)==["Test","time","(real)","="] && v[6]=="sec",
+                "logs: invalid time summary");
+            seconds=v[5];cvl_seconds(seconds);continue;
+        }
+        require(count==null && n==8 && v[1]=="Test" && v[0]==text(done+1)+"/"+text(total) &&
+            size(v[4])>0 && replace(v[4],".","")=="" && v[5]=="Passed" && v[7]=="sec","logs: test failed or out of order");
+        let id=cvl_id(v[2]);let key=text(id);
+        require(!has(passed,key) && get(started,key,null)==v[3],"logs: unexpected completion");
+        cvl_seconds(v[6]);put(passed,key,{"name":v[3],"seconds":v[6]});done=done+1;
+    }
+    require(count==total && seconds!=null,"logs: missing summary");return {"count":count,"seconds":seconds};
+}
+fn cvl_input(root,name,hashes) {
+    let raw=sv_path(root+"/"+name,8388608);
+    require(size(raw)>0 && isutf8(raw) && !has(raw,zeros(1)) && !has(hashes,name),"logs: invalid input");
+    put(hashes,name,fingerprint(raw));return raw;
+}
+// A repeat is never selected implicitly. Its file name is constructed from
+// a checked range start and a small ordinal. Keep the rejected input digest.
+fn cvl_retries(s,batches) {
+    let chosen={};let valid={};
+    for item in batches { put(valid,text(item["first"]),true); }
+    let parts=split(s,",");require(size(parts)>0 && size(parts)<=64,"logs: retry list");
+    for entry in parts {
+        let pair=split(entry,"=");
+        require(size(pair)==2 && has(valid,pair[0]) && !has(chosen,pair[0]),"logs: invalid or repeated range");
+        let n=cvl_nat(pair[1]);require(n<=99,"logs: retry number");
+        put(chosen,pair[0],"retry"+text(n)+"-"+pair[0]+".log");
+    }
+    return chosen;
+}
+fn cvl_failures(raw,names,part) {
+    let started={};let finished={};let errors=[];let total=part["last"]-part["first"]+1;let count=null;
+    for line in split(raw,"\n") {
+        let v=words(line);let n=size(v);if n<2 { continue; }
+        if v[0]=="Start" {
+            require(count==null && n==3,"logs: prior start");let i=cvl_id("#"+v[1]);let key=text(i);
+            require(i>=part["first"] && i<=part["last"] && !has(started,key) && names[i-1]==v[2],"logs: prior inventory");
+            put(started,key,v[2]);continue;
+        }
+        if n>=3 && v[1]=="Test" && front(v[2],"#") {
+            require(count==null && (n==7 || n==8) && v[-1]=="sec" &&
+                v[0]==text(size(finished)+1)+"/"+text(total),"logs: prior result order");
+            let id=cvl_id(v[2]);let key=text(id);
+            require(!has(finished,key) && get(started,key,null)==v[3],"logs: prior name");
+            let dots=v[4];let status=v[-3];
+            if n==7 {
+                let at=find(dots,"***",0);require(at>0,"logs: prior status");
+                status=slice(dots,at,size(dots));dots=slice(dots,0,at);
+            }
+            require(size(dots)>0 && replace(dots,".","")=="" && has(["Passed","***Failed","***Timeout"],status),
+                "logs: unknown prior result");
+            cvl_seconds(v[-2]);put(finished,key,v[3]);
+            if status!="Passed" { push(errors,{"id":id,"name":v[3],"status":status,"seconds":v[-2]}); }
+        }
+        if back(v[0],"%") && v[1]=="tests" {
+            require(count==null && n==9 && v[2]=="passed," && slice(v,4,8)==["tests","failed","out","of"] &&
+                cvl_nat(v[8])==total && size(finished)==total && size(started)==total &&
+                size(errors)>0 && cvl_nat(v[3])==size(errors),"logs: expected a complete failed run");
+            count=total;
+        }
+    }
+    require(count==total,"logs: missing prior failure");return errors;
+}
+fn cvl_read(root,prefix,plan,retry) {
+    let hashes={};let inventory=cvl_inventory(cvl_input(root,prefix+"inventory.log",hashes));
+    let names=inventory[0];let batches=cvl_plan(inventory);
+    if plan {
+        return {"format":"bled.test-ranges/1","tests":size(names),"prefix":prefix,"inventory":hashes,
+            "ranges":batches,"executed":false,"approved":false,"python_required":false};
+    }
+    let passed={};let rows=[];let ticks=0;let replaced={};
+    let chosen=if retry==null { {} } else { cvl_retries(retry,batches) };
+    for part in batches {
+        let name=prefix+part["log"];let key=text(part["first"]);
+        if has(chosen,key) {
+            let prior={};let original=cvl_input(root,name,prior);
+            let errors=cvl_failures(original,names,part);
+            put(replaced,name,{"sha256":prior[name],"replaced_by":prefix+chosen[key],"failures":errors});
+            name=prefix+chosen[key];
+        }
+        let raw=cvl_input(root,name,hashes);
+        let row=cvl_result(raw,names,part,passed);push(rows,row);ticks=ticks+cvl_seconds(row["seconds"]);
+    }
+    require(size(passed)==size(names),"logs: missing tests");
+    let result={"format":"bled.test-report/1","tests":size(names),"runs":rows,"passed":passed,"independently_verified":false};
+    let n=text(size(names));let summary="100% tests passed across "+text(size(rows))+" runs ("+n+" of "+n+", aggregate)";
+    let info={"format":"bled.comparison-logs/1","summary":summary,"ctest":result,"logs":hashes,
+        "elapsed_centiseconds":ticks,"self_test":true,"executed":false,"python_required":false,"approved":false};
+    if size(replaced)>0 { put(info,"prior_failures",replaced); }
+    return info;
+}
+fn cvl_self() {
+    let inv="Test project local\nTest #1: alpha\nTest #2: beta\nTotal Tests: 2\n";
+    let data=cvl_inventory(inv);let groups=cvl_plan(data);let part=groups[0];
+    let raw="Test project local\nStart 2: beta\nStart 1: alpha\n1/2 Test #2: beta .... Passed 0.04 sec\n"+
+        "2/2 Test #1: alpha .... Passed 0.12 sec\n100% tests passed, 0 tests failed out of 2\nTotal Test time (real) = 0.17 sec\n";
+    let rows={};let result=cvl_result(raw,data[0],part,rows);let refused=0;
+    require(size(groups)==1 && result["count"]==2 && cvl_seconds(result["seconds"])==17 &&
+        rows["1"]["name"]=="alpha" && rows["2"]["seconds"]=="0.04","logs: valid parallel run");
+    for edit in [["Start 1:","Start 2:"],["2/2","1/2"],["beta ....","alpha ...."],["0.12","0x12"],
+        ["....",".x.."],["Passed","Skipped"],["Passed","Failed"],["0.17","1.2"],["of 2","of 1"],
+        ["0 tests","1 tests"],["100%","80%"],["0.04","-1.2"],["real","other"],["1/2","1/3"]] {
+        let bad=attempt cvl_result(replace(raw,edit[0],edit[1]),data[0],part,{});
+        require(!bad["ok"],"logs: invalid result accepted "+edit[0]);refused=refused+1;
+    }
+    for edit in [["beta","alpha"],["#1","#2"],["Tests: 2","Tests: 1"],["#2","#02"],["Total ",""]] {
+        let bad=attempt cvl_inventory(replace(inv,edit[0],edit[1]));
+        require(!bad["ok"],"logs: invalid plan accepted");refused=refused+1;
+    }
+    let stale=attempt cvl_result(raw,data[0],part,rows);
+    require(!stale["ok"] && refused==19,"logs: repeated run");
+    return {"tests":2,"refused":refused+1,"external_runs":false,"python_required":false};
+}
+fn cvl_command(args) {
+    if size(args)==3 && args[2]=="--self" { print(dump(cvl_self()));return 0; }
+    require(size(args)>=4 && has(["plan","check"],args[2]),"dev logs plan|check DIR [--linux] [--retry FIRST=N,...] [--match PRIOR] [--out FILE|--compare FILE]");
+    let opts=cli_options(slice(args,4,size(args)),{"--linux":"flag","--out":"maybe","--compare":"maybe","--match":"maybe","--retry":"maybe"});
+    let root=scan_local(args[3]);let prefix=if has(opts,"--linux") { "linux-" } else { "" };
+    let plan=args[2]=="plan";
+    require(!plan || !has(opts,"--match"),"logs: match requires check");
+    require(!plan || !has(opts,"--retry"),"logs: retry requires check");
+    let data=cvl_read(root,prefix,plan,get(opts,"--retry",null));
+    if has(opts,"--match") {
+        let old=json(sv_path(opts["--match"],1048576),"logs: previous report");
+        for key in ["ctest","summary","logs","self_test"] {
+            require(data[key]==old[key],"logs: previous report differs at "+key);
+        }
+    }
+    if has(opts,"--compare") {
+        require(!has(opts,"--out") && sv_path(opts["--compare"],1048576)==dump(data)+"\n","logs: report mismatch");
+        print(dump(data));return 0;
+    }
+    require(size(dump(data))<1048576,"logs: output limit");sv_emit(data,opts);return 0;
+}

@@ -1,0 +1,89 @@
+// Contract-aware, readable value IR. Derived from the "Dec" side of Bled
+// bled/flow/figcodec.py at 08be9c297ddbb8506c470a961e3717ee51219378.
+// The serialized records are observations, never an executable project.
+fn ir_vocab() {
+    return {"field":{"str":0,"int":1,"float":2,"bool":3},
+        "body":{"any":0,"str":1,"int":2,"float":3,"bool":4,"list":5,"object":6},
+        "builtin":{"len":1,"int":2,"float":3,"str":4,"bool":5,"list":6,"dict":7,"set":8,"sorted":9,"min":10,
+            "max":11,"sum":12,"any":13,"all":14,"enumerate":15,"zip":16,"reversed":17,"abs":18,"round":19,"tuple":20,"repr":21},
+        "instance":{"none":1,"bool":2,"int":3,"float":4,"str":5,"list":6,"dict":7,"set":10},
+        "column":{"text":0,"int":1,"float":2,"num":3,"bool":4,"ts":5,"date":6,"json":9},
+        "exc":{"any":0,"app":1,"KeyError":2,"IndexError":3,"TypeError":4,"ValueError":5,
+            "ZeroDivisionError":6,"AttributeError":7,"other":8,"egress":10}};
+}
+fn ir_target(t) {
+    if kind(t)=="str" { return ["n",t]; }
+    let out=[];for item in t { push(out,ir_target(item)); }return ["t",out];
+}
+fn ir_list(ctx,items,branch) {
+    let out=[];for v in items { push(out,ir_expr(ctx,v,branch)); }return out;
+}
+fn ir_text(ctx,x,branch) {
+    let s=error_message(ctx,ctx["branches"][branch]["text"]);
+    if size(x)==1 { return ["c",s]; }
+    let args=ir_list(ctx,x[1],null);let parts=[];let start=0;let i=0;
+    while i+2<size(s) {
+        if s[i]=="{" && digit(byte(s,i+1)) && s[i+2]=="}" {
+            if i>start { push(parts,["c",slice(s,start,i)]); }
+            push(parts,["fmt",args[byte(s,i+1)-48],null]);
+            i=i+3;start=i;
+        } else { i=i+1; }
+    }
+    if start<size(s) { push(parts,["c",slice(s,start,size(s))]); }
+    return ["fstr",parts];
+}
+fn ir_role(r) { return ["list_in",["c",r],["ga",["ctxv"],"roles"]]; }
+fn ir_value(ctx,x) { return ir_expr(ctx,x,null); }
+fn ir_expr(ctx,x,branch) {
+    let k=x[0];let out=[];
+    if k=="c" || k=="l" { return [k,x[1]]; }
+    if k=="ctx" { return ["ctxv"]; }
+    if k=="text" { return ir_text(ctx,x,branch); }
+    if k=="ga" { return [k,ir_value(ctx,x[1]),x[2]]; }
+    if k=="gad" { return [k,ir_value(ctx,x[1]),x[2],ir_value(ctx,x[3])]; }
+    if k=="gi" { return [k,ir_value(ctx,x[1]),ir_value(ctx,x[2])]; }
+    if k=="sl" || k=="ife" { return [k,ir_value(ctx,x[1]),ir_value(ctx,x[2]),ir_value(ctx,x[3])]; }
+    if k=="bin" || k=="cmp" { return [k,x[1],ir_value(ctx,x[2]),ir_value(ctx,x[3])]; }
+    if has(["neg","first","one","col0"],k) { return [k,ir_value(ctx,x[1])]; }
+    if k=="not" { return [k,ir_expr(ctx,x[1],branch)]; }
+    if k=="str" { return ["fn_str",ir_expr(ctx,x[1],branch)]; }
+    if k=="role" { return ir_role(x[1]); }
+    if k=="isinst" { return [k,ir_value(ctx,x[1]),ctx["vocab"]["instance"][x[2]]]; }
+    if k=="and" || k=="or" { return [k,ir_list(ctx,x[1],branch)]; }
+    if k=="list" || k=="range" { return [k,ir_list(ctx,x[1],null)]; }
+    if k=="fstr" {
+        for part in x[1] {
+            if kind(part)=="str" { push(out,["c",part]); }
+            else { push(out,["fmt",ir_value(ctx,part[1]),part[2]]); }
+        }
+        return [k,out];
+    }
+    if k=="dict" {
+        for pair in x[1] { push(out,[ir_value(ctx,pair[0]),ir_value(ctx,pair[1])]); }
+        return [k,out];
+    }
+    if k=="builtin" { return [k,ctx["vocab"]["builtin"][x[1]],ir_list(ctx,x[2],null)]; }
+    if k=="meth" { return [k,x[1],ir_value(ctx,x[2]),ir_list(ctx,x[3],null)]; }
+    if k=="callfn" { return [k,x[1],ir_list(ctx,x[2],null)]; }
+    if k=="opt" { return ["lcopt",x[1],ir_value(ctx,x[2]),ir_value(ctx,x[3])]; }
+    if k=="commit" { return [k]; }
+    if k=="lc" {
+        let elt=if x[1]=="dict" { ir_list(ctx,x[2],null) } else { ir_value(ctx,x[2]) };
+        for gen in x[3] { push(out,[[ir_target(gen[0])],ir_value(ctx,gen[1]),ir_list(ctx,gen[2],null)]); }
+        return [k,x[1],elt,out];
+    }
+    if k=="rows" {
+        let cols=ctx["ex"][x[1]]["cols"];
+        require(size(cols)==size(x[3]),"IR column count mismatch");
+        for col in cols { push(out,[col,ctx["vocab"]["column"][x[3][size(out)]]]); }
+        return ["rowsq",x[1],ir_list(ctx,x[2],null),out,null];
+    }
+    if has(["write","outbox","enqueue"],k) {
+        return ["dbwrite",expr_key(ctx["c"],k,x[1]),ir_list(ctx,x[2],null)];
+    }
+    if k=="audit" {
+        let entry=ctx["c"]["audits"][ctx["ex"][x[1]]["audit_emit"][0]];
+        return ["audit",[["c",entry["category"]],["c",entry["action"]]]+ir_list(ctx,x[2],null)];
+    }
+    fail("unsupported IR expression "+k);
+}

@@ -1,0 +1,110 @@
+// Offline frames for Bled's synthetic database. See bled/devdb/__init__.py
+// and the text parameter and data row formats in bled/devdb/pgclient.py.
+// No socket, credentials, authentication exchange, SQL driver or database.
+fn dw_u16(n) {
+    require(n>=0 && n<=65535,"fixture 16-bit length");
+    return pack(n>>8,1)+pack(n,1);
+}
+fn dw_cursor(data) {
+    require(size(data)<=2097152,"fixture frame exceeds 2 MiB");
+    return {"data":data,"i":0};
+}
+fn dw_take(c,n) {
+    let start=c["i"];require(n>=0 && n<=size(c["data"])-start,"incomplete fixture field");
+    put(c,"i",start+n);return slice(c["data"],start,start+n);
+}
+fn dw_number(c,width) {
+    let s=dw_take(c,width);let n=0;let i=0;
+    while i<width { n=(n<<8)+byte(s,i);i=i+1; }return n;
+}
+fn dw_done(c) { require(c["i"]==size(c["data"]),"unexpected fixture suffix"); }
+fn dw_packet(tag,body) {
+    require(size(tag)==1 && size(body)<=2097147,"invalid fixture packet");
+    return tag+be32(size(body)+4)+body;
+}
+fn dw_read(c,expected) {
+    require(dw_take(c,1)==expected,"unexpected fixture message");
+    let n=dw_number(c,4);require(n>=4,"short fixture length");return dw_take(c,n-4);
+}
+fn dw_fields(values) {
+    let out=buffer(0);append(out,dw_u16(size(values)));
+    for v in values {
+        if v==null { append(out,be32(4294967295)); }
+        else {
+            require(kind(v)=="str" && size(v)<=1048576 && isutf8(v),"expected bounded UTF-8 fixture column");
+            require(size(out)+4+size(v)<=2097147,"large fixture row");
+            append(out,be32(size(v)));append(out,v);
+        }
+    }
+    return bytes(out);
+}
+fn dw_columns(c,limit) {
+    let n=dw_number(c,2);let values=[];require(n<=limit,"too many fixture columns");
+    while n>0 {
+        let len=dw_number(c,4);
+        if len==4294967295 { push(values,null); }
+        else {
+            require(len<=1048576,"fixture column length limit");
+            let item=dw_take(c,len);require(isutf8(item),"invalid UTF-8 in fixture");
+            push(values,item);
+        }
+        n=n-1;
+    }
+    return values;
+}
+// The four parameters here are an explicit test envelope. No application
+// statement is taken from the project or evaluated. Only the expression and
+// operation number positions have meaning to the original DevDB.
+fn dw_parse_body() { return zeros(1)+"select $1, $2, $3, $4"+zeros(3); }
+fn dw_query(mid,no,args) {
+    let params=[null,text(no),dump(args),text(mid)];
+    let bind=zeros(4)+dw_fields(params)+zeros(2);
+    return dw_packet("P",dw_parse_body())+dw_packet("B",bind)+dw_packet("E",zeros(5))+dw_packet("S","");
+}
+fn dw_target(data,mid,no,args) {
+    let c=dw_cursor(data);
+    require(dw_read(c,"P")==dw_parse_body(),"unexpected fixture template");
+    let bind=dw_cursor(dw_read(c,"B"));require(dw_take(bind,4)==zeros(4),"unexpected fixture names or formats");
+    let params=dw_columns(bind,4);
+    require(size(params)==4 && params[0]==null && params[1]==text(no) && params[3]==text(mid),"fixture target differs");
+    require(params[2]==dump(args) && dw_number(bind,2)==0,"fixture parameters differ");
+    dw_done(bind);
+    require(dw_read(c,"E")==zeros(5) && dw_read(c,"S")=="","unexpected fixture execution or sync");dw_done(c);
+}
+fn dw_fake_error() { return "SERROR"+zeros(1)+"C58000"+zeros(1)+"Mfake database error"+zeros(2); }
+fn dw_answer(no,result) {
+    let cols=[];
+    if no==0 { cols=["","req-00000001","2026-01-01T00:00:00"]; }
+    else if no==65536 { cols=[""]; }
+    else if result[0]!=0 { return dw_packet("1","")+dw_packet("E",dw_fake_error())+dw_packet("Z","T"); }
+    else {
+        let raw=result[1];cols=slice(raw,0,small(16,size(raw)));
+        if size(cols)==0 { cols=[""]; }
+    }
+    return dw_packet("1","")+dw_packet("2","")+dw_packet("D",dw_fields(cols))+
+           dw_packet("C","SELECT 1"+zeros(1))+dw_packet("Z","T");
+}
+fn dw_decode(data) {
+    let c=dw_cursor(data);let out=null;
+    require(dw_read(c,"1")=="","invalid parse completion");
+    if matchat(data,c["i"],"E") {
+        require(dw_read(c,"E")==dw_fake_error(),"unexpected synthetic database error");
+        out=[1,[]];
+    } else {
+        require(dw_read(c,"2")=="","invalid bind completion");
+        let row=dw_cursor(dw_read(c,"D"));let values=dw_columns(row,16);dw_done(row);
+        require(size(values)>0 && dw_read(c,"C")=="SELECT 1"+zeros(1),"unexpected fixture command");
+        out=[0,values];
+    }
+    require(dw_read(c,"Z")=="T","unexpected fixture transaction state");dw_done(c);
+    return out;
+}
+fn dw_simple(cmd) {
+    require(has(["BEGIN","COMMIT","ROLLBACK"],cmd),"unknown synthetic transaction");
+    let packet=dw_packet("Q",cmd+zeros(1));let q=dw_cursor(packet);
+    require(dw_read(q,"Q")==cmd+zeros(1),"synthetic transaction command differs");dw_done(q);
+    let state=if cmd=="BEGIN" { "T" } else { "I" };
+    let answer=dw_packet("C",cmd+zeros(1))+dw_packet("Z",state);let r=dw_cursor(answer);
+    require(dw_read(r,"C")==cmd+zeros(1) && dw_read(r,"Z")==state,"synthetic transaction response differs");dw_done(r);
+    return [packet,answer];
+}

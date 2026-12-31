@@ -1,0 +1,100 @@
+// Seven public comparisons share the same run. Summaries are checked
+// against their inputs before comparing runs with different page sizes.
+fn ral_scope(quick) {
+    let groups=["closure","cases","regression"];if !quick { push(groups,"views"); }
+    return groups;
+}
+fn ral_elapsed(path,quick) {
+    let raw=sv_path(path+"/elapsed.json",4096);let values1=json(raw,"all: group elapsed milliseconds");
+    require(kind(values1)=="list" && dump(values1)+"\n"==raw && size(values1)==size(ral_scope(quick)),
+        "all: expected one time per group");
+    for n in values1 { require(lks_uint(n,0,2147483647),"all: elapsed milliseconds"); }
+    return values1;
+}
+fn ral_check_summary(dir1,value) {
+    let data=dump(value)+"\n";
+    require(sv_path(dir1+"/summary.json",1048576)==data,"all: stored group summary differs");
+    return fingerprint(data);
+}
+fn ral_group(key,dir1,root,quick) {
+    let reports=dir1+"/reports";
+    if key=="cases" { return acs_read(root,dir1); }
+    if key=="regression" {
+        require(files(dir1)==["reports","store","summary.json"],"all: regression directory");
+        require(files(dir1+"/store")==["notes","tickets"],"all: missing trial stores");
+        return dgr_read(reports);
+    }
+    if key=="views" {
+        require(files(dir1)==["pages","reports","summary.json"],"all: views directory");
+        let result=vrs_read(root,reports);
+        let page=sv_json(reports+"/growth.json",1048576);
+        let recomputed=vrn_report(root,"growth",dir1+"/pages");
+        require(iu_equal(page,recomputed),"all: growth report differs from saved pages");return result;
+    }
+    require(key=="closure" && files(dir1)==["reports","summary.json"],"all: closure directory");
+    let rows={};let opts={};if quick { put(opts,"--quick",true); }
+    let r=rpr_inspect(root,reports,"closure",opts,rows);ral_check_summary(dir1,r);
+    require(r["operations"]==23 && r["checked"]==(if quick { 1150 } else { 35459 }) &&
+        r["complete_plan"]==(!quick) && r["changed_accepted"]==0 && !r["production_switches"],
+        "all: source plan");
+    let digests={};let count=0;
+    for op1 in rpr_keys() {
+        count=count+size(rows[op1]);put(digests,op1,{"checked":size(rows[op1]),"sha256":fingerprint(dump(rows[op1]))});
+    }
+    require(count==r["checked"],"all: source control inventory");
+    let summary=pv_except(r,["batches","trace_sha256"]);put(summary,"results_sha256",fingerprint(dump(digests)));return summary;
+}
+fn ral_counts(records) {
+    let counts={};for key in keys(records) { put(counts,key,records[key]["count"]); }
+    return counts;
+}
+fn ral_collect(root,path,quick) {
+    let groups=ral_scope(quick);let inventory=sorted(groups+["elapsed.json"]);let names=files(path);
+    require(names==inventory || names==sorted(inventory+["summary.json"]),"all: run directory");
+    let timing=ral_elapsed(path,quick);let hashes={};let reports={};
+    for key in groups {
+        let folder=path+"/"+key;let r=ral_group(key,folder,root,quick);
+        if key!="closure" { ral_check_summary(folder,r); }
+        put(hashes,key,fingerprint(dump(r)+"\n"));put(reports,key,r);
+    }
+    let c=reports["closure"];let a=reports["cases"];let d=reports["regression"];
+    let v=null;
+    if !quick {
+        let seen=reports["views"]["sha256"];
+        for name in ["roundtrip","edits"] {
+            require(d["records"][name]["sha256"]==seen[name],"all: repeated view report differs");
+        }
+        v=reports["views"]["runs"];
+    }
+    let artifacts={"normalized_group_sha256":hashes,"operations":c["operations"],"checked":c["checked"],
+        "rewrites":c["rewrites"],"paired":c["paired"],"path_unmeasured":c["path_unmeasured"],
+        "changed_accepted":c["changed_accepted"],"outcomes":c["counts"],"cases":ral_counts(a["records"]),
+        "regression":ral_counts(d["records"]),"transitions":a["transitions"],"views":v,
+        "cli":a["commands"]["actions"]+a["views"]["actions"]};
+    let result={"format":"bled.repro-all/1","groups":groups,"quick":quick,"seed":1,"results":artifacts,
+        "comparisons":words("mutation_closure duplicate_and_prefix role_enforcement gate_knockout store_tamper decompile_roundtrip wasm_entry_ops"),
+        "legacy_all_equivalent":false,"python_required":false,"database":false,"signed":false,"approved":false,
+        "independently_verified":false,"full_chain":false,"rerun_by_reader":false,"passed":true};
+    if has(names,"summary.json") { ral_check_summary(path,result); }
+    return [result,timing];
+}
+fn ral_command(args) {
+    require(size(args)>=4,"dev repro all RUN [--quick] [--against PRIOR] [--times]");
+    let opts=cli_options(slice(args,4,size(args)),{"--against":"maybe","--out":"maybe","--compare":"maybe",
+        "--quick":"flag","--times":"flag","--root":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"all: choose one output");
+    let root=scan_local(get(opts,"--root","."));let quick=has(opts,"--quick");
+    let dir1=scan_local(args[3]);let current=ral_collect(root,dir1,quick);let result=current[0];
+    if has(opts,"--against") {
+        let ref=scan_local(opts["--against"]);
+        require(ref!=dir1 && exists(ref+"/summary.json"),"all: need separate prior run with summary");
+        let prior=ral_collect(root,ref,quick);
+        require(iu_equal(result,prior[0]),"all: different reproduction results");
+    }
+    if has(opts,"--times") {
+        let times={};let i=0;
+        for name in result["groups"] { put(times,name,current[1][i]);i=i+1; }
+        put(result,"elapsed_ms",times);
+    }
+    stable_report(result,opts);return 0;
+}

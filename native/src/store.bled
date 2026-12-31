@@ -1,0 +1,126 @@
+// Source-only build of a portable review directory. Data layout follows
+// bled/chain/chain.py and bled/figures/whole.py at 08be9c29. No authority
+// records are read, created, imported or trusted. Comparisons are by bytes.
+fn st_json(x) {
+    let values=[];
+    if kind(x)=="list" {
+        for item in x { push(values,st_json(item)); }
+        return "["+join(values,", ")+"]";
+    }
+    if kind(x)=="map" {
+        for key in sorted(keys(x)) { push(values,quote(key)+": "+st_json(x[key])); }
+        return "{"+join(values,", ")+"}";
+    }
+    return dump(x);
+}
+fn st_figure(fig) {
+    let elements=fig["elements"];let types=[];let ids=[];let result=[];
+    for e in elements {
+        require(kind(e["type"])=="str" && kind(e["id"])=="str","build: invalid figure key");
+        push(types,e["type"]);push(ids,e["id"]);
+    }
+    for idx in sort_within(types,sort_order(ids)) { push(result,elements[idx]); }
+    let doc=merge({},fig);put(doc,"elements",result);
+    return doc;
+}
+fn st_data(folder,p) {
+    let common=json(asset("common"),"common");let lib=p["library"];let bundle=p["bundle"];
+    let ids=[];let mouths=[];let allow=buffer(0);
+    for e in p["entries"] { push(ids,e["image"]["mid"]); }
+    for index in sort_order(ids) {
+        let it=p["entries"][index];let c=it["contract"];let f=it["flow"];let n=it["numbers"];
+        let raw=emit_operation(c,f,n,lib,common);let mid=ids[index];let offset=bundle["offsets"][it["id"]];
+        require(raw==it["raw"] && unpack(raw,8,4)==mid &&
+            slice(bundle["binary"],offset,offset+size(raw))==raw,"build: operation differs from bundle");
+        append(allow,allow_bytes(it,common));
+        push(mouths,{"name":"m"+hex(be32(mid)),"contract":c,"figure":f,"exprno":n,"names":0,"raw":hex(raw)});
+    }
+    require(slice(bundle["binary"],bundle["allow"],size(bundle["binary"]))==bytes(allow)+zeros(8),
+        "build: permissions differ from bundle");
+    let data={"store.pack.json":st_json({"names":[lib["names"]],"mouths":mouths}),
+        "lib.blex":lib["binary"],"allow.bin":bytes(allow)};
+    let figs=p["figures"];
+    for key in ["org","relation","correlation","dependency"] {
+        put(data,"figures/"+key+".json",pretty_json(figs[key],"")+"\n");
+    }
+    let world=svc_literal(figs["world"],"")+"\n";
+    if has(p,"world_bytes") { world=p["world_bytes"]; }
+    else if dir(folder) { world=read(folder+"/figures/world.json"); }
+    require(json(world,"world")==figs["world"],"build: world changed during build");
+    put(data,"figures/world.json",world);
+    return data;
+}
+fn st_input(path) {
+    let folder=scan_local(path);let k=pathpart(folder,"kind");
+    require(k=="directory" || (k=="file" && back(folder,".bled")),"build: expected a project or service");
+    if k=="directory" {
+        let figs=folder+"/figures";
+        require(pathpart(figs,"kind")=="directory","build: expected a figures directory");
+        for name in ["org","relation","correlation","dependency","world"] {
+            require(pathpart(figs+"/"+name+".json","kind")=="file","build: missing or linked figure "+name);
+        }
+        for name in files(folder) {
+            if back(name,".contract.json") || back(name,".flow.json") || back(name,".exprno.json") {
+                require(pathpart(folder+"/"+name,"kind")=="file","build: expected regular source "+name);
+            }
+        }
+    }
+    return folder;
+}
+fn st_describe(data) {
+    let hashes={};let total=0;
+    for name in sorted(keys(data)) {
+        let raw=data[name];total=total+size(raw);
+        require(total<=33554432,"build: output too large");
+        put(hashes,name,{"bytes":size(raw),"sha256":fingerprint(raw)});
+    }
+    return hashes;
+}
+fn st_check(dir1,data,strict) {
+    let figs=dir1+"/figures";let top=["figures"];let nested=[];
+    require(pathpart(dir1,"kind")=="directory" && pathpart(figs,"kind")=="directory","build: missing or linked directory");
+    for name in sorted(keys(data)) {
+        if front(name,"figures/") { push(nested,slice(name,8,size(name))); } else { push(top,name); }
+        let path=dir1+"/"+name;
+        require(pathpart(path,"kind")=="file" && pathpart(path,"length")==size(data[name]),
+            "build: missing, linked or different size "+name);
+        compare_blob(path,data[name]);
+    }
+    if strict { require(files(dir1)==sorted(top) && files(figs)==sorted(nested),"build: unexpected files"); }
+}
+fn st_generate(folder,p,partial) {
+    // Canonicalize before hashing as well as before writing figures.
+    let normalized=merge({},p);let figs={"world":p["figures"]["world"]};
+    for name in ["org","relation","correlation","dependency"] {
+        put(figs,name,st_figure(p["figures"][name]));
+    }
+    put(normalized,"figures",figs);
+    let review=mf_project(normalized,mf_headers({}));let data=st_data(folder,normalized);
+    if !partial {
+        put(data,"bundle.bin",p["bundle"]["binary"]);
+        put(data,"manifest.json",dump(review)+"\n");
+        let info={"format":"bled-build/1","approved":false,"signed":false,"checker_run":false,
+            "operations":size(p["entries"]),"files":st_describe(data)};
+        put(data,"candidate.json",dump(info)+"\n");
+    }
+    return data;
+}
+fn st_write(out,data) {
+    mkdir(out);mkdir(out+"/figures");
+    for name in sorted(keys(data)) {
+        if name!="candidate.json" { write(out+"/"+name,data[name]); }
+    }
+    write(out+"/candidate.json",data["candidate.json"]);
+}
+fn st_command(args) {
+    require(size(args)==4 && has(["--out","--compare","--against"],args[2]),
+        "build PROJECT --out NEW_DIR | --compare DIR | --against DATA_DIR");
+    let mode=args[2];let out=scan_local(args[3]);let make=mode=="--out";let partial=mode=="--against";
+    if make { require(!exists(out) && pathpart(out,"kind")=="unknown","build: output exists"); }
+    let folder=st_input(args[1]);let p=compile_folder(folder);let data=st_generate(folder,p,partial);
+    if make { st_write(out,data); }
+    st_check(out,data,!partial);
+    print(dump({"format":"bled-build-result/1","approved":false,"signed":false,"checker_run":false,
+        "operation_count":size(p["entries"]),"files_checked":size(data),"data_only":partial,
+        "created":make,"pack_sha256":fingerprint(data["store.pack.json"])}));return 0;
+}

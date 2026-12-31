@@ -1,0 +1,110 @@
+// An explicit developer action for adding and removing compiler modules.
+// A kit can update its top-level Bled compiler sources without any checkout.
+// Other file groups stay pinned in that mode.
+fn ed_layout(root) {
+    let local=dir(root+"/src");let full=dir(root+"/native/src");
+    require(local!=full,"dev catalog: expected exactly one kit or source root");
+    if full { return [catalog_project(root),true]; }
+    let shared=[];let extra=zip_source_paths();let outer=zip_outer_paths();
+    for name in zip_common_paths() {
+        if front(name,"src/") && size(split(name,"/"))==2 { continue; }
+        push(shared,name);
+    }
+    let paths=catalog_names(root,"src",".bled");
+    require(has(paths,"src/package_paths.bled"),"dev catalog: missing package_paths.bled");
+    for path in paths { push(shared,path); }
+    return [[catalog_write(shared,extra,outer),shared,extra,outer],false];
+}
+fn ed_seen(names) {
+    let pairs={};
+    for name in names {
+        let key=lower(name);require(!has(pairs,key),"dev catalog: duplicate name "+name);put(pairs,key,name);
+        zip_name("Bled-source/"+name);
+    }
+    return pairs;
+}
+fn ed_all(shared,extra,outer) {
+    let names=slice(outer,0,size(outer));for name in shared+extra { push(names,"native/"+name); }
+    return ed_seen(names);
+}
+fn ed_delta(a,b) {
+    let list1=[];
+    for key in sorted(keys(a)) { if get(b,key,null)!=a[key] { push(list1,a[key]); } }
+    return list1;
+}
+fn ed_catalog(layout,dest,compare) {
+    require(back(dest,".bled"),"dev catalog: expected .bled output");
+    let item=layout[0];let data=item[0];
+    let old=ed_all(zip_common_paths(),zip_source_paths(),zip_outer_paths());
+    let next=ed_all(item[1],item[2],item[3]);let added=ed_delta(next,old);let removed=ed_delta(old,next);
+    if compare {
+        let existing=sv_path(dest,1048576);compare_data(dest,data,replace(existing,"\r\n","\n"));
+    } else {
+        require(!exists(dest),"dev catalog: expected a new file");
+        write(dest,data);compare_blob(dest,data);
+    }
+    return {"format":"bled.development-list/1","checkout":layout[1],"shared":size(item[1]),"extra":size(item[2]),
+        "support":size(item[3]),"bytes":size(data),"sha256":fingerprint(data),"added":added,"removed":removed,
+        "compared":compare,"matched":true,"approved":false};
+}
+// An external catalogue is a byte-for-byte proposal, never executed as
+// code. Only the freshly generated catalogue enters the new kit. Preserve
+// the entire original on disk and refuse unrelated edits in the old list.
+fn ed_capture(root,layout,proposal) {
+    let item=layout[0];let prefix=if layout[1] { root+"/native" } else { root };
+    ed_all(item[1],item[2],item[3]);
+    let key="src/package_paths.bled";let raw=sv_path(prefix+"/"+key,1048576);
+    let original=replace(raw,"\r\n","\n");
+    if proposal==null {
+        require(original==item[0],"dev bootstrap: review dev catalog and update src/package_paths.bled");
+    } else {
+        require(!layout[1] && back(proposal,".bled"),"dev bootstrap: --catalog needs a kit and a reviewed .bled file");
+        let compiled=catalog_write(zip_common_paths(),zip_source_paths(),zip_outer_paths());
+        require(original==compiled || original==item[0],"dev bootstrap: unexpected edits to package_paths.bled");
+        require(sv_path(proposal,1048576)==item[0],"dev bootstrap: reviewed catalogue differs");
+    }
+    let input=dk_capture(root,layout[1],sorted(zip_selected(item[1])));
+    let source=input[0];let info=input[1];
+    require(source[key]==raw,"dev bootstrap: catalogue changed during capture");
+    if proposal!=null {
+        let total=info["source_bytes"]-size(raw)+size(item[0]);require(total<=33554432,"dev bootstrap: input bytes");
+        put(info,"source_bytes",total);put(info,"catalog_sha256",fingerprint(item[0]));
+        put(info,"previous_catalog_sha256",fingerprint(raw));put(info,"external_catalog",true);
+        put(source,key,item[0]);
+    }
+    return input;
+}
+// Keep every original byte, including the resource declaration, for the
+// independent reread. Only the outgoing source receives the new profile.
+fn ed_profile(capture,bled) {
+    if !bled { return capture; }
+    return dk_only([cx_shallow(capture[0]),clone(capture[1])]);
+}
+fn ed_bootstrap(root,layout,sysv,dest,compare,proposal,bled) {
+    let raw=ed_capture(root,layout,proposal);let input=ed_profile(raw,bled);let source=input[0];
+    let identity=dk_identity(source);let built=dk_build_target(source,sysv,zip_system_link(source));
+    let fresh=ed_layout(root);
+    require(fresh[1]==layout[1] && fresh[0][0]==layout[0][0] && ed_capture(root,fresh,proposal)==raw,
+        "dev bootstrap: build inputs changed");
+    dk_store(built[0],dest,compare);
+    return merge(input[1],{"format":"bled.development-bootstrap/1","source_sha256":identity,"build":built[1],
+        "checkout":layout[1],"files":size(built[0]),"matched":true,"compared":compare,"python_required":false,
+        "executed_generated_program":false,"approved":false});
+}
+fn ed_command(args) {
+    let list1=args[1]=="catalog";let start=if list1 { 2 } else { 3 };
+    require(size(args)>=start+2,"dev catalog | bootstrap TARGET [--bled-only] [--catalog REVIEW.bled] [--root DIR] --out NEW | --compare OLD");
+    let opts=cli_options(slice(args,start,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe","--catalog":"maybe","--bled-only":"flag"});
+    require(!list1 || !has(opts,"--bled-only"),"dev catalog: --bled-only is for bootstrap");
+    require(!list1 || !has(opts,"--catalog"),"dev catalog: --catalog is for bootstrap");
+    let check=has(opts,"--compare");require(check!=has(opts,"--out"),"dev: choose one output");
+    let root=scan_local(get(opts,"--root","."));let report=null;
+    if list1 {
+        let out=scan_local(if check { opts["--compare"] } else { opts["--out"] });
+        report=ed_catalog(ed_layout(root),out,check);
+    } else {
+        let sysv=dk_mode(args[2]);let path=dk_dest(opts);
+        report=ed_bootstrap(root,ed_layout(root),sysv,path,check,get(opts,"--catalog",null),has(opts,"--bled-only"));
+    }
+    print(dump(report));return 0;
+}

@@ -1,0 +1,437 @@
+// Public source triples in the order used by the Bled reproduction scripts.
+// Preserve key order and explicit expression numbers. No binary is an input.
+fn rpr_groups() { return [["notes","notes",6],["tickets","tickets",14],["tickets/finding_body_range","range",3]]; }
+fn rpr_capture(root) {
+    let rows=[];let used=0;
+    for spec in rpr_groups() {
+        let path=scan_local(root+"/examples/"+spec[0]);
+        require(pathpart(path,"kind")=="directory","repro: missing public directory "+spec[0]);
+        let ids=sorted(units(path));require(size(ids)==spec[2],"repro: operation count "+spec[1]);
+        for id in ids {
+            require(front(id,"op_") && gr_good(id),"repro: expected operation id");let fields=[spec[1],id];
+            for part in ["contract","flow","exprno"] {
+                let raw=sv_path(path+"/"+id+"."+part+".json",1048576);
+                require(isutf8(raw),"repro: invalid UTF-8");let data=replace(raw,"\r\n","\n");
+                require(kind(json(data,id+"."+part))=="map","repro: object required");
+                used=used+size(data);require(used<=4194304,"repro: fixture budget");push(fields,data);
+            }
+            push(rows,fields);
+        }
+    }
+    return {"format":"bled.public-reproduction/1","operations":rows};
+}
+fn rpr_index(data) {
+    require(kind(data)=="map" && size(data)==2 && data["format"]=="bled.public-reproduction/1" &&
+        kind(data["operations"])=="list" && size(data["operations"])==23,"repro: expected 23 public operations");
+    let names=[];let i=0;
+    for spec in rpr_groups() {
+        let prev="";let k=0;
+        while k<spec[2] {
+            let row=data["operations"][i];
+            require(kind(row)=="list" && size(row)==5 && row[0]==spec[1] && gr_good(row[1]) && front(row[1],"op_") &&
+                prev<row[1],"repro: wrong operation or order");
+            for p in [2,3,4] { require(kind(row[p])=="str" && size(row[p])<=1048576,"repro: invalid fixture"); }
+            push(names,spec[1]+"/"+row[1]);prev=row[1];i=i+1;k=k+1;
+        }
+    }
+    require(names==rpr_keys(),"repro: unexpected operation names");return names;
+}
+// rpr_index has established exactly two top-level keys and a rectangular
+// array of strings. Serialize the decoded values, never the source bytes.
+// The common controls are escaped after the backslashes. Other controls
+// and short fields follow the shared JSON writer.
+fn rpr_field(s,extra) {
+    if size(s)<128 || spanbytes(s,0,extra,false)!=size(s) { return quote(s); }
+    let body=replace(replace(s,"\\","\\\\"),"\"","\\\"");
+    body=replace(replace(replace(body,"\n","\\n"),"\r","\\r"),"\t","\\t");
+    return "\""+body+"\"";
+}
+fn rpr_serial(data) {
+    let extra="xxxxxxxxx"+zeros(2)+"xx"+zeros(1)+"xxxxxxxxxxxxxxxxxx"+zeros(224);
+    let rows=[];
+    for row in data["operations"] {
+        let fields=[];
+        for field in row { push(fields,rpr_field(field,extra)); }
+        push(rows,"["+join(fields,",")+"]");
+    }
+    return "{\"format\":"+quote(data["format"])+",\"operations\":["+join(rows,",")+"]}";
+}
+fn rpr_fixture(root) {
+    let tests=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let data=sv_json(tests+"/reproduction-ops.json",8388608);let keys1=rpr_index(data);
+    return {"names":keys1,"rows":data["operations"],"sha256":fingerprint(rpr_serial(data))};
+}
+fn rpr_context() {
+    return {"common":json(asset("common"),"common"),"cs":json(asset("contract"),"contract schema"),
+        "fs":json(asset("flow"),"flow schema"),"lib":library()};
+}
+fn rpr_entry(ctx,row) { return rpr_entry_at(ctx,row,false); }
+// Only later closure pages may re-evaluate the unchanged public unit
+// in segments. The first page and final merge replay every whole path.
+// Controls never inherit the cache. The two interpreters and logical
+// limits are the same for both methods.
+fn rpr_entry_at(ctx,row,by_part) {
+    let id=row[1];let c=json(row[2],id+" contract");let f=json(row[3],id+" flow");let nums=json(row[4],id+" numbers");
+    let checked=unit_validate(c,f,ctx["common"],ctx["cs"],ctx["fs"],id);
+    require(checked==nums,"repro: expression numbers "+id);
+    if !by_part { return unit_emit(c,f,nums,ctx["lib"],ctx["common"]); }
+    let lib=ctx["lib"];let common=ctx["common"];
+    let raw=emit_operation(c,f,nums,lib,common);let p=verify_image(raw,lib);
+    let paths=ws_compare(c,f,p,lib,common,nums);
+    return {"id":c["id"],"raw":raw,"contract":c,"flow":f,"numbers":nums,"image":p,"paths":paths};
+}
+fn rpr_plan(root) {
+    let input=rpr_fixture(root);let ctx=rpr_context();let count=0;let notes=0;let i=0;let rows=[];
+    for row in input["rows"] {
+        let item=rpr_entry(ctx,row);let controls=cx_controls(item);let n=0;
+        for control in controls { if cx_note(control) { n=n+1; } }
+        push(rows,{"key":input["names"][i],"controls":size(controls),"annotation_controls":n,
+            "plan_sha256":fingerprint(dump(controls)),"binary_sha256":fingerprint(item["raw"])});
+        count=count+size(controls);notes=notes+n;i=i+1;
+    }
+    return {"format":"bled.repro-plan/1","operations":i,"controls":count,"annotation_controls":notes,"items":rows,
+        "source_sha256":input["sha256"],"executed":false,"independently_verified":false,"approved":false};
+}
+// A sample is taken before partitioning. Numbers always refer to the full
+// enumeration, even when the public 50-per-operation sample is requested.
+fn rpr_indices(total,quick) {
+    let out=[];let step=1;let cap=total;let n=1;
+    if quick { step=big(1,total/50);cap=50; }
+    while n<=total && size(out)<cap { push(out,n);n=n+step; }
+    return out;
+}
+fn rpr_span(opts,total) {
+    let a=number(get(opts,"--from","1"));let n=number(get(opts,"--limit",text(total)));
+    require(a>0 && a<=total && n>0 && n<=65536,"repro: invalid control interval");
+    return [a,small(total,a+n-1)];
+}
+fn rpr_binding(item,control,original,plain,check) {
+    if !plain || check { return cx_verify_binding(item,control,original); }
+    // Without note or why, the projection is the identity. The enumerated
+    // edits cannot add those keys. Compare the entire edited document.
+    let side=control[0];let changed=cx_apply(item[side],control);
+    if changed==null { return ["unchanged",null]; }
+    if changed==item[side] || cx_note(control) { return ["unexplained_match",null]; }
+    return ["different_input",null];
+}
+fn rpr_batch_at(root,input,ctx,key,mode,opts) {
+    let which=-1;let pos=0;
+    for name in input["names"] { if name==key { which=pos; }pos=pos+1; }
+    require(which>=0,"repro: unknown operation");
+    let by_part=mode=="closure" && has(opts,"page") && number(get(opts,"--from","1"))>1;
+    let item=rpr_entry_at(ctx,input["rows"][which],by_part);
+    let controls=rcr_controls(item,mode);let base=null;
+    if mode=="rewrite" { base=rcr_base(root,input,key,item); }
+    let quick=has(opts,"--quick");let indices=rpr_indices(size(controls),quick);
+    let span=rpr_span(opts,size(indices));let start=span[0];let end=span[1];
+    let original={};let plain=true;let raw={};
+    for side in ["contract","flow"] {
+        put(raw,side,dump(item[side]));
+        if mode=="binding" {
+            put(original,side,render(item[side],true));
+            if original[side]!=raw[side] { plain=false; }
+        }
+    }
+    // The schemas just used by unit_validate are read-only for the
+    // life of this batch. Keep stage and operation state private.
+    let local={"lib":ctx["lib"],"common":ctx["common"],"cs":ctx["cs"],"fs":ctx["fs"],
+        "id":item["id"],"raw":item["raw"],"numbers":item["numbers"],"stage":""};
+    if mode=="source" || mode=="closure" {
+        let prior=if by_part {item["paths"]}else{null};
+        require(cx_recheck(local,item["contract"],item["flow"],prior)==-1,"repro: baseline drift");
+    }
+    let costly=0;let rare=front(key,"range/");let max_cost=if rare { 4 } else { 96 };
+    let batch_size=if rare { 32 } else { 600 };
+    let i=start;let counts={};let results=[];let bad=0;let changed=0;
+    while i<=end {
+        let index=indices[i-1];let control=controls[index-1];let v=null;
+        if mode=="binding" {
+            v=rpr_binding(item,control,original,plain,has(opts,"--canonical") || i==start || i==end);
+        } else if mode=="rewrite" { v=rcr_apply(ctx,base,item,control); }
+        else if mode=="closure" { v=rcl_check(local,item,control); }
+        else { v=cx_verify_source(local,item,control); }
+        if v[0]=="unexplained_match" { bad=bad+1; }
+        if v[0]!="unchanged" && !cx_note(control) { changed=changed+1; }
+        cx_count(counts,v[0]);push(results,[index,v[0],v[1]]);i=i+1;
+        if has(opts,"page") && mode=="rewrite" {
+            if has(["emission","figures","consistent"],v[0]) { costly=costly+1; }
+            if costly>=max_cost || size(results)>=batch_size { break; }
+        }
+        if has(opts,"page") && mode=="closure" {
+            if rcl_offset(v[0]) { costly=costly+1; }
+            if costly>=max_cost || size(results)>=batch_size { break; }
+        }
+        if has(opts,"page") && mode=="source" && size(results)>=1200 { break; }
+    }
+    for side in ["contract","flow"] { require(dump(item[side])==raw[side],"repro: input was modified"); }
+    return {"format":"bled.repro-batch/1","mode":mode,"key":key,"source_sha256":input["sha256"],
+        "plan_sha256":fingerprint(dump(controls)),"binary_sha256":fingerprint(item["raw"]),
+        "quick":quick,"canonical":has(opts,"--canonical"),"total":size(controls),"selected":size(indices),
+        "from":start,"checked":size(results),"counts":counts,"results":results,"unexpected":bad,
+        "rewrites":changed,"approved":false,"full_chain":false,"independently_verified":false};
+}
+fn rpr_batch(input,ctx,key,mode,opts) { return rpr_batch_at(".",input,ctx,key,mode,opts); }
+fn rpr_test_command(cmd,args) {
+    require(size(args)>=4,"dev repro binding|source|closure|rewrite GROUP/OP [--quick] [--from N] [--limit N]");
+    let spec={"--root":"maybe","--out":"maybe","--compare":"maybe","--quick":"flag","--from":"maybe","--limit":"maybe"};
+    if cmd=="binding" { put(spec,"--canonical","flag"); }
+    let opts=cli_options(slice(args,4,size(args)),spec);
+    let root=scan_local(get(opts,"--root","."));let input=rpr_fixture(root);
+    let report=rpr_batch_at(root,input,rpr_context(),args[3],cmd,opts);
+    stable_report(report,opts);return flag(report["unexpected"]>0);
+}
+// Batch records are local, unsigned observations. Rebuild the plan from the
+// source and check its coverage. Never treat an input report as an admission.
+fn rpr_expected(input,ctx,opts) {
+    let only=get(opts,"--only","");let quick=has(opts,"--quick");
+    let expected={};let i=0;
+    for key in input["names"] {
+        let row=input["rows"][i];i=i+1;
+        if only!="" && key!=only { continue; }
+        let item=rpr_entry(ctx,row);
+        if get(opts,"mode","")=="closure" {
+            // A merge is always a fresh full replay. Cross-check the fast
+            // baseline used by continuation pages, including fallback.
+            let score=ws_compare(item["contract"],item["flow"],item["image"],ctx["lib"],ctx["common"],item["numbers"]);
+            require(score==item["paths"],"repro: page and replay diverge "+key);
+        }
+        let controls=rcr_controls(item,get(opts,"mode","binding"));let notes={};let n=0;
+        for control in controls { n=n+1;if cx_note(control) { put(notes,text(n),true); } }
+        put(expected,key,{"plan":fingerprint(dump(controls)),"binary":fingerprint(item["raw"]),
+            "total":n,"indices":rpr_indices(n,quick),"covered":{},"notes":notes});
+        if get(opts,"mode","")=="rewrite" { rcr_prepare(expected[key],item,controls); }
+    }
+    require(size(expected)>0,"repro: unknown operation");return expected;
+}
+fn rpr_rows(entry,r,counts) {
+    let valid=["unchanged","annotation"];
+    if r["mode"]=="binding" { push(valid,"different_input"); }
+    else if r["mode"]=="rewrite" { valid=["unchanged","validation","numbers","emission","figures","consistent"]; }
+    else if r["mode"]=="closure" { valid=valid+["schema","contract","flow","numbers","emit",
+        "byte_only","path_and_bytes","audit_and_bytes","path_limit","structure","paths"]; }
+    else { valid=valid+["schema","contract","flow","numbers","emit","different_bytes","structure","paths"]; }
+    let pos=r["from"];let part={};let changes=0;
+    require(kind(pos)=="int" && pos>=1 && kind(r["results"])=="list" && size(r["results"])>0 &&
+        size(r["results"])==r["checked"] && pos+r["checked"]-1<=size(entry["indices"]),"repro: batch interval");
+    for row in r["results"] {
+        let n=entry["indices"][pos-1];let name=text(n);
+        require(kind(row)=="list" && size(row)==3 && row[0]==n && has(valid,row[1]),"repro: index or outcome");
+        require(!has(entry["covered"],name),"repro: overlapping controls");
+        let why=row[1];let note=has(entry["notes"],name);
+        if why=="different_bytes" || rcl_offset(why) { require(kind(row[2])=="int" && row[2]>=0 && row[2]<=33554432,"repro: byte offset"); }
+        else if why=="consistent" { rcr_result(row,entry); }
+        else { require(row[2]==null,"repro: unexpected offset"); }
+        require(why!="annotation" || note,"repro: annotation mismatch");
+        if why!="unchanged" {
+            if r["mode"]=="binding" { require(note==(why=="annotation"),"repro: input mismatch"); }
+            if !note { changes=changes+1; }
+        }
+        put(entry["covered"],name,row);cx_count(part,why);cx_count(counts,why);pos=pos+1;
+    }
+    require(part==r["counts"] && changes==r["rewrites"],"repro: batch counts");return changes;
+}
+fn rpr_inspect(root,dir1,mode,opts,records) {
+    put(opts,"mode",mode);let input=rpr_fixture(root);let expected=rpr_expected(input,rpr_context(),opts);
+    let paths=[];let quick=has(opts,"--quick");let count=0;let checked=0;let counts={};let budget=33554432;
+    let dirs=[dir1]+get(opts,"--also",[]);require(size(dirs)<=64,"repro: too many input folders");
+    for d in dirs {
+        let path=scan_local(d);require(pathpart(path,"kind")=="directory","repro: report directory");
+        let pages=files(path);require(size(pages)>0 && size(paths)+size(pages)<=4096,"repro: batch directory size");
+        for f in pages { push(paths,path+"/"+f); }
+    }
+    let traces=[];let changes=0;
+    require(size(paths)>0 && size(paths)<=4096,"repro: batch directory size");
+    for name in sorted(paths) {
+        require(back(name,".json"),"repro: expected JSON only");
+        let raw=sv_path(name,small(budget,8388608));budget=budget-size(raw);
+        let r=json(raw,name);
+        require(kind(r)=="map" && size(r)==19 && r["format"]=="bled.repro-batch/1" && r["mode"]==mode &&
+            r["source_sha256"]==input["sha256"] && r["quick"]==quick && r["unexpected"]==0 &&
+            kind(r["canonical"])=="bool" && (!r["canonical"] || mode=="binding") &&
+            r["approved"]==false && r["full_chain"]==false && r["independently_verified"]==false &&
+            has(expected,r["key"]),"repro: wrong batch or source");
+        let entry=expected[r["key"]];
+        require(r["total"]==entry["total"] && r["selected"]==size(entry["indices"]) &&
+            r["plan_sha256"]==entry["plan"] && r["binary_sha256"]==entry["binary"],"repro: plan or binary mismatch");
+        changes=changes+rpr_rows(entry,r,counts);checked=checked+r["checked"];count=count+1;push(traces,fingerprint(raw));
+    }
+    for key in keys(expected) {
+        require(size(expected[key]["covered"])==size(expected[key]["indices"]),"repro: missing controls for "+key);
+        if records!=null { put(records,key,expected[key]["covered"]); }
+    }
+    let summary={"format":"bled.repro-summary/1","mode":mode,"operations":size(expected),"quick":quick,
+        "source_sha256":input["sha256"],"trace_sha256":fingerprint(dump(sorted(traces))),"batches":count,
+        "checked":checked,"rewrites":changes,"counts":counts,"complete_plan":!quick && size(expected)==23,
+        "approved":false,"rerun":false,"full_chain":false,"independently_verified":false};
+    if mode=="closure" { rcl_summary(summary); }
+    if mode=="rewrite" { put(summary,"variants",rcr_variants(expected,get(counts,"consistent",0))); }
+    return summary;
+}
+fn rpr_merge(root,dir1,mode,opts) {
+    return rpr_inspect(root,dir1,mode,opts,null);
+}
+// Compare the values at the original control indices, including byte offsets
+// and nested rewrite records. Do not confuse the two batch trace hashes
+// with the content comparison. Each input is validated on its own.
+fn rpr_comparison(left,right) {
+    let rows={};let total=0;
+    require(sorted(keys(left))==sorted(keys(right)) && size(left)>0,"repro: operation set differs");
+    for key in sorted(keys(left)) {
+        let a=left[key];let b=right[key];
+        require(size(a)==size(b) && size(a)>0,"repro: control count differs for "+key);
+        for name in keys(a) {
+            require(has(b,name) && a[name]==b[name],"repro: different result "+key+" at "+name);
+        }
+        put(rows,key,{"checked":size(a),"sha256":fingerprint(dump(a))});
+        total=total+size(a);
+    }
+    return {"checked":total,"results_sha256":fingerprint(dump(rows)),"operations":size(keys(rows)),"details":rows};
+}
+fn rpr_compare_command(args) {
+    require(size(args)>=6 && has(["binding","source","closure","rewrite"],args[3]),
+        "dev repro compare binding|source|closure|rewrite LEFT RIGHT [--quick] [--only KEY]");
+    let opts=cli_options(slice(args,6,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe",
+        "--quick":"flag","--only":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let mode=args[3];
+    let left=scan_local(args[4]);let right=scan_local(args[5]);
+    require(pathpart(left,"kind")=="directory" && pathpart(right,"kind")=="directory","repro: expected two report directories");
+    let x={};let y={};
+    let a=rpr_inspect(root,left,mode,clone(opts),x);
+    let b=rpr_inspect(root,right,mode,clone(opts),y);
+    let result=rpr_comparison(x,y);
+    require(pv_except(a,["trace_sha256","batches"])==pv_except(b,["trace_sha256","batches"]) &&
+        result["operations"]==a["operations"] && result["checked"]==a["checked"],"repro: summary differs");
+    put(result,"left",a);put(result,"right",b);
+    put(result,"format","bled.repro-comparison/1");put(result,"equal",true);
+    put(result,"approved",false);put(result,"independently_verified",false);put(result,"rerun",false);
+    stable_report(result,opts);return 0;
+}
+fn rpr_merge_command(args) {
+    require(size(args)>=5 && has(["binding","source","closure","rewrite"],args[3]),"dev repro merge binding|source|closure|rewrite REPORT_DIR [--quick] [--only KEY]");
+    let opts=cli_options(slice(args,5,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe",
+        "--quick":"flag","--only":"maybe","--also":"many"});
+    let dir1=scan_local(args[4]);require(pathpart(dir1,"kind")=="directory","repro: report directory");
+    let root=scan_local(get(opts,"--root","."));
+    stable_report(rpr_merge(root,dir1,args[3],opts),opts);return 0;
+}
+fn rpr_smoke(root) {
+    let input=rpr_fixture(root);let ctx=rpr_context();let key="notes/op_0000000a01";let opts={"--quick":true};
+    let data={"operations":input["rows"],"format":"bled.public-reproduction/1"};
+    require(fingerprint(dump(data))==input["sha256"],"repro: fixture serialization");
+    let escapes=[];let prefix="ab";
+    while size(prefix)<128 {prefix=prefix+prefix;}
+    for k in [0,1,7,8,9,10,11,12,13,14,25,31,32,34,92,127] {
+        let c=pack(k,1);let s=prefix+c+"\\\"\n\r\t";
+        push(escapes,[c,s,slice(prefix,0,126)+c,slice(prefix,0,127)+c,prefix+c]);
+    }
+    let sample={"operations":escapes,"format":"example"};
+    require(rpr_serial(sample)==dump(sample),"repro: escaping changed");
+    let partial={"--from":"2","--limit":"4"};
+    let baseline=rpr_batch(input,ctx,key,"closure",partial);put(partial,"page",true);
+    let continued=rpr_batch(input,ctx,key,"closure",partial);
+    require(baseline==continued && continued["checked"]==4,"repro: continuation differs");
+    let b=rpr_batch(input,ctx,key,"binding",opts);
+    let slow=rpr_batch(input,ctx,key,"binding",{"--quick":true,"--canonical":true});
+    require(b["total"]==647 && b["results"]==slow["results"] && b["counts"]=={"different_input":49,"unchanged":1} &&
+        b["checked"]==50 && b["unexpected"]==0 && b["results"][0][0]==1 && b["results"][-1][0]==589,
+        "repro: deterministic binding sample");
+    let src=rpr_batch(input,ctx,key,"source",opts);
+    require(src["unexpected"]==0 && src["rewrites"]==49 && src["counts"]=={"schema":34,"contract":7,"flow":5,
+        "different_bytes":3,"unchanged":1},"repro: source sample");
+    let expected=rpr_expected(input,ctx,{"--only":key,"--quick":true});let rec=expected[key];
+    require(rpr_rows(rec,b,{})==49 && size(rec["covered"])==50,"repro: sample coverage");
+    let repeated=attempt rpr_rows(rec,b,{});
+    require(!repeated["ok"] && has(repeated["error"],"overlapping controls"),"repro: duplicate coverage accepted");
+    put(rec,"covered",{});let wrong=clone(b);put(wrong["results"][0],0,2);
+    let off=attempt rpr_rows(rec,wrong,{});
+    require(!off["ok"] && has(off["error"],"index or outcome"),"repro: bad index accepted");
+    put(rec,"covered",{});put(wrong["results"][0],0,1);put(wrong["counts"],"different_input",48);
+    let totals=attempt rpr_rows(rec,wrong,{});
+    require(!totals["ok"] && has(totals["error"],"batch counts"),"repro: wrong count accepted");
+    return {"operations":size(input["rows"]),"sample":b["checked"],"source":src["counts"],
+        "canonical":true,"escaped":size(escapes),"continued":continued["checked"],"rejections":3,"egress":rcr_egress(root,input,ctx),"full_chain":false};
+}
+// Each page is one complete batch report. Only the cursor is sent to
+// the controller. The final merge recomputes the plan before accepting it.
+fn rpr_page(args) {
+    require(size(args)>=6 && has(["source","binding","closure","rewrite"],args[3]),"dev repro page MODE KEY --out NEW.json");
+    let opts=cli_options(slice(args,5,size(args)),{"--root":"maybe","--out":"maybe","--from":"maybe","--quick":"flag","--until":"maybe","--series":"flag"});
+    let root=scan_local(get(opts,"--root","."));let input=rpr_fixture(root);
+    require(has(opts,"--out") && back(opts["--out"],".json"),"repro: new JSON required");
+    let dest=scan_local(opts["--out"]);require(pathpart(dest,"kind")=="unknown","repro: destination exists");
+    let last=number(get(opts,"--until","65536"));
+    if has(opts,"--until") {
+        let first=number(get(opts,"--from","1"));
+        require(first>=1 && first<=last && last<=65536 && !has(opts,"--quick"),"repro: invalid portion");
+        put(opts,"--limit",text(last-first+1));
+    }
+    put(opts,"page",true);
+    let left=1;let stem="";
+    if has(opts,"--series") {
+        // The driver can amortize a trusted library load across up to
+        // eight ordinary closure pages. Never accept a user-supplied
+        // suffix or directory component as part of the generated name.
+        require(args[3]=="closure" && has(input["names"],args[4]) &&
+            !has(opts,"--until") && !has(opts,"--quick"),"repro: invalid page series");
+        let n=number(get(opts,"--from","1"));let file=replace(args[4],"/","-")+"-";
+        require(n>=1 && n<=65536 && pathpart(dest,"name")==file+text(n)+".json","repro: invalid series path");
+        stem=pathpart(dest,"parent")+"/"+file;left=8;
+    }
+    let ctx=rpr_context();
+    while true {
+        let report=rpr_batch_at(root,input,ctx,args[4],args[3],opts);
+        require(!has(opts,"--until") || last<=report["selected"],"repro: end outside plan");
+        let raw=dump(report)+"\n";require(size(raw)<=8388608,"repro: batch output size");
+        write(dest,raw);require(sv_path(dest,8388608)==raw,"repro: stored batch mismatch");
+        if report["unexpected"]>0 { return 1; }
+        let next=report["from"]+report["checked"];
+        require(next>report["from"],"repro: no progress");
+        if next>small(last,report["selected"]) { print("0");return 0; }
+        left=left-1;
+        if !left { print(text(next));return 0; }
+        put(opts,"--from",text(next));
+        dest=scan_local(stem+text(next)+".json");
+        require(pathpart(dest,"kind")=="unknown","repro: destination exists");
+    }
+}
+fn rpr_command(args) {
+    require(size(args)>=3,"dev repro export | all | plan | binding | source | closure | paired | rewrite | merge | compare | forms | roundtrip | view-faults | view-runs | edits | store | figures | paths | advice | mutants | duplicates | prefixes | roles | gates | limits | whole | stage | timing");let cmd=args[2];
+    if cmd=="stage" { return tmg_stage(args); }
+    if cmd=="timing" { return tmg_command(args); }
+    if cmd=="whole" { return whl_command(args); }
+    if cmd=="all" { return ral_command(args); }
+    if cmd=="paired" { return rcl_compare(args); }
+    if cmd=="limits" { return lim_command(args); }
+    if cmd=="gates" { return gko_command(args); }
+    if cmd=="roles" { return rle_command(args); }
+    if cmd=="prefixes" { return prf_command(args); }
+    if cmd=="duplicates" { return duf_command(args); }
+    if cmd=="mutants" { return mt_command(args); }
+    if cmd=="advice" { return coa_command(args); }
+    if cmd=="paths" { return ws_command(args); }
+    if cmd=="figures" { return fgm_command(args); }
+    if cmd=="store" { return stf_command(args); }
+    if cmd=="edits" { return ve_command(args); }
+    if cmd=="view-page" { return vcp_command(args); }
+    if cmd=="view-runs" { return vrn_command(args); }
+    if cmd=="view-faults" { return vft_command(args); }
+    if cmd=="roundtrip" { return vr_command(args); }
+    if cmd=="forms" { return vf_command(args); }
+    if cmd=="page" { return rpr_page(args); }
+    if cmd=="compare" { return rpr_compare_command(args); }
+    if cmd=="merge" { return rpr_merge_command(args); }
+    if cmd=="binding" || cmd=="source" || cmd=="closure" || cmd=="rewrite" { return rpr_test_command(cmd,args); }
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let root=scan_local(get(opts,"--root","."));
+    if cmd=="export" {
+        let data=rpr_capture(root);let ids=rpr_index(data);require(has(opts,"--compare")!=has(opts,"--out"),"repro: choose --out or --compare");
+        let dest=scan_local(get(opts,"--out",get(opts,"--compare","")));
+        require(has(opts,"--compare") || pathpart(dest,"kind")=="unknown","repro: destination exists");
+        let encoded=dump(data)+"\n";require(size(encoded)<=8388608,"repro: fixture too large");
+        if has(opts,"--compare") { require(sv_path(dest,8388608)==encoded,"repro: public inputs changed"); }
+        else { write(dest,encoded); }
+        print(dump({"operations":size(ids),"sha256":fingerprint(encoded),"bytes":size(encoded),"compared":has(opts,"--compare")}));return 0;
+    }
+    require(cmd=="plan","dev repro: expected export, plan, binding, source, rewrite or merge");
+    stable_report(rpr_plan(root),opts);return 0;
+}

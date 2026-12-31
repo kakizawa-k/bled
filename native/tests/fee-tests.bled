@@ -1,0 +1,29 @@
+// Adapted from tests/test_vendor_net_exports.py, Bled 08be9c29.
+fn test_fee_fields() {
+    let cfg={"vendor":{"rpg":"rpg ~","pli":"pli ~"}};
+    let checked=0;
+    for target in ["rpg","pli","sas"] {
+        for data in [{},{"n":7,"other":1},{"n":true},{"n":"7"},{"n":-1},{"n":1073741825}] {
+            require(xt_fee(cfg,data,target)==null,"unexpected plan for "+target);
+            checked=checked+1;
+        }
+    }
+    require(checked==18,"all rejected inputs");
+}
+fn test_fee_ranges() {
+    let cfg={"vendor":{"rpg":"rpg ~","pli":"pli ~"}};
+    let small_values=0;
+    for k in [1,7,8,9] {
+        let a={"n":k};
+        require(xt_fee(cfg,a,"rpg")=="rpg "+text(k),"RPG decimal");
+        require(xt_fee(cfg,a,"pli")=="pli "+text(k),"PL/I decimal");
+        require(find(xt_fee(cfg,a,"sas"),"amount - "+text(k)+";",0)>=0,"SAS decimal");
+        small_values=small_values+1;
+    }
+    for k in [0,10,1073741824] {
+        let a={"n":k};
+        require(xt_fee(cfg,a,"rpg")==null && xt_fee(cfg,a,"pli")==null,"single digits only");
+        require(find(xt_fee(cfg,a,"sas"),"amount - "+text(k)+";",0)>=0,"SAS upper bound");
+    }
+    require(small_values==4,"all representative values");
+}

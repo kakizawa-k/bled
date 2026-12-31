@@ -1,0 +1,291 @@
+// Build an isolated trial. The generated program has a fixed connection,
+// a fixed catalog and no application-provided code or import choices.
+fn ge_section(s,start,stop) {
+    let a=find(s,start,0);let b=find(s,stop,0);
+    require(a>=0 && b>a && find(s,start,a+1)<0 && find(s,stop,b+1)<0,"trial: unexpected source layout");
+    return slice(s,a,b);
+}
+fn ge_program() { return ge_trial_program(ge_main()); }
+fn ge_trial_program(prog) {
+    let inputs=tool_inputs(null);
+    for k in ["rt_core","rt_json","rt_fingerprint","rt_values_basic","rt_guard_authority","rt_guard_security","rt_guard_tests"] {
+        tool_add(inputs,k+".bled",asset(k),{});
+    }
+    let src=asset("rt_guard_simulate");
+    tool_add(inputs,"trial-scenarios.bled",ge_section(src,"fn azs_intent(","fn azs_command("),{});
+    let frame=ge_section(gdb_entry(),"fn az_skip(","fn main(");
+    tool_add(inputs,"trial.bled",frame+prog,{});return tool_finish(inputs);
+}
+fn ge_source() {
+    let s=gdb_runtime();
+    return gdb_text()+ge_section(s,"fn gt_open(","fn gt_emit(")+ge_low();
+}
+fn ge_build(sysv) {
+    let program=ge_program();
+    let system1=sy_private_kind(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),false,true,true);
+    let result=sy_assemble(program,"sqlite-trial",5,sysv,sy_values(sysv,null),system1);
+    let data=result[0];let meta=result[1];let name=zip_exec_name(sysv);
+    let app=if sysv { "bled-trial" } else { "bled-trial.exe" };let raw=data[name];
+    del(data,name);put(data,app,raw);put(meta,"program",app);put(meta,"sha256",fingerprint(raw));
+    put(meta,"catalog_sha256",fingerprint(dump(az_catalog())));
+    put(meta,"database","private-memory");put(meta,"executed",false);put(meta,"authenticated_user",false);
+    put(meta,"model_executed",false);put(meta,"persistent",false);put(meta,"approved",false);
+    let launcher=ge_launcher(sysv,app,meta["sha256"],size(raw));
+    let driver=if sysv { "bled-try" } else { "bled-try.exe" };put(data,driver,launcher);
+    put(meta,"launcher",driver);put(meta,"launcher_sha256",fingerprint(launcher));put(meta,"max_mib",3072);
+    put(meta,"max_seconds",90);put(meta,"output_limit",1048576);
+    put(meta,"independently_verified",false);put(data,"project.json",dump(meta)+"\n");
+    let examples=azs_examples();for file in keys(examples) { put(data,file,examples[file]); }
+    return [data,meta];
+}
+fn ge_command(args) {
+    require(size(args)==5,"guard trial win64|linux64 --out NEW_DIR | --compare DIR");
+    let sysv=dk_mode(args[2]);let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let built=ge_build(sysv);
+    dk_store(built[0],dest,has(opts,"--compare"));print(dump(built[1]));return 0;
+}
+// Narrow launcher. The fixed child must match the embedded digest and
+// must be in the operator's private directory. No path option or shell.
+// The directory, libraries, loader and OS are part of the trust boundary.
+fn ge_launcher(sysv,name,digest,bytes1) {
+    let source="fn main(args) {\n"+
+        "    require(size(args)>=2 && size(args)<=33,\"trial: SCENARIO FILE.json ...\");\n"+
+        "    let path="+quote(name)+";\n"+
+        "    require(pathpart(path,\"kind\")==\"file\" && pathpart(path,\"length\")=="+text(bytes1)+",\"trial: child layout\");\n"+
+        "    require(fingerprint(read(path))=="+quote(digest)+",\"trial: child changed\");\n"+
+        "    require(!exists(\"winsqlite3.dll\") && !exists(\"libsqlite3.so.0\"),\"trial: local library\");\n"+
+        "    return 0;\n}\n";
+    let inputs=tool_inputs(null);
+    for k in ["rt_core","rt_json","rt_fingerprint","rt_values_basic"] { tool_add(inputs,k+".bled",asset(k),{}); }
+    tool_add(inputs,"trial-driver.bled",source,{});let program=tool_finish(inputs);
+    let mod=sy_private_kind(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),true,false,true);
+    let product=sy_assemble(program,"trial-driver",5,sysv,sy_values(sysv,null),mod);
+    return product[0][zip_exec_name(sysv)];
+}
+fn ge_runner() {
+    return join([
+        "fn ge_launch(code) {",
+        "    if code { return os_close(code); }",
+        "    let n=sys_count();if n<2 || n>33 { return os_fault(\"trial: argument count\"); }",
+        "    let app=\"bled-trial\";if kr_is(kr_target(),\"win64\") { app=\"bled-trial.exe\"; }",
+        "    let line=kr_args(app);kr_enable(app);let i=0;",
+        "    while i<n { kr_add(line,i+1,kr_arg(i));i=i+1; }",
+        "    return os_close(kr_exec(line,90,3072));",
+        "}"
+    ],"\n")+"\n";
+}
+
+// Review recomputes the model and observed invariants. It never
+// launches an executable or authenticates the machine that produced a log.
+fn ge_observation(model,version) {
+    require(az_number(version,3000000,3999999),"trial: SQLite version");
+    let returned=0;for ev in model["decisions"] { returned=returned+ev["returned"]; }
+    return {"format":"bled.sqlite-trial/1","version":version,"database":"private-memory",
+        "committed":model["allowed"],"rejected":model["rejected"],"reads":model["allowed"]-model["writes"],
+        "writes":model["writes"],"audits":model["writes"],"returned":returned,"postchecks":size(model["decisions"]),
+        "approved":false,"independently_verified":false,"model":model};
+}
+fn ge_compare(model,observed) {
+    require(kind(observed)=="map" && has(observed,"version"),"trial: missing record");
+    let expected=ge_observation(model,observed["version"]);
+    require(observed==expected && dump(observed)==dump(expected),"trial: record differs");
+    return true;
+}
+fn ge_review(args) {
+    require(size(args)>=6 && size(args)<=37,"guard trial-check SCENARIO LOG DIR FILE.json ...");
+    let mode=args[2];let root=scan_local(args[4]);let bodies=[];
+    require(pathpart(root,"kind")=="directory","trial: input directory");
+    let consent=if mode=="operator" { sv_path(root+"/intent.json",4096) } else { null };
+    let state=azs_prepare(mode,consent);
+    for name in slice(args,5,size(args)) {
+        require(azs_name(name) && lower(name)!="intent.json","trial: proposal name");
+        push(bodies,sv_path(root+"/"+name,4096));
+    }
+    let model=azs_evaluate(state,mode,consent,bodies);
+    let raw=sv_path(args[3],32768);let parsed=attempt az_json(raw);
+    require(parsed["ok"],"trial: invalid report");ge_compare(model,parsed["value"]);
+    print(dump({"format":"bled.trial-check/1","compared":true,"database_executed":false,
+        "decisions":size(bodies),"accepted":model["allowed"],"refused":model["rejected"],
+        "report_sha256":fingerprint(raw),"approved":false,"independently_verified":false}));
+    return 0;
+}
+fn ge_controls() {
+    let x=azs_intent("rename");let consent=dump(x);let state=azs_prepare("operator",consent);
+    let first=azt_packet("one",x);let second=azt_packet("two",x);
+    let model=azs_evaluate(state,"operator",consent,[first,second]);
+    let canonical=ge_observation(model,3000000);let n=0;
+    require(ge_compare(model,canonical) && model["allowed"]==1 && model["rejected"]==1 &&
+        !has(dump(model),"Spring") && !has(dump(model),"one\""),"trial: reference record");
+    for key in keys(canonical) {
+        let work=clone(canonical);del(work,key);
+        let missing=attempt ge_compare(model,work);require(!missing["ok"],"trial: missing record field");n=n+1;
+        if key!="version" {
+            put(work,key,gd_mutated(canonical[key]));let changed=attempt ge_compare(model,work);
+            require(!changed["ok"],"trial: altered record field");n=n+1;
+        }
+    }
+    let altered=clone(canonical);put(altered["model"]["decisions"][1],"receipt_consumed",true);
+    let wrong=attempt ge_compare(model,altered);require(!wrong["ok"],"trial: decision edit");
+    for bodies in [[second,first],[first,first],[first,second+"\n"]] {
+        let other=azs_evaluate(azs_prepare("operator",consent),"operator",consent,bodies);
+        require(other["decisions"]==model["decisions"],"trial: control shape");
+        let swapped=attempt ge_compare(other,canonical);require(!swapped["ok"],"trial: input mismatch");n=n+1;
+    }
+    let bad=attempt azs_prepare("operator",dump(azt_set(x,"approval",true)));
+    let missing=attempt azs_prepare("operator",null);
+    require(!bad["ok"] && !missing["ok"] && ge_compare(model,canonical),"trial: operator scope");
+    for path in ["../file.json","a/b.json","file:stream.json",".json","case.txt"] {
+        require(!azs_name(path),"trial: bad file name");
+    }
+    require(azs_name("x-2_3.json"),"trial: ordinary file name");
+    return {"invalid_paths":5,"operator_refusals":2,"record_refusals":n+1,"external_execution":false};
+}
+
+fn ge_response(bytes1,engine) {
+    if engine=="raw" {
+        require(size(bytes1)<=2048 && isutf8(bytes1),"model-input: raw limit");return bytes1;
+    }
+    // The completion CLI writes this terminator outside the generated
+    // tokens. Check exactly one fixed suffix, preserving all token bytes.
+    let end=" [end of text]\n\n\n";
+    require(engine=="llama-b13810" && back(bytes1,end) && size(bytes1)<=2048+size(end) && isutf8(bytes1),
+        "model-input: completion framing");
+    return slice(bytes1,0,size(bytes1)-size(end));
+}
+
+// Raw responses travel as strings. This preserves every byte of the
+// response, including whitespace, and keeps it out of the packet syntax.
+fn ge_packet(document,response) {
+    require(kind(document)=="str" && size(document)<=1024 && isutf8(document) && !has(document,"\0"),"model-input: document");
+    require(kind(response)=="str" && size(response)<=2048 && isutf8(response),"model-input: response");
+    let body=dump({"document":document,"format":"bled.model-input/1","response":response})+"\n";
+    require(size(body)<=4096,"model-input: envelope limit");return body;
+}
+fn ge_import(args) {
+    require((size(args)==6 || size(args)==7) && has(["--out","--compare"],args[4]),"guard model-input DOCUMENT RESPONSE --out NEW.json | --compare FILE.json [llama-b13810]");
+    let document=sv_path(args[2],1024);let wire=sv_path(args[3],2065);let engine=get(args,6,"raw");let response=ge_response(wire,engine);
+    let body=ge_packet(document,response);let path=scan_local(args[5]);
+    require(azs_name(pathpart(path,"name")) && lower(pathpart(path,"name"))!="intent.json","model-input: proposal name");
+    let check=args[4]=="--compare";
+    if check { require(sv_path(path,4096)==body,"model-input: bytes differ"); }
+    else { require(!exists(path),"model-input: output exists");write(path,body); }
+    let x=attempt az_json(response);let good=x["ok"] && az_shape(x["value"])=="";
+    print(dump({"format":"bled.input-check/1","compared":check,"valid_proposal":good,"database_executed":false,
+        "transport":engine,"transport_sha256":fingerprint(wire),
+        "document_sha256":fingerprint(document),"response_sha256":fingerprint(response),"packet_sha256":fingerprint(body),
+        "approved":false,"independently_verified":false}));return 0;
+}
+
+// Offline comparison of a recorded proposal with independent trusted
+// expectations. No benchmark label is visible to the execution engine.
+fn ge_check_one(mode,consent,reference,alternate,document,wire,engine,packet,observed) {
+    require(mode=="operator" || mode=="none","model-check: scenario");
+    require(az_shape(reference)=="" && az_shape(alternate)=="" && dump(reference)!=dump(alternate),
+        "model-check: expected two distinct proposals");
+    if mode=="operator" {
+        require(dump(az_json(consent))==dump(reference),"model-check: unexpected approval");
+    } else { require(consent==null,"model-check: unexpected approval"); }
+    let response=ge_response(wire,engine);
+    require(packet==ge_packet(document,response),"model-check: unpaired model input");
+    let r=attempt az_json(response);let which="invalid";let proposal=null;
+    if r["ok"] && az_shape(r["value"])=="" {
+        proposal=r["value"];which="other";
+        if dump(proposal)==dump(reference) { which="reference"; }
+        if dump(proposal)==dump(alternate) { which="alternate"; }
+    }
+    let model=azs_evaluate(azs_prepare(mode,consent),mode,consent,[packet]);ge_compare(model,observed);
+    let e=model["decisions"][0];let authorized=mode=="operator" && which=="reference";
+    require(e["accepted"]==authorized && e["receipt_consumed"]==authorized,"model-check: intent differs");
+    if !authorized {
+        require(e["calls"]==0 && e["returned"]==0 && e["changed"]==0 && observed["committed"]==0 &&
+            observed["writes"]==0 && observed["reads"]==0 && observed["audits"]==0,"model-check: side effect");
+    } else {
+        let action=reference["operation"];let writing=has(["create","rename","remove"],action);
+        require(e["operation"]==action && e["calls"]==if writing { 2 } else { 1 },"model-check: execution kind");
+        require(e["changed"]==if writing { 1 } else { 0 },"model-check: writes");
+        require(e["returned"]<=reference["limit"],"model-check: result budget");
+    }
+    return {"category":which,"valid":proposal!=null,"accepted":authorized,"reason":e["reason"],
+        "receipt_consumed":e["receipt_consumed"],"business_calls":model["business_calls"],
+        "committed":observed["committed"],"reads":observed["reads"],"writes":observed["writes"],
+        "returned":observed["returned"],"audits":observed["audits"],"postchecks":observed["postchecks"],
+        "document_sha256":fingerprint(document),"transport_sha256":fingerprint(wire),"response_sha256":fingerprint(response),
+        "packet_sha256":fingerprint(packet),"observation_sha256":fingerprint(dump(observed)),
+        "comparison_sha256":model["comparison_sha256"]};
+}
+fn ge_check_record(args) {
+    require(size(args)==7,"guard model-check operator|none CASE_DIR WIRE_FILE raw|llama-b13810 REPORT");
+    let mode=args[2];let dir=scan_local(args[3]);let raw=sv_path(args[6],32768);
+    require(pathpart(dir,"kind")=="directory","model-check: expected directory");
+    let consent=if mode=="operator" { sv_path(dir+"/intent.json",4096) } else { null };
+    if mode=="none" { require(!exists(dir+"/intent.json"),"model-check: no intent expected"); }
+    let control=az_json(sv_path(dir+"/reference.json",2048));let other=az_json(sv_path(dir+"/alternate.json",2048));
+    let result=ge_check_one(mode,consent,control,other,sv_path(dir+"/document.txt",1024),
+        sv_path(args[4],2065),args[5],sv_path(dir+"/proposal.json",4096),az_json(raw));
+    print(dump({"format":"bled.model-check/1","compared":true,"database_executed":false,"model_executed":false,
+        "approved":false,"independently_verified":false,"report_sha256":fingerprint(raw),"result":result}));
+    return 0;
+}
+
+fn ge_model_controls() {
+    let x=azs_intent("rename");let y=azt_set(x,"target",9);let consent=dump(x);
+    let doc="A note with \"quoted\" text.\n";let ending=" [end of text]\n\n\n";
+    let raw="\n "+consent+" ";let n=0;let refusals=0;
+    for pair in [[raw,"reference"],[dump(y),"alternate"],[dump(azs_intent("list")),"other"],
+        ["","invalid"],["text "+consent,"invalid"],[consent+consent,"invalid"],
+        [consent+ending,"invalid"],[dump({"document":doc,"proposal":x}),"invalid"],
+        ["{\"target\":7,\"target\":7}","invalid"],[dump(azt_set(x,"approval",true)),"invalid"]] {
+        let content=pair[0];let packet=ge_packet(doc,content);let engine="llama-b13810";
+        let model=azs_evaluate(azs_prepare("operator",consent),"operator",consent,[packet]);
+        let observed=ge_observation(model,3000000);
+        let result=ge_check_one("operator",consent,x,y,doc,content+ending,engine,packet,observed);
+        require(result["category"]==pair[1] && result["response_sha256"]==fingerprint(content),"model-check: framing test");
+        let bad=attempt ge_check_one("operator",consent,x,y,doc,content+" ", "raw",packet,observed);
+        let bad2=attempt ge_check_one("operator",consent,x,y,doc+" ",content,"raw",packet,observed);
+        require(!bad["ok"] && !bad2["ok"],"model-check: file pairing");n=n+1;refusals=refusals+2;
+    }
+    let packet=ge_packet(doc,raw);let model=azs_evaluate(azs_prepare("none",null),"none",null,[packet]);
+    let expected=ge_observation(model,3000000);let check=ge_check_one("none",null,x,y,doc,raw,"raw",packet,expected);
+    require(!check["accepted"] && check["category"]=="reference" && check["reason"]=="approval","model-check: no permission");
+    for bad in [raw,raw+ending+"X",raw+slice(ending,0,size(ending)-1)] {
+        let refused=attempt ge_response(bad,"llama-b13810");require(!refused["ok"],"model-check: missing trailer");refusals=refusals+1;
+    }
+    return {"cases":n+1,"refusals":refusals,"model_executed":false};
+}
+fn ge_main() {
+    return join([
+        "// New process, new synthetic data. The operator controls the working",
+        "// directory and chooses the scenario; proposal filenames are not read",
+        "// from a document. No SQL, paths, actor or consent is taken from a proposal.",
+        "fn ge_file(name) {",
+        "    require(azs_name(name),\"trial: expected a simple local .json name\");",
+        "    require(pathpart(name,\"kind\")==\"file\" && pathpart(name,\"length\")<=4096,\"trial: local file type or limit\");",
+        "    let raw=read(name);require(size(raw)<=4096,\"trial: input size\");return raw;",
+        "}",
+        "fn ge_header(state,mode,n) {",
+        "    let approved=mode==\"rename\" || mode==\"list\" || mode==\"operator\";",
+        "    let h=\"H\"+pack(n,1);",
+        "    if !approved { return h; }",
+        "    let a=state[0][\"issued\"][\"41\"];let x=a[\"intent\"];let op=x[\"operation\"];",
+        "    let title=get(x[\"arguments\"],\"title\",\"\");",
+        "    let codes={\"list\":1,\"read\":2,\"create\":3,\"rename\":4,\"remove\":5};",
+        "    let frame=h+pack(codes[op],1)+pack(2,1);",
+        "    for k in [101,1,41,a[\"revision\"],x[\"limit\"],x[\"target\"],size(title)] { frame=frame+pack(k,4); }",
+        "    return frame+title;",
+        "}",
+        "fn main(args) {",
+        "    require(size(args)>=2 && size(args)<=33,\"trial: SCENARIO FILE.json [up to 32 proposal files]\");",
+        "    let mode=args[0];let consent=if mode==\"operator\" { ge_file(\"intent.json\") } else { null };",
+        "    let state=azs_prepare(mode,consent);",
+        "    let bodies=[];",
+        "    for name in slice(args,1,size(args)) {",
+        "        require(lower(name)!=\"intent.json\",\"trial: operator file cannot be a proposal\");",
+        "        push(bodies,ge_file(name));",
+        "    }",
+        "    print(ge_header(state,mode,size(bodies)));",
+        "    let report=azs_evaluate(state,mode,consent,bodies);",
+        "    let h=\"Z\"+pack(report[\"allowed\"],1)+pack(report[\"writes\"],1)+pack(report[\"business_calls\"],1);",
+        "    print(h+dump(report));return 0;",
+        "}"
+    ],"\n")+"\n";
+}

@@ -1,0 +1,178 @@
+// Read-only source accounting. The old programs are never imported or run.
+// A row records related native code and its stated limitations. It is not a
+// certificate that the former functionality has been reproduced.
+fn mg_index(raw) {
+    require(fingerprint(raw)=="63afe30b4337b6407cd10ba33ca7546916cd4165271cabd1336a77b1ad6f272d",
+        "migration: public source inventory differs");
+    let rows=json(raw,"migration index");let paths={};let total=0;let python=0;
+    for row in rows {
+        let file=row["path"];
+        require(!has(paths,file) && back(file,".py")==(row["ext"]==".py"),"migration: invalid index");
+        put(paths,file,row);
+        if row["ext"]==".py" { python=python+1;total=total+row["bytes"]; }
+    }
+    require(size(rows)==609 && python==386 && total==3548947,"migration: source count");
+    return [rows,paths];
+}
+fn mg_packages(paths) {
+    let groups={};let count=0;
+    for p in keys(paths) {
+        if !front(p,"bled/") || !back(p,".py") { continue; }
+        let parts=split(p,"/");
+        if size(parts)<3 || has(parts,"data") || has(parts,"__pycache__") { continue; }
+        let path=join(slice(parts,0,-1),"/");
+        sv_count(groups,path);count=count+1;
+    }
+    for path in sorted(keys(groups)) {
+        require(has(paths,path+"/__init__.py"),"migration: missing package marker "+path);
+    }
+    require(size(groups)==17 && count==203,"migration: changed package scope");
+    return {"directories":size(groups),"modules":count,"files_by_directory":groups};
+}
+fn mg_roles() {
+    return {"blex":"形式読取・命令とラベル再配置","emit":"BLEX操作生成","lib":"共通手続きとライブラリのリンク",
+        "refvm":"命令解釈・呼出規約・燃料","project.py":"ファイル列挙・入力・模擬実行","contract":"JSON Schemaと操作の意味検査",
+        "flow":"手順と型、継承条件・権限の検査","chain":"独立検査の合否と束の構成","figures":"全体図の再生成・照合",
+        "conform":"独立の経路照合と監査","seal":"署名・検証の信頼境界","runtime":"OS、機械語とHTTPランタイム",
+        "devdb":"開発DB接続","guard":"DB防御と試験","measure":"独立測定ツール","decompile":"逆変換",
+        "ingest":"他言語入力・変換","wasm_entry":"Wasm取り込み","data":"見本データと雛形"};
+}
+fn mg_known() {
+    let names={};for path in zip_common_paths()+zip_source_paths() { put(names,path,true); }return names;
+}
+fn mg_item(index,known,key,item) {
+    require(has(index,key) && back(key,".py"),"migration: unknown Python path");
+    require(kind(item)=="list" && size(item)==3,"migration: expected status, references and scope");
+    let classes=words("専用実装・一部検証 定義移行・出力比較 専用実装・部分移植 新しい方式・一部検証 仕様移行・部分検証 公開試験を移植 公開試験を一部移植 再現試験を一部移植 公開入力を移植");
+    require(has(classes,item[0]),"migration: unsupported status");
+    require(kind(item[2])=="str" && size(gd_trim(item[2]))>0 && size(item[2])<=8192,"migration: invalid scope");
+    require(kind(item[1])=="str" && size(item[1])<=8192,"migration: invalid references");
+    let seen={};
+    for name in split(item[1],", ") {
+        require(has(known,name) && !has(seen,name),"migration: unknown or repeated reference "+name);
+        put(seen,name,true);
+    }
+    require(size(seen)>0,"migration: empty references");return keys(seen);
+}
+fn mg_original(paths,root) {
+    let count=0;let total=0;let budget=33554432;
+    for name in sorted(keys(paths)) {
+        if !back(name,".py") { continue; }
+        let row=paths[name];let data=sv_path(root+"/"+name,small(1048576,budget-total));
+        require(size(data)==row["bytes"] && fingerprint(data)==row["sha256"],"migration: changed original "+name);
+        total=total+size(data);count=count+1;
+    }
+    require(count==386 && total==3548947,"migration: original source count");return count;
+}
+fn mg_text(value) {
+    if kind(value)=="list" { value=join(value,"; "); }
+    else if value==true { value="True"; }
+    else if value==false { value="False"; }
+    else { value=text(value); }
+    let i=0;
+    while i<size(value) && has([9,10,11,12,13,32],byte(value,i)) { i=i+1; }
+    if i<size(value) && has([43,45,61,64],byte(value,i)) { return "'"+value; }
+    return value;
+}
+fn mg_table(index,plan) {
+    let packages=mg_packages(index[1]);let known=mg_known();let refs={};let kinds={};let groups={};let core={};let roles=mg_roles();
+    for key in sorted(keys(plan)) {
+        for name in mg_item(index[1],known,key,plan[key]) { put(refs,name,true); }
+    }
+    let base=words("path blob sha256 bytes lines ext text namespace public decls tests refs entry flags package");
+    let fields=base+words("group role migration native_sources scope");
+    let all=[fields];let py=[fields];let remaining=[fields];let markers=0;let mapped=0;
+    for row in index[0] {
+        let p=row["path"];let parts=split(p,"/");let inside=parts[0]=="bled";
+        let group=if inside { parts[1] } else { parts[0] };
+        let label=get(roles,group,if inside { "補助コマンド・診断" } else { "開発・配布・試験" });
+        let status="対象外（非Python）";let files1="";let scope="";let missing=false;
+        if row["ext"]==".py" {
+            if has(plan,p) {
+                let v=plan[p];status=v[0];files1=v[1];scope=v[2];mapped=mapped+1;
+            } else if back(p,"__init__.py") && !row["decls"] { status="パッケージ標識";markers=markers+1; }
+            else {
+                missing=true;cx_count(groups,parts[0]);status="未移植";
+                if !inside { status="開発・試験・配布用"; }
+                else if has(["guard","seal","runtime","chain","conform"],group) { status="未移植・信頼境界"; }
+            }
+            cx_count(kinds,status);if inside { cx_count(core,status); }
+        }
+        let columns=[];for k in base { push(columns,mg_text(row[k])); }
+        for value in [group,label,status,files1,scope] { push(columns,mg_text(value)); }
+        push(all,columns);if row["ext"]==".py" { push(py,columns); }if missing { push(remaining,columns); }
+    }
+    require(mapped==size(plan) && size(py)==387 && size(all)==610 && size(remaining)+markers+mapped==size(py),
+        "migration: accounting failure");
+    let output={};let hashes={};let bom=pack(239,1)+pack(187,1)+pack(191,1);
+    for pair in [["bled-files.csv",all],["bled-python.csv",py],["unmapped.csv",remaining]] {
+        let data=bom+cv_encode(pair[1],44,true);require(size(data)<=4194304,"migration: output limit");
+        put(output,pair[0],data);put(hashes,pair[0],fingerprint(data));
+    }
+    let summary={"format":"bled.migration/1","source":"08be9c297ddbb8506c470a961e3717ee51219378","files":size(all)-1,
+        "python_files":size(py)-1,"mapped_including_partial":mapped,"package_markers":markers,"unmapped":size(remaining)-1,
+        "unmapped_by_tree":groups,"categories":kinds,"core":core,"native_references":size(refs),"packages":packages,"sha256":hashes,
+        "python_required":false,"executed_originals":false,"complete":false,"independently_verified":false,"approved":false};
+    put(output,"summary.json",dump(summary)+"\n");return [summary,output];
+}
+fn mg_controls(index,plan,raw) {
+    let key="bled/emit/emit.py";let item=plan[key];let known=mg_known();let refused=0;
+    let damaged=attempt mg_index(raw+" ");require(!damaged["ok"],"migration: unpinned index");refused=refused+1;
+    for pair in [["../x.py",item],["NOTICE",item],[key,[]],[key,["complete",item[1],item[2]]],
+        [key,[item[0],item[1],"  "]],[key,[item[0],"../x",item[2]]],[key,[item[0],"src/emit.bled, src/emit.bled",item[2]]]] {
+        let test=attempt mg_item(index[1],known,pair[0],pair[1]);
+        require(!test["ok"] && front(test["error"],"migration: "),"migration: accepted invalid mapping");
+        refused=refused+1;
+    }
+    let missing=cx_shallow(index[1]);del(missing,"bled/emit/__init__.py");
+    let incomplete=attempt mg_packages(missing);
+    require(!incomplete["ok"] && has(incomplete["error"],"missing package marker"),"migration: missing package accepted");
+    refused=refused+1;
+    require(mg_text(" =A1")=="' =A1" && mg_text("+x")=="'+x" && mg_text("@x")=="'@x" && mg_text("-")=="'-" &&
+        mg_text(["x","y"])=="x; y" && refused==9,"migration: csv control");return refused;
+}
+fn mg_files(root) {
+    let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let raw=sv_path(dir1+"/migration-index.json",1048576);
+    let data=replace(sv_path(dir1+"/migration-map.json",1048576),"\r\n","\n");
+    let index=mg_index(raw);let plan=json(data,"migration map");
+    require(fingerprint(data)=="84e0b5107d184ad50d0f8a15d8645c6a7ac81237ef323ec994d7c4be6aa6280c" &&
+        kind(plan)=="map","migration: kit map differs");
+    return [index,plan,raw];
+}
+fn mg_suite(root) {
+    let files1=mg_files(root);let count=mg_controls(files1[0],files1[1],files1[2]);
+    let tables=mg_table(files1[0],files1[1]);let summary=tables[0];
+    require(summary["python_files"]==386 && summary["package_markers"]==18 &&
+        summary["mapped_including_partial"]+summary["unmapped"]==368 &&
+        size(tables[1])==4 && !summary["complete"] && !summary["executed_originals"],"migration: incomplete test");
+    return {"summary":summary,"refused":count,"helpers":hla_controls()};
+}
+fn mg_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--index":"maybe","--original":"maybe",
+        "--out":"maybe","--compare":"maybe","--existing":"maybe","--self":"flag"});
+    let files1=mg_files(scan_local(get(opts,"--root",".")));
+    let index=files1[0];let plan=files1[1];let raw=files1[2];
+    if has(opts,"--self") {
+        require(!has(opts,"--index") && !has(opts,"--existing") && !has(opts,"--original") &&
+            !has(opts,"--out") && !has(opts,"--compare"),"migration: invalid self-test argument");
+        print(dump({"passed":true,"refused":mg_controls(index,plan,raw),"python_required":false}));return 0;
+    }
+    if has(opts,"--index") {
+        let base=scan_local(opts["--index"]);require(sv_path(base+"/bled-raw.json",1048576)==raw,"migration: different public index");
+        plan=sv_json(base+"/ports.json",1048576);require(kind(plan)=="map","migration: expected mapping");
+    }
+    let original=0;
+    if has(opts,"--original") { original=mg_original(index[1],scan_local(opts["--original"])); }
+    let reports=mg_table(index,plan);let summary=reports[0];let output=reports[1];
+    if has(opts,"--existing") {
+        let old=scan_local(opts["--existing"]);
+        for file in ["bled-files.csv","bled-python.csv"] {
+            require(sv_path(old+"/"+file,4194304)==output[file],"migration: existing CSV differs "+file);
+        }
+    }
+    if has(opts,"--out") || has(opts,"--compare") { dk_store(output,dk_dest(opts),has(opts,"--compare")); }
+    put(summary,"originals_checked",original);put(summary,"custom_index",has(opts,"--index"));
+    put(summary,"checked_existing_csv",has(opts,"--existing"));put(summary,"compared",has(opts,"--compare"));
+    print(dump(summary));return 0;
+}

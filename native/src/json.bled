@@ -1,0 +1,275 @@
+// Four-byte checks from std/json/emit.blood and std/json/parse.blood.
+// See the inline ranges below and licenses/Blood-MIT.txt.
+// JSON for Bled contracts. Objects preserve input order; serialization for
+// fingerprints sorts by UTF-8 bytes and never drops duplicate names silently.
+// High/low code-unit bounds and pair decoding adapted from Blood std/utf16/lib.blood
+// lines 387-397. Copyright (c) 2026 Anomaly, MIT, see licenses/Blood-MIT.txt.
+fn json_high(u) { return u>=55296 && u<=56319; }
+fn json_low(u) { return u>=56320 && u<=57343; }
+fn json_scalar(hi,lo) {
+    require(json_high(hi) && json_low(lo),"invalid UTF-16 pair");
+    return 65536+((hi-55296)<<10)+(lo-56320);
+}
+// Four-byte checks adapted from Blood std/json/emit.blood:20-24
+// and std/json/parse.blood:139-141. Copyright (c) 2026 Anomaly, MIT.
+// Revision f3debcfbd7e3a89b7097d254384a85dd083634ef. See licenses/Blood-MIT.txt.
+// A nonzero mask is a hint. The byte path handles every candidate.
+fn json_esc4(w) {
+    let quotes=(w^572662306)-16843009;let slash=(w^1549556828)-16843009;
+    return (quotes|slash|(w-538976288))&~w&2155905152;
+}
+fn json_digits4(w) { return (((w+1179010630)|(w-808464432))&2155905152)==0; }
+fn jerror(st,what) { fail(st["label"] + " at byte " + text(st["p"]) + " " + what); }
+fn jch(st) {
+    let p = st["p"];
+    if p >= size(st["s"]) { return -1; }
+    return byte(st["s"],p);
+}
+// spanbytes reads a 256-byte table. Nonzero entries mark 0..31, 34
+// and 92 for strings, or 48..57 for runs of decimal digits. UTF-8 validity
+// is checked once by the document reader, before looking at delimiters.
+fn jstops() { return "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\0\0x\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0x\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"; }
+fn jdecimal_bytes() { return "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0xxxxxxxxxx\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"; }
+fn jskip(st) {
+    let i=st["p"];
+    let s=st["s"];
+    let n=size(s);
+    if i>=n || byte(s,i)>32 { return; }
+    while i<n && space(byte(s,i)) { i=i+1; }
+    put(st,"p",i);
+}
+fn jaccept(st,c) {
+    if jch(st) != c { return false; }
+    put(st,"p",st["p"]+1);
+    return true;
+}
+fn jhex(st) {
+    let p=st["p"];
+    let s=st["s"];
+    if p+4>size(s) { jerror(st,"short Unicode escape"); }
+    let v=sliceat(s,p,4);
+    if v[0]=="-" { jerror(st,"invalid Unicode escape"); }
+    put(st,"p",p+4);
+    return base(v,16);
+}
+fn jstring(st) {
+    let s=st["s"];let p=st["p"];let n=size(s);
+    if p>=n || byte(s,p)!=34 { jerror(st,"expected string"); }
+    let first=p+1;
+    let i=spanbytes(s,first,jstops(),false);
+    if i<n && byte(s,i)==34 { put(st,"p",i+1);return slice(s,first,i); }
+    // Keep the same failure position as a reader that consumed the opening
+    // quote. A Unicode escape advances it further in jhex.
+    put(st,"p",first);
+    let out=buffer(0);
+    while i<n {
+        let c=byte(s,i);
+        if c==34 {
+            put(st,"p",i+1);
+            append(out,slice(s,first,i));
+            return bytes(out);
+        }
+        if c<32 { jerror(st,"control byte in string"); }
+        append(out,slice(s,first,i));
+        i=i+1;
+        if i>=size(s) { jerror(st,"unterminated escape"); }
+        let esc=s[i];
+        i=i+1;
+        if esc=="u" {
+            put(st,"p",i);
+            let u=jhex(st);
+            if json_high(u) {
+                if !jaccept(st,92)||!jaccept(st,117) { jerror(st,"missing low surrogate"); }
+                let lo=jhex(st);
+                if !json_low(lo) { jerror(st,"invalid low surrogate"); }
+                u=json_scalar(u,lo);
+            } else if json_low(u) { jerror(st,"unpaired low surrogate"); }
+            append(out,chr(u));
+            i=st["p"];
+        } else {
+            let decoded={"\"":"\"","\\":"\\","/":"/","b":chr(8),"f":chr(12),"n":"\n","r":"\r","t":"\t"};
+            if !has(decoded,esc) { jerror(st,"invalid escape"); }
+            append(out,decoded[esc]);
+        }
+        first=i;
+        i=spanbytes(s,first,jstops(),false);
+    }
+    jerror(st,"unterminated string");
+}
+fn jdigits(st) {
+    let start=st["p"];
+    let s=st["s"];let pos=start;let n=size(s);
+    while pos+4<=n && json_digits4(unpack(s,pos,4)) { pos=pos+4; }
+    while pos<n && digit(byte(s,pos)) { pos=pos+1; }
+    if pos==start { jerror(st,"expected digits"); }
+    put(st,"p",pos);
+}
+fn jnum(st) {
+    let p=st["p"];
+    jaccept(st,45);
+    if !jaccept(st,48) { jdigits(st); }
+    let real=false;
+    if jaccept(st,46) { real=true; jdigits(st); }
+    if jaccept(st,69) || jaccept(st,101) {
+        real=true;
+        if !jaccept(st,43) { jaccept(st,45); }
+        jdigits(st);
+    }
+    let tok=slice(st["s"],p,st["p"]);
+    if real { return decimal(tok); }
+    return number(tok);
+}
+// Return the next separator. Report a failure in jvalue itself so
+// the diagnostic includes the same caller and byte offset as before.
+fn jseparator(st,close) {
+    let s=st["s"];let p=st["p"];let n=size(s);
+    if p<n && byte(s,p)<=32 { jskip(st);p=st["p"]; }
+    if p>=n { return -1; }
+    let c=byte(s,p);
+    if c==close || c==44 { put(st,"p",p+1); }
+    return c;
+}
+fn jvalue(st,depth) {
+    if depth>96 { jerror(st,"JSON too deep"); }
+    let s=st["s"];let p=st["p"];let n=size(s);
+    if p<n && byte(s,p)<=32 { jskip(st);p=st["p"]; }
+    if p>=n { jerror(st,"expected JSON value"); }
+    let c=byte(s,p);
+    if c==34 { return jstring(st); }
+    if c==123 {
+        let obj={};
+        p=p+1;put(st,"p",p);
+        if p<n && byte(s,p)<=32 { jskip(st);p=st["p"]; }
+        if p<n && byte(s,p)==125 { put(st,"p",p+1);return obj; }
+        while true {
+            let name=jstring(st);
+            if has(obj,name) { jerror(st,"duplicate JSON key "+name); }
+            p=st["p"];
+            if p<n && byte(s,p)<=32 { jskip(st);p=st["p"]; }
+            if p>=n || byte(s,p)!=58 { jerror(st,"expected colon"); }
+            put(st,"p",p+1);
+            put(obj,name,jvalue(st,depth+1));
+            let sep=jseparator(st,125);
+            if sep==125 { return obj; }
+            if sep!=44 { jerror(st,"expected comma"); }
+            p=st["p"];
+            if p<n && byte(s,p)<=32 { jskip(st); }
+        }
+    }
+    if c==91 {
+        let arr=[];
+        p=p+1;put(st,"p",p);
+        if p<n && byte(s,p)<=32 { jskip(st);p=st["p"]; }
+        if p<n && byte(s,p)==93 { put(st,"p",p+1);return arr; }
+        while true {
+            push(arr,jvalue(st,depth+1));
+            let sep=jseparator(st,93);
+            if sep==93 { return arr; }
+            if sep!=44 { jerror(st,"expected comma"); }
+        }
+    }
+    if (c>=48 && c<=57) || c==45 {
+        // Leave ambiguous signs, fractions and exponents to the original
+        // scanner. A leading zero always ends the integer part.
+        let at=p;
+        if c==45 { at=at+1; }
+        if at<n && byte(s,at)>=48 && byte(s,at)<=57 {
+            let end=at+1;
+            if byte(s,at)!=48 { end=spanbytes(s,end,jdecimal_bytes(),true); }
+            // Large tokens can overflow. The common conversion failure must
+            // still originate in jnum with the original call chain.
+            if end-at<19 && (end==n || (byte(s,end)!=46 && byte(s,end)!=69 && byte(s,end)!=101)) {
+                put(st,"p",end);
+                return number(slice(s,p,end));
+            }
+        }
+        return jnum(st);
+    }
+    if c==110 && p+4<=n && sliceat(s,p,4)=="null" { put(st,"p",p+4);return null; }
+    if c==116 && p+4<=n && sliceat(s,p,4)=="true" { put(st,"p",p+4);return true; }
+    if c==102 && p+5<=n && sliceat(s,p,5)=="false" { put(st,"p",p+5);return false; }
+    jerror(st,"expected JSON value");
+}
+fn json(src,label) {
+    // A malformed public document is a normal rejection. Keep invariant
+    // failures separate so an attempt can test the UTF-8 refusal in process.
+    require(isutf8(src),"invalid UTF-8");
+    let st={"p":0,"s":src,"label":label};
+    if front(src,chr(65279)) { put(st,"p",3); }
+    let result=jvalue(st,0);
+    jskip(st);
+    if jch(st)!=-1 { jerror(st,"trailing data"); }
+    return result;
+}
+fn loadjson(file) { return json(read(file),file); }
+fn quote(s) {
+    let i=spanbytes(s,0,jstops(),false);
+    if i==size(s) && i<65536 { return "\""+s+"\""; }
+    let out=buffer(0);
+    append(out,"\"");
+    let first=0;
+    let n=size(s);
+    while i<n {
+        if i+4<=n && json_esc4(unpack(s,i,4))==0 { i=i+4;continue; }
+        let c=byte(s,i);
+        if c<32 || c==34 || c==92 {
+            append(out,slice(s,first,i));
+            if c==34 { append(out,"\\\""); }
+            else if c==92 { append(out,"\\\\"); }
+            else if c==8 { append(out,"\\b"); }
+            else if c==9 { append(out,"\\t"); }
+            else if c==10 { append(out,"\\n"); }
+            else if c==12 { append(out,"\\f"); }
+            else if c==13 { append(out,"\\r"); }
+            else { append(out,"\\u00"+hex(pack(c,1))); }
+            first=i+1;
+        }
+        i=i+1;
+    }
+    append(out,slice(s,first,i));
+    append(out,"\"");
+    return bytes(out);
+}
+fn render(v,strip) {
+    let tag=kind(v);
+    if tag=="str" { return quote(v); }
+    if tag=="list" {
+        let fields=[];
+        for element in v { push(fields,render(element,strip)); }
+        return "["+join(fields,",")+"]";
+    }
+    if tag=="map" {
+        let fields=[];
+        for k in sorted(keys(v)) {
+            if strip && (k=="note" || k=="why") { continue; }
+            push(fields,quote(k)+":"+render(v[k],strip));
+        }
+        return "{"+join(fields,",")+"}";
+    }
+    return text(v);
+}
+fn dump(v) { return render(v,false); }
+fn merge(dst,src) { for k in keys(src) { put(dst,k,src[k]); } return dst; }
+fn clone(v) {
+    if kind(v)=="map" { let out={}; for k in keys(v) { put(out,k,clone(v[k])); } return out; }
+    if kind(v)=="list" { let out=[]; for v1 in v { push(out,clone(v1)); } return out; }
+    return v;
+}
+fn unique(xs) { let out=[]; for x in xs { if !has(out,x) { push(out,x); } } return out; }
+fn index_by(xs,k) {
+    let r={};
+    for item in xs {
+        if has(r,item[k]) { fail("duplicate "+k+" "+text(item[k])); }
+        put(r,item[k],item);
+    }
+    return r;
+}
+fn positions(xs) { let r={}; for x in xs { put(r,x,size(r)); } return r; }
+fn aligned(n,a) { return (n+a-1)/a*a; }
+fn small(n,m) { if n<m { return n; } return m; }
+fn big(n,m) { if n>m { return n; } return m; }
+fn at_index(xs,k) {
+    let i=0;
+    for x in xs { if x==k { return i; } i=i+1; }
+    return -1;
+}

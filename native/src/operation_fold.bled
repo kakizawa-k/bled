@@ -1,0 +1,63 @@
+// Explicit source edit only. Ordinary compilation and the BLEX library
+// retain their original semantics (including exception 9 for float add).
+fn nf_literal(x) {
+    let sign=false;
+    while x[0]=="neg" { sign=!sign;x=x[1]; }
+    require(x[0]=="c" && has(["int","float"],kind(x[1])),"operation fold: expected literal");
+    let n=x[1];
+    if kind(n)=="int" {
+        require(n>= -9007199254740992 && n<=9007199254740992,"operation fold: integer exceeds exact range");
+        n=decimal(text(n));
+    }
+    // Keep a full exponent of headroom for the sum and both subtractions.
+    let magnitude=(unpack(floatbytes(n),0,8)>>52)&2047;
+    require(magnitude<=2044,"operation fold: exponent outside supported range");
+    if !sign { return n; }
+    return if front(text(n),"-") { decimal(slice(text(n),1,size(text(n)))) } else { decimal("-"+text(n)) };
+}
+fn nf_change(flow,path) {
+    let item=flow;let i=0;
+    while i+1<size(path) { item=item[path[i]];i=i+1; }
+    let key=path[i];let x=item[key];
+    require(kind(x)=="list" && size(x)==4 && x[0]=="bin" && x[1]=="+","operation fold: expression moved");
+    let a=nf_literal(x[2]);let b=nf_literal(x[3]);
+    let v=nf_two_sum(a,b);
+    require(v[1]==decimal("0.0"),"operation fold: rounded sum at "+dump(path));
+    let s=v[0];
+    require(kind(s)=="float" && floatbytes(decimal(text(s)))==floatbytes(s),
+        "operation fold: value does not round trip");
+    put(item,key,["c",s]);
+    return {"path":path,"before":x,"value":s,"residual":v[1],"little_endian":hex(floatbytes(s))};
+}
+fn nf_fold(entry,lib) {
+    let before=rx_inspection(entry);
+    require(before["findings"]>0,"operation fold: no direct float additions");
+    let flow=clone(entry["flow"]);let edits=[];
+    for r in before["warnings"] {
+        require(r["kind"]=="float-add","operation fold: unexpected finding");
+        push(edits,nf_change(flow,r["path"]));
+    }
+    let updated=oe_validate(clone(entry["contract"]),flow,entry["id"],entry["numbers"],lib);
+    require(entry["raw"]!=updated["raw"],"operation fold: BLEX did not change");
+    require(updated["contract"]==entry["contract"] && updated["numbers"]==entry["numbers"],
+        "operation fold: changed interface");
+    // Nested additions can expose another literal pair. Stop and leave no
+    // output until the caller has explicitly simplified the nested source.
+    require(rx_inspection(updated)["findings"]==0,"operation fold: nested additions need separate edits");
+    let report=oe_summary(updated,"fold");
+    merge(report,{"changed":size(edits),"edits":edits,"input_sha256":before["operation_sha256"],
+        "changes_behavior":true,"source_modified":false,"executed":false,"approved":false,
+        "scope":"direct-literal-binary64-additions","format":"bled.operation-fold/1"});
+    return {"entry":updated,"report":report};
+}
+fn nf_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let lib=library();let old=oe_file(args[2],lib);
+    let x=nf_fold(old,lib);let result=x["report"];
+    let data=oe_write(x["entry"],lib);put(result,"unit_sha256",fingerprint(data));
+    let preview=!has(opts,"--out") && !has(opts,"--compare");put(result,"preview",preview);
+    if !preview {
+        let target=oe_target(opts);oe_save_file(target,data);put(result,"created",target["create"]);
+    }
+    print(dump(result));return 0;
+}

@@ -1,0 +1,40 @@
+// AMD64 ELF ET_REL. There is one local section symbol for the literal
+// pool. Every exported function and each ABI dependency gets a global
+// symbol. The PC32 and PLT32 displacements are relative to the next byte
+// after their four-byte fields, hence the explicit -4 addend.
+fn xo_e_symbol(table,name,section,start,len) {
+    let idx=size(table["symbols"])/24;
+    require(!has(table["index"],name),"ELF: duplicate symbol");put(table["index"],name,idx);
+    append(table["symbols"],fits(size(table["names"]),4)+fits(18,2)+fits(section,2)+dl_pair(start,len));
+    append(table["names"],name+"\0");
+}
+fn xo_e_block(b,name,typ,flags,data,link,info,alignment,stride) {
+    let start=xp_align(64+size(b["body"]),alignment);let idx=size(b["labels"]);
+    append(b["labels"],name+"\0");
+    append(b["headers"],xe_section(idx,typ,flags,start,size(data),link,info,alignment,stride));
+    append(b["body"],zeros(start-64-size(b["body"])));append(b["body"],data);
+}
+fn xo_elf(u) {
+    let sym={"index":{".rodata":1},"names":buffer(0),"symbols":buffer(0)};
+    append(sym["names"],"\0");append(sym["symbols"],zeros(28)+fits(3,2)+fits(2,2)+zeros(16));
+    for f in u["exports"] { xo_e_symbol(sym,f[0],1,f[1],f[2]); }
+    for target in u["imports"] { xo_e_symbol(sym,target,0,0,0); }
+    let rels=buffer(0);let end=0;
+    for ref in u["refs"] {
+        let idx=sym["index"][ref[1]];let mode=if idx==1 { 2 } else { 4 };
+        require(ref[0]>=end && ref[0]+4<=size(u["text"]) && sliceat(u["text"],ref[0],4)==zeros(4),"ELF: bad displacement");
+        end=ref[0]+4;append(rels,pack(ref[0],8)+xp_pair(mode,idx)+pack(ref[2]-4,8));
+    }
+    let b={"body":buffer(0),"headers":buffer(0),"labels":buffer(0)};
+    append(b["labels"],"\0");append(b["headers"],zeros(64));
+    xo_e_block(b,".text",1,6,u["text"],0,0,16,0);
+    xo_e_block(b,".rodata",1,2,u["ro"],0,0,8,0);
+    xo_e_block(b,".rela.text",4,64,bytes(rels),4,1,8,24);
+    xo_e_block(b,".symtab",2,0,bytes(sym["symbols"]),5,2,8,24);
+    xo_e_block(b,".strtab",3,0,bytes(sym["names"]),0,0,1,0);
+    xo_e_block(b,".note.GNU-stack",1,0,"",0,0,1,0);
+    xo_e_block(b,".shstrtab",3,0,bytes(b["labels"])+".shstrtab\0",0,0,1,0);
+    let body=xp_pad(bytes(b["body"]),8);
+    require(size(b["headers"])==512 && size(sym["symbols"])==24*(size(sym["index"])+1),"ELF: section and symbol tables");
+    return xe_header(1,0,0,64+size(body),0,8,7)+body+bytes(b["headers"]);
+}

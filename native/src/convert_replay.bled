@@ -1,0 +1,78 @@
+// Rebuild before any launch. A bundle is input data only. Nothing copied
+// from its executable files is started or linked into the compiler.
+fn cbr_prepare(bundle) {
+    require(pathpart(bundle,"kind")=="directory","convert: expected bundle");
+    let source=null;let variant=null;
+    if exists(bundle+"/source.cob") { source=sv_path(bundle+"/source.cob",65536); }
+    if exists(bundle+"/variant") { variant=sv_path(bundle+"/variant/plan.json",65536); }
+    let raw=sv_path(bundle+"/inputs.txt",65536);let ref=sv_path(bundle+"/reference.txt",65536);
+    let plan=sv_json(bundle+"/plan.json",65536);
+    let data=cbd_pack(plan,raw,ref,source,variant);
+    dk_store(data[0],bundle,true);return data;
+}
+fn cbr_native(job,host,root,store1) {
+    require(host=="win64" || host=="linux64","convert: expected win64 or linux64");
+    let files1=job[0];let manifest=job[1];let items={};
+    for key in keys(files1) {
+        if front(key,host+"/") { put(items,"app/"+slice(key,size(host)+1,size(key)),files1[key]); }
+    }
+    let batch=replace(join(cbv_lines(files1["inputs.txt"],"input"),",")," ",":");
+    require(size(items)==6 && size(batch)>0 && size(batch)<=16384,"convert: invalid program or batch size");
+    if store1 { dk_store(items,root,false);return batch; }
+    require(pathpart(root,"kind")=="directory","convert: missing run");
+    let err=sv_path(root+"/invalid.err",4096);
+    let n=manifest["run"]["count"];
+    let plan=json(files1["plan.json"],"convert: verified plan");let bad="input_columns";
+    if n==256 { bad="batch_size"; }
+    else if size(plan["inputs"])==1 {
+        let name=plan["inputs"][0];let digits=cbv_check(plan)["digits"][name];
+        bad=if digits==1 { "input_digit" } else { "input_width" };
+    }
+    let where=if bad=="batch_size" { "main" } else { "calculate <- main" };
+    if bad=="input_width" || bad=="input_digit" { where="flow_input <- calculate <- main"; }
+    require(err=="bledc: "+bad+"\n  at "+where+"\n","convert: invalid command diagnosis");
+    let logs={"rows.out":files1["results.txt"],"rows.err":"","rows.rc":"0",
+        "invalid.out":"","invalid.err":err,"invalid.rc":"2"};
+    merge(items,logs);dk_store(items,root,true);
+    return {"format":"bled.integer-native/1","target":host,"count":manifest["run"]["count"],
+        "input_sha256":manifest["run"]["inputs_sha256"],"output_sha256":fingerprint(logs["rows.out"]),
+        "app_sha256":manifest["tool"]["programs"][host],"matched":true,"invalid_batch_status":2,
+        "partial_output":false,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn cbr_browser(job,raw) {
+    let data=json(raw,"convert: browser record");
+    let files1=job[0];let ref=cbv_lines(files1["reference.txt"],"reference");
+    let traces=json(files1["traces.json"],"convert: traces");
+    let header=job[1]["run"];
+    require(sorted(keys(data))==["format","inputs","matched","modified","plan_sha256","reference_sha256","rows","version"] &&
+        data["format"]=="bled.browser-run/1" && data["plan_sha256"]==header["plan_sha256"] &&
+        data["reference_sha256"]==header["reference_sha256"] && data["modified"]==false && data["matched"]==true &&
+        kind(data["version"])=="int" && data["version"]==0 && data["inputs"]==cbv_lines(files1["inputs.txt"],"input") &&
+        kind(data["rows"])=="list" && size(data["rows"])==size(ref),"convert: expected original browser output");
+    let i=0;
+    for row in data["rows"] {
+        let trace=traces[i];let expect={"index":i,"expected":ref[i],"line":ref[i],"ok":true,"values":trace["values"],
+            "visited":trace["visited"],"taken":trace["taken"]};
+        require(dump(row)==dump(expect),"convert: browser differs on row "+text(i+1));i=i+1;
+    }
+    return {"rows":i,"trace_matches":i,"record_sha256":fingerprint(raw),"authenticated":false};
+}
+fn cbr_command(args) {
+    require(size(args)==6,"convert native HOST BUNDLE --stage|--verify RUN or convert compare BUNDLE WIN_RUN LINUX_RUN BROWSER.json");
+    if args[1]=="compare" {
+        let job=cbr_prepare(scan_local(args[2]));
+        let win=cbr_native(job,"win64",scan_local(args[3]),false);
+        let linux=cbr_native(job,"linux64",scan_local(args[4]),false);
+        let result=cbr_browser(job,sv_path(args[5],1048576));
+        require(win["output_sha256"]==linux["output_sha256"] && win["app_sha256"]!=linux["app_sha256"] &&
+            win["count"]==result["rows"],"convert: inconsistent records");
+        print(dump({"format":"bled.integer-comparison/1","native":[win,linux],"browser":result,"run":job[1]["run"],
+            "matched":true,"python_required":false,"approved":false,"independently_verified":false}));
+        return 0;
+    }
+    require(args[4]=="--stage" || args[4]=="--verify","convert: expected --stage or --verify");
+    let save=args[4]=="--stage";let root=scan_local(args[5]);
+    if save { require(pathpart(root,"kind")=="unknown" && !exists(root),"convert: expected a new run"); }
+    let result=cbr_native(cbr_prepare(scan_local(args[3])),args[2],root,save);
+    if save { print(result); } else { print(dump(result)); }return 0;
+}

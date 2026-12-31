@@ -1,0 +1,93 @@
+// Public cases from tests/test_figures_emit.py at 08be9c29. Work on
+// private in-memory copies. File and destination checks are in CTest.
+fn fg_scope(contracts,world) {
+    let form=json(asset("whole"),"whole form");
+    let scope1=world_projection(contracts,world,form);put(scope1,"form",form);
+    return scope1;
+}
+fn fg_render(contracts,world,old) {
+    let ctx=fg_scope(contracts,world);let form=ctx["form"];let result={};
+    for name in keys(form["figures"]) {
+        let empty={"form":form["form"],"figure":name,"elements":[]};
+        put(result,name,render_figure(ctx,name,get(old,name,empty)));
+    }
+    check_figures(ctx,result);return result;
+}
+fn fg_check(contracts,world,figures) {
+    let ctx=fg_scope(contracts,world);check_figures(ctx,figures);
+    return true;
+}
+fn fg_expect(ctx,label,test) {
+    let actual="mismatch";if test { actual="ok"; }
+    push(ctx["cases"],{"name":label,"expected":"ok","actual":actual,"match":test});
+}
+fn fg_ops(ctx,c,world) {
+    let original=fg_render([c],world,{});
+    let el=original["org"]["elements"][-1];require(el["type"]=="op","figures: starter order");
+    let stamp={"src":"stamped","by":"author","v":"items","note":"keep"};
+    put(el["fields"],"block",stamp);let before=dump(original);
+    exr_result(ctx,"stamped-original",attempt fg_check([c],world,original),"ok");
+    let next1=clone(c);put(next1,"id","op_0000000002");put(next1,"title","GET /items/recent");
+    put(next1["trigger"],"path","/items/recent");put(next1["origin"],"ledger_id","op:GET /items/recent");
+    let contracts=[c,next1];
+    exr_result(ctx,"missing-new-route",attempt fg_check(contracts,world,original),"D1_pair");
+    let fresh=fg_render(contracts,world,original);let changes=[];
+    for key in sorted(keys(fresh)) { if dump(fresh[key])!=dump(original[key]) { push(changes,key); } }
+    fg_expect(ctx,"organization-only",changes==["org"]);
+    let rows=fresh["org"]["elements"];
+    fg_expect(ctx,"last-route",rows[-1]["id"]=="GET /items/recent");
+    fg_expect(ctx,"preserved-elements",slice(rows,0,size(rows)-1)==original["org"]["elements"]);
+    fg_expect(ctx,"preserved-stamp",rows[-2]["fields"]["block"]==stamp);
+    fg_expect(ctx,"second-emission",dump(fg_render(contracts,world,fresh))==dump(fresh));
+    exr_result(ctx,"merged-check",attempt fg_check(contracts,world,fresh),"ok");
+    let duplicate=clone(c);put(duplicate,"id","op_0000000002");
+    exr_result(ctx,"duplicate-route",attempt fg_render([c,duplicate],world,original),"E04");
+    fg_expect(ctx,"input-unchanged",dump(original)==before);
+}
+fn fg_screens(ctx,c,world) {
+    let w=clone(world);
+    put(w,"screens",[{"root":"web","route":"/a","calls":["GET /items"]},{"root":"web","route":"/b","calls":["GET /items"]}]);
+    let result=fg_render([c],w,{});let screens=[];
+    for el in result["correlation"]["elements"] { if el["type"]=="screen" { push(screens,el); } }
+    fg_expect(ctx,"screen-routes",column(column(screens,"keys"),"route")==["/a","/b"]);
+    exr_result(ctx,"screen-check",attempt fg_check([c],w,result),"ok");
+    let el=clone(screens[0]);put(el,"id","another screen");push(result["correlation"]["elements"],el);
+    exr_result(ctx,"duplicate-screen",attempt fg_check([c],w,result),"E04");
+}
+fn fg_changes(ctx,c,world) {
+    let old=fg_render([c],world,{});let first=old["org"]["elements"][0];
+    require(first["id"]=="app","figures: expected root");
+    let owner=first["fields"]["owner"];
+    merge(owner,{"src":"stamped","by":"reviewer","note":"team contact"});
+    let before=dump(old);let w=clone(world);
+    put(w["blocks"][0],"owner","platform");
+    let current=fg_render([c],w,old);
+    let expected={"src":"declared","rule":"contract","v":"platform","note":"team contact"};
+    fg_expect(ctx,"owner-provenance",current["org"]["elements"][0]["fields"]["owner"]==expected);
+    put(w["tables"][0],"owner_block","missing");
+    exr_result(ctx,"missing-owner",attempt fg_render([c],w,old),"E12");
+    fg_expect(ctx,"failure-preserves-input",dump(old)==before);
+}
+fn fg_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"figures: choose one output");
+    let c=starter_contract("items");let world=starter_world("items");let before=dump([c,world]);
+    let ctx={"cases":[]};fg_ops(ctx,c,world);fg_screens(ctx,c,world);fg_changes(ctx,c,world);
+    let cases=ctx["cases"];
+    require(dump([c,world])==before && size(index_by(cases,"name"))==16 && size(cases)==16,"figures: baseline drift");
+    let n=0;
+    for entry in cases { if entry["match"] { n=n+1; } }
+    let ok=n==size(cases);
+    let report={"format":"bled.figure-checks/1","tested":size(cases),"matched":n,"ok":ok,"details":cases,
+        "source_sha256":fingerprint(before),"approved":false,"independently_verified":false,"updated_project":false};
+    stable_report(report,opts);return if ok { 0 } else { 1 };
+}
+
+// Stored evidence is the exact canonical JSON followed by one LF.
+fn stable_report(report,opts) {
+    if !has(opts,"--compare") { sv_emit(report,opts);return null; }
+    require(!has(opts,"--out"),"report: choose one output");
+    let raw=dump(report);
+    require(size(raw)<8388608 && read(opts["--compare"])==raw+"\n","report mismatch");
+    print(raw);
+}

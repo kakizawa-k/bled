@@ -1,0 +1,106 @@
+// The only operation on the input is a read of one unsigned byte.
+// A monotone sum or difference can test the final tagged range once.
+// The loop's original condition still handles the terminal test.
+fn br_plan(im,f,pc,last) {
+    let n=last-pc;let at=n-10;let seq=il_read(im,f,pc,last);
+    let i=seq[0];
+    require((n==14 || n==15) && i[0]==1 && seq[at-2]==[7,"<"] && seq[at-1]==[13,last+1] &&
+        seq[n-4]==i && seq[n-3]==[0,1] && seq[n-2]==[7,"+"] &&
+        seq[n-1]==[2,i[1]] && seq[n]==[12,pc],"byte reduction: header");
+    let store1=seq[n-5];let op=seq[n-6];
+    require(store1[0]==2 && store1[1]!=i[1] && (op==[7,"+"] || op==[7,"-"]),"byte reduction: sum");
+    let s=[1,store1[1]];let a=at+1;
+    if seq[at]!=s {
+        require(op==[7,"+"] && seq[at+3]==s,"byte reduction: order");a=at;
+    }
+    let src=seq[a];require(src[0]==1 && src!=s && src!=i && seq[a+1]==i &&
+        seq[a+2][0]==10 && im["pool"][seq[a+2][1]]=="byte","byte reduction: source");
+    let p={"index":i[1],"sum":s[1],"slots":{},"list":src[1],"length":null,"reserve":3,"writes":[],
+        "cost":n+1,"byte_sum":op[1]};
+    put(p["slots"],text(i[1]),i[1]);put(p["slots"],text(s[1]),s[1]);
+    if n==15 {
+        require(seq[1]==src && seq[2][0]==10 && im["pool"][seq[2][1]]=="size","byte reduction: length");
+    } else {
+        require(seq[1]!=src,"byte reduction: bound");put(p,"length",il_operand(p,seq[1],false));
+    }
+    return p;
+}
+fn br_emit(d,f,p) {
+    let prior=size(d["code"]);let code=buffer(0);let slow=[];
+    let work={"loops":d["loops"],"code":code,"start":d["start"]+prior,"sysv":d["sysv"]};
+    il_frame(work,f,p,slow);al_guard(work,p,slow);
+    // RCX = position, RAX = end. Check the complete read interval.
+    append(code,unhex("4c89c148c1f902"));il_jump(work,"0f88",slow);
+    if p["length"]==null { append(code,unhex("498b4110")); }
+    else {
+        il_op(code,p["length"],"48c7c0","498b83");append(code,unhex("48c1f802493b4110"));il_jump(work,"0f87",slow);
+    }
+    append(code,unhex("4839c8"));il_jump(work,"0f8e",slow);
+    append(code,unhex("4889c24829ca4c6bc2")+pack(p["cost"],1)+unhex("4d29c2"));il_jump(work,"0f82",slow);
+    // R8 = tagged final index, R9 = cursor, RDX = remaining bytes.
+    append(code,unhex("4c8d0485030000004d8d4c0920660fefc0660fefd2"));
+    let finish=[];append(code,unhex("4883fa10"));il_jump(work,"0f82",finish);
+    let head=size(code);
+    // SSE2 PSADBW with zero produces two sums of eight unsigned bytes.
+    // No vector load crosses the requested end or reads alignment slack.
+    append(code,unhex("f3410f6f09660ff6c8660fd4d14983c1104883ea104883fa100f8300000000"));
+    dx_fix(code,size(code)-4,head);il_patch(work,finish);
+    append(code,unhex("66480f7ed0660f73da0866480f7ed14801c84885d2"));let commit=[];
+    il_jump(work,"0f84",commit);let tail=size(code);
+    append(code,unhex("410fb6094801c849ffc148ffca0f8500000000"));dx_fix(code,size(code)-4,tail);
+    il_patch(work,commit);
+    // At most 32 MiB * 255 * 4, no loss when shifting the delta.
+    append(code,unhex("48c1e002498b8b")+pack(8*p["sum"],4));
+    append(code,unhex(if p["byte_sum"]=="+" { "4801c1" } else { "4829c1" }));il_jump(work,"0f80",slow);
+    append(code,unhex("49898b")+pack(8*p["sum"],4)+unhex("4d8983")+pack(8*p["index"],4));
+    il_state(work,"4c8915",7);il_patch(work,slow);
+    require(size(code)<=1024,"byte reduction: emitted size");append(d["code"],bytes(code));
+    put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+size(code));
+    let counts=get(d,"reductions",{});put(counts,"byte_sum",get(counts,"byte_sum",0)+1);
+    put(d,"reductions",counts);return true;
+}
+
+fn br_sample(body) {
+    let src="fn main(args) { let a=buffer(10);let b=buffer(11);let i=0;let n=10;let s=0;"+body+"return s; }";
+    return ti_load(dk_image(src));
+}
+fn br_self() {
+    let yes=0;let no=0;let emitted=0;let cost=0;
+    for body in [
+        "while i<size(a) { s=s+byte(a,i);i=i+1; }",
+        "while i<n { s=s-byte(a,i);i=i+1; }",
+        "while i<10 { s=byte(a,i)+s;i=i+1; }",
+        "while i<size(b) { s=s-byte(b,i);i=i+1; }"
+    ] {
+        let im=br_sample(body);let f=im["functions"][0];let plans=al_find(im,f,{});
+        require(size(plans)==1,"byte reduction: missed "+body);
+        let p=plans[keys(plans)[0]];cost=cost+p["cost"];
+        require(has(p,"byte_sum") && p["index"]!=p["sum"],"byte reduction: alias");
+        for sysv in [false,true] {
+            let d={"sysv":sysv,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+                "code":buffer(0),"loop_count":0,"loop_bytes":0};
+            require(al_emit(d,f,p) && d["reductions"]["byte_sum"]==1 && d["loop_count"]==1 &&
+                d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"byte reduction: output");
+            emitted=emitted+1;
+        }
+        yes=yes+1;
+    }
+    for body in [
+        "while i<size(b) { s=s+byte(a,i);i=i+1; }",
+        "while i<n { s=byte(a,i)-s;i=i+1; }",
+        "while i<n { s=s+byte(a,n);i=i+1; }",
+        "while i<n { s=s*byte(a,i);i=i+1; }",
+        "while i<n { s=s+byte(a,i);i=i+2; }",
+        "while i<=n { s=s+byte(a,i);i=i+1; }",
+        "while i<s { s=s+byte(a,i);i=i+1; }",
+        "while i<i { s=s+byte(a,i);i=i+1; }",
+        "while i<n { s=s+byte(s,i);i=i+1; }",
+        "while i<n { s=s+byte(i,i);i=i+1; }",
+        "while i<n { i=i+byte(a,i);i=i+1; }",
+        "while i<size(a) { s=s+byte(a,i);print(s);i=i+1; }"
+    ] {
+        let im=br_sample(body);let all=al_find(im,im["functions"][0],{});
+        require(size(all)==0,"byte reduction: unsafe body "+body);no=no+1;
+    }
+    return {"selected":yes,"emitted":emitted,"rejected":no,"ticks":cost};
+}

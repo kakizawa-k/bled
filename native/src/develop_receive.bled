@@ -1,0 +1,110 @@
+// Offline receipt inspection. Names come solely from the release format.
+// Verify the expected digest before examining any payload or parsing JSON.
+// Every file must survive a second, byte-for-byte directory comparison.
+fn rcv_index(raw,pin) {
+    require(size(raw)>0 && size(raw)<=1048576 && fingerprint(raw)==pin,"receive: distribution digest differs");
+    let info=json(raw,"distribution.json");let members=info["members"];
+    require(kind(members)=="map" && sorted(keys(members))==dvy_names(),"receive: file list differs");
+    let n=0;
+    for key in dvy_names() {
+        let v=members[key];let len=v["bytes"];
+        require(kind(len)=="int" && len>=1 && len<=33554432,"receive: member size");
+        n=n+len;require(n<=133169152,"receive: delivery size");bst_pin(v["sha256"]);
+    }
+    require(n==info["listed_bytes"] && size(members)==info["listed_files"],"receive: inconsistent counts");
+    return members;
+}
+fn rcv_read(root,pin) {
+    require(pathpart(root,"kind")=="directory","receive: expected local directory");
+    let raw=sv_path(root+"/distribution.json",1048576);
+    let rows=rcv_index(raw,pin);let data={};
+    for name in dvy_names() {
+        let row=rows[name];let payload=sv_path(root+"/"+name,row["bytes"]);
+        require(size(payload)==row["bytes"] && fingerprint(payload)==row["sha256"],"receive: file differs "+name);
+        put(data,name,payload);
+    }
+    let expected=dvy_inventory(data);
+    require(raw==dump(expected)+"\n","receive: noncanonical receipt or metadata");
+    put(data,"distribution.json",raw);return [data,expected];
+}
+fn rcv_archives(data,release,source,sha,sysv) {
+    let target=if sysv { "linux64" } else { "win64" };
+    let suffix=if sysv { "-linux-x64.zip" } else { "-x64.zip" };
+    let name="Bled-dev"+suffix;let zip=data[name];let entry=release["targets"][target];
+    require(name==entry["archive"] && entry["archive_bytes"]==size(zip) && entry["archive_sha256"]==fingerprint(zip),
+        "receive: incorrect kit digest "+target);
+    let bundle=zip_read_verified(zip);let files1=bundle[1];
+    require(bundle[0]["profile"]=="developer" && size(files1)==entry["files"] &&
+        dup_source(files1,sysv)==source,"receive: kit source differs "+target);
+    let driver=zip_driver_name(sysv);let app=zip_system_program(sysv);
+    require(entry["driver"]==driver && entry["program"]==app && entry["bytes"]==size(files1[app]) &&
+        entry["sha256"]==fingerprint(files1[app]) && entry["driver_sha256"]==fingerprint(files1[driver]),
+        "receive: recorded programs differ "+target);
+    let meta={"program":app,"files":size(files1),"bytes":size(files1[app]),"sha256":fingerprint(files1[app]),
+        "python_required":false,"vm_required":false,"approved":false,"driver":driver,"driver_sha256":fingerprint(files1[driver]),
+        "archive":name,"archive_bytes":size(zip),"archive_sha256":fingerprint(zip)};
+    require(entry==meta,"receive: target profile differs "+target);
+    let first=zip_read_verified(data["Bled-start"+suffix]);
+    require(first[0]["profile"]=="starter" && first[0]["root"]==bst_root(sysv) &&
+        first[1]==bst_make(sysv,sha,files1),"receive: startup files differ "+target);
+    let receipt=if sysv { "linux.json" } else { "windows.json" };
+    require(size(data[receipt])<=4096 && json(data[receipt],receipt)==dcl_receipt(target),"receive: incorrect verification record");
+    return true;
+}
+fn rcv_details(data,rebuild) {
+    let declared=json(data["project.json"],"project record");
+    require(declared["source_files"]==size(zip_system_source(false)),
+        "receive: different source file count, use the same kit revision for detailed checks");
+    let zip=data["Bled-project.zip"];let sha=fingerprint(zip);let source=ssz_read(zip,sha);
+    let project=ssz_record(source,zip,"pack",false);
+    require(data["project.json"]==dump(project)+"\n","receive: project record differs");
+    let raw=data["tests.json"];let results=dcl_tests(raw);let collect=json(data["collected.json"],"collection");
+    let release=json(data["release.json"],"release");
+    let info=vrb_meta(source);let standards=dcl_expected([source,info],raw);
+    require(sorted(keys(release["targets"]))==["linux64","win64"],"receive: release targets");
+    put(standards,"targets",release["targets"]);
+    require(release==standards,"receive: release profile differs");
+    vrb_evidence(data,project,release,collect,results);
+    for sysv in [false,true] { rcv_archives(data,release,source,sha,sysv); }
+    let expected={"tests.json":raw};let tables=dvy_tables(expected);
+    for name in keys(expected) { require(expected[name]==data[name],"receive: evidence differs "+name); }
+    require(data["START.md"]==dvy_help(data,tables[0],tables[1]),"receive: instructions differ");
+    let rebuilt=null;
+    if rebuild { rebuilt=vrb_generated(data,source,release); }
+    return {"rebuild":rebuilt,"original_process_logs_read":false,"source_files":size(source),"source_zip_sha256":sha,"verified_archives":5,"suites":results["suites"],
+        "coverage":tables[0]["counts"],"migration_complete":tables[1]["complete"]};
+}
+fn rcv_self() {
+    let data={};for name in dvy_names() { put(data,name,"synthetic "+name); }
+    let receipt=dvy_inventory(data);let raw=dump(receipt)+"\n";let pin=fingerprint(raw);
+    require(rcv_index(raw,pin)==receipt["members"],"receive: fixture");
+    let wrong=attempt rcv_index(raw,fingerprint("other"));let refuses=1;
+    require(!wrong["ok"] && has(wrong["error"],"digest differs"),"receive: unpinned input");
+    for edit in words("missing extra empty negative large total count string oversized") {
+        let alt=clone(receipt);let a=alt["members"];let first=a["project.json"];
+        if edit=="missing" { del(a,"release.json"); }
+        if edit=="extra" { put(a,"other",first); }
+        if edit=="empty" { put(first,"bytes",0); }
+        if edit=="negative" { put(first,"bytes",-1); }
+        if edit=="large" { put(first,"bytes",33554433); }
+        if edit=="total" { put(alt,"listed_bytes",0); }
+        if edit=="count" { put(alt,"listed_files",19); }
+        if edit=="string" { put(first,"bytes",text(first["bytes"])); }
+        if edit=="oversized" { for name in keys(a) { put(a[name],"bytes",33554432); } }
+        let changed=dump(alt)+"\n";let probe=attempt rcv_index(changed,fingerprint(changed));
+        require(!probe["ok"] && front(probe["error"],"receive:"),"receive: accepted "+edit);refuses=refuses+1;
+    }
+    require(refuses==10 && raw==dump(receipt)+"\n","receive: controls");return {"refused":refuses,"process_refusals":vrb_controls(),"executed":false};
+}
+fn rcv_command(args) {
+    if size(args)==3 && args[2]=="--self" { print(dump(rcv_self()));return 0; }
+    require(size(args)==4 || (size(args)==5 && has(["--details","--rebuild"],args[4])),"dev receive DIRECTORY SHA256 [--details | --rebuild]");
+    let root=scan_local(args[2]);let pin=bst_pin(lower(args[3]));
+    let pair=rcv_read(root,pin);let data=pair[0];let info=pair[1];let details=null;
+    if size(args)==5 { details=rcv_details(data,args[4]=="--rebuild"); }
+    dk_store(data,root,true);
+    print(dump({"format":"bled.delivery-check/1","listed_files":info["listed_files"],"files":size(data),
+        "distribution_sha256":pin,"matched":true,"details":details,"executed":false,
+        "signed":false,"approved":false,"python_required":false,"independently_verified":false}));
+    return 0;
+}

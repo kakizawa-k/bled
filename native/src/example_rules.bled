@@ -1,0 +1,97 @@
+// Exercise real validators with disposable copies of the two public projects.
+// The catalogue drives the denominator. A source reference never counts as an observation.
+fn ob_new(notes,tickets,opts) {
+    let ctx=exr_prepare(notes,tickets);let index={};
+    let rules=json(asset("rules"),"rule catalogue");
+    require(size(rules)==132,"rules: catalogue changed");
+    for code in sorted(keys(rules)) {
+        put(index,code,{"code":code,"observations":[],"primary":null,"status":"unobserved"});
+    }
+    let digest=fingerprint(dump(ctx["records"]));let figures=fingerprint(dump(notes["figures"]));
+    require(digest=="1cb99ee2e3a17af819ee2ed769d029b0fdf3e265b30d7e69e1346596830ffdb7","rules: expected the unmodified public operations");
+    require(figures=="90f4667450da6f585403306c33990f98945dfa1c42bee21781abf2163d8efa80","rules: expected original public figures");
+    put(ctx,"source_sha256",digest);put(ctx,"figures_sha256",figures);
+    put(ctx,"index",index);put(ctx,"samples",{});put(ctx,"capture",has(opts,"--corpus"));
+    return ctx;
+}
+fn ob_capture(ctx,code,stage,sample) {
+    if !ctx["capture"] { return; }
+    let samples=ctx["samples"];
+    require(!has(samples,code),"rules: duplicate public sample");
+    put(samples,code,{"stage":stage,"input":sample});
+}
+fn ob_actual(ctx,result) {
+    let got="ok";
+    if !result["ok"] {
+        let head=split(split(result["error"],"\n")[0]," ")[0];
+        if head=="conform:" { head="conform"; }
+        got=if has(ctx["index"],head) || head=="D1_pair" { head } else { "other" };
+    }
+    return got;
+}
+fn ob_case(ctx,code,stage,raw,result) {
+    let item=ctx["index"][code];
+    require(item["primary"]==null,"rules: duplicate primary case "+code);
+    let got=ob_actual(ctx,result);let match=code==got;
+    put(item,"primary",{"stage":stage,"source_sha256":fingerprint(raw),"actual":got,"match":match});
+    put(item,"status",if match { "primary" } else { "different" });
+}
+fn ob_output(ctx,opts) {
+    let index=ctx["index"];let total={};let covered=0;let expected=0;let rows=[];
+    for code in sorted(keys(index)) {
+        let item=index[code];let category=item["status"];
+        put(total,category,get(total,category,0)+1);
+        if item["primary"]!=null { expected=expected+1; }
+        if category=="primary" { covered=covered+1; }
+        push(rows,item);
+    }
+    require(size(rows)==132 && size(index_by(rows,"code"))==132,"rules: denominator");
+    require(fingerprint(dump(ctx["records"]))==ctx["source_sha256"],"rules: changed baseline");
+    require(expected==109,"rules: expected 109 primary examples");
+    let ok=covered==106 && get(total,"component",0)==3 && get(total,"advisory",0)==22 && get(total,"supplemental",0)==1;
+    let report={"format":"bled.rule-exercises/1","catalogue":size(rows),"planned":expected,"matched":covered,"review_examples":87,
+        "satisfied":ok,"counts":total,"details":rows,"source_sha256":ctx["source_sha256"],
+        "figures_sha256":ctx["figures_sha256"],"approved":false,"independently_verified":false,
+        "service_run":false,"updated_project":false};
+    if ctx["capture"] {
+        require(size(ctx["samples"])==expected,"rules: incomplete corpus");
+        let raw=dump({"format":"bled.rule-inputs/1","samples":ctx["samples"]})+"\n";
+        require(size(raw)<=8388608,"rules: sample size");
+        let path=opts["--corpus"];
+        require(back(path,".json") && !exists(path),"rules: expected a new .json");
+        write(path,raw);put(report,"corpus_sha256",fingerprint(raw));
+    }
+    stable_report(report,opts);
+    return if ok { 0 } else { 1 };
+}
+fn ob_command(args) {
+    require(size(args)>=4,"measure rules NOTES TICKETS [--out NEW.json | --compare FILE.json | --corpus NEW.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe","--corpus":"maybe"});
+    require(size(keys(opts))<=1,"rules: choose one output");
+    let notes=compile_folder(scan_local(args[2]));let tickets=compile_folder(scan_local(args[3]));
+    require(size(notes["entries"])==6 && size(tickets["entries"])==14,"rules: expected notes and tickets");
+    let ctx=ob_new(notes,tickets,opts);
+    ob_figures(ctx,notes);ob_contracts(ctx);ob_flows(ctx);
+    ob_inheritance(ctx);ob_conform(ctx);ob_advice(ctx);
+    return ob_output(ctx,opts);
+}
+
+fn ob_advice(ctx) {
+    let review=er_evaluate({"spec":ctx["spec"],"records":ctx["records"],"cases":[]});
+    require(review["source_sha256"]==ctx["source_sha256"] && review["expected_results"] &&
+        review["tested"]==87 && review["stock_matches"]==85 && review["with_advisory_matches"]==87,
+        "rules: advisory controls failed");
+    for row in review["details"] {
+        let reported={};
+        for hit in row["obtained"] {
+            let code=split(hit," ")[0];
+            let item=ctx["index"][code];
+            if has(reported,code) { continue; }
+            put(reported,code,true);
+            let extra=has(row["supplement"],hit);
+            require((code=="S33")==extra,"rules: unexpected additional profile");
+            push(item["observations"],{"name":row["name"],"source_sha256":row["source_sha256"],"supplemental":extra});
+            if item["primary"]==null { put(item,"status",if extra { "supplemental" } else { "advisory" }); }
+        }
+    }
+}

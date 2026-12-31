@@ -1,0 +1,78 @@
+// Check symbolic write/receipt ordering in both directions. A zero-row guard
+// can discharge a write-only obligation, but never invent a preceding write.
+fn row_result(x) {
+    if kind(x)!="list" || size(x)<2 { return null; }
+    if x[0]=="ga" && x[2]=="rowcount" { return row_result(x[1]); }
+    if x[0]=="gi" && x[2]==["c","rowcount"] { return row_result(x[1]); }
+    if x[0]=="dict" {
+        for entry in x[1] { if entry[0]==["c","rowcount"] { return row_result(entry[1]); } }
+    }
+    if x[0]=="int" && x[1][0]=="exec" { return x[1][1]; }
+    return null;
+}
+fn path_count_assumption(term,pass,rows) {
+    if term[0]=="truthy" {
+        let name=row_result(term[1]);if name!=null { put(rows,name,pass); }
+        return;
+    }
+    if term[0]!="cmp" { return; }
+    let key=row_result(term[2]);let right=term[3];let compare=term[1];
+    if key==null {
+        key=row_result(term[3]);right=term[2];
+        compare=get({"<":">",">":"<","<=":">=",">=":"<="},compare,compare);
+    }
+    if key==null { return; }
+    if right==["c",0] {
+        if has(["==","<="],compare) { put(rows,key,!pass); }
+        if has(["!=",">"],compare) { put(rows,key,pass); }
+    }
+    if right==["c",1] {
+        if compare=="<" { put(rows,key,!pass); }
+        if compare==">=" { put(rows,key,pass); }
+        if compare=="==" && pass { put(rows,key,true); }
+    }
+}
+fn path_audit(ctx,events) {
+    let rows={};let seen={"c.ctx":true};let gates=[];let needs={};let receipts=[];
+    let ok=events[-1][0]=="return";let facts=[];
+    for node in ctx["f"]["main"]["steps"] { if node["op"]=="authz" { facts=node["gates"]; } }
+    for event in events {
+        if event[0]=="test" {
+            if event[1][0]=="gate" && event[2] { push(gates,event[1][1]); }
+            path_count_assumption(event[1],event[2],rows);
+        }
+        if event[0]!="call" { continue; }
+        let name=event[2];let e=ctx["exprs"][name];
+        if e["rw"]=="a" {
+            require(size(gates)==size(facts),"audit before permission gates "+name);
+            for edge1 in e["after"] {
+                let prior=edge1["expr"];
+                require(has(seen,prior),"audit missing required predecessor "+prior);
+                if get(edge1,"rows",false) && !front(prior,"c.") && ctx["exprs"][prior]["rw"]=="w" {
+                    require(get(rows,prior,null)==true,"audit without nonzero row test "+prior);
+                }
+            }
+            for kind1 in e["audit_emit"] {
+                for key in keys(needs) { put(needs,key,except_keys(needs[key],[kind1])); }
+                push(receipts,kind1);
+            }
+        }
+        if e["rw"]=="w" {
+            put(needs,name,e["audit_need"]);put(rows,name,null);
+        }
+        put(seen,name,true);
+    }
+    if ok {
+        for k in keys(needs) { require(!needs[k] || get(rows,k,null)==false,"audit missing after write "+k); }
+        let kinds=[];let none_ok=false;
+        for b in ctx["c"]["branches"] {
+            if b["by"]=="ok" {
+                if b["audit"]!=null { push(kinds,b["audit"]); }
+                if get(b,"effect",null)=="none" { none_ok=true; }
+            }
+        }
+        let zero=false;
+        for k in keys(rows) { if rows[k]==false { zero=true; } }
+        require(subset(kinds,receipts) || (none_ok && !needs) || zero,"audit receipt missing at return");
+    }
+}

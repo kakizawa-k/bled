@@ -1,0 +1,91 @@
+// Base and primary-source directions (repro/layer3.py and layer3_patterns.py).
+// A later source example can cover further directions. Keep this base distinct.
+fn lc_state(source,target) {
+    if !source { return if target { "S" } else { "B" }; }
+    return if target { "✓" } else { "T" };
+}
+fn lc_match(ctx,src,dest) {
+    let id=src["id"];let k=src["kind"];let t=dest["id"];
+    let key=id+"/"+t;let route=k+"/"+t;
+    let domain=has(get(ctx["additions"],k,[]),t);let pattern=has(ctx["patterns"],route);
+    let restore=k=="subtract" && has(ctx["pins"],t);
+    let a=get(src["outputs"][0],t,null);let b=get(src["outputs"][1],t,null);
+    if a==null && b==null {
+        require(id!=t && !pattern && !domain && !restore,"directions: missing output "+key);
+        return ["–","–","–","missing",null];
+    }
+    require(kind(a)=="str" && kind(b)=="str" && a!=b,"directions: incomplete or unchanged pair "+key);
+    let hashes=[fingerprint(a),fingerprint(b)];
+    if restore {
+        require(!domain && !pattern,"directions: overlapping round trip "+key);
+        lc_roundtrip(ctx,src,dest,[a,b],hashes);
+        return ["–","–",lc_state(src["present"],false),"reimport",hashes];
+    }
+    if domain {
+        let r=get(ctx["domains"],key,null);
+        require(r!=null && k!=dest["kind"] && r["kind"]==k && r["source_sha256"]==src["source"] &&
+            r["inputs_sha256"]==src["inputs_sha256"] && r["output"]==hashes && iu_equal(r["values"],src["values"]),
+            "directions: domain output differs "+key);
+        put(ctx["used_domains"],key,true);
+    }
+    if pattern {
+        let p=ctx["patterns"][route];
+        require(p["inputs_sha256"]==src["inputs_sha256"] && p["outputs"]==hashes && iu_equal(p["values"],src["values"]),
+            "directions: pattern output differs "+key);
+        put(ctx["used_patterns"],route,true);
+    }
+    let available=lc_state(src["present"],true);
+    if domain { return ["–",available,available,if pattern { "domain+pattern" } else { "domain" },hashes]; }
+    if pattern && k!=dest["kind"] { return ["–","–",available,"pattern",hashes]; }
+    require(k==dest["kind"] && dest["output"]==hashes && src["inputs_sha256"]==dest["inputs_sha256"] &&
+        iu_equal(src["values"],dest["values"]),"directions: generated target has no matching record "+key);
+    let value=lc_state(src["present"],dest["present"]);
+    return [value,value,value,"same-kind",hashes];
+}
+fn lc_matrix(ctx,items,ids) {
+    let before={};let base={};let cells={};let routes={};let counts={};let totals={};let same=0;
+    let scripts=buffer(0);let direct=0;let first={};let pinned={};
+    for id in ids {
+        let a={};let b={};let c={};let paths={};
+        for t in ids {
+            let result=lc_match(ctx,items[id],items[t]);let state=result[2];
+            put(a,t,result[0]);put(b,t,result[1]);put(c,t,state);put(paths,t,result[3]);
+            sv_count(pinned,result[0]);sv_count(first,result[1]);sv_count(counts,state);sv_count(totals,result[3]);
+            if id==t && state=="✓" { same=same+1; }
+            if result[4]!=null {
+                direct=direct+1;append(scripts,dump([id,t,result[4]])+"\n");
+            }
+        }
+        put(before,id,a);put(base,id,b);put(cells,id,c);put(routes,id,paths);
+    }
+    require(size(ctx["used_domains"])==size(ctx["domains"]) && size(ctx["used_patterns"])==size(ctx["patterns"]),
+        "directions: unused records");
+    let pin=fingerprint(dump(before));
+    require(pin=="7251940c3bdf0fb5ef1990d75d494499d8e03470432034ae1cc9aca652b30bc8",
+        "directions: previous base differs");
+    return {"previous_sha256":pin,"base_sha256":fingerprint(dump(base)),"cells_sha256":fingerprint(dump(cells)),
+        "program_pairs_sha256":fingerprint(bytes(scripts)),"previous_counts":pinned,"base_counts":first,
+        "counts":counts,"route_counts":totals,"matches_on_diagonal":same,"generated_pairs":direct,
+        "missing_pairs":size(ids)*size(ids)-direct,"generated_programs":direct*2,"base":base,"cells":cells,"routes":routes};
+}
+fn lc_report(dir1,all_cases) { return lc_report_trace(dir1,all_cases,null); }
+fn lc_report_trace(dir1,all_cases,marks) {
+    let root=scan_local(dir1);let data=lx_inventory(root);let samples=data["pairs"];let ctx=lc_files(root);
+    let ids=keys(samples);let config=json(asset("targets"),"directions");
+    require(sorted(ids)==sorted(keys(config["targets"])),"directions: different target set");
+    put(ctx,"config",config);put(ctx,"forms",json(asset("observations"),"observation forms"));
+    put(ctx,"profiles",ingest_profiles());
+    let items={};let i=0;let status={};let seen={};
+    for id in ids {
+        let rec=ctx["primary"][i];let src=lc_primary(ctx,id,samples[id],rec);
+        put(items,id,src);sv_count(status,rec["source_status"]);put(seen,id,rec["source_status"]);i=i+1;
+    }
+    put(ctx,"marks",marks);
+    let result=lc_matrix(ctx,items,ids);
+    let report=merge(result,{"format":"bled.primary-directions/1","profiles":size(ids),"directions":size(ids)*size(ids),
+        "observations":data["observations"],"kinds":data["kinds"],"ids":ids,"sources":seen,"source_counts":status,
+        "records_sha256":ctx["records_sha256"],"data_sha256":data["data_sha256"],"additional_sources":false,
+        "external_runtimes":false,"new_reference_runs":0,"approved":false,"independently_verified":false});
+    if all_cases { return ld_full(ctx,report,items,root,samples); }
+    return report;
+}

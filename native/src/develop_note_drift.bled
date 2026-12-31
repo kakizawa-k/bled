@@ -1,0 +1,107 @@
+// Read-only projection test. Enumerate one public Notes contract field at a
+// time, in the order used by the old comparison. Never execute a statement.
+fn ngd_alternatives(e) {
+    let rows=[];
+    for name in ["after","after_any"] {
+        let i=0;
+        for a in e[name] {
+            push(rows,[name,i,"drop",null]);
+            if name=="after" {
+                if has(a,"col") { push(rows,[name,i,"eq",get(a,"eq","")+"_x"]); }
+                else { push(rows,[name,i,"rows",!get(a,"rows",false)]); }
+            }
+            i=i+1;
+        }
+    }
+    push(rows,["max_calls",null,"set",get(e,"max_calls",1)+1]);
+    push(rows,["max_rows",null,"set",get(e,"max_rows",0)+1]);
+    if has(["r","w"],e["rw"]) {
+        push(rows,["rw",null,"set",if e["rw"]=="r" { "w" } else { "r" }]);
+    }
+    for name in ["audit_need","audit_emit","roles"] {
+        let j=0;
+        for a in get(e,name,[]) {
+            require(kind(a)=="str","notes drift: expected name");push(rows,[name,j,"drop",null]);j=j+1;
+        }
+    }
+    let i=0;
+    for arg in e["args"] {
+        let s=arg["src"];
+        if has(s,"ticket") || has(s,"const") || get(s,"null",false) || has(s,"expr") {
+            push(rows,["args",i,"src",{"input":"query.x"}]);
+        }
+        i=i+1;
+    }
+    return rows;
+}
+fn ngd_plan(project) {
+    let out=[];let i=0;
+    for item in project["entries"] {
+        let c=item["contract"];let j=0;
+        for e in c["exprs"] {
+            for variant in ngd_alternatives(e) { push(out,[i,"exprs",j,variant]); }
+            j=j+1;
+        }
+        j=0;
+        for g in c["gates"] {
+            if g["kind"]=="role" {
+                push(out,[i,"gates",j,["roles",null,"set",g["roles"]+["member"]]]);
+                push(out,[i,"gates",j,["roles",null,"set",[]]]);
+            }
+            j=j+1;
+        }
+        if c["idempotency"]["mode"]!="none" { push(out,[i,"idempotency",null,["mode",null,"set","none"]]); }
+        i=i+1;
+    }
+    require(size(out)>=90 && size(out)<=1024,"notes drift: case bounds");return out;
+}
+fn ngd_edit(project,spec) {
+    let p=clone(project);let group=p["entries"][spec[0]]["contract"][spec[1]];
+    let target=if spec[2]==null { group } else { group[spec[2]] };
+    let m=spec[3];let key=m[0];let i=m[1];let mode=m[2];let before=clone(target[key]);
+    if mode=="set" { put(target,key,m[3]); }
+    else if mode=="drop" { put(target,key,slice(before,0,i)+slice(before,i+1,size(before))); }
+    else { put(target[key][i],mode,m[3]); }
+    require(ir_first(before,target[key],"$")!=null,"notes drift: unchanged field");
+    return p;
+}
+fn ngd_prior(rows) {
+    let out={};
+    for key in keys(rows) {
+        let row={};for k in words("kind req rr mx binds akinds emit aud") { put(row,k,rows[key][k]); }
+        put(out,key,row);
+    }
+    return out;
+}
+fn ngd_observe(base,catalog,product,spec) {
+    let changed=ngd_edit(product,spec);let trial=attempt gd_project(changed);let field=spec[3][0];
+    if !trial["ok"] {
+        require(field=="audit_emit" && trial["error"]=="guard requires one audit kind","notes drift: wrong refusal "+field);
+        return {"field":field,"projection_refused":true,"prior_missed":false,"differences":null};
+    }
+    let projected=trial["value"];let diff=gd_drift(projected,catalog);
+    require(!diff["matches"] && diff["differences"]>0,"notes drift: missed "+field);
+    let same=ir_first(base,ngd_prior(projected["rows"]),"$")==null;
+    return {"field":field,"projection_refused":false,"prior_missed":same,"differences":diff["differences"]};
+}
+fn ngd_suite(root,source) {
+    let project=tgd_product(root,"notes");let original=gd_project(project);
+    let script="799b4af8dd38171e89e979719504338450c25fd3b6bfc4a30f7be00f2c0ea4d3";
+    require(fingerprint(gd_render(original))==script,"notes drift: reference mismatch");
+    let catalog=if source==null { gd_catalog(original) } else { source };
+    require(gd_drift(original,catalog)["matches"],"notes drift: catalog differs before test");
+    let base=ngd_prior(original["rows"]);let plan=ngd_plan(project);let cases=[];
+    let prior=0;let refused=0;let per_field={};
+    for s in plan {
+        let result=ngd_observe(base,catalog,project,s);
+        if result["projection_refused"] { refused=refused+1; }
+        if result["prior_missed"] { prior=prior+1; }
+        let field=result["field"];put(per_field,field,get(per_field,field,0)+1);
+        push(cases,result);
+    }
+    require(size(cases)==size(plan) && prior>0 && refused>0 && fingerprint(gd_render(gd_project(project)))==script,
+        "notes drift: incomplete comparison or altered fixture");
+    return {"product":"notes","operations":size(project["entries"]),"baseline_differences":0,"detected":size(cases),
+        "refused":refused,"prior_missed":prior,"missed":size(plan)-size(cases),"fields":per_field,
+        "cases_sha256":fingerprint(dump(cases)),"catalog_supplied":source!=null};
+}

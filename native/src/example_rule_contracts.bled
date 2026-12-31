@@ -1,0 +1,67 @@
+// Contract fixtures select an existing operation by its stable public ID.
+// Each row is an isolated copy and the unmodified records must still match.
+fn ob_contract_key(code) {
+    if has(["S02","S03","S11","S17","S18","S35"],code) { return "0a02"; }
+    if code=="S22" || code=="S23" { return "0a05"; }
+    if code=="S04" || code=="S36" || code=="S37" { return "0c05"; }
+    return "0a01";
+}
+fn ob_contract_fault(c,code) {
+    let e=c["exprs"][0];
+    if code=="S01" { put(c,"kind","job"); }
+    else if code=="S02" { put(c["input"]["fields"][0],"in","path"); }
+    else if code=="S03" { put(c["exprs"][1],"slot",e["slot"]); }
+    else if code=="S04" { put(c,"gates",[c["gates"][1],c["gates"][0]]); }
+    else if code=="S06" { put(e["after"][0],"expr","missing"); }
+    else if code=="S07" { pop(e["col_types"]); }
+    else if code=="S08" { put(e,"after",[]);put(e["args"][0],"src",{"expr":"c.ctx","col":"tenant_id"}); }
+    else if code=="S09" { put(e["after"][0],"expr",e["key"]); }
+    else if code=="S10" { put(e["args"][0],"src",{"input":"query.absent"}); }
+    else if code=="S11" { put(e["args"][0],"src",{"mouth":true}); }
+    else if code=="S12" { put(e,"scope","target_tenant"); }
+    else if code=="S13" { put(e,"sql",["select n.id::text as id, n.title from app.notes n"]); }
+    else if code=="S14" { put(e,"writes",["app.notes"]); }
+    else if code=="S15" { put(e,"sql",["select ("]); }
+    else if code=="S16" { put(e,"reads",["app.unknown"]); }
+    else if code=="S17" { put(e,"guards",[]); }
+    else if code=="S18" { put(e,"audit_need",[]); }
+    else if code=="S20" { put(c["branches"][-1],"status",400); }
+    else if code=="S21" { put(c["outputs"]["ok"],"media","bytes"); }
+    else if code=="S22" { put(c["egress"][0],"expr","missing"); }
+    else if code=="S23" { put(c["enqueues"][0],"expr","missing"); }
+    else if code=="S24" { put(c["idempotency"],"mode","none"); }
+    else if code=="S25" { put(c["input"]["body"],"max_bytes",1); }
+    else if code=="S27" {
+        let digest=fingerprint("sample");
+        push(c["accept"],{"run":"sample","rev":2,"body_sha256":digest,"mouth_sha256":digest,
+            "verdict":"fail","built":0,"known":0});
+    } else if code=="S29" { put(c["outputs"],"unused",clone(c["outputs"]["ok"])); }
+    else if code=="S30" { put(e,"tx",2); }
+    else if code=="S31" {
+        let b=clone(c["branches"][-1]);put(b,"key","other");put(b,"status",201);push(c["branches"],b);
+    } else if code=="S32" { put(e,"enforces",["g8"]); }
+    else if code=="S34" { put(e["args"][0],"src",{"const":chr(1)+"N"}); }
+    else if code=="S35" { del(e,"roles"); }
+    else if code=="S36" { exr_change_rights(c,true,null,true); }
+    else if code=="S37" { exr_change_rights(c,true,true,false); }
+    else if code=="S38" { put(e["cols"],0,"idx"); }
+    else if code=="S39" { put(c["branches"][0],"audit",null); }
+    else if code=="S40" { put(c,"expr_base",null); }
+    else { fail("rules: missing contract change "+code); }
+}
+fn ob_unit(ctx,code,stage,row) {
+    let original=ctx["records"][row["contract"]["id"]];
+    let raw=dump(row);require(raw!=dump(original),"rules: inactive change "+code);
+    let result=attempt exr_decide(ctx,row);
+    require(dump(row)==raw,"rules: compiler mutated the example "+code);
+    ob_capture(ctx,code,stage,row);
+    ob_case(ctx,code,stage,raw,result);
+}
+fn ob_contracts(ctx) {
+    for code in keys(ctx["index"]) {
+        if !front(code,"S") || has(["S05","S26","S33"],code) { continue; }
+        let row=clone(ctx["records"]["op_000000"+ob_contract_key(code)]);
+        ob_contract_fault(row["contract"],code);
+        ob_unit(ctx,code,"contract",row);
+    }
+}

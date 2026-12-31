@@ -1,0 +1,93 @@
+// Index an exact output pair by destination, behavior, inputs and emitted bytes.
+// Keep gaps in source and target evidence separate when combining examples.
+fn ld_add(table,t,k,h,pair,values) {
+    require(kind(pair)=="list" && size(pair)==2 && pair[0]!=pair[1],"additional: invalid output pair");
+    let key=dump([t,k,h,pair]);
+    if has(table,key) { require(iu_equal(table[key],values),"additional: conflicting target "+t); }
+    else { put(table,key,values); }
+}
+fn ld_index(ctx) {
+    let table={};let gaps={};let items=ctx["items"];
+    for id in ctx["ids"] {
+        let r=items[id];
+        if r["present"] { ld_add(table,id,r["kind"],r["inputs_sha256"],r["output"],r["values"]); }
+        else { ld_add(gaps,id,r["kind"],r["inputs_sha256"],r["output"],true); }
+    }
+    for id in keys(ctx["pins"]) {
+        require(!items[id]["present"],"additional: expected a pending target");
+        ld_add(gaps,id,"subtract",items["plsql"]["inputs_sha256"],ctx["pins"][id],true);
+    }
+    for bin in [["domains","output"],["patterns","outputs"]] {
+        let rows=ctx[bin[0]];
+        for name in keys(rows) {
+            let r=rows[name];
+            ld_add(table,r["target"],r["kind"],r["inputs_sha256"],r[bin[1]],r["values"]);
+        }
+    }
+    put(ctx,"targets",table);put(ctx,"gaps",gaps);
+}
+fn ld_other(ctx,item,rec) {
+    let id=item["language"];let k=item["kind"];
+    let out=ld_trial(ctx,id,k,item["sources"],item["inputs"],item["expected"],rec);
+    return ld_classify(ctx,id,k,out,if rec==null { null } else { rec["source_runtime"] });
+}
+fn ld_classify(ctx,id,k,out,runtime) {
+    let pending=runtime==null;
+    let label=id+"/"+k;
+    let row=ctx["cells"][id];let matched=[];let first=[];let beyond=[];let gaps=[];let absent=[];let emitted=[];
+    if pending { require(!ctx["items"][id]["present"] && out["source_sha256"]==ctx["pins"][id],
+        "additional: unrecognized pending source "+label); }
+    for t in ctx["ids"] {
+        if !has(out["outputs"],t) { push(absent,t);continue; }
+        push(emitted,t);let code=row[t];let key=dump([t,k,out["inputs_sha256"],out["outputs"][t]]);
+        if has(ctx["targets"],key) {
+            require(iu_equal(ctx["targets"][key],out["values"]),"additional: target values differ "+label+"/"+t);
+            push(matched,t);
+            if pending {
+                if has(["–","B"],code) { put(row,t,"S");push(first,t); }
+            } else {
+                if code=="✓" { push(beyond,t); }
+                else { put(row,t,"✓");push(first,t); }
+                ld_mark(ctx,id,t,k);
+            }
+        } else {
+            require(has(ctx["gaps"],key),"additional: unrecorded output "+label+"/"+t);
+            push(gaps,t);
+            if pending {
+                if code=="–" { put(row,t,"B"); }
+            } else if has(["–","B"],code) { put(row,t,"T"); }
+        }
+    }
+    if !pending {
+        return {"language":id,"kind":k,"source_runtime":runtime,"attempted":size(ctx["ids"]),
+            "emitted":size(emitted),"unmeasured_targets":gaps,"matched":size(matched),"new":size(first),
+            "overlaps":size(beyond),"matched_targets":matched,"new_targets":first,"overlap_targets":beyond,
+            "unsupported_targets":absent};
+    }
+    let reason=null;
+    for r in ctx["primary"] { if r["id"]==id { reason=r["reason"]; } }
+    lc_record(reason);
+    return {"language":id,"kind":k,"source_status":ctx["sources"][id],"reason":reason,
+        "source_sha256":out["source_sha256"],"unit_sha256":out["unit_sha256"],"inputs_sha256":out["inputs_sha256"],
+        "emitted_targets":emitted,"observed_targets":matched,"new_observed_targets":first,"unmeasured_targets":gaps};
+}
+fn ld_alternates(ctx,inputs) {
+    let indexed={};let used={};let records=[];let pending=[];
+    for group in inputs["groups"] {
+        for r in ld_read(ctx,group[0],group[1]) {
+            let key=dump([r["language"],r["kind"],r["source_sha256"]]);
+            require(!has(indexed,key),"additional: duplicate source receipt");put(indexed,key,r);
+        }
+    }
+    for row in inputs["fixtures"] {
+        let code=row["sources"];let hashes=[fingerprint(code[0]),fingerprint(code[1])];
+        let key=dump([row["language"],row["kind"],hashes]);
+        require(has(indexed,key) && !has(used,key),"additional: missing record "+row["language"]+"/"+row["kind"]);
+        put(used,key,true);push(records,ld_other(ctx,row,indexed[key]));
+    }
+    require(size(used)==size(indexed),"additional: unreferenced source");
+    ld_stage(ctx,"alternates");
+    for row in inputs["pending"] { push(pending,ld_other(ctx,row,null)); }
+    ld_stage(ctx,"pending");
+    return {"additional":records,"pending":pending};
+}

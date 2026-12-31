@@ -1,0 +1,67 @@
+// Inventory only. Source text is data; Python is never invoked.
+// Build this tool with src/core.bled, src/json.bled and src/fingerprint.bled.
+fn pt_safe(name) {
+    let i=0;while i<size(name) { if !gr_ident(byte(name,i)) { return false; }i=i+1; }
+    return i>0;
+}
+fn pt_name(line,keyword) {
+    let start=size(keyword);let i=start;
+    while i<size(line) && gr_ident(byte(line,i)) { i=i+1; }
+    require(i>start && (line[i]=="(" || line[i]==":"),"tests: unexpected declaration");
+    return slice(line,start,i);
+}
+fn pt_quote(value) {
+    return "\""+join(split(text(value),"\""),"\"\"")+"\"";
+}
+fn pt_one(state,dir1,file) {
+    let raw=read(dir1+"/"+file);
+    require(size(raw)<=1048576 && isutf8(raw),"tests: unexpected input");
+    let digest1=fingerprint(raw);
+    let line_n=0;let parent="";let count=0;
+    let plan=state["plan"];
+    for line in split(raw,"\n") {
+        line_n=line_n+1;
+        if front(line,"class ") { parent=pt_name(line,"class "); }
+        if !front(line,"    def test_") { continue; }
+        let name=pt_name(line,"    def ");let key=file+"#"+name;
+        require(parent!="" && !has(state["seen"],key),"tests: duplicate or unnamed method");
+        put(state["seen"],key,true);
+        let item=get(plan,key,["pending","","",""]);
+        require(kind(item)=="list" && size(item)==4,"tests: invalid plan row");
+        let status=item[0];let counts=state["counts"];
+        require(has(counts,status),"tests: invalid status");
+        require((status=="pending")== (size(item[1])==0 && size(item[2])==0),"tests: invalid evidence");
+        if status!="pending" {
+            require(pt_safe(item[1]) && size(item[2])>0 && exists(state["native"]+"/tests/"+item[1]+".cmake"),
+                "tests: missing native source for "+key);
+        }
+        if status=="partial" { require(size(item[3])>0,"tests: describe outstanding work"); }
+        put(counts,status,counts[status]+1);count=count+1;
+        let row=["tests/"+file,line_n,parent,name,status,item[1],item[2],item[3],digest1];
+        let fields=[];for v in row { push(fields,pt_quote(v)); }
+        append(state["csv"],join(fields,",")+"\r\n");
+        push(state["rows"],row);
+    }
+    require(count>0,"tests: empty file "+file);
+    put(state["files"],file,count);
+}
+fn main(args) {
+    require(size(args)==4,"public-tests TEST_DIR NATIVE PLAN.json NEW_PREFIX");
+    let out=args[3];
+    require(!exists(out+".json") && !exists(out+".csv"),"tests: choose a fresh prefix");
+    let plan=json(utf8(read(args[2])),"public test plan");
+    let fields=words("path line class method status suite checks limitation source_sha256");
+    let csv=buffer(0);append(csv,join(fields,",")+"\r\n");
+    let state={"rows":[],"files":{},"native":args[1],"plan":plan,"csv":csv,"seen":{},
+        "counts":{"partial":0,"adapted":0,"pending":0}};
+    for file in files(args[0]) {
+        if front(file,"test_") && back(file,".py") { pt_one(state,args[0],file); }
+    }
+    for key in keys(plan) { require(has(state["seen"],key),"tests: unknown plan entry "+key); }
+    require(size(state["files"])==26 && size(state["rows"])==219,"tests: expected public tree at 08be9c29");
+    let report={"format":"bled.public-tests/1","source":"08be9c29","fields":fields,"files":state["files"],
+        "methods":size(state["rows"]),"counts":state["counts"],"rows":state["rows"],"executed":false};
+    let raw=dump(report)+"\n";require(size(raw)<=2097152 && size(csv)<=2097152,"tests: output limit");
+    write(out+".json",raw);write(out+".csv",bytes(csv));
+    print(dump(state["counts"]));return 0;
+}

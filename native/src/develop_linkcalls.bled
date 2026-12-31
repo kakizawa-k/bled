@@ -1,0 +1,106 @@
+// Read the regular object and the executable against the verified tool
+// instructions. Never invoke the program, the object, or a system linker.
+// Keep widths, call slots, branch checks and frame accounting here separate
+// from the direct emitter. Addresses in this file are relative to .text.
+fn lck_widths() {
+    // Includes the operand move, value call, status test and failure edge.
+    // Return has its own epilogue. Calls and branches include a second edge.
+    return [19,19,19,14,19,19,14,19,19,27,24,11,19,20,20,20,14,19,19,33];
+}
+fn lck_plan(im,sysv,old,start,selected) {
+    let rows=[];let names={};let count=0;let calls=1;let branches=0;
+    let widths=lck_widths();let prefix=if sysv { 33 } else { 34 };
+    for f in im["functions"] {
+        let name=f["name"];let n=0;let body=f["code"];let i=0;
+        require(!has(names,name) && im["pool"][f["symbol"]]==name,"link-check: function identity");
+        let extra=if has(selected,name) { 25 } else { 0 };
+        while i<size(body) {
+            let op=byte(body,i);n=n+widths[op];i=i+5;count=count+1;
+            if op==9 || op==19 { calls=calls+1; }
+            if op>=12 && op<=15 { branches=branches+1; }
+        }
+        require(i==5*f["size"],"link-check: instruction size");
+        let len=prefix+n+11;
+        push(rows,[old,start,len,extra]);put(names,name,start);
+        old=old+len;start=start+len+extra;
+    }
+    require(count==im["instructions"],"link-check: instruction total");
+    return {"frames":rows,"names":names,"object_end":old,"image_end":start,"calls":calls,"branches":branches};
+}
+fn lck_rel(code,at,width) {
+    let diff=unpack(code,at+width-4,4);
+    if diff>=2147483648 { diff=diff-4294967296; }
+    return at+width+diff;
+}
+fn lck_bound(code,at,dest) {
+    require(unpack(code,at,2)==59536 && lck_rel(code,at,6)==dest,"link-check: call binding");
+    return at+6;
+}
+fn lck_pair(src,exec1,a,b,slot,pub) {
+    require(unpack(src,a,2)==59536 && lck_rel(src,a,6)==slot*5,"link-check: object call slot");
+    lck_bound(exec1,b,pub[slot]);
+}
+fn lck_jump(code,at,dest) {
+    require(byte(code,at)==232 && lck_rel(code,at,5)==dest,"link-check: function call");
+}
+fn lck_error(code,at,dest) {
+    require(unpack(code,at,4)==2282733701 && lck_rel(code,at+2,6)==dest,"link-check: error edge");
+}
+fn lck_args(src,exec1,a,b,raw) {
+    require(matchat(src,a,raw) && matchat(exec1,b,raw),"link-check: frame or operand bytes");
+    return size(raw);
+}
+fn lck_special(code,p,target,ret,ending) {
+    lck_bound(code,p,target);
+    require(matchat(code,p+6,unhex("85c00f840b000000")),"link-check: fallback edge");
+    lck_bound(code,p+14,ret);
+    require(matchat(code,p+20,ending),"link-check: private epilogue");
+}
+// ABI slot numbers are fixed by the published object format. In particular,
+// opcode 19 is a direct call followed by Attempt and an error check.
+fn lck_body(ctx,f,row) {
+    let src=ctx["src"];let exec1=ctx["text"];let im=ctx["image"];let pub=ctx["public"];
+    let end1=ctx["ret"];let a=row[0];let b=row[1];let done=a+row[2]-11;let finish=b+row[2]+row[3]-11;
+    let first=ctx["arg1"];let second=ctx["arg2"];
+    let head=ctx["pro"]+first+pack(f["symbol"],4)+second+pack(f["argc"],4)+ctx["arg3"]+pack(f["locals"],4);
+    let n=lck_args(src,exec1,a,b,head);a=a+n;b=b+n;
+    lck_pair(src,exec1,a,b,2,pub);a=a+6;b=b+6;
+    lck_error(src,a,done+6);lck_error(exec1,b,finish+6);a=a+8;b=b+8;
+    if row[3]!=0 {
+        let name=f["name"];let dest=ctx["private"][name];
+        lck_special(exec1,b,dest,pub[4],end1);
+        put(ctx["installed"],name,{"entry":b,"resume":b+25,"value_entry":dest,"object_offset":a});
+        b=b+25;
+    }
+    let ia=a;let ib=b;let labels=[];let refs=[];let body=f["code"];let pos=0;
+    let slots=[7,8,9,10,11,12,13,14,15,6,16,4,6,17,18,19,20,21,22,6];
+    let operand=[true,true,true,false,true,true,false,true,true,false,true,false,false,false,false,false,false,true,true,false];
+    while pos<size(body) {
+        let op=byte(body,pos);let arg=unpack(body,pos+1,4);pos=pos+5;push(labels,a-ia);
+        if operand[op] {
+            let imm=first+pack(arg,4);
+            if op==10 { imm=imm+second+pack(im["primitives"][im["pool"][arg]],4); }
+            n=lck_args(src,exec1,a,b,imm);a=a+n;b=b+n;
+        }
+        lck_pair(src,exec1,a,b,slots[op],pub);a=a+6;b=b+6;
+        if op==11 {
+            lck_args(src,exec1,a,b,end1);a=a+5;b=b+5;continue;
+        }
+        lck_error(src,a,done);lck_error(exec1,b,finish);a=a+8;b=b+8;
+        if op==9 || op==19 {
+            let to=ctx["frames"][arg];
+            lck_jump(src,a,to[0]);lck_jump(exec1,b,to[1]);a=a+5;b=b+5;
+            if op==19 { lck_pair(src,exec1,a,b,5,pub);a=a+6;b=b+6; }
+            lck_error(src,a,done);lck_error(exec1,b,finish);a=a+8;b=b+8;
+        } else if op>=12 && op<=15 {
+            let tag=if op==12 { ctx["jmp"] } else { ctx["jne"] };
+            n=lck_args(src,exec1,a,b,tag)+4;
+            push(refs,[arg,lck_rel(src,a,n)-ia,lck_rel(exec1,b,n)-ib]);a=a+n;b=b+n;
+        }
+    }
+    for ref in refs {
+        require(ref[0]<size(labels) && ref[1]==labels[ref[0]] && ref[2]==ref[1],"link-check: local branch");
+    }
+    require(a==done && b==finish,"link-check: function length");
+    lck_pair(src,exec1,a,b,3,pub);lck_args(src,exec1,a+6,b+6,end1);
+}

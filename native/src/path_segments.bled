@@ -1,0 +1,119 @@
+// Factor independent input prefixes only for the local rewrite experiment.
+// Each partial trace must agree in both interpreters. Reuse requires exact
+// entry state equality. The ordinary checker handles all other programs.
+fn ws_plan(ctx,root) {
+    let seq=ctx["f"]["main"]["steps"];let starts=[];let check=-1;let i=0;
+    for step1 in seq {
+        let k=step1["op"];
+        if k=="check" { check=i;break; }
+        if k=="body" { push(starts,i); }
+        else if k!="in" && !(k=="set" && step1["v"]==["ctx"]) { return []; }
+        i=i+1;
+    }
+    if check<0 || size(starts)==0 || size(starts)>3 { return []; }
+    let ins=ctx["p"]["ins"];let ip=root;let calls=[];let finish=-1;
+    while ip<size(ins) {
+        let k=ins[ip][0];let v=ins[ip][1];
+        if k==42 || k==41 { break; }
+        if k==43 {
+            let name=ctx["lib"][v][0];
+            if name=="body_pre" { push(calls,ip); }
+            if name=="verr_flush" { finish=ip;break; }
+        }
+        ip=ip+1;
+    }
+    if finish<0 || size(calls)!=size(starts) { return []; }
+    let parts=[];let prev=0;let at=root;i=1;
+    push(starts,check);push(calls,finish);
+    while i<size(starts) {
+        push(parts,[slice(seq,prev,starts[i]),at,calls[i]]);
+        prev=starts[i];at=calls[i];i=i+1;
+    }
+    push(parts,[slice(seq,prev,size(seq)),at,-1]);
+    return parts;
+}
+fn ws_inert(events) {
+    let rows={};
+    for row in events {
+        if row[0]=="test" {
+            require(row[1][0]!="gate","segments: gate history");
+            path_count_assumption(row[1],row[2],rows);
+        } else {
+            require(has(["param","body","field","validation"],row[0]),"segments: history needed");
+        }
+    }
+    require(!rows,"segments: row history");
+}
+// BLEX can append to symbolic list and dictionary builders. Do not share
+// states containing these, even when their contents happen to be equal.
+fn ws_closed(x) {
+    if kind(x)=="list" {
+        require(!has(["list","dict"],get(x,0,null)),"segments: mutable temporary");
+        for el in x { ws_closed(el); }
+    } else if kind(x)=="map" { for k in keys(x) { ws_closed(x[k]); } }
+}
+fn ws_boundary(state,a,b) {
+    require(get(b,"paused",false) && !has(a,"error") && !has(a,"facts") && !has(b,"error"),"segments: missing split");
+    ws_inert(a["events"]);ws_closed(state);
+}
+// Sum the same per-path costs as full replay. Never infer a branch from
+// the number of validation fields or skip the audit of a complete suffix.
+fn ws_visit(ctx,parts,level,entry,cache) {
+    for item in cache[level] { if item[0]==entry { return item[1]; } }
+    require(size(cache[level])<32,"segments: state limit");
+    let part=parts[level];let leaf=part[2]<0;let todo=[[]];
+    let paths=0;let total=0;let hi1=0;let hi2=0;let depth=0;let trials=0;
+    while size(todo)>0 {
+        let prefix=pop(todo);let a=walk_state(prefix);let b=walk_state(prefix);
+        let state=clone(entry);put(b,"mem",state[3]);put(b,"status",state[4]);
+        let end=tree_steps(ctx,a,state[0],part[0]);
+        walk_run(ctx,b,part[1],state[1],state[2],part[2]);
+        require(a["events"]==b["events"] && a["taken"]==b["taken"],"segments: difference");
+        let tail=[1,0,0,0,0];let taken=a["taken"];
+        if leaf {
+            require(end!=null && has(["error","end"],end[0]) && !has(b,"paused"),"segments: termination");
+            path_audit(ctx,a["events"]);
+        } else {
+            require(end==null,"segments: unexpected end");
+            put(state,4,b["status"]);ws_boundary(state,a,b);
+            tail=ws_visit(ctx,parts,level+1,state,cache);
+        }
+        paths=paths+tail[0];total=total+b["steps"]*tail[0]+tail[1];
+        hi1=big(hi1,a["steps"]+tail[2]);hi2=big(hi2,b["steps"]+tail[3]);
+        depth=big(depth,size(taken)+tail[4]);
+        trials=trials+1;require(trials<=60000,"segments: too many trials");
+        if paths>60000 || total>12000000 || hi1>65536 || hi2>65536 || depth>192 { break; }
+        let i=size(taken)-1;
+        while i>=size(prefix) { push(todo,slice(taken,0,i)+[false]);i=i-1; }
+    }
+    let summary=[paths,total,hi1,hi2,depth];push(cache[level],[entry,summary,trials]);
+    return summary;
+}
+fn ws_probe(c,f,p,lib,common,nums) {
+    let ctx=start_walk(c,f,p,lib,common,nums);let header=walk_header(ctx);
+    if has(header,"difference") { return null; }
+    let root=header["handler"];let parts=ws_plan(ctx,root);
+    if size(parts)==0 { return null; }
+    let cache=[];let n=0;while n<size(parts) { push(cache,[]);n=n+1; }
+    let result=ws_visit(ctx,parts,0,[{},vm_locals(),[],{},200],cache);
+    let states=[];let visits=0;
+    for group in cache {
+        push(states,size(group));
+        for row in group { visits=visits+row[2]; }
+    }
+    let score={"paths":result[0],"steps":result[1],"handler_instructions":size(p["ins"])-root,"seen":size(ctx["covered"])};
+    return {"score":score,"states":states,"visits":visits,"visited_prefixes":cache[0][0][2],
+        "coverage_sha256":fingerprint(dump(sorted(keys(ctx["covered"])))),"max_flow":result[2],"max_binary":result[3],"decisions":result[4]};
+}
+fn ws_score(record) {
+    let score=record["score"];
+    require(record["max_flow"]<=65536 && record["max_binary"]<=65536,"unmodeled: symbolic step budget");
+    require(record["decisions"]<=192,"unmodeled: decision depth");
+    require(score["paths"]<=60000 && score["steps"]<=12000000,"unmodeled: symbolic path budget exceeded");
+    return score;
+}
+fn ws_compare(c,f,p,lib,common,nums) {
+    let result=attempt ws_probe(c,f,p,lib,common,nums);
+    if result["ok"] && result["value"]!=null { return ws_score(result["value"]); }
+    return walk_compare(c,f,p,lib,common,nums);
+}

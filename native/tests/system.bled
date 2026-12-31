@@ -1,0 +1,50 @@
+// Only the caller's new test folder and synthetic fixtures are used.
+fn main(args) {
+    require(size(args)>0,"system-test: action");
+    if args[0]=="limits" { print(text(size(read(args[1]))));return 0; }
+    if args[0]=="write" { write(args[1],"second value");return 0; }
+    if args[0]=="mkdir" { mkdir(args[1]);return 0; }
+    if args[0]=="nul" { write(args[1]+"\0suffix","x");return 0; }
+    if args[0]=="args" { for v in slice(args,1,size(args)) { print(text(size(v))+" "+hex(v)); }return 0; }
+    if args[0]=="submit" { warn("Bled 引数");print("Bled 出力");return 27; }
+    if args[0]=="memory" {
+        let data=memory_info();
+        require(kind(data)=="map" && kind(data["avail_gb"])=="float" && data["avail_gb"]>=decimal("0.0"),"memory available");
+        require(kind(data["commit_free_gb"])=="float","memory limit");
+        print("memory");return 0;
+    }
+    require(size(args)==2 && args[0]=="files" && !exists(args[1]),"system-test: expected a new directory");
+    let home=args[1];mkdir(home);
+    require(pathpart(home,"kind")=="directory" && directory_entries(home)==[],"empty folder");
+    let base=home+"/試験_🌍";mkdir(base);
+    let file=base+"/出力 文.txt";let empty=base+"/empty";
+    write(empty,"");require(read(empty)=="" && pathpart(empty,"length")==0,"empty text");
+    let data=buffer(0);let i=0;
+    while i<256 { append(data,pack(i,1));i=i+1; }
+    let raw=bytes(data);
+    require(size(raw)==256 && byte(raw,255)==255,"raw byte construction");
+    let more=buffer(0);i=0;
+    while i<4097 { append(more,raw);i=i+1; }
+    let content=bytes(more)+"💬\0";
+    write(file,content);
+    require(read(file)==content && pathpart(file,"length")==size(content),"new file bytes");
+    require(pathpart(file,"name")=="出力 文.txt" && pathpart(file,"stem")=="出力 文" &&
+        pathpart(file,"parent")==base && pathpart(file,"kind")=="file","path pieces");
+    require(pathpart(base+"/./../試験_🌍/出力 文.txt","absolute")==pathpart(file,"absolute"),"normalization");
+    require(sorted(directory_entries(base))==["empty","出力 文.txt"],"directory names");
+    let all=[];i=0;
+    while i<4097 {
+        push(all,{"名前":text(i),"list":[i,raw]});i=i+1;
+    }
+    require(all[4096]["list"][1]==raw && all[4095]["名前"]=="4095","handle growth");
+    while size(all)>0 { pop(all); }
+    i=0;
+    while i<96 { let label="item 日本 "+text(i)+".txt";write(base+"/"+label,label);i=i+1; }
+    let names=directory_entries(base);require(size(names)==98,"growing directory");
+    for name in names { if front(name,"item ") { require(read(base+"/"+name)==name,"filename round trip"); } }
+    require(read(file)==content && read(empty)=="","files changed");
+    let x=decimal("-2.5");let y=decimal("0.5");
+    require(x<y && y>x && x+y==decimal("-2.0") && x-y==decimal("-3.0") &&
+        x*y==decimal("-1.25") && x/y==decimal("-5.0"),"float operators");
+    print(text(size(content)));return 0;
+}

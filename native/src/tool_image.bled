@@ -1,0 +1,70 @@
+// BTO1 reader written in Bled. No tool is executed by the reader.
+// The host VM verifies the same representation using a separate C++ routine.
+fn ti_cursor(data) {
+    require(size(data)>=16 && size(data)<=33554432 && front(data,"BTO1"),"expected a BTO1 tool image");
+    return {"raw":data,"at":4};
+}
+fn ti_raw(r,n) {
+    let start=r["at"];let stop=start+n;
+    require(n>=0 && stop<=size(r["raw"]),"BTO1 truncated payload");put(r,"at",stop);
+    return slice(r["raw"],start,stop);
+}
+fn ti_num(r,n) {
+    let start=r["at"];require(n<=size(r["raw"])-start,"BTO1 truncated field");
+    put(r,"at",start+n);return unpack(r["raw"],start,n);
+}
+fn ti_identifier(s) {
+    if kind(s)!="str" || size(s)==0 || size(s)>=192 || !az(byte(s,0)) { return false; }
+    let j=1;
+    while j<size(s) {
+        let c=byte(s,j);if !az(c) && !digit(c) { return false; }j=j+1;
+    }
+    return true;
+}
+fn ti_read(data) {
+    let r=ti_cursor(data);let count=ti_num(r,4);let nf=ti_num(r,4);let entry=ti_num(r,4);
+    require(count>=3 && count<=262144 && nf>=1 && nf<=8192 && entry<nf,"BTO1 header bounds");
+    let pool=[null,false,true];let names={};let fns=[];let prim=primitives();
+    while size(pool)<count {
+        let tag=ti_num(r,1);
+        if tag==105 { push(pool,ti_num(r,8)); }
+        else {
+            require(tag==115,"BTO1 unknown literal tag");let n=ti_num(r,4);
+            require(n<=3499,"BTO1 constant too long");let s=ti_raw(r,n);
+            require(isutf8(s),"BTO1 invalid UTF-8");push(pool,s);
+        }
+    }
+    let total=0;
+    while size(fns)<nf {
+        let index=ti_num(r,4);require(index<count,"BTO1 function name index");
+        let name=pool[index];require(ti_identifier(name) && !has(names,name) && !has(prim,name),"BTO1 function name");
+        let argc=ti_num(r,2);let locals=ti_num(r,2);let n=ti_num(r,4);
+        require(argc<=128 && argc<=locals && locals<=4096,"BTO1 local count");
+        total=total+n;require(n>=1 && total<=1048576,"BTO1 instruction count");
+        put(names,name,size(fns));
+        let start=r["at"];let code=ti_raw(r,n*5);
+        push(fns,{"name":name,"index":size(fns),"symbol":index,"argc":argc,"locals":locals,
+                 "size":n,"offset":start,"code":code,"stack":0,"uses":[],"calls":[]});
+    }
+    require(r["at"]==size(data),"BTO1 trailing data");
+    require(fns[entry]["name"]=="main" && fns[entry]["argc"]==1,"BTO1 entry point");
+    return {"pool":pool,"functions":fns,"names":names,"entry":entry,"primitives":prim,"instructions":total,"size":size(data)};
+}
+fn ti_encode(im) {
+    let b=buffer(0);let fns=im["functions"];let pool=im["pool"];
+    append(b,"BTO1"+pack(size(pool),4)+pack(size(fns),4)+pack(im["entry"],4));
+    let i=3;
+    while i<size(pool) {
+        let v=pool[i];
+        if kind(v)=="str" { append(b,"s"+pack(size(v),4)+v); } else { append(b,"i"+pack(v,8)); }
+        i=i+1;
+    }
+    for f in fns {
+        append(b,pack(f["symbol"],4)+pack(f["argc"],2)+pack(f["locals"],2)+pack(f["size"],4));
+        append(b,f["code"]);
+    }
+    return bytes(b);
+}
+fn ti_op_names() {
+    return split("const load store drop array map at binary unary call host return jump false and or bool snapshot next attempt"," ");
+}

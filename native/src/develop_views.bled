@@ -1,0 +1,187 @@
+// Read 26 fresh receipts. This aggregation checks the coverage and
+// identities, not authorship. Only the driver runs the comparisons.
+fn vrs_operations() {
+    let ids=[];
+    for k in rpr_keys() { if !front(k,"range/") { push(ids,split(k,"/")[1]); } }
+    require(size(ids)==20,"views: operation count");return ids;
+}
+fn vrs_hash(h) {
+    return kind(h)=="str" && size(h)==64 && nonempty_set(h,"0123456789abcdef") && h!=hex(zeros(32));
+}
+fn vrs_file(d,name,format,hashes) {
+    let raw=sv_path(d+"/"+name+".json",1048576);let r=json(raw,"view receipt");
+    require(raw==dump(r)+"\n","views: noncanonical report");
+    require(kind(r)=="map" && r["format"]=="bled."+format+"/1" && r["approved"]==false &&
+        r["independently_verified"]==false && r["python_required"]==false,"views: identity");
+    if name!="edits" { require(r["passed"]==true && r["python_executed"]==false,"views: unsuccessful report"); }
+    if format=="view-runs" { require(r["mock"]==true && r["only"]==name,"views: wrong selection"); }
+    put(hashes,name,fingerprint(raw));return r;
+}
+fn vrs_ops(root,d,ids,hashes) {
+    let ref=sv_json(sample_path(root,"notes")["reference"],1048576);let calls=0;let ticks=0;let totals={};
+    for key in ids {
+        let r=vrs_file(d,key,"view-runs",hashes);
+        require(size(r)==13 && r["cases"]==12 && r["operations"]==1 && keys(r["records"])==[key] &&
+            lks_uint(r["calls"],1,120000) && lks_uint(r["instructions"],1,360000000),"views: operation coverage");
+        let record=r["records"][key];let group=if front(key,"op_0000000a") { "notes" } else { "tickets" };
+        require(size(record)==4 && record["image"]==ref[group]["artifacts"][key+".blex"] &&
+            vrs_hash(record["text"]) && vrs_hash(record["input"]) && size(record["checks"])==12,"views: BLEX or input");
+        for item in record["checks"] {
+            require(kind(item)=="list" && size(item)==2 && lks_uint(item[0],100,599) && vrs_hash(item[1]),"views: response");
+            cx_count(totals,text(item[0]));
+        }
+        calls=calls+r["calls"];ticks=ticks+r["instructions"];
+    }
+    require(calls==588 && ticks==2348687,"views: changed fixture call or instruction counts");
+    return {"operations":size(ids),"cases":12*size(ids),"calls":calls,"instructions":ticks,"statuses":totals};
+}
+fn vrs_roundtrip(d,ids,hashes) {
+    let r=vrs_file(d,"roundtrip","view-tests",hashes);
+    require(r["operations"]==20 && r["roles"]==2 && r["steps"]==187 && r["keys"]["refusals"]==4 &&
+        r["precision"]["negative_zero"]==true && r["precision"]["refusals"]==5 && size(r["records"])==20,
+        "views: roundtrip coverage");
+    let i=0;let count=0;
+    for item in r["records"] {
+        require(size(item)==3 && item[0]==ids[i] && lks_uint(item[1],1,187) && vrs_hash(item[2]),"views: roundtrip identity");
+        count=count+item[1];i=i+1;
+    }
+    require(count==187,"views: steps");
+    let v=vrs_file(d,"view-faults","view-faults",hashes);let bad=v["faults"];
+    let caught=words("cmp_eq_ne and_or not_drop if_neg const_trunc db_args_rev dict_drop r_cmp_swap r_else_drop r_not_drop r_lt_le r_args_drop scalar_type zero_sign");
+    require(bad["caught"]==caught && bad["write_faults"]==7 && bad["read_faults"]==5 && bad["typed"]==2 &&
+        bad["finite"]==5 && bad["nonfinite"]==5 && v["inputs"]["refusals"]==5 && v["inputs"]["user_text_executed"]==false &&
+        v["forms"]["advice"]==true && v["forms"]["return_line"]==5 && v["forms"]["refusals"]==3 &&
+        v["names"]["refusals"]==4 && v["sources"]["negative"]==1 && v["sources"]["calls"]>0,"views: faults");
+    return {"steps":count,"faults":size(caught),"refused_forms":3,"numeric_boundaries":10};
+}
+fn vrs_edits(d,ids,hashes) {
+    let r=vrs_file(d,"edits","view-edits",hashes);
+    require(r["operations"]==20 && r["cases"]==2400 && r["refused"]==960 && r["same"]==1440 &&
+        r["quick"]==false && r["violations"]==0 && size(r["trials"])==20 && r["unique_texts_by_operation"]==2234 &&
+        r["input_sha256"]=="5747c5f6057c410515a674f255ca0d119c4d466c9b70222c5683e17103096971","views: edit coverage");
+    let i=0;let n=0;let keys1=rpr_keys();
+    let kinds=words("delete insert tag swap reflow comments fullwidth lookalike empty conflict");
+    for trial in r["trials"] {
+        require(trial["key"]==keys1[i] && trial["cases"]==120 && size(trial["results"])==120 &&
+            trial["same"]==72 && trial["refused"]==48 && size(trial["counts"])==10,"views: edit operation");
+        let unique={};let j=0;
+        for x in trial["results"] {
+            let mode=kinds[j%10];let answer=if j%10>=6 { "refused" } else { "same" };
+            require(size(x)==5 && x[0]==j+1 && x[1]==mode && trial["counts"][mode]==12 &&
+                lks_uint(x[2],0,187) && x[3]==answer && vrs_hash(x[4]),"views: edit case");
+            put(unique,x[4],true);j=j+1;
+        }
+        require(size(unique)==trial["unique_texts"],"views: edit uniqueness");
+        n=n+size(unique);i=i+1;
+    }
+    require(n==2234 && i==size(ids),"views: edit total");
+    return {"cases":2400,"same":1440,"refusals":960,"unique_by_operation":n};
+}
+fn vrs_other(d,hashes) {
+    let col=vrs_file(d,"columns","view-runs",hashes)["columns"];let i=0;
+    require(size(col)==3,"views: column cases");
+    for name in ["ok","extra","missing"] {
+        let entry=col[i];
+        require(size(entry)==3 && entry[0]==name && entry[1]==(if i==0 { 200 } else { 500 }) &&
+            vrs_hash(entry[2]),"views: column status");i=i+1;
+    }
+    let shapes=vrs_file(d,"shapes","view-runs",hashes)["shapes"];
+    require(size(shapes["cases"])==16 && shapes["refusals"]==13 && vrs_hash(shapes["image"]),"views: shape coverage");i=0;
+    for item in [[1,"a"],[5,"b"],[0,"a"],[6,"a"],[-1,"a"],[3,"c"],[3,""],[3,"a"]] {
+        for source in [0,1] {
+            let got=shapes["cases"][i];let want=if i<4 || i>=14 { 200 } else { 422 };
+            if source==1 { want=500; }
+            require(size(got)==4 && got[0]==item && got[1]==source && got[2]==want && vrs_hash(got[3]),"views: shape result");
+            i=i+1;
+        }
+    }
+    let growth=vrs_file(d,"growth","view-runs",hashes)["growth"];let extra=growth["shared"];
+    require(size(growth["cases"])==5 && extra["service_refusal"]=="F51" && extra["stopped"]==true &&
+        lks_uint(extra["stop"],1,255) && lks_uint(extra["fuel"],1,30000000) && vrs_hash(extra["trace"]),"views: growth coverage");
+    i=0;let stopped=0;
+    for n in [3,60,200,500,-60] {
+        let x=growth["cases"][i];
+        require(size(x)==5 && x[0]==n && lks_uint(x[1],0,255) && lks_uint(x[3],1,30000000) && vrs_hash(x[4]),
+            "views: growth record");
+        if x[1]!=0 { require(x[2]==0,"views: answer after stop");stopped=stopped+1; }
+        else { require(x[2]==200,"views: growth response"); }
+        i=i+1;
+    }
+    require(stopped>1 && stopped<5 && growth["cases"][0][1]==0 && growth["cases"][4][1]!=0,"views: missing stops");
+    return {"columns":3,"shapes":16,"shape_refusals":13,"growth":5,"growth_stops":stopped,"shared_refusal":"F51"};
+}
+fn vrs_read(root,d) {
+    let ids=vrs_operations();let names=[];let hashes={};
+    for key in ids+words("columns shapes growth roundtrip edits view-faults") { push(names,key+".json"); }
+    require(pathpart(d,"kind")=="directory" && files(d)==sorted(names),"views: expected 26 reports");
+    let ops=vrs_ops(root,d,ids,hashes);let views=vrs_roundtrip(d,ids,hashes);
+    let edits=vrs_edits(d,ids,hashes);let special=vrs_other(d,hashes);
+    return {"format":"bled.view-suite/1","python_required":false,"executed_by_reader":false,"mock":true,
+        "approved":false,"independently_verified":false,"passed":true,"reports":26,
+        "runs":ops,"roundtrip":views,"edits":edits,"extra":special,"sha256":hashes};
+}
+fn vrs_command(args) {
+    require(size(args)>=3,"dev views REPORTS [--against PRIOR] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--against":"maybe","--out":"maybe","--compare":"maybe","--root":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"views: choose one output");
+    let root=scan_local(get(opts,"--root","."));let result=vrs_read(root,scan_local(args[2]));
+    if has(opts,"--against") {
+        let prior=scan_local(opts["--against"]);let saved=vrs_read(root,prior+"/reports");
+        require(sv_path(prior+"/summary.json",65536)==dump(saved)+"\n","views: prior summary differs");
+        require(iu_equal(saved,result),"views: reports differ");
+    }
+    stable_report(result,opts);return 0;
+}
+// Build the fixed sequence of view tests for the private driver.
+fn kr_views_source() {
+    let lines=[
+        "fn kr_view_steps(exe,dir1,mode) {",
+        "    let n=1;",
+        "    while n<=10 {",
+        "        let line=kr_args(exe);",
+        "        kr_add(line,1,\"dev\");kr_add(line,2,\"repro\");kr_add(line,3,\"view-page\");",
+        "        kr_add(line,4,mode);kr_add(line,5,kr_repro_decimal(n));kr_add(line,6,dir1);",
+        "        os_remember(402,0);let rc=kr_exec(line,360,5120);if rc { return rc; }",
+        "        let next=kr_repro_read();if next==0 { return 0; }",
+        "        if next!=n+1 { return os_fault(\"invalid view progress\"); }n=next;",
+        "    }",
+        "    return os_fault(\"view fuel limit\");",
+        "}",
+        "fn kr_growth(exe,path) {",
+        "    let dir1=kr_append(path,\"/pages\");kr_file(dir1,2);",
+        "    os_remember(400,sys_new(1048608));",
+        "    let rc=kr_view_steps(exe,dir1,\"raw\");if rc==0 { rc=kr_view_steps(exe,dir1,\"typed\"); }",
+        "    sys_free(os_state(400));os_remember(400,0);os_remember(402,0);",
+        "    if rc { return rc; }",
+        "    let v=kr_args(exe);kr_add(v,1,\"dev\");kr_add(v,2,\"repro\");kr_add(v,3,\"view-runs\");",
+        "    kr_add(v,4,\"--only\");kr_add(v,5,\"growth\");kr_add(v,6,\"--pages\");kr_add(v,7,dir1);",
+        "    kr_add(v,8,\"--out\");kr_add(v,9,kr_append(path,\"/reports/growth.json\"));",
+        "    return kr_exec(v,360,5120);",
+        "}",
+        "fn kr_view_one(exe,root,key) {",
+        "    let v=kr_args(exe);kr_add(v,1,\"dev\");kr_add(v,2,\"repro\");kr_add(v,3,\"view-runs\");",
+        "    kr_add(v,4,\"--only\");kr_add(v,5,key);kr_add(v,6,\"--out\");",
+        "    kr_add(v,7,kr_append(kr_append(kr_append(root,\"/reports/\"),key),\".json\"));",
+        "    return kr_exec(v,360,5120);",
+        "}",
+        "fn kr_views(path,against,short1) {",
+        "    kr_ready();let exe=kr_append(\"bin/\",kr_binary());",
+        "    if kr_file(path,0)!=0 || kr_file(exe,0)!=1 { return os_fault(\"expected kit and new view directory\"); }",
+        "    kr_file(path,2);let reports=kr_append(path,\"/reports\");kr_file(reports,2);let rc=0;",
+        "    if short1 { return kr_growth(exe,path); }"
+    ];
+    for key in ["roundtrip","edits","view-faults"] {
+        push(lines,"    rc=kr_reg_case(exe,path,"+quote(key)+","+quote(key)+",0);if rc { return rc; }");
+    }
+    for id in vrs_operations()+["columns","shapes"] {
+        push(lines,"    rc=kr_view_one(exe,path,"+quote(id)+");if rc { return rc; }");
+    }
+    return join(lines+[
+        "    rc=kr_growth(exe,path);if rc { return rc; }",
+        "    let v=kr_args(exe);kr_add(v,1,\"dev\");kr_add(v,2,\"views\");let n=kr_add(v,3,reports);",
+        "    if against { n=kr_add(v,n,\"--against\");n=kr_add(v,n,kr_arg(3)); }",
+        "    n=kr_add(v,n,\"--out\");kr_add(v,n,kr_append(path,\"/summary.json\"));",
+        "    return kr_exec(v,360,5120);",
+        "}"
+    ],"\n")+"\n";
+}

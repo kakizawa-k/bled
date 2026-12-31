@@ -1,0 +1,100 @@
+// Read back the small ELF dialect used by the native compiler. The input
+// never leaves the byte reader. Other ELF layouts are out of scope.
+fn nv_elf_segments(raw,entry,n) {
+    let rw=entry-8192;
+    let specs=[[6,4,64,448,8],[3,4,512,28,1],[1,4,0,rw,4096],[1,6,rw,8192,4096],
+        [1,5,entry,n,4096],[2,6,rw,192,8],[1685382481,6,0,0,16],[1685382482,4,rw,4096,1]];
+    let off=64;
+    for row in specs {
+        let a=row[2];let len=row[3];
+        require(a<=size(raw) && len<=size(raw)-a && (row[1]&3)!=3,
+            "inspect native: ELF segment bounds or mode");
+        nv_expect(raw,off,4,[row[0],row[1]]);
+        off=nv_expect(raw,off+8,8,[a,a,a,len,len,row[4]]);
+    }
+    require(off==512,"inspect native: ELF segment count");
+}
+fn nv_elf_sections(raw,table,entry) {
+    let labels=words(".interp .hash .dynsym .dynstr .rela.dyn .rodata .dynamic .got .data .text .shstrtab");
+    let types=[1,5,11,3,4,1,6,1,1,1,3];let modes=[2,2,2,2,2,2,3,3,3,6,0];
+    let links=[0,3,4,0,3,0,4,0,0,0,0];let units=[0,4,24,0,24,0,16,8,0,0,0];
+    let alignments=[1,4,8,1,8,8,8,8,16,16,1];let rows=[];
+    nv_zero(raw,table,table+64);
+    let names=nv_val(raw,table+11*64+24,8);
+    let expected="\0"+join(labels,"\0")+"\0";
+    require(names<=table && size(expected)<=table-names && nv_at(raw,names,size(expected))==expected,
+        "inspect native: ELF section name table");
+    let prev=512;let at=table+64;let label=1;let i=0;
+    for name in labels {
+        let mode=modes[i];
+        let addr=nv_val(raw,at+16,8);let off=nv_val(raw,at+24,8);let n=nv_val(raw,at+32,8);
+        let alignment=nv_val(raw,at+48,8);
+        require(nv_u(raw,at)==label && nv_u(raw,at+4)==types[i] && nv_val(raw,at+8,8)==mode,
+            "inspect native: unexpected ELF section "+name);
+        require(nv_pow2(alignment) && alignment==alignments[i] && off%alignment==0 &&
+            addr==(if mode==0 { 0 } else { off }),"inspect native: ELF section address or alignment "+name);
+        let step=if i==6 || i==8 { 4096 } else { if i==0 || i==3 || i==7 || i==10 { 1 } else { 8 } };
+        require(off==nv_align(prev,step) && off<=table && n>=1 && n<=table-off,
+            "inspect native: ELF section bounds "+name);
+        nv_zero(raw,prev,off);
+        nv_expect(raw,at+40,4,[links[i],if i==2 { 1 } else { 0 }]);
+        require(nv_val(raw,at+56,8)==units[i],"inspect native: ELF entry size");
+        let rights=if mode==6 { "rx" } else { if mode==3 { "rw" } else { if mode==2 { "r" } else { "file" } } };
+        push(rows,{"name":name,"file_offset":off,"address":addr,"bytes":n,"stored":n,"access":rights});
+        prev=off+n;label=label+size(name)+1;i=i+1;at=at+64;
+    }
+    require(table==nv_align(prev,8) && rows[10]["bytes"]==size(expected) &&
+        rows[6]["address"]==entry-8192 && rows[6]["bytes"]==192 &&
+        rows[8]["address"]==entry-4096 && rows[8]["bytes"]==4096 &&
+        rows[9]["address"]==entry,"inspect native: ELF section totals");
+    nv_zero(raw,prev,table);nv_zero(raw,entry-4096,entry);
+    return rows;
+}
+fn nv_elf_imports(raw,rows,driver) {
+    let required=words("calloc realloc free memset memmove exit __errno_location write lstat mkdir getcwd opendir "+
+        "readdir closedir open fstat read close __libc_start_main");
+    if driver {
+        let extra=words("fork execve pipe2 dup2 getenv getrlimit setrlimit waitpid kill getpid getppid setsid prctl _exit clock_gettime poll fchmod flock renameat2 link unlink socket bind getsockname");
+        required=slice(required,0,-1)+extra+["__libc_start_main"];
+    }
+    let n=size(required);let ht=rows[1]["address"];let sym=rows[2]["address"];
+    let names=rows[3]["address"];let limit=names+rows[3]["bytes"];let rel=rows[4]["address"];
+    let dynamic=rows[6]["address"];let got=rows[7]["address"];
+    require(rows[1]["bytes"]==(n+4)*4 && rows[2]["bytes"]==(n+1)*24 &&
+        rows[4]["bytes"]==n*24 && rows[7]["bytes"]==8*n,"inspect native: ELF import count");
+    nv_zero(raw,sym,sym+24);nv_zero(raw,got,got+n*8);
+    nv_expect(raw,ht,4,[1,n+1,1,0]);
+    nv_expect(raw,dynamic,8,[1,1,4,ht,5,names,6,sym,10,limit-names,11,24,7,rel,8,24*n,9,24,
+        30,8,1879048187,134217729,0,0]);
+    let lib=nv_name(raw,names+1,limit);
+    require(byte(raw,names)==0 && lib=="libc.so.6","inspect native: ELF dependency");
+    let pos=2+size(lib);let observed=[];let i=0;
+    for name in required {
+        let j=i+1;let a=sym+j*24;let b=rel+i*24;
+        require(nv_u(raw,ht+16+i*4)==(if j==n { 0 } else { j+1 }),"inspect native: ELF hash index");
+        nv_expect(raw,a,4,[pos,18]);nv_zero(raw,a+8,a+24);
+        let actual=nv_name(raw,names+pos,limit);
+        require(actual==name,"inspect native: unexpected ELF import "+text(i));
+        nv_expect(raw,b,8,[got+i*8]);nv_expect(raw,b+8,4,[6,j]);nv_zero(raw,b+16,b+24);
+        push(observed,actual);pos=pos+size(actual)+1;i=j;
+    }
+    require(pos+names==limit,"inspect native: ELF dynamic name size");
+    return {"libraries":[lib],"imports":observed};
+}
+fn nv_elf(raw) { return nv_elf_for(raw,false); }
+fn nv_elf_for(raw,driver) {
+    require(nv_at(raw,0,7)==unhex("7f454c46020101"),"inspect native: expected little endian ELF64");
+    nv_zero(raw,7,16);nv_expect(raw,16,2,[3,62,1,0]);
+    let entry=nv_val(raw,24,8);let table=nv_val(raw,40,8);
+    require(entry>=12288 && entry<size(raw) && entry%4096==0 && nv_val(raw,32,8)==64 &&
+        table==size(raw)-768 && table%8==0 && table>entry,"inspect native: ELF header");
+    nv_expect(raw,48,2,[0,0,64,56,8,64,12,11]);
+    let rows=nv_elf_sections(raw,table,entry);
+    let n=rows[9]["bytes"];nv_elf_segments(raw,entry,n);
+    let loader=nv_name(raw,512,540);
+    require(rows[0]["bytes"]==28 && loader=="/lib64/ld-linux-x86-64.so.2","inspect native: ELF interpreter");
+    let imports=nv_elf_imports(raw,rows,driver);
+    return {"target":"linux64","container":"ELF64","entry":entry,"sections":rows,
+        "libraries":imports["libraries"],"imports":imports["imports"],"unwind_records":0,"interpreter":loader,
+        "text":n,"writable_executable":false};
+}

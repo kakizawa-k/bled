@@ -1,0 +1,133 @@
+// An alternate statement writer for the public editable views. Accept a
+// parsed tree, never retain the old lines. Regenerate indentation, branch
+// structure, key wrappers and ordered keyword arguments without comments.
+// Expressions use the same bounded representation as the ordinary writer.
+fn vuc_named(step) {
+    let args=[];
+    for k in sorted(keys(step)) {
+        if k=="op" { continue; }
+        let value=if has(["det","v"],k) { pv_print(step[k]) } else { pv_literal(step[k]) };
+        push(args,k+"="+value);
+    }
+    return "flow."+step["op"]+"("+join(args,", ")+")";
+}
+fn vuc_statements(buf,seq,indent) {
+    if !seq { append(buf,indent+"pass\n");return; }
+    let fields={"set":"op to v","in":"op field to","body":"op fields to","do":"op v","if":"op cond then else",
+        "setitem":"op on key v","for":"op to in do"};
+    for s in seq {
+        let k=s["op"];let p=indent;let line="";
+        if has(fields,k) {
+            let extra=pv_except(s,words(fields[k]));
+            if extra { append(buf,p+"with flow.keys("+pv_literal(extra)+"):\n");p=p+"  "; }
+        }
+        if k=="if" {
+            append(buf,p+"if "+pv_print(s["cond"])+":\n");vuc_statements(buf,s["then"],p+"  ");
+            if s["else"] { append(buf,p+"else:\n");vuc_statements(buf,s["else"],p+"  "); }
+            continue;
+        }
+        if k=="for" {
+            let target=if kind(s["to"])=="str" { s["to"] } else { join(s["to"],", ") };
+            append(buf,p+"for "+target+" in "+pv_print(s["in"])+":\n");vuc_statements(buf,s["do"],p+"  ");continue;
+        }
+        if k=="do" { line=pv_print(s["v"]); }
+        else if k=="set" { line=s["to"]+" = ("+pv_print(s["v"])+")"; }
+        else if k=="setitem" { line=pv_print(s["on"])+"["+pv_print(s["key"])+"] = "+pv_print(s["v"]); }
+        else if k=="in" { line=s["to"]+" = flow.input("+pv_literal(s["field"])+")"; }
+        else if k=="body" { line=s["to"]+" = flow.body("+pv_literal(s["fields"])+")"; }
+        else {
+            require(has(words("end fail gate check authz todo"),k),"view trees: unknown statement "+k);
+            line=vuc_named(s);
+        }
+        append(buf,p+line+"\n");
+    }
+}
+fn vuc_tree(tree) {
+    let main=tree["main"];require(!get(tree,"procs",[]),"view trees: unexpected procedure");
+    let b=buffer(0);append(b,"def main():\n");
+    let extra=pv_except(main,["steps"]);
+    if extra { append(b,"  flow.keys("+pv_literal(extra)+")\n"); }
+    vuc_statements(b,main["steps"],"  ");return bytes(b);
+}
+fn vuc_rewrite(f) {
+    let doc=pv_write(f);let meta=doc["meta"];let src=doc["source"];
+    let first=pv_read(src,meta);require(iu_equal(first,f),"view trees: source");
+    let raw=vuc_tree(first);let parsed=pv_read(raw,meta);
+    require(iu_equal(parsed,f) && vuc_tree(parsed)==raw && !has(raw,"#") && raw!=src,"view trees: rewrite");
+    let clean=[];let noisy=[];
+    for s in split(src,"\n") {
+        if front(s,"#") || !words(s) { continue; }
+        // Keep quoted data unchanged. Only remove suffixes added here.
+        push(noisy,s+"  # checked layout");
+    }
+    for s in noisy { push(clean,slice(s,0,size(s)-size("  # checked layout"))); }
+    vr_same(join(noisy,"\n"),meta,f);vr_same(join(clean,"\n"),meta,f);
+    return [fingerprint(raw),fingerprint(join(clean,"\n"))];
+}
+// Match the original list visitation order: all steps of a block, then
+// each child block in source order. This differs from pre-order traversal.
+fn vuc_mark(seq,state) {
+    for s in seq {
+        let n=state["n"];
+        if n%2==0 && has(words("set in if do for setitem"),s["op"]) {
+            put(s,"marker","m"+text(n));put(state,"marked",state["marked"]+1);
+        }
+        put(state,"n",n+1);
+    }
+    for s in seq {
+        for k in ["then","else","do"] {
+            if has(s,k) && kind(s[k])=="list" { vuc_mark(s[k],state); }
+        }
+    }
+}
+fn vuc_keys(second) {
+    let result=vr_keys(second);
+    let f=clone(second);let seq=f["main"]["steps"];
+    put(seq[0],"tag","FIRST");put(seq[1],"marker","KEEP");put(seq[1],"note",{"why":["x",1]});
+    let ids=vuc_rewrite(f);let form=vuc_tree(f);let doc=pv_write(f);let meta=doc["meta"];
+    let lines=split(form,"\n");
+    require(front(lines[1],"  with flow.keys(") && front(lines[3],"  with flow.keys("),"view trees: wrappers");
+    for at in [1,3] {
+        let next=clone(f);put(next["main"],"steps",ve_drop(seq,if at==1 { 0 } else { 1 }));
+        vr_same(join(slice(lines,0,at)+slice(lines,at+2,size(lines)),"\n"),meta,next);
+    }
+    return {"original":result,"rewritten":ids,"removed":2};
+}
+fn vuc_barrier(row,ctx,refs) {
+    let marker="view-effect-marker.txt";
+    require(!exists(marker),"view trees: marker already present");
+    let f=json(row[3],row[1]);let c=json(row[2],row[1]);let doc=pv_write(f);
+    let pair=vrn_fixture(ctx,row,refs);let input=vrn_inputs(pair)[0];let before=vrn_run(pair,input[0],input[1]);
+    require(before["stop"]==0 && before["status"]==200,"view trees: positive control");
+    let head="def main():\n    ";let inputs=[head+"for item in ():\n        item.unknown()\n",
+        head+"x = [c for c in ()]\n","import data\n"+head+"pass\n",
+        head+"x = open('view-effect-marker.txt', 'w')\n",head+"x = db.__class__\n    y = ().__class__\n"];
+    let errors=[];
+    for raw in inputs {
+        let r=attempt vft_prepare(raw,doc["meta"],c,ctx);
+        require(!r["ok"] && !exists(marker),"view trees: unsupported view admitted or marker created");
+        push(errors,split(r["error"],"\n")[0]);
+    }
+    let after=vrn_run(pair,input[0],input[1]);
+    require(iu_equal(before,after) && !exists(marker),"view trees: control differs");
+    return {"refused":size(errors),"errors":errors,"marker_absent":true,"controls":2,"response":fingerprint(dump(after))};
+}
+fn vuc_report(root) {
+    let input=rpr_fixture(root);let rows=input["rows"];
+    require(input["sha256"]=="5747c5f6057c410515a674f255ca0d119c4d466c9b70222c5683e17103096971","view trees: sample changed");
+    let n=0;let marked=0;let records={};
+    for row in rows {
+        if row[0]=="range" { continue; }
+        let f=json(row[3],row[1]);let state={"n":0,"marked":0};vuc_mark(f["main"]["steps"],state);
+        let ids=vuc_rewrite(f);n=n+state["n"];marked=marked+state["marked"];put(records,row[1],[state,ids]);
+    }
+    require(size(records)==20 && n==187 && marked>0,"view trees: incomplete sample");
+    return {"format":"bled.view-trees/1","passed":true,"python_executed":false,"python_required":false,
+        "independently_verified":false,"approved":false,"operations":size(records),"steps":n,"marked":marked,
+        "records":records,"keys":vuc_keys(json(rows[1][3],rows[1][1])),
+        "barrier":vuc_barrier(rows[0],rpr_context(),loadjson(sample_path(root,"notes")["reference"]))};
+}
+fn vuc_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    stable_report(vuc_report(scan_local(get(opts,"--root","."))),opts);return 0;
+}

@@ -1,0 +1,98 @@
+// Compile the same checked integer flow to the existing pure-i32 subset.
+// Each export returns one field or trace. A zero-page declaration keeps the
+// module compatible with BLX4. No ports, imports, memory operations or loops.
+fn cbw_get(i) { return pack(32,1)+wo_u(i); }
+fn cbw_put(i) { return pack(33,1)+wo_u(i); }
+fn cbw_num(n) { return pack(65,1)+wo_i(n); }
+fn cbw_atom(x,env) {
+    if kind(x)=="int" { return cbw_num(x); }
+    return cbw_get(env["ids"][x]);
+}
+fn cbw_expr(v,env) {
+    if kind(v)!="list" { return cbw_atom(v,env); }
+    return cbw_atom(v[0],env)+cbw_atom(v[2],env)+pack(env["opcode"][v[1]],1);
+}
+fn cbw_block(body,env,level,out) {
+    let active=env["base"]+level;
+    for item in body {
+        if item["op"]=="if" {
+            let bit=env["bit"];put(env,"bit",bit+1);
+            let child=active+1;
+            append(out,cbw_get(active)+cbw_expr(item["test"],env)+pack(113,1)+cbw_put(child));
+            for pair in [[env["visited"],active],[env["taken"],child]] {
+                append(out,cbw_get(pair[0])+cbw_get(pair[1])+cbw_num(bit)+pack(116,1)+pack(114,1)+cbw_put(pair[0]));
+            }
+            cbw_block(item["then"],env,level+1,out);
+            if item["else"] {
+                append(out,cbw_get(active)+cbw_get(child)+pack(69,1)+pack(113,1)+cbw_put(child));
+                cbw_block(item["else"],env,level+1,out);
+            }
+        } else {
+            let v=item["value"];let key=item["to"];let slot=env["ids"][key];let tmp=env["tmp"];
+            append(out,cbw_expr(v,env));
+            if kind(v)=="list" && v[1]=="-" {
+                // Absolute value of a bounded signed difference.
+                append(out,cbw_put(tmp)+cbw_num(0)+cbw_get(tmp)+pack(107,1)+cbw_get(tmp));
+                append(out,cbw_get(tmp)+cbw_num(0)+pack(72,1)+pack(27,1));
+            }
+            append(out,cbw_num(env["limits"][key])+pack(112,1));
+            if level { append(out,cbw_get(slot)+cbw_get(active)+pack(27,1)); }
+            append(out,cbw_put(slot));
+        }
+    }
+}
+fn cbw_build(plan,ctx) {
+    let ids=positions(plan["inputs"]);let limits={};
+    for f in plan["fields"] {
+        let name=f["name"];if !has(ids,name) { put(ids,name,size(ids)); }
+        put(limits,name,cbv_limit(f["digits"]));
+    }
+    let n=size(ids);let argc=size(plan["inputs"]);
+    let env={"ids":ids,"limits":limits,"tmp":n,"visited":n+1,"taken":n+2,"base":n+3,"bit":0,
+        "opcode":{"+":106,"-":107,"=":70,"<>":71,"<":73,">":75,"<=":77,">=":79}};
+    let slots=n+11;let program=buffer(0);
+    append(program,wo_u(1)+wo_u(slots-argc)+pack(127,1));
+    append(program,cbw_num(1)+cbw_put(env["base"]));
+    // An input field can also be a destination. Preserve its original
+    // validity before any COBOL statement changes the local slot.
+    let valid=cbw_num(1);
+    for key in plan["inputs"] { valid=valid+cbw_get(ids[key])+cbw_num(limits[key])+pack(73,1)+pack(113,1); }
+    append(program,valid+cbw_put(n+10));
+    cbw_block(plan["body"],env,0,program);
+    require(env["bit"]==ctx["conditions"],"convert: branch count");
+    let functions=[];
+    for key in plan["outputs"] { push(functions,["result"+text(size(functions)),ids[key]]); }
+    push(functions,["visited",env["visited"]]);push(functions,["taken",env["taken"]]);
+    let count=size(functions);let exports=wo_u(count);let code=buffer(0);append(code,wo_u(count));let index=0;
+    for f in functions {
+        exports=exports+wo_vec(f[0])+pack(0,1)+wo_u(index);index=index+1;
+        // Inputs outside a declared unsigned width yield -1 on every export.
+        let raw=bytes(program)+cbw_get(f[1])+cbw_num(4294967295)+cbw_get(n+10)+pack(27,1)+pack(11,1);
+        append(code,wo_vec(raw));
+    }
+    let module1=unhex("0061736d01000000")+wo_part(1,unhex("0160")+wo_types(argc)+wo_types(1))+
+        wo_part(3,wo_u(count)+zeros(count))+wo_part(5,unhex("01010000"))+wo_part(7,exports)+wo_part(10,bytes(code));
+    let checked=wa_check(wa_module(module1));let unit=wa_pack(checked);
+    require(wa_open(unit)==checked,"convert: WebAssembly projection changed");
+    return {"wasm":module1,"unit":unit,"slots":slots,"model":checked,"functions":functions};
+}
+fn cbw_verify(plan,ctx,compiled,rows) {
+    let n=0;let index=0;let rejected=0;
+    for f in compiled["functions"] {
+        let model={"slots":compiled["slots"],"ops":compiled["model"]["functions"][index]};
+        for row in rows {
+            let expect=if index<size(plan["outputs"]) { row["values"][index] } else { row[f[0]] };
+            let output=wa_reference(model,row["input"]);
+            require(output==[0,[expect]],"convert: BLX4 result differs at "+f[0]+" for "+dump(row["input"]));n=n+1;
+        }
+        let j=0;
+        for key in plan["inputs"] {
+            let trial=clone(rows[0]["input"]);put(trial,j,cbv_limit(ctx["digits"][key]));
+            require(wa_reference(model,trial)==[0,[4294967295]],"convert: BLX4 field limit");
+            put(trial,j,4294967295);require(wa_reference(model,trial)==[0,[4294967295]],"convert: BLX4 negative");
+            j=j+1;rejected=rejected+2;
+        }
+        index=index+1;
+    }
+    return {"calls":n,"out_of_range":rejected,"exports":size(compiled["functions"]),"imports":0,"pages":0};
+}

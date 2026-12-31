@@ -1,0 +1,144 @@
+// MIT. Copyright (c) 2026 Anomaly. The queue-based order and iterative
+// low-link traversal adapt kahn_order and tarjan_scc, pkg/graph/topo_scc.blood
+// lines 131-239 at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// See ../licenses/Blood-MIT.txt. This variant accepts named vertices and
+// represents edges from a node to each prerequisite (the opposite of build order).
+fn graph_index(input,external) {
+    require(kind(input)=="map" && size(input)<=65536,"expected an adjacency object");
+    let graph={};let reverse_edges={};let degree={};let edge_count=0;
+    let nodes=sorted(keys(input));
+    for k in nodes {
+        require(size(k)>0,"empty graph node");
+        put(reverse_edges,k,[]);
+    }
+    for k in nodes {
+        let unique1={};let deps=input[k];
+        require(kind(deps)=="list","edge list expected for "+k);
+        for d in deps {
+            require(kind(d)=="str" && size(d)>0,"invalid graph dependency in "+k);
+            if !has(input,d) {
+                require(external,"unknown dependency "+k+" -> "+d);
+                continue;
+            }
+            put(unique1,d,true);
+        }
+        let row=sorted(keys(unique1));
+        edge_count=edge_count+size(row);require(edge_count<=1048576,"graph edge limit");
+        for d in row { push(reverse_edges[d],k); }
+        put(graph,k,row);put(degree,k,size(row));
+    }
+    return {"nodes":nodes,"edges":edge_count,"requires":graph,"users":reverse_edges,"degree":degree};
+}
+fn graph_order(g) {
+    let order=[];let degree={};
+    for k in g["nodes"] {
+        let n=g["degree"][k];put(degree,k,n);
+        if n==0 { push(order,k); }
+    }
+    let head=0;
+    while head<size(order) {
+        let u=order[head];head=head+1;
+        for v in g["users"][u] {
+            let d=degree[v]-1;put(degree,v,d);
+            if d==0 { push(order,v); }
+        }
+    }
+    return order;
+}
+fn graph_scc(g) {
+    let ids={};let low={};let closed={};let active=[];let groups=[];
+    let graph=g["requires"];let serial=0;
+    for root in g["nodes"] {
+        if has(ids,root) { continue; }
+        let todo=[[root,0]];
+        while size(todo)>0 {
+            let frame=todo[-1];let v=frame[0];let e=frame[1];
+            if !has(ids,v) {
+                put(ids,v,serial);put(low,v,serial);serial=serial+1;
+                push(active,v);
+            }
+            if e<size(graph[v]) {
+                put(frame,1,e+1);
+                let w=graph[v][e];
+                if !has(ids,w) { push(todo,[w,0]); }
+                else if !has(closed,w) { put(low,v,small(low[v],ids[w])); }
+                continue;
+            }
+            pop(todo);
+            if low[v]==ids[v] {
+                let component=[];
+                while true {
+                    let w=pop(active);put(closed,w,size(groups));push(component,w);
+                    if w==v { break; }
+                }
+                push(groups,sorted(component));
+            }
+            if size(todo)>0 {
+                let parent=todo[-1][0];put(low,parent,small(low[parent],low[v]));
+            }
+        }
+    }
+    require(size(closed)==size(g["nodes"]) && size(active)==0,"graph traversal incomplete");
+    return groups;
+}
+fn graph_cycles(g,components) {
+    let loops=[];
+    for xs in components {
+        if size(xs)>1 || has(g["requires"][xs[0]],xs[0]) { push(loops,xs); }
+    }
+    return loops;
+}
+fn graph_stats(g) {
+    let order=graph_order(g);let groups=graph_scc(g);let cycles=graph_cycles(g,groups);
+    require((size(order)==size(g["nodes"]))==(size(cycles)==0),"graph algorithms disagree");
+    return {"nodes":size(g["nodes"]),"edges":g["edges"],"cycles":cycles,"dependency_groups":groups,
+            "unblocked_order":order,"requires":g["requires"]};
+}
+fn acyclic(graph,code) {
+    let g=graph_index(graph,true);
+    if size(graph_order(g))!=size(g["nodes"]) {
+        let cycle=graph_cycles(g,graph_scc(g))[0];
+        fail(code+" dependency cycle among "+join(cycle,", "));
+    }
+}
+// Include the start vertices. Stable breadth-first order also gives a shortest
+// explanation for each result even if the project has mutual dependencies.
+fn graph_reach(adj,roots) {
+    let queue=[];let from={};
+    for name in roots {
+        if has(adj,name) && !has(from,name) { put(from,name,null);push(queue,name); }
+    }
+    let i=0;
+    while i<size(queue) {
+        let name=queue[i];i=i+1;
+        for other in adj[name] {
+            if !has(from,other) { push(queue,other);put(from,other,name); }
+        }
+    }
+    return from;
+}
+fn graph_tool(src) {
+    let program=tool_program(tool_files(src));let deps={};let names=primitives();let host_calls={};
+    for f in program {
+        let refs={};let builtins={};
+        for e in f["calls"] {
+            if has(names,e[0]) { put(builtins,e[0],true); }
+            else { put(refs,e[0],true); }
+        }
+        put(deps,f["name"],keys(refs));put(host_calls,f["name"],sorted(keys(builtins)));
+    }
+    let g=graph_index(deps,false);let view=graph_stats(g);
+    put(view,"host_calls",host_calls);
+    put(view,"unreached",except_keys(g["nodes"],graph_reach(g["requires"],["main"])));
+    return view;
+}
+fn graph_command(args) {
+    if size(args)>=3 && args[1]=="--indexed" { return numbered_command(args); }
+    if size(args)==3 && args[1]=="--input" {
+        print(dump(graph_stats(graph_index(loadjson(args[2]),false))));return 0;
+    }
+    if size(args)==3 && args[1]=="--source-dir" { print(dump(graph_tool(args[2])));return 0; }
+    require(size(args)==2,"graph PROJECT | --input FILE.json | --source-dir DIR");
+    let project=compile_folder(args[1]);
+    print(dump(project_graph(project)));return 0;
+}

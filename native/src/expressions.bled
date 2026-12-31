@@ -1,0 +1,241 @@
+// Bled expressions -> BLEX 3. Operands of branches remain instruction
+// indices until final relocation. The stack verifier consumes the bytes again.
+fn op(e,tag,v) {
+    let code=e["code"];
+    require(size(code)<65536,"instruction limit");
+    let pos=size(code);
+    push(code,[e["isa"]["op"][tag],v]);
+    return pos;
+}
+fn simple(e,tag) { op(e,tag,0); }
+fn imm(e,v) { op(e,"push",v); }
+fn lcall(e,name) {
+    require(has(e["lib"]["idx"],name),"unsupported library function "+name);
+    let n=e["lib"]["idx"][name];
+    put(e["used"],name,true);
+    op(e,"lcall",n);
+}
+fn pc(e) { return size(e["code"])+e["base"]; }
+fn bind(e,j) { put(e["code"][j],1,pc(e)); }
+fn bind_all(e,js) { for j in js { bind(e,j); } }
+fn allocate(e,chunk) {
+    let addr=e["L"]+size(e["data"]);
+    require(size(e["data"])+size(chunk)<=16384,"operation data exceeds 16 KiB");
+    append(e["data"],chunk);
+    return addr;
+}
+fn literal(e,s) {
+    if !has(e["literals"],s) { put(e["literals"],s,allocate(e,s)); }
+    return e["literals"][s];
+}
+fn string_arg(e,s) { imm(e,literal(e,s));imm(e,size(s)); }
+fn user_slot(e,n) {
+    require(kind(n)=="str" && !has(n,"\0"),"reserved local name");
+    return slot(e,n);
+}
+fn slot(e,n) {
+    let vars=e["locals"];
+    if !has(vars,n) {
+        require(size(vars)<32,"BLEX local limit");
+        put(vars,n,size(vars));
+    }
+    return vars[n];
+}
+fn temp(e) {
+    put(e,"temps",e["temps"]+1);
+    return slot(e,"\0t"+text(e["temps"]));
+}
+fn load(e,n) { op(e,"lget",n); }
+fn store(e,n) { op(e,"lset",n); }
+fn ex_list(e,items,extra) {
+    let t=temp(e);
+    lcall(e,"v_list");store(e,t);
+    for item in items { load(e,t);ex(e,item);lcall(e,"v_push"); }
+    for name in extra { load(e,t);lcall(e,name);lcall(e,"v_push"); }
+    return t;
+}
+fn ex_constant(e,v) {
+    let kindv=kind(v);
+    if v==null { imm(e,e["none"]); }
+    else if kindv=="bool" { imm(e,e["L"]+80+flag(v)*16); }
+    else if kindv=="str" { string_arg(e,v);lcall(e,"v_lit"); }
+    else if kindv=="int" {
+        require(v>=-2147483648 && v<=4294967295,"constant outside BLEX range");
+        imm(e,u32(v));lcall(e,"v_int");
+    } else if kindv=="float" { string_arg(e,text(v));lcall(e,"v_flit"); }
+    else { fail("unsupported constant "+kindv); }
+}
+fn ex_dict(e,pairs) {
+    let t=temp(e);
+    lcall(e,"v_dict");store(e,t);
+    for pair in pairs {
+        let k=pair[0];
+        require(size(pair)==2 && size(k)==2 && k[0]=="c" && has(["null","int","bool","str"],kind(k[1])),"expected constant dictionary key");
+        load(e,t);ex_constant(e,text(k[1]));ex(e,pair[1]);lcall(e,"v_dset");
+    }
+    load(e,t);
+}
+fn expr_key(c,k,name) {
+    if k=="outbox" {
+        for g in c["egress"] { if g["key"]==name { return g["expr"]; } }
+        fail("undeclared egress "+name);
+    }
+    if k=="enqueue" {
+        for q in c["enqueues"] { if q["job"]==name { return q["expr"]; } }
+        fail("undeclared job "+name);
+    }
+    return name;
+}
+fn db_kind(k) { return has(["rows","write","outbox","enqueue","audit"],k); }
+fn ex_db(e,ir) {
+    let k=ir[0];
+    let name=expr_key(e["c"],k,ir[1]);
+    if !has(e["exprs"],name) { fail("unknown expression "+name); }
+    let def=e["exprs"][name];
+    let args=ir[2];
+    require(!has(e["roles"],name) || has(e["guarded"],name),"missing role check for "+name);
+    put(e["db"],name,true);
+    let num=e["numbers"][name];
+    if k=="rows" {
+        let cols=def["cols"];
+        require(def["rw"]=="r" && size(cols)==size(ir[3]),"row expression mismatch");
+        let t=ex_list(e,args,[]);
+        let spec=buffer(0);
+        let i=0;
+        let tags={"text":0,"int":1,"float":2,"num":3,"bool":4,"ts":5,"date":6,"json":9};
+        for column in cols {
+            append(spec,pack(tags[ir[3][i]],1)+fits(size(column),1)+column);
+            i=i+1;
+        }
+        imm(e,num);load(e,t);imm(e,allocate(e,bytes(spec)));imm(e,size(cols));lcall(e,"x_rows");
+    } else if k=="audit" {
+        require(def["rw"]=="a","audit kind");
+        let ad=e["c"]["audits"][def["audit_emit"][0]];
+        let t=ex_list(e,[["c",ad["category"]],["c",ad["action"]]]+args,["rv_ridstr","rv_ipstr"]);
+        imm(e,num);load(e,t);lcall(e,"x_exec");simple(e,"drop");imm(e,e["none"]);
+    } else {
+        require(def["rw"]=="w","write kind");
+        let t=ex_list(e,args,[]);
+        imm(e,num);load(e,t);lcall(e,"x_exec");lcall(e,"v_int");
+        let r=temp(e);store(e,r);
+        let d=temp(e);lcall(e,"v_dict");store(e,d);
+        load(e,d);ex_constant(e,"rowcount");load(e,r);lcall(e,"v_dset");load(e,d);
+    }
+}
+fn ex_builtin(e,name,args) {
+    let table={"len":[1,1,1],"int":[2,0,1],"float":[3,0,1],"str":[4,0,1],"bool":[5,0,1],
+        "list":[6,0,1],"dict":[7,0,1],"tuple":[20,0,1],"sorted":[9,1,1],"min":[10,1,1024],
+        "max":[11,1,1024],"sum":[12,1,1],"any":[13,1,1],"all":[14,1,1],"abs":[18,1,1],"round":[19,1,2],"repr":[21,1,1]};
+    require(has(table,name),"unsupported builtin "+name);
+    let sig=table[name];
+    require(size(args)>=sig[1] && size(args)<=sig[2],"invalid builtin arguments "+name);
+    let t=ex_list(e,args,[]);
+    imm(e,sig[0]);load(e,t);lcall(e,"v_builtin");
+}
+fn ex(e,ir) {
+    require(kind(ir)=="list" && size(ir)>0,"expected Bled expression");
+    let k=ir[0];
+    if k=="c" { ex_constant(e,ir[1]); }
+    else if k=="l" { load(e,user_slot(e,ir[1])); }
+    else if k=="ctx" { lcall(e,"ctx_get"); }
+    else if k=="ga" { ex(e,ir[1]);string_arg(e,ir[2]);lcall(e,"v_getattr"); }
+    else if k=="gi" { ex(e,ir[1]);ex(e,ir[2]);lcall(e,"v_getitem"); }
+    else if k=="list" { load(e,ex_list(e,ir[1],[])); }
+    else if k=="dict" { ex_dict(e,ir[1]); }
+    else if db_kind(k) { ex_db(e,ir); }
+    else if k=="builtin" { ex_builtin(e,ir[1],ir[2]); }
+    else if has(["cmp","not","isinst","role"],k) { condition(e,ir);lcall(e,"v_bool"); }
+    else if k=="and" || k=="or" {
+        let t=temp(e);ex(e,ir[1][0]);store(e,t);
+        let jumps=[];
+        let jump="jz";
+        if k=="or" { jump="jnz"; }
+        for term in slice(ir[1],1,size(ir[1])) {
+            load(e,t);lcall(e,"v_truthy");push(jumps,op(e,jump,null));
+            ex(e,term);store(e,t);
+        }
+        bind_all(e,jumps);load(e,t);
+    } else if k=="ife" {
+        let t=temp(e);
+        condition(e,ir[1]);
+        let false_edge=op(e,"jz",null);
+        ex(e,ir[2]);store(e,t);
+        let end=op(e,"jmp",null);
+        bind(e,false_edge);ex(e,ir[3]);store(e,t);bind(e,end);load(e,t);
+    } else if k=="callfn" {
+        let proc=e["procedures"][ir[1]];
+        require(size(ir[2])==size(proc["params"]),"wrong procedure arity "+ir[1]);
+        for arg in ir[2] { ex(e,arg); }
+        push(e["fixups"],[op(e,"pcall",null),ir[1]]);
+    } else if k=="meth" {
+        require(ir[1]!="items" || e["iter"],"items is restricted to loop sources");
+        put(e,"iter",false);
+        ex(e,ir[2]);load(e,ex_list(e,ir[3],[]));lcall(e,"m_"+ir[1]);
+    } else if k=="gad" { ex(e,ir[1]);string_arg(e,ir[2]);ex(e,ir[3]);lcall(e,"v_getattr_d"); }
+    else if k=="sl" { ex(e,ir[1]);ex(e,ir[2]);ex(e,ir[3]);lcall(e,"v_slice"); }
+    else if k=="bin" {
+        require(ir[1]=="+","unsupported binary operation");
+        ex(e,ir[2]);ex(e,ir[3]);lcall(e,"v_add");
+    } else if k=="fstr" {
+        let t=temp(e);lcall(e,"v_list");store(e,t);
+        for part in ir[1] {
+            load(e,t);
+            if kind(part)=="str" { ex_constant(e,part); }
+            else {
+                require(part[0]=="fmt" && !get(part,2,null),"unsupported format specifier");
+                ex(e,part[1]);lcall(e,"v_str_of");
+            }
+            lcall(e,"v_push");
+        }
+        load(e,t);lcall(e,"v_concat");
+    } else {
+        let table={"neg":"v_neg","str":"v_str_of","first":"v_first","col0":"v_col0"};
+        if !has(table,k) { fail("unknown expression kind "+k); }
+        ex(e,ir[1]);lcall(e,table[k]);
+    }
+}
+fn role_value(e,r) {
+    let ctx=e["context_expr"];
+    let i=at_index(ctx["cols"],"roles");
+    require(i>=0 && ctx["col_types"][i]=="json","expected roles in context");
+    ex_constant(e,r);lcall(e,"ctx_get");string_arg(e,"roles");
+    lcall(e,"v_getattr");lcall(e,"v_list_in");
+}
+fn condition(e,ir) {
+    let k=ir[0];
+    if k=="role" { role_value(e,ir[1]);return; }
+    if k=="cmp" {
+        let op1=ir[1];
+        if op1=="is" || op1=="isnot" {
+            if ir[3]==["c",null] { ex(e,ir[2]); }
+            else { require(ir[2]==["c",null],"identity only against null");ex(e,ir[3]); }
+            lcall(e,"v_is_none");
+            if op1=="isnot" { simple(e,"eqz"); }
+            return;
+        }
+        let cmp={"==":"v_eq","!=":"v_ne","<":"v_lt",">":"v_gt","<=":"v_le",">=":"v_ge","in":"v_in","notin":"v_in"};
+        ex(e,ir[2]);ex(e,ir[3]);lcall(e,cmp[op1]);
+        if op1=="notin" { simple(e,"eqz"); }
+        return;
+    }
+    if k=="not" { condition(e,ir[1]);simple(e,"eqz");return; }
+    if k=="and" || k=="or" {
+        let js=[];let jump="jz";
+        if k=="or" { jump="jnz"; }
+        condition(e,ir[1][0]);
+        for term in slice(ir[1],1,size(ir[1])) {
+            push(js,op(e,jump,null));condition(e,term);
+        }
+        if size(js)>0 {
+            let end=op(e,"jmp",null);bind_all(e,js);
+            imm(e,flag(k=="or"));bind(e,end);
+        }
+        return;
+    }
+    if k=="isinst" {
+        let tags={"none":1,"bool":2,"int":3,"float":4,"str":5,"list":6,"dict":7,"set":10};
+        ex(e,ir[1]);imm(e,tags[ir[2]]);lcall(e,"v_isinstance");return;
+    }
+    if k=="c" { imm(e,flag(ir[1]));return; }
+    ex(e,ir);lcall(e,"v_truthy");
+}

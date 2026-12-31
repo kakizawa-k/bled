@@ -1,0 +1,78 @@
+// Vendor program preparation ported from repro/layer2_vendor.py at 08be9c29.
+// The input is the pinned public pair. No user's text enters the generated files.
+fn lvq_program(id,source,xs) {
+    let lines=[];
+    if id=="apex" {
+        for v in xs { push(lines,text(obs_int(v,0,2147483647))); }
+        return source+"\nList<Boolean> observed = new List<Boolean>();\n"+
+            "for (Integer x : new List<Integer>{"+join(lines,",")+"}) observed.add(Fee.free(x));\n"+
+            "System.debug(LoggingLevel.ERROR, 'BLED=' + JSON.serialize(observed));\n";
+    }
+    require(id=="rpg" || id=="pli","vendor: expected apex, rpg or pli");
+    for v in xs {
+        let parts=aq_parts(v,true);require(size(parts[0])<=12,"vendor: packed decimal overflow");
+        if id=="rpg" { push(lines,"probe = "+v+";\nexsr observe;"); }
+        else { push(lines,"  call observe(decimal("+v+",18,6));"); }
+    }
+    if id=="rpg" {
+        return "**free\nctl-opt dftactgrp(*no);\n"+source+"\ndcl-s probe packed(18:6);\n"+
+            join(lines,"\n")+"\n*inlr = *on;\nreturn;\nbegsr observe;\n  monitor;\n"+
+            "    amount = probe;\n    if amount = probe;\n      dsply 'BLED=1';\n"+
+            "    else;\n      dsply 'BLED=0';\n    endif;\n"+
+            "  on-error 103;\n    dsply 'BLED=0';\n  endmon;\nendsr;\n";
+    }
+    return "bledfee: proc options(main);\n"+source+"\n"+join(lines,"\n")+
+        "\n  return;\nobserve: proc(probe);\n  dcl probe fixed decimal(18,6);\n"+
+        "  on size goto nofit;\n  (size): amount = probe;\n"+
+        "  if amount = probe then put skip list('BLED=1');\n"+
+        "  else goto nofit;\n  return;\nnofit: put skip list('BLED=0');\n"+
+        "end observe;\nend bledfee;\n";
+}
+fn lvq_check(name,raw) {
+    let pins={
+        "original.rpgle":"92fff3467403c705a92ca63b63bfd5c671369e39aca15b729e6bde6438310425",
+        "changed.rpgle":"233ab2987785bc10b13efd5f98e5e61278e7daf492a92be3032d59836bd046ab",
+        "original.pli":"256d8aa36aa76a38415cc2251c383fa81172e6b931386401f1838b6afda6e82e",
+        "changed.pli":"4ef2e533daca985f0f1e815a57cd9f19dcf51e9df69bc99594490775f61ef8c3",
+        "original.apex":"3a5c71c588876c470b626d7d83b8ffa450b28134f5112d101f5c5463023ec5db",
+        "changed.apex":"254ca14369aaf2592a71841200c17c220a9132fa0419204360ef2e69adb67213"
+    };
+    require(fingerprint(raw)==pins[name],"vendor: different probe "+name);
+}
+fn lvq_pair(data,id,out,crlf) {
+    let row=index_by(data["reproduction.json"],"id")[id];
+    let group=data["layer2-results.json"];let c=index_by(group["cases"],"id")[id];
+    let k=c["kind"];let samples=group["observations"][k];let xs=samples["inputs"];
+    let result=[];let h=[];let i=0;let ext=if id=="rpg" { "rpgle" } else { id };
+    for tag in ["original","changed"] {
+        let source=replace(row["source"],"~",row[if i==0 { "old" } else { "changed" }]);
+        let file=tag+"."+ext;let raw=lvq_program(id,source,xs);
+        lvq_check(file,raw);let bad=attempt lvq_check(file,dk_mutate(raw,0));
+        require(!bad["ok"] && has(bad["error"],"different probe"),"vendor: accepted modified probe");
+        let values=[];let a=c["plans"][i];
+        for x in xs {
+            let value=if id=="apex" { x>=a["n"]+flag(a["op"]==">") } else { aq_fixed(k,a,x) };
+            require(iu_equal(value,obs_execute([k,a],x)),"vendor: Bled values differ");push(values,value);
+        }
+        require(iu_equal(values,samples["expected"][i]),"vendor: input expectations");
+        push(result,values);
+        if crlf { raw=replace(raw,"\n","\r\n"); }
+        put(out,file,raw);push(h,fingerprint(raw));i=i+1;
+    }
+    require(h[0]!=h[1] && !iu_equal(result[0],result[1]),"vendor: lost change");
+    return {"id":id,"extension":ext,"programs":h,"expected":result,"inputs":xs};
+}
+fn lvq_command(args) {
+    require(size(args)>=3 && has(["apex","rpg","pli","all"],args[2]),"dev vendor apex|rpg|pli|all --out NEW | --compare DIR");
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe",
+        "--crlf":"flag","--self":"flag"});
+    let root=scan_local(get(opts,"--root","."));let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let data=lv2_inputs(dir1);let out={};let results=[];let crlf=has(opts,"--crlf");
+    let ids=if args[2]=="all" { ["apex","rpg","pli"] } else { [args[2]] };
+    for id in ids { push(results,lvq_pair(data,id,out,crlf)); }
+    if has(opts,"--self") { require(!has(opts,"--out") && !has(opts,"--compare"),"vendor: self uses no files"); }
+    else { dk_store(out,dk_dest(opts),has(opts,"--compare")); }
+    print(dump({"format":"bled.vendor-probes/1","programs":size(out),"cases":results,"crlf":crlf,
+        "external_executions":0,"passed":true,"approved":false,"python_required":false,"independently_verified":false}));
+    return 0;
+}

@@ -1,0 +1,45 @@
+// Compare a declarative snapshot only. Bled runtime/lxsb.py (08be9c29)
+// supplies the original profile's resource values, error codes and ABI
+// transitions through Landlock ABI 6. Never query or modify a running OS.
+fn rp_landlock(abi,port) {
+    require(kind(abi)=="int" && abi>=0 && abi<=65535,"profile: invalid ABI");
+    let rights=0;let fields=0;let permissions=[];let missing=[];
+    for pair in [[1,8191],[2,16383],[3,32767],[5,65535]] {
+        if abi>=pair[0] { rights=pair[1]; }
+    }
+    for pair in [[1,"base_rules"],[2,"refer"],[3,"truncate"],[4,"tcp"],[5,"ioctl_dev"],[6,"scopes"]] {
+        if abi<pair[0] { push(missing,pair[1]); }
+    }
+    if abi>=1 { fields=8; }
+    if abi>=4 { fields=16;push(permissions,port); }
+    if abi>=6 { fields=24; }
+    return {"reported_abi":abi,"modeled_through":small(6,abi),"attribute_bytes":fields,
+        "fs_mask":rights,"net_mask":if abi>=4 { 3 } else { 0 },"scope_mask":if abi>=6 { 3 } else { 0 },
+        "tcp_connect_ports":permissions,"tcp_bind_ports":[],"missing":missing};
+}
+fn rp_snapshot(opts,abi) {
+    let cfg=sv_config(opts);
+    require(cfg["platform"]=="linux","profile: expected Linux x86-64");
+    let table=sv_failure_index(sv_linux_failures());let codes=table["reasons"];
+    let status=0;
+    if abi==0 { status=table["codes"]["ruleset"]; } else if abi<4 { status=table["codes"]["tcp_required"]; }
+    let limits={"address_space":268435456,"open_files":600,"processes":0,"file_bytes":0,"core_bytes":0};
+    let per=rp_landlock(abi,cfg["db_port"]);
+    let allowed=words("close poll nanosleep recvfrom sendto accept4 connect setsockopt shutdown clock_gettime exit_group rt_sigreturn");
+    let profile={"no_new_privs":true,"limits":limits,"landlock":per,"seccomp":{"default":"deny",
+        "ordinary_calls":allowed,"conditional_calls":["socket","ioctl"]}};
+    return {"format":"bled.runtime.profile/1","requested":profile,"settings":cfg,
+        "strict_abi_status":status,"error_codes":codes,"complete_to_abi6":abi>=6,
+        "older_abi_exclusions":per["missing"],"applied":false,"live":false,"approved":false};
+}
+fn rp_command(args) {
+    let flags=cli_options(slice(args,2,size(args)),{"--abi":"one","--config":"maybe","--out":"maybe","--compare":"maybe"});
+    let abi=bl_int(flags["--abi"],65535,"runtime profile: ");
+    let opts={"platform":"linux"};
+    if has(flags,"--config") {
+        let supplied=sv_json(flags["--config"],65536);
+        require(kind(supplied)=="map","profile: expected a settings map");merge(opts,supplied);
+    }
+    let report=rp_snapshot(opts,abi);sv_emit(report,flags);
+    return report["strict_abi_status"];
+}

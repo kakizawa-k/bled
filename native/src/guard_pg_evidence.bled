@@ -1,0 +1,250 @@
+// Evidence from an operator-controlled, disposable PostgreSQL 16 fixture.
+// No connection or command execution. Inputs must be preserved together
+// with the reviewed build and database scripts. Claims concern this fixture.
+fn pr_modes() {
+    // calls, successful replies, errors (including commit), request errors,
+    // committed, deliberate rollback, failed commit, held, permission errors
+    return {
+        "permissions":[0,0,0,0,0,0,0,0,6],
+        "roles":[100,92,8,8,0,8,0,0,0],
+        "scopes":[60,56,4,4,6,6,0,0,0],
+        "fresh":[28,28,0,0,8,0,0,0,0],
+        "contracts":[222,158,64,64,0,6,0,0,0],
+        "extended":[40,34,6,6,4,0,0,0,0],
+        "standard":[78,69,10,9,6,3,1,0,0],
+        "hold":[2,2,0,0,0,1,0,1,0]
+    };
+}
+fn pr_fields() {
+    return words("calls ok_replies errors rejected_requests committed reverted rejected_commits gated privilege_refusals");
+}
+fn pr_mode(name,entry,version) {
+    require(kind(entry)=="map" && sorted(keys(entry))==sorted(pr_fields()+words("format version mode approved independently_verified")) &&
+        entry["format"]=="bled.notes-postgres/1" && az_number(version,160000,169999) && entry["version"]==version &&
+        entry["mode"]==name && entry["approved"]==false && entry["independently_verified"]==false,
+        "pg-review: expected fixture receipt");
+    let want=pr_modes()[name];let pos=0;
+    for k in pr_fields() {
+        let n=entry[k];require(kind(n)=="int" && n==want[pos],"pg-review: count differs "+name+" "+k);pos=pos+1;
+    }
+    require(entry["calls"]==entry["ok_replies"]+entry["rejected_requests"] &&
+        entry["errors"]==entry["rejected_requests"]+entry["rejected_commits"],"pg-review: inconsistent totals");return true;
+}
+fn pr_prefix(extended) {
+    return ["../../../bled/bled/guard/sql/core.sql: OK","../../../bled/bled/guard/sql/seal.sql: OK",
+        "../../../bled/examples/notes/world.sql: OK","../../../bled/examples/notes/db/product.sql: OK","original-notes.sql: OK",
+        "empty=initialize|preserve previous_marker=absent","unmarked=preserve|preserve rows=1","strict_file=verified",
+        "server_values=using",if extended { "original_rules=16 extra=6" } else { "original_rules=16" },
+        "marked=preserve|new-cluster-only users=4","state_functions=8|t|f","entry_owner=bled_call","exec_check=0",
+        "state_drift=0","net_check=0","state_ok=t","remote_connections=0","entry_identity=true"];
+}
+fn pr_hardening() {
+    return words("sealed=1 role_findings=0 mouth_writable_reads=0 unknown_acl_catalogs=0 unguarded_tables=0 rule_mismatch=0 "+
+        "nonnull_passwords_in_private_cluster=0 limited_internal_roles=4 limited_entry=1 entry_point_and_temp=t|f "+
+        "aggregate_or_window=0 readable_catalog=0 direct_business_access=0 rls_disabled=0 definer_without_fixed_path=0 entry_memberships=0");
+}
+fn pr_role_checks() {
+    return words("forced_tables=6 rls_execution_role=0|0|0 other_internal_access=0 entry_guard_memberships=0 restrictive_policies=4");
+}
+fn pr_steps(extended,checksum) {
+    let p=pr_prefix(extended);let end=["marked=preserve|new-cluster-only users=4","disposed=true"];
+    if !extended {
+        return p+pr_hardening()+["prepared=16 invalid_control=1 state=42703 leftover=0","catalog_sha256="+checksum]+
+            pr_role_checks()+["prepare_control=15|1|42703 drift_seen=true restored=true"]+end;
+    }
+    let before=words("notes_before=3 audit_before=0 outbox_before=0 cache_before=0 jobs_before=0 untouched_before=3");
+    let after=words("notes=4 created=1 renamed=1 untouched=2 audit_count=2 audit_match=2 claimed=1 outbox=1 jobs=1 held=0 "+
+        "connections=0 unchanged=t owner_verified=true");
+    return p+["app_sha256="+checksum]+pr_role_checks()+pr_hardening()+
+        words("@permissions @roles @scopes @fresh @contracts")+before+words("@extended @standard @hold")+
+        after+pr_hardening()+["forced_tables=6"]+end;
+}
+fn pr_log(raw,extended,checksum) {
+    require(kind(raw)=="str" && size(raw)>1 && size(raw)<=65536 && back(raw,"\n"),"pg-review: log envelope");
+    let rows=split(slice(replace(raw,"\r\n","\n"),0,size(replace(raw,"\r\n","\n"))-1),"\n");let expected=pr_steps(extended,checksum);
+    require(size(rows)==size(expected)+2 && rows[0]=="unix_only=true" && size(rows[1])==6 && charset(rows[1],"0123456789"),
+        "pg-review: missing or unexpected step");
+    let version=number(rows[1]);require(az_number(version,160000,169999),"pg-review: server version");
+    let pos=2;let flags={};let modes={};let totals={};for k in pr_fields() { put(totals,k,0); }
+    for item in expected {
+        let line=rows[pos];pos=pos+1;
+        if front(item,"@") {
+            let name=slice(item,1,size(item));let entry=az_json(line);
+            pr_mode(name,entry,version);put(modes,name,entry);
+            for k in pr_fields() { put(totals,k,totals[k]+entry[k]); }
+        } else { require(line==item,"pg-review: condition differs at line "+text(pos));put(flags,line,true); }
+    }
+    if extended { require(sorted(keys(modes))==sorted(keys(pr_modes())),"pg-review: incomplete modes"); }
+    return {"flags":flags,"version":version,"steps":size(expected),"modes":modes,"totals":totals,"sha256":fingerprint(raw)};
+}
+fn pr_index() {
+    return [
+        [1,22,"test_rules_from_contracts","local_rules","local"],
+        [2,33,"test_binds_const_null_arg_col_and_keep_flags","local_bindings","local"],
+        [3,126,"test_check_clean","clean","live_requirement"],
+        [4,129,"test_request_state_belongs_to_the_entry_point","request_owner","live_requirement"],
+        [5,142,"test_statement_that_does_not_prepare","prepare","live_requirement"],
+        [6,154,"test_install_never_drops_by_default","preflight","defensive_equivalent"],
+        [7,174,"test_contract_drift","catalog_drift","live_requirement"],
+        [8,183,"test_op1_list_only_own_tenant","list","live_requirement"],
+        [9,190,"test_op2_create_audited","create_audit","live_requirement"],
+        [10,201,"test_op3_member_cannot_delete_other_tenant_invisible","member_delete","live_requirement"],
+        [11,211,"test_op4_to_op6_run_through","operations","live_requirement"],
+        [12,218,"test_closed_gate_for_tenant_on_hold","held","live_requirement"],
+        [13,227,"test_attacks_all_refused","contract_denials","defensive_equivalent"],
+        [14,237,"test_aggregates_windows_and_grant_exec_bypass_closed","role_isolation","defensive_equivalent"],
+        [15,255,"test_binds_const_null_arg_col_enforced_live","live_bindings","live_requirement"],
+        [16,345,"test_after_col_eq_and_after_any_enforced_live","live_order","live_requirement"],
+        [17,467,"test_mouth_cannot_run_aggregates_window_functions_or_read_catalog_tables","permissions","live_requirement"],
+        [18,472,"test_mouth_exec_check_is_empty","acl","live_requirement"],
+        [19,475,"test_attack_a_all_safe","controls","defensive_equivalent"],
+        [20,481,"test_aggregate_expressions_run_on_the_executing_side","aggregate","live_requirement"],
+        [21,490,"test_roles_every_expression_every_role","roles","live_requirement"],
+        [22,498,"test_connection_state_does_not_reach_the_expression","session_isolation","defensive_equivalent"],
+        [23,507,"test_grants_of_guard_roles_reach_no_row","unscoped_rows","defensive_equivalent"],
+        [24,512,"test_audit_rows_take_what_the_contract_binds","audit_values","live_requirement"]
+    ];
+}
+fn pr_source_digest() { return "5a749a242867e86bfc2a3420e5eba593619fdc3bbe3c4304a086824ed6d13c53"; }
+fn pr_public(record) {
+    require(az_keys(record,["methods","sha256"]) && record["sha256"]==pr_source_digest() &&
+        kind(record["methods"])=="list" && size(record["methods"])==24,"pg-review: pinned method index");
+    let i=0;
+    for item in pr_index() {
+        let group=if i<2 { "GenChecks" } else { "Guard" };
+        require(item[0]==i+1 && record["methods"][i]==[item[1],group,item[2]],"pg-review: indexed method changed");i=i+1;
+    }
+    require(i==24,"pg-review: method count");return true;
+}
+fn pr_index_controls(root) {
+    let record=cvg_inputs(root)[0]["files"]["test_guard.py"];pr_public(record);
+    let bad=clone(record);put(bad,"sha256",fingerprint("other"));let wrong=attempt pr_public(bad);
+    require(!wrong["ok"],"pg-review: source change");
+    put(bad,"sha256",record["sha256"]);put(bad,"methods",slice(record["methods"],0,23));
+    let short=attempt pr_public(bad);require(!short["ok"],"pg-review: missing method");
+    let n=2;let pos=0;
+    for m in record["methods"] {
+        for alt in [[m[0]+1,m[1],m[2]],[m[0],m[1]+"x",m[2]],[m[0],m[1],m[2]+"x"]] {
+            put(bad,"methods",slice(record["methods"],0,pos)+[alt]+slice(record["methods"],pos+1,24));
+            let test=attempt pr_public(bad);require(!test["ok"],"pg-review: changed index undetected");n=n+1;
+        }
+        pos=pos+1;
+    }
+    require(n==74 && pr_public(record),"pg-review: index controls");
+    return {"methods":pos,"refusals":n,"legacy_executed":false};
+}
+fn pr_claims(source,verified) {
+    let tests=[];
+    if source!=null {
+        require(fingerprint(source)==pr_source_digest(),"pg-review: expected pinned public test source");
+        tests=split(source,"\n");
+    }
+    let rows=[];let n=0;
+    for x in pr_index() {
+        let start="    def "+x[2]+"(self):";
+        require(x[0]==n+1 && (source==null || front(tests[x[1]-1],start)),"pg-review: public method changed");n=n+1;
+        require(verified[x[3]]==true,"pg-review: public condition "+text(n));
+        push(rows,{"id":n,"line":x[1],"method":x[2],"check":x[3],"scope":x[4],"passed":verified[x[3]],
+            "legacy_executed":false,"legacy_parity_claimed":false});
+    }
+    require(n==24 && size(verified)==n,"pg-review: item count");return rows;
+}
+fn pr_controls() {
+    let records={};let n=0;let fields=0;
+    for key in keys(pr_modes()) {
+        let row={"mode":key,"format":"bled.notes-postgres/1","version":160016,"approved":false,"independently_verified":false};
+        let i=0;for name in pr_fields() { put(row,name,pr_modes()[key][i]);i=i+1; }
+        require(pr_mode(key,row,160016),"pg-review: receipt control");
+        for name in keys(row) {
+            let alt=clone(row);del(alt,name);let absent=attempt pr_mode(key,alt,160016);
+            put(alt,name,gd_mutated(row[name]));let changed=attempt pr_mode(key,alt,160016);
+            require(!absent["ok"] && !changed["ok"],"pg-review: missing or modified receipt field");fields=fields+2;
+        }
+        put(records,key,dump(row));
+    }
+    for extended in [false,true] {
+        let lines=["unix_only=true","160016"];let checksum=fingerprint("control");
+        for need in pr_steps(extended,checksum) {
+            push(lines,if front(need,"@") { records[slice(need,1,size(need))] } else { need });
+        }
+        let good=join(lines,"\n")+"\n";let correct=pr_log(good,extended,checksum);
+        require(correct["version"]==160016,"pg-review: control version");
+        for wrong in [good+"extra\n",slice(good,0,size(good)-1),replace(good,"sealed=1","sealed=0"),
+            replace(good,"net_check=0","net_check=1"),replace(good,"state_ok=t","state_ok=f"),
+            replace(good,"entry_identity=true","entry_identity=false"),
+            replace(good,"exec_check=0","exec_check=1"),replace(good,"rls_disabled=0","rls_disabled=1"),
+            replace(good,"direct_business_access=0","direct_business_access=1"),
+            replace(good,"readable_catalog=0","readable_catalog=1"),replace(good,"unmarked=preserve","unmarked=initialize"),
+            replace(good,"nonnull_passwords_in_private_cluster=0","nonnull_passwords_in_private_cluster=1"),
+            replace(good,"unguarded_tables=0","unguarded_tables=1"),replace(good,"role_findings=0","role_findings=1"),
+            replace(good,"unknown_acl_catalogs=0","unknown_acl_catalogs=1"),replace(good,"state_drift=0","state_drift=1"),
+            replace(good,"entry_memberships=0","entry_memberships=1"),replace(good,"server_values=using","server_values=quoted"),
+            replace(good,"aggregate_or_window=0","aggregate_or_window=1"),replace(good,"disposed=true","disposed=false")] {
+            let check=attempt pr_log(wrong,extended,checksum);
+            require(wrong!=good && !check["ok"],"pg-review: undetected change");n=n+1;
+        }
+        let hash=attempt pr_log(good,extended,fingerprint("unrelated"));
+        require(!hash["ok"],"pg-review: mismatched evidence");n=n+1;
+    }
+    require(n==42 && fields==224,"pg-review: control totals");
+    return {"receipts":size(records),"field_refusals":fields,"log_refusals":n,"database_executed":false};
+}
+fn pr_verdicts(clear,session,guard1,checks,drift,controls) {
+    let ok=clear["flags"];let f=session["flags"];let m=session["modes"];
+    let standard=m["standard"];let roles=m["roles"];let permission=m["permissions"]["privilege_refusals"];
+    return {"local_rules":guard1["rows"]==14 && guard1["refusals"]==3,
+        "local_bindings":guard1["bindings"]==4 && checks["bind"]["isolated"] && checks["bind"]["snapshot"],
+        "clean":ok["sealed=1"] && ok["state_ok=t"] && ok["state_drift=0"] && ok["net_check=0"] && ok["rule_mismatch=0"],
+        "request_owner":ok["state_functions=8|t|f"] && ok["entry_owner=bled_call"],
+        "prepare":ok["prepared=16 invalid_control=1 state=42703 leftover=0"] && ok["prepare_control=15|1|42703 drift_seen=true restored=true"],
+        "preflight":ok["empty=initialize|preserve previous_marker=absent"] && ok["unmarked=preserve|preserve rows=1"] &&
+            f["marked=preserve|new-cluster-only users=4"],
+        "catalog_drift":drift["catalog_supplied"] && drift["baseline_differences"]==0 && drift["detected"]>=90 && drift["missed"]==0,
+        "list":standard["ok_replies"]==69 && f["untouched=2"] && f["untouched_before=3"],
+        "create_audit":f["created=1"] && f["audit_match=2"] && standard["rejected_commits"]==1,
+        "member_delete":standard["rejected_requests"]==9 && f["untouched=2"] && roles["rejected_requests"]==8,
+        "operations":f["renamed=1"] && f["claimed=1"] && f["outbox=1"] && f["jobs=1"] && standard["reverted"]==3,
+        "held":m["hold"]["gated"]==1 && m["hold"]["committed"]==0 && f["held=0"],
+        "contract_denials":m["contracts"]["rejected_requests"]==64 && m["contracts"]["reverted"]==6 && f["audit_before=0"],
+        "role_isolation":f["rls_execution_role=0|0|0"] && f["entry_guard_memberships=0"] && f["aggregate_or_window=0"] && permission==6,
+        "live_bindings":m["extended"]["rejected_requests"]==6 && checks["bind"]["bindings"]==4,
+        "live_order":m["extended"]["committed"]==4 && checks["order"]["accepted"]==10,
+        "permissions":f["readable_catalog=0"] && f["aggregate_or_window=0"] && permission==6,
+        "acl":ok["exec_check=0"] && f["exec_check=0"] && f["entry_point_and_temp=t|f"],
+        "controls":controls["field_refusals"]==224 && controls["log_refusals"]==42 && ok["role_findings=0"] &&
+            ok["unknown_acl_catalogs=0"] && ok["unguarded_tables=0"],
+        "aggregate":standard["committed"]==6 && f["aggregate_or_window=0"] && roles["ok_replies"]==92,
+        "roles":checks["notes"]["expressions"]==14 && roles["calls"]==100 && roles["rejected_requests"]==8 && roles["reverted"]==8,
+        "session_isolation":m["fresh"]["committed"]==8 && m["scopes"]["calls"]==60 && f["connections=0"],
+        "unscoped_rows":ok["rls_execution_role=0|0|0"] && ok["other_internal_access=0"] && f["forced_tables=6"],
+        "audit_values":checks["audit"]["refused_bytes"]==[2049,20480] && standard["errors"]==10 && f["audit_count=2"] && f["audit_match=2"]};
+}
+fn pr_report(source,indexed,rebuild,build,cat1,initial,observed) {
+    if indexed { pr_public(cvg_inputs(scan_local("."))[0]["files"]["test_guard.py"]); }
+    let clear=pr_log(initial,false,fingerprint(cat1));
+    let session=pr_log(observed,true,build[1]["sha256"]);
+    require(clear["version"]==session["version"],"pg-review: two server versions");
+    let root=scan_local(".");let drift=ngd_suite(root,json(cat1,"guard catalog"));
+    let guard1=qs_guard(root);let checks=gct_run(root);let controls=pr_controls();
+    let rows=pr_claims(source,pr_verdicts(clear,session,guard1,checks,drift,controls));
+    del(clear,"flags");del(session,"flags");
+    let report={"format":"bled.pg-evidence/1","source_sha256":pr_source_digest(),"fixture_sha256":build[1]["sha256"],
+        "local":guard1,"checks":checks,"drift":drift,"controls":controls,"clean":clear,"live":session,
+        "items":rows,"items_checked":size(rows),"database_executed":false,"approved":false,"independently_verified":false,
+        "legacy_executed":false,"full_legacy_parity":false};
+    if indexed { put(report,"source_check","pinned-index"); }
+    if rebuild { put(report,"fixture_check","regenerated-only"); }
+    return report;
+}
+fn pr_command(args) {
+    require(size(args)==7,"guard pg-review TEST_SOURCE|--index FIXTURE_DIR|--regenerate LOG_STEM --out NEW.json | --compare FILE.json");
+    let opts=cli_options(slice(args,5,size(args)),{"--out":"maybe","--compare":"maybe"});
+    require(has(opts,"--out")!=has(opts,"--compare"),"pg-review: choose a destination");
+    let indexed=args[2]=="--index";let rebuild=args[3]=="--regenerate";let source=null;
+    if !indexed { source=sv_path(args[2],1048576); }
+    let stem=args[4];let build=pgx_build();
+    if !rebuild { dk_store(build[0],scan_local(args[3]),true); }
+    let report=pr_report(source,indexed,rebuild,build,sv_path(stem+"-clean-catalog.json",1048576),
+        sv_path(stem+"-clean.log",65536),sv_path(stem+".log",65536));
+    stable_report(report,opts);return 0;
+}

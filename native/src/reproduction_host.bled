@@ -1,0 +1,61 @@
+// Adapted from the public Bled repro/layer2_host.py (08be9c29).
+// Check records from a separate run without starting any external host.
+fn lx_receipt(row,base,forms,fixture,ctx) {
+    let id=row["id"];let k=base["kind"];let state=row["status"];
+    require(has(["ENV","NO_REFERENCE"],base["status"]) && !has(base,"reference"),"recordings: unexpected primary result "+id);
+    for key in ["kind","plans","bled"] {
+        require(iu_equal(row[key],base[key]),"recordings: crossed plan or values "+id);
+    }
+    let table=forms[k];let xs=table["inputs"];
+    require(iu_equal(table,ctx["vectors"][k]) && iu_equal(row["bled"],table["expected"]),"recordings: observations differ "+id);
+    require(kind(xs)=="list" && size(xs)>0 && size(xs)<=128 && size(row["plans"])==2 &&
+        size(row["bled"])==2 && size(split(fixture["source"],"~"))==2,"recordings: incomplete data");
+    let hashes=[];let n=0;
+    for key in ["old","changed"] {
+        let source=replace(fixture["source"],"~",fixture[key]);
+        require(size(source)<=65536,"recordings: source too large");
+        push(hashes,fingerprint(source));
+        let r=obs_request(ctx["profiles"],ctx["forms"],id,source,xs);
+        require(r["kind"]==k && iu_equal(r["args"],row["plans"][n]) && iu_equal(r["values"],row["bled"][n]),
+            "recordings: native Bled result differs "+id);
+        n=n+1;
+    }
+    require(hashes[0]!=hashes[1] && hashes==row["source_sha256"],"recordings: changed or crossed source "+id);
+    if state=="PASS" {
+        require(kind(row["version"])=="str" && size(row["version"])>0 && iu_equal(row["reference"],row["bled"]) &&
+            !iu_equal(row["reference"][0],row["bled"][1]),"recordings: invalid published result "+id);
+    } else {
+        require(has(["NO_REFERENCE","ENV","REFUSED"],state) && kind(row["reason"])=="str" && size(row["reason"])>0 &&
+            !has(row,"reference"),"recordings: missing explanation "+id);
+        if state=="REFUSED" {
+            require(kind(row["refusals"])=="list" && size(row["refusals"])==2,"recordings: both refusals needed");
+            for reason in row["refusals"] { require(kind(reason)=="str" && size(reason)>0,"recordings: missing refusal"); }
+        }
+    }
+    return {"id":id,"primary":base["status"],"reported":state,"source_sha256":hashes,
+        "values":2*size(xs),"recorded_reference":state=="PASS"};
+}
+fn lx_recordings(args) {
+    require(size(args)>=3,"measure recordings TESTS [--out NEW.json | --compare FILE]");
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let d=scan_local(args[2]);let fixtures=d+"/reproduction.json";
+    if !exists(fixtures) { fixtures=d+"/layer1_cases.json"; }
+    let rows=sv_json(fixtures,1048576);let published=sv_json(d+"/layer2-results.json",2097152);
+    let extra=sv_json(d+"/layer2-vendor-host.json",1048576);
+    let ids=["rpg","pli","apex","vba","sas","dax","cuda"];
+    require(size(rows)==82 && size(index_by(rows,"id"))==82 && size(published["cases"])==82 &&
+        kind(extra["cases"])=="list" && size(extra["cases"])==7,"recordings: public inventory");
+    let p=index_by(published["cases"],"id");let selected=[];let i=0;let values=0;let counts={};
+    let ctx={"vectors":published["observations"],"profiles":ingest_profiles(),"forms":json(asset("observations"),"observations")};
+    for fixture in rows {
+        let id=fixture["id"];
+        if !has(ids,id) { continue; }
+        let item=extra["cases"][i];require(item["id"]==id,"recordings: inventory order");
+        let result=lx_receipt(item,p[id],extra["observations"],fixture,ctx);
+        push(selected,result);sv_count(counts,item["status"]);i=i+1;values=values+result["values"];
+    }
+    require(i==7,"recordings: missing profile");
+    let r={"format":"bled.public-recordings/1","profiles":7,"sources":14,"values":values,"statuses":counts,"details":selected,
+        "external_runtimes":false,"new_reference_runs":0,"independently_verified":false,"approved":false};
+    stable_report(r,opts);return 0;
+}

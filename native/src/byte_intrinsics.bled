@@ -1,0 +1,56 @@
+// Specialize the four functions that implement SHA-256 as one unit.
+// Use a stable projection of their checked syntax, with no source locations.
+// Changes to a helper, the call graph, constants or arguments keep the
+// ordinary Bled program. Both paths retain the complete original bodies.
+fn fp_shape(program) {
+    let defs={};
+    for f in program {
+        let name=f["name"];
+        if has(["u32","ror","be32","sha256","zip_crc","tv_window"],name) {
+            put(defs,name,[f["arity"],f["slots"],f["body"]]);
+        }
+    }
+    let result={};
+    if has(defs,"u32") && has(defs,"ror") && has(defs,"be32") && has(defs,"sha256") {
+        put(result,"sha256",fingerprint(dump([defs["u32"],defs["ror"],defs["be32"],defs["sha256"]])));
+    }
+    if has(defs,"tv_window") { put(result,"tv_window",fingerprint(dump(defs["tv_window"]))); }
+    if has(defs,"zip_crc") { put(result,"zip_crc",fingerprint(dump(defs["zip_crc"]))); }
+    return result;
+}
+fn fp_select(program,unit) {
+    let options={};let words1=get(unit,"byte_words",{});
+    if size(words1)==0 { return options; }
+    let shapes=attempt fp_shape(program);
+    if !shapes["ok"] { return options; }
+    let checked={"sha256":"22c48bccbe68de5fc179fc81abcf7299b0e4201ffd64d154eb40375b387a5cc3",
+        "tv_window":"6bf38b2d82fb8c9dfb920e62e8685ab698570f098170d75493331b379acd7e4f",
+        "zip_crc":"145c93ad39ba3671566bb575704a9419d8037c4e368a09e2f94f823959227523"};
+    for name in keys(checked) {
+        if has(words1,name) && get(shapes["value"],name,null)==checked[name] {
+            put(options,name,words1[name]);
+        }
+    }
+    return options;
+}
+// Both implementations enter a normal, bounded frame. A zero result
+// selects the original function. A one leaves its result for api_Return.
+fn fp_entry(d,f) {
+    let name=f["name"];let key="private."+name;
+    if !has(d["iat"],key) { return null; }
+    let code=d["code"];dx_import(d,key);append(code,unhex("85c00f8400000000"));
+    let jump=size(code)-4;dx_import(d,"Return");append(code,d["epilogue"]);
+    dx_fix(code,jump,size(code));
+}
+fn fp_words(stage,s,integrated) {
+    let out={};
+    if integrated {
+        for key in ["sha256","tv_window","zip_crc"] {
+            let symbol="vb_"+key;
+            if get(stage["names"],symbol,-1)==0 && has(s["addresses"],symbol) {
+                put(out,key,s["addresses"][symbol]);
+            }
+        }
+    }
+    return out;
+}

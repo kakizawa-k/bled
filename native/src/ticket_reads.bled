@@ -1,0 +1,44 @@
+// Seven read operations share projection, path and role handling.
+fn tg_read(n,path,key,cols,tables,sql,desk,one) {
+    let args=[tg_tenant()];let slots=[tg_ten()];let fields=[];let steps=[];let branches={};
+    if has(path,"{id}") {
+        args=tg_id_args();push(slots,["l","tid"]);push(fields,tg_path());
+        steps=[tg_read_id(),tg_check("path")];put(branches,"input_path",tg_input_error("path"));
+    }
+    let types=tg_types(size(cols));
+    let after=tg_after(if desk { "authz_facts" } else { "c.ctx" },true);
+    let options=if desk { {"enforces":["g2"]} } else { {} };
+    let e=tg_expr(key,"r",tables,[],args,cols,types,sql,after,options);
+    push(steps,tg_assign("rows",["rows",key,slots,types]));
+    if one { push(steps,tg_no_result());put(branches,"not_found",tg_error()); }
+    push(steps,tg_end("ok",["dict",[[["c","items"],["l","rows"]]]]));put(branches,"ok",tg_ok());
+    let op={"n":n,"kind":"read","method":"GET","path":path,"fields":fields,"exprs":[e],
+        "steps":steps,"out":[tg_item("items","list")],"branches":branches};
+    if desk { put(op,"role","agent"); }
+    if one { put(op,"texts",tg_not_found()); }
+    return op;
+}
+fn tg_reads() {
+    let tickets=["app.tickets"];let msgs=["app.ticket_messages"];
+    let columns=words("id title status assignee");let reply=words("author body");
+    let fields="select t.id::text as id, t.title, t.status";
+    let desk=fields+", coalesce(t.assignee_id, '') as assignee from app.tickets t where ";
+    let table="select m.author_id as author, m.body from app.ticket_messages m ";
+    let tenant="t.tenant_id = bled.tenant()";let own=" and t.requester_id = bled.ticket_user()";
+    let gate=" and bled.gate_ok('g2')";let byid="t.id::text = $1->>1 and "+tenant;
+    return [
+        tg_read(1,"/my/tickets","list_mine",words("id title status"),tickets,
+            fields+" from app.tickets t where "+tenant+own+" order by t.id",false,false),
+        tg_read(2,"/tickets","list_all",columns,tickets,desk+tenant+gate+" order by t.id",true,false),
+        tg_read(4,"/my/tickets/{id}","get_ticket",columns,tickets,desk+byid+own,false,true),
+        tg_read(10,"/my/tickets/{id}/replies","list_replies",reply,msgs+tickets,
+            table+"join app.tickets t on t.id = m.ticket_id where m.tenant_id = bled.tenant() and t.id::text = $1->>1"+
+            own+" order by m.id",false,false),
+        tg_read(12,"/stats/tickets","count_by_status",["status","n"],tickets,
+            "select t.status, count(*)::text as n from app.tickets t where "+tenant+gate+
+            " group by t.status order by t.status",true,false),
+        tg_read(13,"/tickets/{id}","get_ticket_desk",columns,tickets,desk+byid+gate,true,true),
+        tg_read(14,"/tickets/{id}/replies","list_replies_desk",reply,msgs,
+            table+"where m.tenant_id = bled.tenant() and m.ticket_id::text = $1->>1"+gate+" order by m.id",true,false)
+    ];
+}

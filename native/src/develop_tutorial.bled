@@ -1,0 +1,51 @@
+// One Bled-only review cycle. Keep one draft for rechecking and refresh
+// only its identical sibling. Repeat all byte checks in a new process.
+fn dtu_faults(folder,raw) {
+    let n=0;
+    for name in sorted(keys(raw)) {
+        let altered=clone(raw);put(altered,name,raw[name]+" ");
+        let bad=attempt st_check(folder,altered,true);
+        require(!bad["ok"] && has(bad["error"],"different size "+name),"tutorial: file change missed "+name);
+        n=n+1;
+    }
+    st_check(folder,raw,true);return n;
+}
+fn dtu_draft(folder) {
+    let src=st_input(folder+"/starter");let root=st_input(folder+"/draft");
+    let base=compile_folder(src);let template=oe_recent(base,5);
+    let pair=rct_material(src,base,template,root);
+    let a=dtu_faults(src,pair[0]);let b=dtu_faults(root,pair[1]);
+    require(a==11 && b==14,"tutorial: draft inputs");
+    let fail1=attempt compile_folder(root);
+    require(!fail1["ok"] && has(fail1["error"],"D1_pair missing element") &&
+        has(fail1["error"],"/items/recent"),"tutorial: missing route");
+    return {"source":fup_digests(pair[0]),"draft":fup_digests(pair[1]),"altered":a+b,"route":"/items/recent"};
+}
+fn dtu_prepare(folder) {
+    require(!exists(folder) && pathpart(folder,"kind")=="unknown","tutorial: expected new folder");
+    mkdir(folder);
+    let src=folder+"/starter";let draft=folder+"/draft";let root=folder+"/updated";
+    new_command(["new",src]);oe_command(["operation","recent",src,"--draft","--out",draft]);
+    let before=dtu_draft(folder);let twice=folder+"/twice";let early=folder+"/early";
+    let dup=attempt oe_command(["operation","recent",draft,"--draft","--out",twice]);
+    require(!dup["ok"] && has(dup["error"],"/items/recent") && !exists(twice),"tutorial: duplicate operation");
+    let rejected=attempt st_command(["build",draft,"--out",early]);
+    require(!rejected["ok"] && has(rejected["error"],"/items/recent") && !exists(early),
+        "tutorial: missing stale diagram refusal");
+    require(before==dtu_draft(folder),"tutorial: source changed during refusal");
+    oe_command(["operation","recent",src,"--draft","--out",root]);
+    oe_command(["operation","recent",src,"--draft","--compare",root]);
+    write(folder+"/before.json",dump(before)+"\n");
+    return 0;
+}
+fn dtu_report(folder) {
+    require(pathpart(folder,"kind")=="directory" && files(folder)==["before.json","draft","starter","updated"],
+        "tutorial: unexpected result files");
+    let before=dtu_draft(folder);let data=dump(before)+"\n";
+    require(sv_path(folder+"/before.json",16384)==data,"tutorial: original draft changed");
+    let after=rct_report(["dev","recent",folder+"/starter",folder+"/updated","--backup","first"]);
+    require(after["changed"]==["org.json"] && after["backup_files"]==11 &&
+        after["source_files"]==11 && after["project_files"]==14,"tutorial: saved inputs");
+    return {"format":"bled.tutorial/1","before":before,"after":after,"python_required":false,
+        "approved":false,"database":false,"signed":false};
+}

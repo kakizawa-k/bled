@@ -1,0 +1,146 @@
+// Public identifier planning. No declarations or existing artifacts are changed.
+// Shader shapes adapt pkg/abi/shader_decl.blood (128-205) at the revision
+// in name_sets.bled. MIT, Copyright (c) 2026 Anomaly. See licenses/Blood-MIT.txt.
+fn nm_group(index1,words1,label) {
+    for name in words1 { if !has(index1,name) { put(index1,name,label); } }
+}
+fn nm_vectors(index1,bases,ranks,matrices,label) {
+    for base in bases {
+        for width in ranks {
+            put(index1,base+width,label);
+            if matrices { for height in ranks { put(index1,base+width+"x"+height,label); } }
+        }
+    }
+}
+fn nm_index(target) {
+    let profiles={"bled":[],"c":["c_word","c_header"],"cpp":["c_word","cpp14_word","c_header"],
+        "swift":["swift_word","swift_type","swift_case"],"wgsl":["wgsl_word"],
+        "hlsl":["c_word","cpp14_word","hlsl_word"],"metal":["c_word","cpp14_word","c_header","metal_word","metal_base"]};
+    require(kind(target)=="str" && has(profiles,target),"names: target must be bled, c, cpp, swift, wgsl, hlsl or metal");
+    let tab=nm_blood_sets();let index1={};
+    for category in profiles[target] { nm_group(index1,tab[category],category); }
+    if target=="bled" {
+        nm_group(index1,keys(primitives()),"bled_builtin");
+        nm_group(index1,["attempt","embed","assets"],"bled_context");
+    }
+    if target=="cpp" {
+        nm_group(index1,words("char8_t co_await co_return co_yield concept consteval constinit requires module import final override"),"cpp_extra");
+    }
+    if target=="hlsl" {
+        let base=words("bool double dword float float16_t float32_t float64_t half int int16_t int32_t int64_t min10float min12int min16float min16int min16uint uint uint16_t uint32_t uint64_t");
+        nm_group(index1,base,"hlsl_scalar");nm_vectors(index1,base,["1","2","3","4"],true,"hlsl_shape");
+    }
+    if target=="metal" {
+        let packed=[];for base in tab["metal_base"] { push(packed,"packed_"+base); }
+        let ranks=["2","3","4"];nm_vectors(index1,tab["metal_base"],ranks,false,"metal_vector");
+        nm_vectors(index1,packed,ranks,false,"metal_vector");nm_vectors(index1,["half","float"],ranks,true,"metal_shape");
+    }
+    return index1;
+}
+fn nm_valid_string(value) {
+    require(kind(value)=="str" && size(value)<=1024 && isutf8(value) && !has(value,"\0"),"names: expected a UTF-8 name of at most 1024 bytes without NUL");
+}
+fn nm_rule(name,index1,target) {
+    if size(name)==0 { return "empty"; }
+    if size(name)>128 { return "length"; }
+    if has(index1,name) { return index1[name]; }
+    if target=="bled" && reserved(name) { return "bled_keyword"; }
+    if !az(byte(name,0)) { return "initial"; }
+    if name[0]=="_" || has(name,"__") { return "reserved_underscore"; }
+    let i=1;
+    while i<size(name) { if !gr_ident(byte(name,i)) { return "character"; }i=i+1; }
+    return "";
+}
+fn nm_base(name) {
+    let out="bled_";let i=0;
+    while i<size(name) && size(out)<92 {
+        let ch=byte(name,i);
+        if gr_ident(ch) && ch!=95 { out=out+name[i]; }
+        else if ch>=128 { out=out+"x"+hex(name[i]); }
+        else if out[-1]!="_" { out=out+"_"; }
+        i=i+1;
+    }
+    if out=="bled_" { return "bled_name"; }
+    if out[-1]=="_" { return slice(out,0,size(out)-1); }
+    return out;
+}
+fn nm_fresh(name,taken,counters) {
+    let root=nm_base(name);let next=get(counters,root,1);
+    let trial=root;
+    if next>1 { trial=root+"_"+text(next); }
+    while has(taken,trial) { next=next+1;trial=root+"_"+text(next); }
+    put(counters,root,next+1);put(taken,trial,true);return trial;
+}
+fn nm_plan(spec,labels) {
+    require(kind(spec)=="map" && subset(keys(spec),["names","target","occupied"]) && has(spec,"names") && has(spec,"target"),"names: expected target, names and optional occupied");
+    let target=spec["target"];let index1=nm_index(target);let names=spec["names"];let occupied=get(spec,"occupied",[]);
+    require(kind(names)=="list" && size(names)>0 && size(names)<=8192 && kind(occupied)=="list" && size(occupied)<=8192,"names: expected 1 to 8192 inputs and at most 8192 occupied names");
+    require(labels==null || size(labels)==size(names),"names: mismatched origin count");
+    let taken={};let counters={};let records=[];let changes=0;let j=0;
+    for name in occupied {
+        nm_valid_string(name);require(!has(taken,name) && nm_rule(name,index1,target)=="","names: invalid or repeated occupied name");
+        put(taken,name,true);
+    }
+    // Preserve every usable original before allocating any replacement.
+    for name in names {
+        nm_valid_string(name);let reason=nm_rule(name,index1,target);
+        if reason=="" && has(taken,name) { reason="collision"; }
+        if reason=="" { put(taken,name,true); } else { changes=changes+1; }
+        let row={"given":name,"symbol":name,"reason":reason,"index":j};
+        if labels!=null { put(row,"origin",labels[j]); }
+        push(records,row);j=j+1;
+    }
+    for row in records {
+        if row["reason"]!="" {
+            let name=nm_fresh(row["given"],taken,counters);
+            require(nm_rule(name,index1,target)=="","names: invalid generated identifier");put(row,"symbol",name);
+        }
+    }
+    require(size(taken)==size(occupied)+size(names),"names: symbol count changed");
+    return {"format":"bled.names/1","target":target,"occupied":occupied,"records":records,"count":size(names),"changes":changes,"clean":changes==0};
+}
+fn nm_project(input,target) {
+    let project=compile_folder(input);let labels=[];let names=[];
+    for op in project["entries"] {
+        let id=op["id"];let c=op["contract"];
+        push(labels,[id,"operation"]);push(names,id);
+        for col in c["input"]["fields"] {
+            push(labels,[id,"input",col["in"]]);push(names,col["name"]);
+        }
+        for group in ["exprs","gates","branches"] {
+            for row in c[group] { push(labels,[id,group]);push(names,row["key"]); }
+        }
+    }
+    return nm_plan({"target":target,"names":names},labels);
+}
+fn nm_export(action,report,opts) {
+    let body=dump(report)+"\n";
+    require(size(body)<=16777216,"names: report exceeds 16 MiB");
+    if size(opts)==0 { print(dump(report));return 0; }
+    require(size(opts)==1,"names: choose --out or --compare");
+    let path=opts[keys(opts)[0]];require(back(path,".json"),"names: expected .json");
+    if has(opts,"--out") {
+        require(!exists(path),"names: expected a new file");write(path,body);
+    } else { require(read(path)==body,"names: plan differs"); }
+    print(dump({"input":action,"target":report["target"],"count":report["count"],"changes":report["changes"],
+                "clean":report["clean"],"compared":has(opts,"--compare")}));return 0;
+}
+fn names_command(args) {
+    let action=get(args,1,"");
+    if action=="check" {
+        require(size(args)>=4,"names check TARGET NAME ...");
+        let result=nm_plan({"names":slice(args,3,size(args)),"target":args[2]},null);
+        print(dump(result));if !result["clean"] { return 3; }return 0;
+    }
+    let report=null;let i=4;
+    if action=="plan" {
+        require(size(args)>=3,"names plan SPEC.json [--out NEW.json|--compare PLAN.json]");
+        let file=scan_local(args[2]);require(pathpart(file,"kind")=="file" && pathpart(file,"length")<=4194304,"names: input must be a file up to 4 MiB");
+        report=nm_plan(loadjson(file),null);i=3;
+    } else if action=="project" && size(args)>=4 { report=nm_project(args[3],args[2]); }
+    else if action=="tool" && size(args)>=4 {
+        let names=[];for f in tool_program(tool_files(args[3])) { push(names,f["name"]); }
+        report=nm_plan({"target":args[2],"names":names},null);
+    } else { fail("names check TARGET NAME ... | plan SPEC.json | project TARGET PROJECT | tool TARGET DIR"); }
+    return nm_export(action,report,cli_options(slice(args,i,size(args)),{"--out":"maybe","--compare":"maybe"}));
+}

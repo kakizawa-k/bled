@@ -1,0 +1,167 @@
+// A closed list of process tests. A plan is compiled into the private
+// supervisor, never loaded from the kit, a command argument or a file.
+// Only the kit compiler and fresh, fixed sample programs are launched.
+fn probe_direct() {
+    let runs=[];
+    for pair in [["GET","/notes"],["PUT","/notes"],["GET","/missing"],["DELETE","/notes/10"],["POST","/notes/purge"]] {
+        push(runs,["--method",pair[0],"--path",pair[1],"--db","blank.json"]);
+    }
+    push(runs,["--request","input.json","--db","db.json","--trace"]);
+    return runs;
+}
+fn probe_cases(target) {
+    let rows=[];
+    for name in ["notes","tickets"] {
+        let input="examples/"+name+".bled";let folder="@/"+name;
+        let cases="tests/"+name+".cases.json";
+        push(rows,["compiler",["compile",target,"mock",input,"--out",folder],0,"build",name]);
+        push(rows,["compiler",["compile",target,"mock",input,"--compare",folder],0,"compare",name]);
+        push(rows,[name,["--help"],0,"help",name]);
+        push(rows,[name,["--licenses"],0,"licenses",name]);
+        push(rows,[name,["--manifest"],0,"manifest",name]);
+        push(rows,[name,["--cases",cases,"--trace"],0,"trace",name]);
+        push(rows,[name,["--cases",cases],0,"summary",name]);
+    }
+    for spec in qm_invalid() {
+        let args=[];
+        for a in spec[1] { push(args,if has(spec[2],a) { "@/inputs/"+a } else { a }); }
+        push(rows,["notes",args,2,"invalid",spec[3]]);
+    }
+    for n in [0,1,12] { push(rows,["notes",["--fuel",text(n)],3,"exhausted",n]); }
+    for opts in probe_direct() {
+        let args=[];
+        for a in opts { push(args,if back(a,".json") { "@/inputs/"+a } else { a }); }
+        push(rows,["notes",args,0,"direct",opts]);
+    }
+    require(size(rows)==36,"dev probes: unexpected plan size");return rows;
+}
+fn probe_literal(s) {
+    if front(s,"@/") { return "kr_append(path,"+quote(slice(s,1,size(s)))+")"; }
+    return quote(s);
+}
+fn probe_source(sysv) {
+    let target=if sysv { "linux64" } else { "win64" };
+    return probe_script(sysv,"kr_scenarios",probe_cases(target))+"\n"+probe_script(sysv,"kr_workflow",workflow_cases())+"\n"+
+        replace(probe_script(sysv,"kr_view_errors",dce_plan()),"kr_record(","kr_dc_record(")+"\n"+
+        replace(probe_script(sysv,"kr_cli_faults",acp_plan()),"kr_record(","kr_ac_record(")+"\n"+
+        probe_script(sysv,"kr_shipping",shp_plan(target))+"\n"+
+        probe_script(sysv,"kr_projects",ptx_plan(target))+"\n"+
+        probe_script(sysv,"kr_forms",fc_plan())+"\n"+probe_script(sysv,"kr_replay",rpl_processes())+"\n"+
+        probe_script(sysv,"kr_privacy",pvy_plan())+"\n"+probe_script(sysv,"kr_leaves",lvs_plan());
+}
+fn probe_script(sysv,fnname,steps) {
+    let src=buffer(0);let enabled={};let k=0;
+    append(src,"fn "+fnname+"(path) {\n    let line=0;\n");
+    for row in steps {
+        let key=row[0];let exe="kr_append(\"bin/\",kr_binary())";
+        if key!="compiler" {
+            let app=(fnname=="kr_projects" && (key=="apps/base" || key=="apps/fixed")) ||
+                (fnname=="kr_shipping" && key=="apps/orders");
+            require(key=="notes" || key=="tickets" || app,"dev probes: unknown program");
+            exe=probe_literal("@/"+key+"/"+zip_exec_name(sysv));
+            if !has(enabled,key) {
+                append(src,"    kr_enable("+exe+");\n");put(enabled,key,true);
+            }
+        }
+        append(src,"    line=kr_args("+exe+");\n");let n=1;
+        for opt in row[1] {
+            append(src,"    kr_add(line,"+text(n)+","+probe_literal(opt)+");\n");n=n+1;
+        }
+        let code=text(row[2]);let base=probe_literal("@/logs/"+text(k));
+        append(src,"    kr_record(line,"+base+","+code+","+quote(code)+");\n");
+        k=k+1;
+    }
+    append(src,"    return 0;\n}\n");return bytes(src);
+}
+fn probe_inputs() {
+    let data={"blank.json":"{}","dev.db.json":"NOT JSON"};
+    for row in qm_invalid() {
+        for key in keys(row[2]) {
+            let raw=row[2][key];
+            require(get(data,key,raw)==raw,"dev probes: inconsistent fixture");put(data,key,raw);
+        }
+    }
+    for x in loadjson("tests/notes.cases.json") {
+        let req=x["request"];
+        if get(req,"method","")=="GET" && get(req,"path","")=="/notes" && size(get(x,"db",{}))>0 {
+            put(data,"input.json",dump(req));put(data,"db.json",dump(x["db"]));break;
+        }
+    }
+    require(has(data,"input.json"),"dev probes: missing request");return data;
+}
+fn probe_stdout(row,raw,samples,built,inputs) {
+    let kind1=row[3];let field=row[4];
+    if kind1=="invalid" { return size(raw)==0; }
+    if kind1=="help" { return has(raw,"Local unsigned mock") && has(raw,"--cases") && has(raw,"--fuel"); }
+    if kind1=="licenses" { return has(raw,"Apache License") && has(raw,"Anomaly") && has(raw,"MIT"); }
+    let value=json(raw,"child output");
+    if kind1=="build" || kind1=="compare" {
+        return value==merge(built[field],{"matched":true,"compared":kind1=="compare"});
+    }
+    if kind1=="direct" {
+        let ref=qm_run(samples["notes"]["project"],field,inputs);
+        return ref[0]==0 && value==ref[1];
+    }
+    if kind1=="exhausted" {
+        let ref=qm_run(samples["notes"]["project"],row[1],inputs);
+        return ref[0]==3 && value==ref[1] && value["stop"]==101 && value["fuel_used"]==field;
+    }
+    let sample=samples[field];let report=sample["report"];
+    if kind1=="manifest" { return value==manifest(sample["project"]); }
+    if kind1=="trace" { return size(value)==report["cases"] && fingerprint(dump(value))==sample["ref"]["trace"]; }
+    if kind1=="summary" {
+        return value=={"calls":report["calls"],"instructions":report["instructions"],"cases":report["cases"],"mock":true};
+    }
+    fail("dev probes: unknown output type");
+}
+fn probe_preflight(dir1,plan) {
+    let path=dir1+"/logs";let at=0;let logs=[];
+    for row in plan {
+        let base=text(at);
+        for ext in [".out",".err",".rc"] { push(logs,base+ext); }
+        require(read(path+"/"+base+".rc")==text(row[2]),"dev probes: exit mismatch "+base);at=at+1;
+    }
+    require(files(path)==sorted(logs),"dev probes: incomplete process records");
+}
+fn probe_verify(dir1,target,plan,inputs) {
+    require(files(dir1)==["inputs","logs","notes","tickets"],"dev probes: unexpected output folders");
+    dk_store(inputs,dir1+"/inputs",true);probe_preflight(dir1,plan);
+    let samples={};let built={};let hashes={};let sysv=dk_mode(target);
+    let requests=0;let calls=0;let instructions=0;
+    for name in ["notes","tickets"] {
+        let sample=sample_open(".",name);let report=sample["report"];
+        requests=requests+report["cases"];calls=calls+report["calls"];instructions=instructions+report["instructions"];
+        let result=sy_render(mock_program(sample["project"])[1],"mock",report["operations"],sysv,sy_values(sysv,null));
+        native_compare(result[0],dir1+"/"+name);
+        put(samples,name,sample);put(built,name,result[1]);put(hashes,name,fingerprint(result[0][zip_exec_name(sysv)]));
+    }
+    require(requests==74 && calls==194 && instructions==835243,"dev probes: incomplete fixture coverage");
+    let at=0;let logs=[];let status={};let evidence=[];let path=dir1+"/logs";
+    for row in plan {
+        let base=text(at);let stem=path+"/"+base;let code=text(row[2]);
+        for ext in [".out",".err",".rc"] { push(logs,base+ext); }
+        require(read(stem+".rc")==code,"dev probes: exit mismatch "+base);
+        let out=read(stem+".out");let err=read(stem+".err");
+        require(size(out)<=1048576 && size(err)<=1048576,"dev probes: stream limit");
+        if row[3]=="invalid" { require(has(err,row[4]),"dev probes: expected diagnostic "+base); }
+        else { require(size(err)==0,"dev probes: unexpected diagnostic "+base); }
+        require(probe_stdout(row,out,samples,built,inputs),"dev probes: stdout mismatch "+base);
+        put(status,code,get(status,code,0)+1);
+        push(evidence,[base,code,fingerprint(out),fingerprint(err)]);at=at+1;
+    }
+    require(files(path)==sorted(logs) && status=={"0":20,"2":13,"3":3},"dev probes: incomplete process records");
+    return {"format":"bled.process-tests/1","target":target,"passed":true,"actions":at,"status":status,
+        "requests":requests,"calls":calls,"instructions":instructions,"images":hashes,"log_sha256":fingerprint(dump(evidence)),
+        "python_required":false,"approved":false,"independently_verified":false};
+}
+fn probe_command(args) {
+    require(size(args)==5 && has(["--out","--verify"],args[3]),"dev probes TARGET --out NEW | --verify DIR");
+    let target=args[2];dk_mode(target);let dir1=scan_local(args[4]);let plan=probe_cases(target);
+    let inputs=probe_inputs();
+    if args[3]=="--out" {
+        require(!exists(dir1),"dev probes: destination exists");
+        mkdir(dir1);dk_store(inputs,dir1+"/inputs",false);mkdir(dir1+"/logs");
+        print(dump({"target":target,"prepared":true,"executed":false,"actions":size(plan)}));return 0;
+    }
+    print(dump(probe_verify(dir1,target,plan,inputs)));return 0;
+}

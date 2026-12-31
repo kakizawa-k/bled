@@ -1,0 +1,172 @@
+// Schema dialect used by the checked-in Bled contracts and flows.
+// Patterns are a closed vocabulary. A new pattern needs an explicit rule.
+fn sql_identifier(s) {
+    return size(s)>0 && az(byte(s,0)) && charset(s,"abcdefghijklmnopqrstuvwxyz_0123456789");
+}
+fn route_ok(s) {
+    if s=="/" { return true; }
+    if !front(s,"/") { return false; }
+    let plain="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+    for part in split(slice(s,1,size(s)),"/") {
+        if front(part,"{") && back(part,"}") {
+            if !nonempty_set(slice(part,1,-1),plain) { return false; }
+        } else if !nonempty_set(part,plain+".~-") { return false; }
+    }
+    return true;
+}
+fn rule_pattern(p,s) {
+    let abc="abcdefghijklmnopqrstuvwxyz";
+    let cap="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let digits="0123456789";
+    let id=abc+digits+"_";
+    let all=id+cap;
+    let hexd=digits+"abcdef";
+    let field=all+".[]-";
+    if p=="^/" { return front(s,"/"); }
+    if p=="^(op|job):" { return front(s,"job:") || front(s,"op:"); }
+    if p=="^(op|job)_[0-9a-f]{10}$" || p=="^job_[0-9a-f]{10}$" {
+        if front(s,"job_") { return size(s)==14 && charset(slice(s,4,14),hexd); }
+        return !front(p,"^job") && front(s,"op_") && size(s)==13 && charset(slice(s,3,13),hexd);
+    }
+    if p=="^[0-9a-f]{16}$" { return size(s)==16 && charset(s,hexd); }
+    if p=="^[0-9a-f]{64}$" { return size(s)==64 && charset(s,hexd); }
+    if p=="^E_[A-Z0-9_]+$" { return front(s,"E_") && nonempty_set(slice(s,2,size(s)),cap+digits+"_"); }
+    if p=="^N[0-9]{2}[a-z]?$" {
+        return (size(s)==3 || (size(s)==4 && has(abc,s[3]))) && s[0]=="N" && digit(byte(s,1)) && digit(byte(s,2));
+    }
+    if p=="^d[0-9]+$" { return front(s,"d") && nonempty_set(slice(s,1,size(s)),digits); }
+    if p=="^d\\.[a-z0-9_.]+$" { return front(s,"d.") && nonempty_set(slice(s,2,size(s)),id+"."); }
+    if p=="^lib\\.[A-Za-z0-9_.]+$" { return front(s,"lib.") && nonempty_set(slice(s,4,size(s)),all+"."); }
+    if p=="^[A-Za-z_][A-Za-z0-9_]*$" { return size(s)>0 && az(byte(s,0)) && charset(s,all); }
+    if p=="^[A-Za-z0-9_.\\[\\]-]+$" { return nonempty_set(s,field); }
+    if p=="^(path|query|header|body|job)\\.[A-Za-z0-9_.\\[\\]-]+$" || p=="^(path|query|header)\\.[A-Za-z0-9_.\\[\\]-]+$" {
+        let q=find(s,".",0);
+        if q<0 { return false; }
+        let part=slice(s,0,q);
+        if !has(["path","query","header"],part) && !(has(p,"body") && has(["body","job"],part)) { return false; }
+        return nonempty_set(slice(s,q+1,size(s)),field);
+    }
+    if p=="^([01][0-9]|2[0-3]):[0-5][0-9]$" {
+        return size(s)==5 && s[2]==":" && charset(slice(s,0,2)+slice(s,3,5),digits) && slice(s,0,2)<"24" && s[3]<"6";
+    }
+    if p=="^(/|(/([A-Za-z0-9._~-]+|\\{[A-Za-z0-9_]+\\}))+)$" { return route_ok(s); }
+    if p=="^(row|any_member|system|bled\\.[a-z_][a-z0-9_]*)$" {
+        return has(["row","any_member","system"],s) || (front(s,"bled.") && sql_identifier(slice(s,5,size(s))));
+    }
+    if p=="^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$" {
+        let xs=split(s,".");
+        return size(xs)==2 && sql_identifier(xs[0]) && sql_identifier(xs[1]);
+    }
+    if front(p,"^(c\\.)?") {
+        if front(s,"c.") { s=slice(s,2,size(s)); }
+        p="^"+slice(p,7,size(p));
+    }
+    if p=="^t_[a-z0-9_]+$" { return front(s,"t_") && size(s)>2 && charset(s,id); }
+    if p=="^[a-z][a-z0-9_]*$" { return size(s)>0 && has(abc,s[0]) && charset(s,id); }
+    if p=="^[a-z][a-z0-9_-]*$" { return size(s)>0 && has(abc,s[0]) && charset(s,id+"-"); }
+    if p=="^[a-z][a-z0-9_]{0,39}$" { return size(s)>0 && size(s)<=40 && has(abc,s[0]) && charset(s,id); }
+    fail("unimplemented schema pattern "+p);
+}
+fn text_fault(s) {
+    if size(s)==0 { return false; }
+    let i=0;
+    while i<size(s) {
+        let x=byte(s,i);
+        if x<32 || x==127 { return true; }
+        i=i+1;
+    }
+    if s[0]==" " || s[-1]==" " { return true; }
+    if byte(s,0)>=128 || byte(s,-1)>=128 {
+        for cp in [133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288] {
+            if front(s,chr(cp)) || back(s,chr(cp)) { return true; }
+        }
+    }
+    return false;
+}
+fn schema_kind(v,t) {
+    if kind(t)=="list" {
+        for alt in t { if schema_kind(v,alt) { return true; } }
+        return false;
+    }
+    if t=="number" { return kind(v)=="int" || kind(v)=="float"; }
+    let kinds={"integer":"int","boolean":"bool","string":"str","object":"map","array":"list","null":"null"};
+    return kinds[t]==kind(v);
+}
+fn schema_issue(v,r,root,path,strict) {
+    if has(r,"$ref") {
+        let ref=r["$ref"];
+        require(front(ref,"#/"),"external schema ref");
+        let spec=root;
+        for part in split(slice(ref,2,size(ref)),"/") { spec=spec[part]; }
+        return schema_issue(v,spec,root,path,strict);
+    }
+    if has(r,"const") && r["const"]!=v { return path+" expected "+dump(r["const"]); }
+    if has(r,"enum") && !has(r["enum"],v) { return path+" invalid choice"; }
+    if has(r,"type") && !schema_kind(v,r["type"]) { return path+" expected type "+dump(r["type"]); }
+    if kind(v)=="str" {
+        if strict && text_fault(v) {
+            // A reserved null marker in an argument is invalid in *every*
+            // strict shape. Report the specific cause without admitting it.
+            if v==chr(1)+"N" && back(path,"/src/const") {
+                let parts=split(path,"/");
+                if size(parts)>=7 && parts[-6]=="exprs" && parts[-4]=="args" {
+                    fail("S34 use a null source for "+path+" (J reserved control sequence)");
+                }
+            }
+            return path+" invalid whitespace or control character";
+        }
+        if has(r,"pattern") && !rule_pattern(r["pattern"],v) { return path+" expected "+r["pattern"]; }
+        if has(r,"minLength") && chars(v)<r["minLength"] { return path+" too short"; }
+        if has(r,"maxLength") && chars(v)>r["maxLength"] { return path+" too long"; }
+    } else if kind(v)=="int" || kind(v)=="float" {
+        if has(r,"minimum") && v<r["minimum"] { return path+" below minimum"; }
+        if has(r,"maximum") && v>r["maximum"] { return path+" above maximum"; }
+    } else if kind(v)=="list" {
+        if has(r,"minItems") && size(v)<r["minItems"] { return path+" too few items"; }
+        if has(r,"maxItems") && size(v)>r["maxItems"] { return path+" too many items"; }
+        let i=0;
+        let seen={};
+        for item in v {
+            if get(r,"uniqueItems",false) {
+                let key=dump(item);
+                if has(seen,key) { return path+" duplicate array element"; }
+                put(seen,key,true);
+            }
+            if has(r,"items") {
+                let err=schema_issue(item,r["items"],root,path+"/"+text(i),strict);
+                if err!=null { return err; }
+            }
+            i=i+1;
+        }
+    } else if kind(v)=="map" {
+        let props=get(r,"properties",{});
+        for k in get(r,"required",[]) {
+            if !has(v,k) { return path+" missing field "+k; }
+        }
+        for k in keys(v) {
+            if strict && text_fault(k) { return path+" invalid field name"; }
+            if has(r,"propertyNames") && !rule_pattern(r["propertyNames"]["pattern"],k) { return path+" invalid property name"; }
+            let spec=get(props,k,get(r,"additionalProperties",true));
+            if spec==false { return path+" unknown field "+k+spelling_hint(k,keys(props)); }
+            if spec!=true {
+                let err=schema_issue(v[k],spec,root,path+"/"+k,strict);
+                if err!=null { return err; }
+            }
+        }
+    }
+    if has(r,"oneOf") {
+        let hits=0;
+        let detail="";
+        for alt in r["oneOf"] {
+            let err=schema_issue(v,alt,root,path,strict);
+            if err==null { hits=hits+1; }
+            else if size(err)>size(detail) { detail=err; }
+        }
+        if hits!=1 { return path+" expected one shape, got "+text(hits)+" ("+detail+")"; }
+    }
+    return null;
+}
+fn source_schema(v,sch,title,strict) {
+    let err=schema_issue(v,sch,sch,title,strict);
+    if err!=null { fail("J schema "+err); }
+}

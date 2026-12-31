@@ -1,0 +1,105 @@
+// The three public test files are supplied at runtime. No expected result is
+// compiled into the parser, target writers or observation functions.
+fn lx_inventory(dir1) {
+    let d=scan_local(dir1);require(pathpart(d,"kind")=="directory","profiles: expected public tests folder");
+    let rows=sv_json(d+"/reproduction.json",1048576);
+    let inputs=sv_json(d+"/observations.inputs.json",1048576);
+    let refs=sv_json(d+"/observations.expected.json",1048576);
+    return lx_index(rows,inputs,refs);
+}
+fn lx_index(rows,inputs,refs) {
+    require(kind(rows)=="list" && size(rows)==82 && kind(inputs)=="list" && size(inputs)==164 &&
+        kind(refs)=="list" && size(refs)==164,"profiles: expected 82 pairs with 164 requests and results");
+    let labels={};let index={};let sizes=[0,0,0,0,0,0,0,0,0,0,0,0,0];let kinds={};let n=0;let i=0;
+    for row in rows {
+        let id=row["id"];let title=row["language"];let g=row["group"];
+        require(kind(g)=="int" && g>0 && g<=13 && kind(id)=="str" && gr_good(id) && kind(title)=="str" &&
+            !has(index,id) && !has(labels,title),"profiles: unexpected group or duplicate");
+        put(sizes,g-1,sizes[g-1]+1);put(labels,title,true);
+        require(kind(row["old"])=="str" && kind(row["changed"])=="str" && row["old"]!=row["changed"] &&
+            size(row["old"])>0 && size(row["changed"])>0 && size(row["old"])<=128 && size(row["changed"])<=128 &&
+            kind(row["source"])=="str" && size(row["source"])<=65536 && size(split(row["source"],"~"))==2 &&
+            kind(row["tokens"])=="list" && has(row["tokens"],"~") && size(row["tokens"])<=64 &&
+            kind(row["scope"])=="str" && size(row["scope"])<=128,"profiles: malformed source pair "+id);
+        let samples=[];
+        for name in ["old","changed"] {
+            let src=replace(row["source"],"~",row[name]);let req=inputs[i];let ref=refs[i];i=i+1;
+            require(req["language"]==id && req["source"]==src && ref["language"]==id &&
+                kind(ref["kind"])=="str" && kind(ref["args"])=="map" && kind(req["inputs"])=="list" &&
+                size(req["inputs"])>0 && size(req["inputs"])<=128 && kind(ref["values"])=="list" &&
+                size(req["inputs"])==size(ref["values"]),"profiles: inconsistent public test "+id);
+            push(samples,{"name":name,"request":req,"reference":ref});
+            put(kinds,ref["kind"],true);n=n+size(req["inputs"]);
+        }
+        require(samples[0]["reference"]["kind"]==samples[1]["reference"]["kind"] &&
+            iu_equal(samples[0]["request"]["inputs"],samples[1]["request"]["inputs"]),"profiles: unpaired inputs "+id);
+        put(index,id,{"row":row,"samples":samples});
+    }
+    require(sizes==[8,7,5,6,7,6,8,8,4,4,8,6,5] && n==768 && size(kinds)==33,"profiles: public groups or inputs changed");
+    return {"pairs":index,"groups":sizes,"kinds":size(kinds),"observations":n,
+        "data_sha256":fingerprint(dump([rows,inputs,refs]))};
+}
+fn lx_measure(ctx,pair) {
+    let profiles=ctx["profiles"];let row=pair["row"];let id=row["id"];
+    let units=[];let details=[];let matched=true;let observations=0;let same_values=0;let checks=0;
+    for sample in pair["samples"] {
+        let which=sample["name"];let req=sample["request"];let reference=sample["reference"];
+        let raw=req["source"];let unit=ingest_unit(profiles,id,raw);
+        let text1=dump(unit);let restored=json(text1,"profiles: round trip");
+        let rebuilt=iu_restore(profiles,restored);
+        let expected=lx_observes(row,restored,row[which]);
+        let other=if which=="old" { "changed" } else { "old" };
+        let wrong=lx_observes(row,restored,row[other]);
+        let check=iu_equal(rebuilt,unit) && iu_equal(restored,ingest_unit(profiles,id,raw));
+        let result=obs_request(profiles,ctx["forms"],id,raw,req["inputs"]);
+        let values=result["values"];let i=0;let hits=0;
+        for value in values {
+            if iu_equal(value,reference["values"][i]) { hits=hits+1; }
+            i=i+1;
+        }
+        let observed=iu_equal(result,reference);
+        let valid=observed && expected && !wrong && check;
+        if !valid { matched=false; } else { checks=checks+1; }
+        push(details,{"name":which,"source_sha256":fingerprint(raw),"unit_sha256":fingerprint(text1),
+            "backend":unit["backend"],"round_trip":check,"operand":expected,"opposite_refused":!wrong,
+            "plan_and_results":observed,"observations":size(values),"matched_values":hits,
+            "kind":result["kind"],"observed_sha256":fingerprint(dump(result)),"match":valid});
+        push(units,restored);
+        observations=observations+size(values);same_values=same_values+hits;
+    }
+    let diff=lx_one(units[0],units[1],row);
+    let source=pair["samples"][0]["request"]["source"];
+    let changed=pair["samples"][1]["request"]["source"];
+    let swap1=!iu_equal(ingest_unit(profiles,id,source),units[1]);
+    let swap2=!iu_equal(ingest_unit(profiles,id,changed),units[0]);
+    let erased=clone(units[0]);put(erased,"tree",[]);
+    let empty_ok=!iu_equal(ingest_unit(profiles,id,source),erased);
+    return {"id":id,"group":row["group"],"scope":row["scope"],"cases":details,"matched_sources":checks,
+        "difference":diff,"swap_old":swap1,"swap_changed":swap2,"erased_refused":empty_ok,
+        "observations":observations,"matched_values":same_values,
+        "match":matched && diff!=null && swap1 && swap2 && empty_ok};
+}
+fn lx_report(dir1,opts) {
+    let suite=lx_inventory(dir1);let index=suite["pairs"];
+    let ctx={"profiles":ingest_profiles(),"forms":json(asset("observations"),"observation forms")};
+    let ids=sorted(keys(index));
+    if has(opts,"--case") {
+        let id=opts["--case"];require(has(index,id),"profiles: unknown case "+id);ids=[id];
+    }
+    let rows=[];let matched=0;let got=0;let n=0;let inputs=0;let differences=[];
+    for id in ids {
+        let item=lx_measure(ctx,index[id]);push(rows,item);
+        if item["match"] { matched=matched+1; } else { push(differences,id); }
+        n=n+item["observations"];got=got+item["matched_values"];inputs=inputs+item["matched_sources"];
+    }
+    return {"format":"bled.public-profiles/1","catalogue":size(index),"groups":suite["groups"],"kinds":suite["kinds"],
+        "selected":size(rows),"matched":matched,"sources":size(rows)*2,"matched_sources":inputs,"observations":n,
+        "matched_values":got,"different":differences,"data_sha256":suite["data_sha256"],"details":rows,
+        "input_code_executed":false,"external_runtimes":false,"independently_verified":false,"approved":false};
+}
+fn lx_command(args) {
+    require(size(args)>=3,"measure languages PUBLIC_TESTS_DIR [--case ID] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--case":"maybe","--out":"maybe","--compare":"maybe"});
+    let report=lx_report(args[2],opts);stable_report(report,opts);
+    return if report["matched"]==report["selected"] { 0 } else { 1 };
+}

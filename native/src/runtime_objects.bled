@@ -1,0 +1,174 @@
+// Only the two linked runtime modules are invariant. The program's
+// instructions, literals, symbols, imports and relocations are still
+// checked and linked separately for each translation. No application
+// image, source path or file supplied through --values enters a module.
+fn bo_os(sysv) {
+    if !sysv { return oa_system(); }
+    return sy_checked_os(true,sy_os_table(true),asset("sys_common"),asset("sys_linux64"),false,false,false,true);
+}
+fn bo_fresh(sysv) {
+    return [sy_profile_values(sysv,null,true),bo_os(sysv)];
+}
+fn bo_raw(sysv,modules) {
+    let layout=[];let blobs=buffer(0);
+    for m in modules {
+        let copy=cx_shallow(m);
+        for field in words("text ro unwind pdata") {
+            let data=m[field];put(copy,field,size(data));append(blobs,data);
+        }
+        push(layout,copy);
+    }
+    let header=dump({"format":"bled.runtime-objects/1","sysv":sysv,"objects":layout});
+    let raw=pack(size(header),4)+header+bytes(blobs);
+    require(size(modules)==2 && size(header)<131072 && size(raw)<=262144,"objects: runtime size");
+    return raw;
+}
+// Keep BTO constants valid UTF-8. Each input block is represented by
+// two ASCII words, the low seven bits and one high bit per byte.
+fn bo_ascii(raw) {
+    let buf=buffer(0);let p=0;let n=size(raw);let input=raw+zeros((8-n%8)%8);
+    while p<n {
+        let word1=unpack(input,p,8);
+        append(buf,pack(word1&9187201950435737471,8));
+        append(buf,pack((word1>>7)&72340172838076673,8));p=p+8;
+    }
+    return text(n%8)+bytes(buf);
+}
+fn bo_binary(src) {
+    let n=size(src);require(n>=17 && n<=524289 && n%16==1,"objects: encoded size");
+    let left=byte(src,0)-48;require(left>=0 && left<8,"objects: tail");
+    let buf=buffer(0);let p=1;
+    while p<n {
+        let lo=unpack(src,p,8);let hi=unpack(src,p+8,8);
+        require((lo&9187201950435737471)==lo && (hi&72340172838076673)==hi,"objects: encoded byte");
+        append(buf,pack(lo|(hi<<7),8));p=p+16;
+    }
+    let result=bytes(buf);
+    if left {
+        let cut=size(result)-8+left;require(slice(result,cut,size(result))==zeros(8-left),"objects: padding");
+        return slice(result,0,cut);
+    }
+    return result;
+}
+fn bo_pin(sysv) {
+    if sysv { return "7c1ebd54547aaccbde30ebbb5e89868dcc42f7672ccdf795dff66f9b4d13858c"; }
+    return "0b27f9e25119e9d79a81359f1fce7acd0508eaa6e97c8a5ddb6f34b39eca1740";
+}
+fn bo_key(sysv) { return if sysv { "objects_linux64_v1" } else { "objects_win64_v1" }; }
+fn bo_open(sysv,src) {
+    let raw=bo_binary(src);
+    require(fingerprint(raw)==bo_pin(sysv),"objects: unrecognized runtime");
+    let n=unpack(raw,0,4);let at=n+4;
+    require(n>0 && n<131072 && at<=size(raw),"objects: layout size");
+    let layout=json(slice(raw,4,at),"runtime");
+    let modules=layout["objects"];
+    require(layout["format"]=="bled.runtime-objects/1" && layout["sysv"]==sysv &&
+        kind(modules)=="list" && size(modules)==2,"objects: target");
+    for m in modules {
+        for field in words("text ro unwind pdata") {
+            let count=m[field];
+            require(kind(count)=="int" && count>=0 && count<=size(raw)-at,"objects: invalid section");
+            put(m,field,slice(raw,at,at+count));at=at+count;
+        }
+    }
+    let unit=modules[0];let system1=modules[1];
+    require(at==size(raw) && !system1["driver"] && !system1["dbtest"] && unit["integrated_frame"] &&
+        unit["source_files"]==9 && unit["pair_entry"]>=0 && unit["histogram_entry"]>=0,"objects: incompatible interface");
+    return modules;
+}
+fn bo_inputs(root) {
+    if kind(root)!="map" || !has(root,"src/runtime_objects.bled") { return false; }
+    let src={};let count=0;
+    for path in keys(root) {
+        if front(path,"values/src/") && back(path,".bled") { count=count+1; }
+    }
+    if count!=9 { return false; }
+    for id in words("value_pairs word_emit word_fast word_inline word_unit windows_arguments system_unit value_emit direct_emit direct_platform") {
+        let file="src/"+id+".bled";
+        if !has(root,file) { return false; }
+        put(src,file,replace(root[file],"\r\n","\n"));
+    }
+    let resources=resource_paths();
+    for key in keys(resources) {
+        if front(key,"word_") || has(["sys_common","sys_win64","sys_linux64"],key) {
+            let file=resources[key];if !has(root,file) { return false; }
+            let value=replace(root[file],"\r\n","\n");
+            if value!=asset(key) { return false; }
+            put(src,file,value);
+        }
+    }
+    return size(src)==22 && dk_identity(src)=="be3915cd11d73b4f7159a5890773ed339d2b77d715ad4deca916d697e10d607e";
+}
+// Called only while constructing the asset provider of a compiler kit.
+// Recompile both targets from source every generation. If the trusted
+// sources or emitted object format change, build a normal compiler.
+fn bo_package(root) {
+    let body=[];if !bo_inputs(root) { return body; }
+    for sysv in [false,true] {
+        let raw=bo_raw(sysv,bo_fresh(sysv));if fingerprint(raw)!=bo_pin(sysv) { return []; }
+        let data=bo_ascii(raw);let pieces=[];let i=0;
+        while i<size(data) {
+            let stop=small(i+2048,size(data));
+            push(pieces,["value",slice(data,i,stop)]);i=stop;
+        }
+        let result=["host","join",[["list",pieces],["value",""]]];
+        push(body,["if",["op","==",["var",0],["value",bo_key(sysv)]],[["return",result]],[]]);
+    }
+    return body;
+}
+fn bo_values(sysv,path,active) {
+    if !active || path!=null { return sy_profile_values(sysv,path,active); }
+    let encoded=attempt asset(bo_key(sysv));
+    if !encoded["ok"] { return sy_profile_values(sysv,null,true); }
+    let modules=bo_open(sysv,encoded["value"]);let unit=modules[0];
+    put(unit,"sealed_system",modules[1]);return unit;
+}
+// The same test runs on an older bootstrap (asset absent) and on
+// the next generation (asset present). Test the exact generated modules
+// and the fallback separately so the report is reproducible.
+fn bo_probe(releases) {
+    let targets=0;let refused=0;let sections=0;let sample=buffer(0);let i=0;
+    while i<256 { append(sample,pack(i,1));i=i+1; }
+    i=1;
+    while i<=256 {
+        let piece=slice(bytes(sample),0,i);let data=bo_ascii(piece);
+        require(isutf8(data) && bo_binary(data)==piece,"objects: byte encoding");i=i+1;
+    }
+    for sysv in [false,true] {
+        let modules=bo_fresh(sysv);let raw=bo_raw(sysv,modules);
+        let src=bo_ascii(raw);let packed=attempt asset(bo_key(sysv));
+        if packed["ok"] { require(packed["value"]==src,"objects: stale compiler module"); }
+        let rebuilt=bo_open(sysv,src);
+        require(isutf8(src) && rebuilt==modules && bo_raw(sysv,rebuilt)==raw,"objects: changed module");
+        push(releases,modules);
+        for m in modules { for key in words("text ro unwind pdata") { require(kind(m[key])=="str","objects: section");sections=sections+1; } }
+        let other=attempt bo_open(!sysv,src);
+        require(!other["ok"] && other["error"]=="objects: unrecognized runtime","objects: wrong target accepted");
+        refused=refused+1;
+        for bad in [slice(src,0,-1),"X"+slice(src,1,size(src)),slice(src,0,9)+pack(2,1)+slice(src,10,size(src)),
+                dk_mutate(src,1),dk_mutate(src,17),dk_mutate(src,size(src)-16)] {
+            let trial=attempt bo_open(sysv,bad);
+            require(!trial["ok"] && front(trial["error"],"objects:"),"objects: altered bytes accepted");refused=refused+1;
+        }
+        targets=targets+1;
+    }
+    require(bo_package(null)==[] && bo_package({})==[] && bo_package({"src/runtime_objects.bled":"x"})==[],
+        "objects: missing sources accepted");
+    return {"targets":targets,"sections":sections,"refused":refused,"lengths":i-1,"incomplete":3};
+}
+
+// State which modules the process performing the audit actually loaded.
+// Recreate each present module independently before reporting it.
+fn bo_audit(source) {
+    let bundled=0;let verified={};
+    for sysv in [false,true] {
+        let key=bo_key(sysv);let item=attempt asset(key);
+        if item["ok"] {
+            let pair=bo_open(sysv,item["value"]);
+            require(pair==bo_fresh(sysv),"objects: compiler audit mismatch");
+            put(verified,key,bo_pin(sysv));bundled=bundled+1;
+        }
+    }
+    require(bundled==0 || bundled==2,"objects: incomplete compiler");
+    return {"source_eligible":bo_inputs(source),"auditing_compiler_targets":bundled,"verified":verified};
+}

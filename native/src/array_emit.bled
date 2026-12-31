@@ -1,0 +1,236 @@
+// Only instructions in the compiler's checked private namespace can
+// obtain spans. Save the frame in the unused alignment slot of the
+// existing prologue (after Windows shadow space). Both span calls
+// below are read-only and cannot allocate, move or release any block.
+fn al_reject(d,target,op,slow) {
+    if target<0 { il_jump(d,op,slow);return null; }
+    let code=d["code"];let back=size(code)+2-target;
+    require(back>2 && back<=128,"columns: validation branch");
+    append(code,unhex({"0f84":"74","0f85":"75","0f87":"77"}[op])+pack(256-back,1));
+}
+fn al_guard(d,p,slow) {
+    let code=d["code"];let sysv=d["sysv"];let off=pack(if sysv { 0 } else { 32 },1);
+    let field=pack(8*p["list"],4);
+    let pair=has(p,"first_column");let target= -1;
+    if pair {
+        // Share the exit jump within this one column. The second
+        // column still reaches its own scratch cleanup on every miss.
+        append(code,unhex("eb05"));target=size(code);il_jump(d,"e9",slow);
+    }
+    append(code,unhex("4c895c24")+off);
+    if pair { nc_slot(code,"498b",0,p["list"]); }
+    else { append(code,unhex("498b83")+field); }
+    // Only a live heap value has a nonzero handle and low bits 00.
+    append(code,unhex("4885c0"));al_reject(d,target,"0f84",slow);
+    append(code,unhex("a803"));al_reject(d,target,"0f85",slow);
+    if sysv { append(code,unhex("4889c748c1ef0231f6ba2000000031c9")); }
+    else { append(code,unhex("4889c148c1e90231d241b8200000004531c9")); }
+    il_rel(d,"e8",d["loops"]["span"]);
+    // Read type, address scaling and bounds must all follow the same
+    // plan flag, for both a selector call and a direct conditional.
+    if has(p,"byte_sum") || get(get(p,"checked_scan",{}),"words",false) {
+        // Strings and buffers carry a byte length. Verify both the
+        // logical count and the region including the 32-byte header.
+        if get(get(p,"checked_scan",{}),"private_u32",false) {
+            // This layout is never selected for a normal list, buffer or
+            // byte string. The count is physical bytes excluding padding.
+            append(code,unhex("48833808"));il_jump(d,"0f85",slow);
+            append(code,unhex("488b5010f6c203"));il_jump(d,"0f85",slow);
+            append(code,unhex("4881fa00004000"));il_jump(d,"0f87",slow);
+        } else {
+            let string=[];append(code,unhex("48833804"));il_jump(d,"0f84",string);
+            append(code,unhex("48833807"));il_jump(d,"0f85",slow);il_patch(d,string);
+            append(code,unhex("488b50104881fa00000002"));il_jump(d,"0f87",slow);
+        }
+        append(code,unhex("4c8b5c24")+off);
+        if sysv { append(code,unhex("498bbb")+field+unhex("48c1ef0231f64883c22031c9")); }
+        else { append(code,unhex("498b8b")+field+unhex("48c1e9024c8d422031d24531c9")); }
+    } else {
+        append(code,unhex("48833805"));al_reject(d,target,"0f85",slow);
+        append(code,unhex("488b50104881fa00001000"));al_reject(d,target,"0f87",slow);
+        // The count is at most 2^20. Ask for 32 + count * 8 readable
+        // bytes. The length is checked again at every element access.
+        append(code,unhex("4c8b5c24")+off);
+        if pair { nc_slot(code,"498b",if sysv { 7 } else { 1 },p["list"]); }
+        else { append(code,unhex(if sysv { "498bbb" } else { "498b8b" })+field); }
+        append(code,unhex(if sysv { "48c1ef0231f6488d14d52000000031c9" } else { "48c1e9024c8d04d52000000031d24531c9" }));
+    }
+    il_rel(d,"e8",d["loops"]["span"]);
+    append(code,unhex("4989c14c8b5c24")+off);
+    // The first column uses only the returned span. Load live locals
+    // and check the previous temporary once after both spans are valid.
+    if get(p,"first_column",false) { return null; }
+    // R11 frame, R10 budget, R9 list, R8 tagged counter, XMM0..3
+    // tagged local values. XMM4..5 are expression scratch registers.
+    // Until the single commit point, no frame or budget is changed.
+    il_state(d,"4c8b15",7);
+    if pair { nc_slot(code,"4d8b",0,p["index"]); }
+    else { append(code,unhex("4d8b83")+pack(8*p["index"],4)); }
+    let r=0;
+    for slot in p["writes"] {
+        if has(p["fresh"],text(slot)) {
+            // The first access is an unconditional store. Nil can be
+            // replaced without a release, just like a small integer.
+            if pair { nc_slot(code,"4983",7,slot);append(code,pack(0,1)); }
+            else { append(code,unhex("4983bb")+pack(slot*8,4)+pack(0,1)); }
+            il_jump(d,"0f85",slow);
+        }
+        if !has(p,"scan_only") {
+            append(code,unhex("66490f6e")+pack(131+8*r,1)+pack(slot*8,4));r=r+1;
+        }
+    }
+}
+fn al_load(code,p,operand) {
+    if operand[0]==0 { append(code,unhex("48c7c0")+pack(operand[1],4));return; }
+    let slot=operand[1];let key=text(slot);
+    if slot==p["index"] { append(code,unhex("4c89c0")); }
+    else if has(p["regs"],key) { append(code,unhex("66480f7e")+pack(192+p["regs"][key]*8,1)); }
+    else if has(p,"nested") { nc_slot(code,"498b",0,slot); }
+    else { append(code,unhex("498b83")+pack(8*slot,4)); }
+    append(code,unhex("48c1f802"));
+}
+// Both inputs fit a signed 62-bit value. Addition or subtraction
+// cannot overflow a machine word. Check the tagged range before reuse.
+fn al_immediate(d,op,k,slow,writer) {
+    let code=d["code"];
+    if writer && (op=="%" || op=="/") { return cd_emit(code,op,k,false); }
+    if op=="%" && k>0 && (k&(k-1))==0 {
+        append(code,unhex("4885c0"));il_jump(d,"0f88",slow);
+        append(code,unhex("25")+pack(k-1,4));return true;
+    }
+    if op=="%" || op=="/" { return false; }
+    if has(["<","<=",">",">=","==","!="],op) {
+        append(code,unhex("483d")+pack(k,4));return true;
+    }
+    append(code,unhex({"+":"4805","-":"482d","*":"4869c0","&":"4825","|":"480d","^":"4835"}[op])+pack(k,4));
+    if op=="*" { il_jump(d,"0f80",slow); }
+    if op=="+" || op=="-" || op=="*" { append(code,unhex("486bd004"));il_jump(d,"0f80",slow); }
+    return true;
+}
+fn al_calculate(d,p,expr,slow) {
+    let code=d["code"];let depth=0;
+    let at=0;
+    while at<size(expr) {
+        let ref=expr[at];at=at+1;
+        // The divisor is a known positive signed word. Neither the quotient
+        // nor the remainder can exceed the immediate range of the dividend.
+        if depth>0 && ref[0]==0 && ref[1]>0 && at<size(expr) && expr[at][0]==7 &&
+            has(p,"nested") && has(["/","%"],expr[at][1]) {
+            if get(d,"multiply_divisor",false) {
+                require(cd_emit(code,expr[at][1],ref[1],false),"nested: divisor");
+                at=at+1;continue;
+            }
+            append(code,unhex("b9")+pack(ref[1],4)+unhex("489948f7f9"));
+            if expr[at][1]=="%" { append(code,unhex("4889d0")); }
+            at=at+1;continue;
+        }
+        if depth>0 && ref[0]==0 && at<size(expr) && expr[at][0]==7 && al_immediate(d,expr[at][1],ref[1],slow,has(p,"output")) {
+            at=at+1;continue;
+        }
+        if ref[0]!=7 {
+            // When nesting is deeper, reuse the single alignment slot.
+            // Its saved frame was restored before the loop began.
+            if depth==3 { append(code,unhex("48894424")+pack(if d["sysv"] { 0 } else { 32 },1)); }
+            else if depth>0 { append(code,unhex("66480f6e")+pack(216+8*depth,1)); }
+            if ref[0]==6 {
+                al_load(code,p,ref[1]);
+                // Unsigned comparison rejects negative offsets too. The
+                // original path implements negative-index semantics.
+                append(code,unhex("493b4110"));il_jump(d,"0f83",slow);
+                append(code,unhex("498b44c12089c183e10383f903"));il_jump(d,"0f85",slow);
+                append(code,unhex("48c1f802"));
+            } else if has(d,"cycles") && ref==[1,p["index"]] && at+1<size(expr) && expr[at][0]==0 &&
+                expr[at+1]==[7,"%"] && has(d["cycles"],text(expr[at][1])) {
+                nc_slot(code,"418b",0,d["cycles"][text(expr[at][1])][1]);at=at+2;
+            } else if ref[0]==1 && ref[1]==get(d,"product",-1) {
+                append(code,unhex("4c89c848c1f802"));
+            } else { al_load(code,p,ref); }
+            depth=depth+1;
+        } else {
+            let op=ref[1];depth=depth-1;
+            require(depth>=1 && depth<=3,"array loop: expression height");
+            if depth==3 { append(code,unhex("4889c1488b4424")+pack(if d["sysv"] { 0 } else { 32 },1)); }
+            else { append(code,unhex("4889c166480f7e")+pack(216+8*depth,1)); }
+            if has(["<","<=",">",">=","==","!="],op) { append(code,unhex("4839c8")); }
+            else if has(["&","|","^"],op) { append(code,unhex({"&":"4821c8","|":"4809c8","^":"4831c8"}[op])); }
+            else {
+                if op=="/" || op=="%" {
+                    append(code,unhex("4885c9"));il_jump(d,"0f84",slow);
+                    append(code,unhex("489948f7f9"));if op=="%" { append(code,unhex("4889d0")); }
+                } else {
+                    append(code,unhex({"+":"4801c8","-":"4829c8","*":"480fafc1"}[op]));
+                    if op=="*" { il_jump(d,"0f80",slow); }
+                }
+                // Keep every intermediate in [-2^61, 2^61-1].
+                append(code,unhex("486bd004"));il_jump(d,"0f80",slow);
+            }
+        }
+    }
+    require(depth==1,"array loop: result height");
+}
+fn al_emit(d,f,p) {
+    if has(p,"checked_scan") {
+        if get(d["loops"],"vector",false) && zp_build(d,f,p,true) { return true; }
+        return zp_build(d,f,p,false);
+    }
+    if has(p,"nested") { return nc_emit(d,f,p); }
+    if has(p,"byte_sum") { return br_emit(d,f,p); }
+    if has(p,"dual") { return dl_emit(d,f,p,p["dual"]); }
+    let scan=sc_plan(p);
+    if scan!=null && sc_emit(d,f,p,scan) { return true; }
+    let walk=ac_walk(p);
+    if walk!=null && ac_emit(d,f,p,walk) { return true; }
+    return ac_emit(d,f,p,null);
+}
+fn ac_emit(d,f,plan,walk) {
+    let p=cx_shallow(plan);
+    let prior=size(d["code"]);let code=buffer(0);let slow=[];let done=[];let branches=[];let offsets={};
+    let work={"loops":d["loops"],"code":code,"start":d["start"]+prior,"sysv":d["sysv"]};
+    if walk!=null { put(p,"reserve",9);put(p,"scratch",9);put(work,"walk_refs",[]); }
+    il_frame(work,f,p,slow);al_guard(work,p,slow);
+    if walk!=null { ac_call(work,f,p,walk,0); }
+    let head=size(code);
+    // Reserve the longest possible iteration. All jumps are forward
+    // inside the body. A shortage or the last test resumes the original
+    // header after committing precisely the completed iterations.
+    append(code,unhex("4983fa")+pack(p["end"]-p["start"]+1,1));il_jump(work,"0f82",done);
+    il_op(code,p["limit"],"4981f8","4d3b83");il_jump(work,"0f8d",done);
+    append(code,unhex("4983ea09"));
+    for row in p["body"] {
+        put(offsets,text(row[0]),size(code));append(code,unhex("4983ea")+pack(row[1]-row[0],1));
+        let op=row[3];
+        if op!=12 { al_calculate(work,p,row[2],slow); }
+        if op==2 {
+            let r=p["regs"][text(row[4])];
+            append(code,unhex("488d04850300000066480f6e")+pack(192+8*r,1));
+            if walk!=null && row[4]==walk["sum"] { ac_call(work,f,p,walk,2); }
+        } else {
+            let jump=if op==12 { "e9" } else { il_false(row[5]) };
+            append(code,unhex(jump)+zeros(4));push(branches,[size(code)-4,row[4]]);
+        }
+    }
+    put(offsets,text(p["end"]-p["start"]-4),size(code));
+    for ref in branches { dx_fix(code,ref[0],offsets[text(ref[1])]); }
+    append(code,unhex("4983c004"));il_jump(work,"0f80",slow);
+    if walk!=null { ac_call(work,f,p,walk,1); }
+    append(code,d["jmp"]);dx_fix(code,size(code)-4,head);
+    il_patch(work,done);
+    append(code,unhex("4d8983")+pack(8*p["index"],4));
+    let r=0;
+    for slot in p["writes"] {
+        append(code,unhex("66490f7e")+pack(131+8*r,1)+pack(8*slot,4));r=r+1;
+    }
+    il_state(work,"4c8915",7);
+    il_patch(work,slow);
+    if size(code)>1024 { return false; }
+    if walk!=null {
+        let calls=get(d,"walk_refs",[]);
+        for ref in work["walk_refs"] { push(calls,[prior+ref[0],ref[1]]); }
+        put(d,"walk_refs",calls);
+        let stats=get(d,"reductions",{});
+        put(stats,"walk",get(stats,"walk",0)+1);put(d,"reductions",stats);
+    }
+    append(d["code"],bytes(code));
+    put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+size(code));
+    put(d,"array_count",get(d,"array_count",0)+1);return true;
+}

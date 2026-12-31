@@ -1,0 +1,1682 @@
+[
+  {
+    "language": "modelica",
+    "kind": "current",
+    "source_runtime": "OpenModelica 1.27.2",
+    "source_sha256": [
+      "a5dbd4b369d8c02b01788d4492da22ba96db425444090f81c52b0f02ff14460d",
+      "2b00e8a5120b2b3bb7fc701f76ba7991eb05b35106a8de511e619f4d4b5f6cc9"
+    ],
+    "unit_sha256": [
+      "3e1fa97e2cb938c7c2846d27c09a447449dc4a7b5147113d12473708f8d2162e",
+      "221a194facb013e05fa9beece80827c702a573d9c0a0975bd3e7e26e57de1c03"
+    ],
+    "inputs_sha256": "1c6579020b51c64002ee3774a1f2adf8c6dfecf1dfeaa6c966f0a62dba3391b1",
+    "source_values": [
+      [
+        -14,
+        0,
+        21
+      ],
+      [
+        -16,
+        0,
+        24
+      ]
+    ]
+  },
+  {
+    "language": "html",
+    "kind": "margin",
+    "source_runtime": "jsdom 26.1.0",
+    "source_sha256": [
+      "735f45b0e28d1f8eb2ebb558b7110583383168bd89c425a307cf7ce39a18eb50",
+      "9222050e4cb16a0970ad0c8970c5378c32d0ea37fe9e0c578de048b9b52a2344"
+    ],
+    "unit_sha256": [
+      "dea5454fff54381e0402ef14e5bef8365191a3f431fbdc06bb4e4df7b62446e3",
+      "79b318dad3e479fa76b23d26fba657668e11fc1cfe9f25d23a6e63e5889cab89"
+    ],
+    "inputs_sha256": "59c334488c1c348dbc860cd9a5264597b0e216d945d3d53abb7ff9b10f496ce5",
+    "source_values": [
+      [
+        2,
+        7,
+        11
+      ],
+      [
+        2,
+        8,
+        11
+      ]
+    ]
+  },
+  {
+    "language": "rust",
+    "kind": "move",
+    "source_runtime": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+    "source_sha256": [
+      "b9002565bf02b45c2a682eb3cced441b88a3b82df04288307d0573f7ca889038",
+      "b85dd6b354a93bb87cb26e8614ec801c92a008f6c0292a502a41dac7f44d3f0c"
+    ],
+    "unit_sha256": [
+      "2d52baeddd22a68e184909d17e8d8d566fa0bec19a6404bd8e2a4b371d8dab73",
+      "2d17ebe6016171eeae60c2c7fe7479b632e3c602c44962b612caf62276ca21f0"
+    ],
+    "inputs_sha256": "5927199e4b52deab4d7c87ae2332ad9bf7b722c81b6f2b9ae29cda073d5fd732",
+    "source_values": [
+      [
+        [
+          7,
+          -2,
+          120
+        ],
+        [
+          0,
+          3,
+          120
+        ]
+      ],
+      [
+        [
+          8,
+          -2,
+          120
+        ],
+        [
+          1,
+          3,
+          120
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "c",
+    "kind": "bounded-predicate",
+    "source_runtime": "x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+    "source_sha256": [
+      "4c9dae08a7c8c71e402ac5c1587d3a605ba91f18c15ac36961016b233a11ce52",
+      "63645632f185793d0c684736a83f68ca6c0129fe16b1f4026e8bb504f6e5933a"
+    ],
+    "unit_sha256": [
+      "62aa7d9310f4c7f16fdbab72f4b6a9001e96329cafb6fb7e53a7a125013639b4",
+      "18307be613b66b8d12c344490a680d9363144d31678b9cbd18090a8a2c992c94"
+    ],
+    "inputs_sha256": "32dc9cb1596103f4842edfdb6862098a6a27973d969fce5664a068cbae79f7a5",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "javascript",
+    "kind": "quantum",
+    "source_runtime": "Node v24.18.0 / quantum-circuit 0.9.252",
+    "source_sha256": [
+      "ec6f7816c7b72656dea34c992993fb0facf707d50eb2094501069dcf750e6907",
+      "9db6a11068d3ecefe2060e4caa3f28446129f407f992d08394d0f083efffa104"
+    ],
+    "unit_sha256": [
+      "deaa33ff0a6d37441182fd9387e5fc21e22385ed93100c4892360e2a907640b6",
+      "2c0c15fa11819dbf17facf89d13b1ae303e233630b943fb60e055debb1f905d3"
+    ],
+    "inputs_sha256": "1a98b65e0a633c88274d1d3cb9c90fbc634fa223bb74c7e08d9e2c28132965ca",
+    "source_values": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          "out-of-range"
+        ],
+        [
+          0,
+          "out-of-range"
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          "out-of-range"
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "metal",
+    "kind": "subtract",
+    "source_runtime": "Metal / Apple Paravirtual device / 26.7.2",
+    "source_sha256": [
+      "bd5a997bbf53fc417852339a776e24cc535ee79e57d1177f3257ed2ff6df2c9a",
+      "80f14b8b493286c68ce49478bbf00640f186c7697e188f8794dbfa1e98091a42"
+    ],
+    "unit_sha256": [
+      "ef87bb21a3776d8b42947855998787fd60ecb9ff4a1b9bfd1a9809c63bb503e3",
+      "454fda5e656b008990e2e5a0f8c6f5572ddb16fdb828591a4686e88fa2033639"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "html",
+    "kind": "nodes",
+    "source_runtime": "jsdom 26.1.0",
+    "source_sha256": [
+      "b8d5a6132dffe40d170367fdaa6fb6d33f0a97176584202499a3fc0aa87e63f4",
+      "a6822f8ac4d38d45cdf7d40b7629a444fd145f736b7ce2bd37d5c2fb69d6c6de"
+    ],
+    "unit_sha256": [
+      "81ba591ce47ba4b42aaa0dcf0c0f944042a020e32f0bdb428f39da3ce01dc072",
+      "d9cd68657ba16450e5d6ef1de6ee394d6e3aad6e08e6e3936b67149c0c55f8af"
+    ],
+    "inputs_sha256": "de712395c0575441a04580bd9fcd86ff6a7aff1ba0523a3079c9b47fa245e49f",
+    "source_values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ],
+        [
+          " A & B "
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "html",
+    "kind": "predicate",
+    "source_runtime": "jsdom 26.1.0",
+    "source_sha256": [
+      "f09f35cb827ef547083b9c5c65f3ab8fa10a3b05f80919efc5efe9b675d3e65d",
+      "481ab54bc901b534fc3dcc1807b581acb16333768f445cda9c265e4d61ac6358"
+    ],
+    "unit_sha256": [
+      "b6b081f872a4ac1a31a1b165f0aec20b7f8614e2347dcf920f5ad9740f9efff1",
+      "2d36ff837df9f656336eef86a6049cfd21900f4eaf95947d0438385c63e5c10c"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xpath",
+    "kind": "subtract",
+    "source_runtime": "libxml2 2.13.8",
+    "source_sha256": [
+      "2c1e7c2d0d7ab403e43f05d8ab766e735bf89385b99932d157e90cfaf5bf98c8",
+      "980a32c10ddeb4fd423df0c95aaa8a6ab5af82330ebad7466dfbd95e62db8617"
+    ],
+    "unit_sha256": [
+      "734c2636a738f984bca0d128447a64f21996c37f86476546b8b1c19c4219248e",
+      "8518582bb684498f0c9663b9efd9ec2d79e6a00285027ece97528bfbff4be4ee"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "xquery",
+    "kind": "subtract",
+    "source_runtime": "BaseX 10.5",
+    "source_sha256": [
+      "f0d36bcfee98addb7a82fdc872990ceae445545b4e7cad8f4b44fe3a5f862b1f",
+      "8462109d03e6db5d4ecc234446c374723cd1ddc8d90fb2e4139598c4af1054ed"
+    ],
+    "unit_sha256": [
+      "917bb0e8dc63b6832a04bdacd5b0be8df3d14a37085fcf845b8b6eeddb31435f",
+      "bb4caaf420e97d3b9f909a241b946b900f2a7d5aa83f039114f44dadb4c18a2a"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "xslt",
+    "kind": "subtract",
+    "source_runtime": "libxslt 1.1.43",
+    "source_sha256": [
+      "d7f849ea3fc42b684dd7870829eec33da3a22d954c1a156e0ca1e31c999bdc70",
+      "bc8b1796b51e7e2924f2da47ea63c2f31817e4d094ad8d15cc1a780fc9cbed80"
+    ],
+    "unit_sha256": [
+      "edbf728e046c654a510bff09b784772a77673d804017024b9db9f666ab9c23ac",
+      "a28a4939029240242200292a8f4d24f6ccabbfa95d4078749f8c06b52e0f79ba"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "lua",
+    "kind": "graph-nodes",
+    "source_runtime": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio",
+    "source_sha256": [
+      "6560e7608da687f5dddb06f9d55a2bb9862ac1bd87fcd9c02a372c1c74a09eac",
+      "654663ad76a94135723163c2408eaf73e6dbee92bc50e59deea2d599ad8dba3d"
+    ],
+    "unit_sha256": [
+      "fdc0ef18de1f78815ef93db0f934c3d79179a927327d52eba4ac5e67b46b1311",
+      "737181d074a7a6ab34113f32c05e3d7b95e987290a81823bb8b12594fb0cefc8"
+    ],
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "source_values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "ruby",
+    "kind": "graph-nodes",
+    "source_runtime": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+    "source_sha256": [
+      "e5569dde39402acbc1b9332aaace85033197aba311745dbb7e16b4749d834c38",
+      "abc252c8448993620983fcc3bdd870cff2a2cbaafb661f340dfabb969c4176c1"
+    ],
+    "unit_sha256": [
+      "8a7341b4d001cbbae4076f5575faf94cb5ae725e943420d64bc3731020c3cda6",
+      "edcdcb2a19b607878f359300216b685bdd695d1a1c3e5c6f585050d4e7d3890d"
+    ],
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "source_values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "php",
+    "kind": "graph-nodes",
+    "source_runtime": "PHP 8.3.6 (cli) (built: Apr 15 2024 19:21:47) (NTS)",
+    "source_sha256": [
+      "470b89615857a2a38a42896171e25f672bb29d4f465b8cf1526deee04a7373bf",
+      "3c7c575c9fad6c4916e708773447ae85adab15ab35324fe43cd2e25506f7da8d"
+    ],
+    "unit_sha256": [
+      "e41f89fc69b0bd7ecc90d7de60778f3775ce6bb5b8eae689cf9e3e9c14a77b40",
+      "35c20898393d0796ac9133e19c48650bf7b321506a78b75ab594baa1c5fe4367"
+    ],
+    "inputs_sha256": "90dc7219f3e7e991709f88fe695b6ea2af2ab1226a5a10f9bf3523cd0d8573ab",
+    "source_values": [
+      [
+        [],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      [
+        [],
+        [
+          "C"
+        ]
+      ]
+    ]
+  },
+  {
+    "language": "glsl",
+    "kind": "predicate",
+    "source_runtime": "moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2",
+    "source_sha256": [
+      "8afb6f02f27a50c4dca4c4e9504a02a21901c740d46687443abbc58320d08901",
+      "640c962531cce0155b1069be5ac76030dcf3cc5ac30a64dcdcfed14f2f8929bd"
+    ],
+    "unit_sha256": [
+      "f200d9be839241634825b4766f0f19b81e93148b42d2c39c32e59f3111d760d5",
+      "aa9e3b8c7ad3e35ec265f96c8eb500ee1fcdd41d193b05992bb125a0f58a3390"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "hlsl",
+    "kind": "predicate",
+    "source_runtime": "moderngl 5.12.0 / llvmpipe (LLVM 20.1.2, 256 bits) / 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 / Glslang Version: 11:15.1.0",
+    "source_sha256": [
+      "65dfc324f28b4eb88875b453df4569dd28550d3961475bfa4556932de55f6d70",
+      "1bf56453e8ec7c33b5d88e292a02a75b686d58f058079b0cf4926a3b09d61b87"
+    ],
+    "unit_sha256": [
+      "9e9152a29f7ca62111c258073aa89f2cd52498a5410992009a9df13d58778d68",
+      "230f5d5c21435c2a809e7c3c38fa7be5c29741fabbcdc6d7b532361494b68664"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "wgsl",
+    "kind": "predicate",
+    "source_runtime": "wgpu 0.24.0 / llvmpipe (LLVM 20.1.2, 256 bits)",
+    "source_sha256": [
+      "0d9a7f2966c8aaae0bb36c36979daca629a2cc25e865b90aef6376b6edad9b8b",
+      "ab2d79a328efeec6dfe6a5c28de0e96521872dbfc60ce5df308369f9cc5418ca"
+    ],
+    "unit_sha256": [
+      "e63e9b8a33ea1e099f239d1ee36e5b3d47f1dd955e959615678288168c696670",
+      "f6bd76f11605ca29ef14a57757f9d1f1b65e05dba2e13451ce1ca281a71d41ca"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "bash",
+    "kind": "predicate",
+    "source_runtime": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+    "source_sha256": [
+      "3ac29510efc9a8dadf5faa955d1861e70c3b47fc91d2b01901a9acc97711eed2",
+      "2f4e910d5948b03388cc23dbaeb20aa46255d83f5df5f2af01dd1f5f64c1a824"
+    ],
+    "unit_sha256": [
+      "9cd798cb309653a2158cf3aee3f9b70b5cb628d1e129552b6d8322b573175afa",
+      "f4817aa46d62c4fa4f0374e1b661716042342ed2d059dbe911f1893dd06f4cdc"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "awk",
+    "kind": "predicate",
+    "source_runtime": "GNU Awk 5.2.1, API 3.2, PMA Avon 8-g1, (GNU MPFR 4.2.1, GNU MP 6.3.0)",
+    "source_sha256": [
+      "0eea153111e12800ed278087cf817949aa4769d5cea37396af7bdda92bd72f33",
+      "cc0c988b41e328937cc1bdb139191cbd5050935c1c6ce63ded9d760f27722133"
+    ],
+    "unit_sha256": [
+      "8ef0dd85da4c5485adad95a23b066d0fe2c50e1f6e77c9f6d026a04a77e01f9e",
+      "35caa519bf5ceaa240cb953c0dfbce88955936a916bf63f8fad2f2e23ce987d0"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "cmake",
+    "kind": "predicate",
+    "source_runtime": "cmake version 3.28.3",
+    "source_sha256": [
+      "bd893e249162877aa073353e897f6a6962bff16307c177da4c023bb68a351f6c",
+      "ed62e3e29fb402101c17e2ba52c2ef00eead3676deb12776946528157293c1cc"
+    ],
+    "unit_sha256": [
+      "7f76aec2531d96eb5e9569c71df9ad97800ad36077d3cfc438f6c1ece1b15b04",
+      "117f682b2ea0d361f4a62295bc0e70ec2a9d36af12dab29256f8496f6b574f52"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "hcl",
+    "kind": "predicate",
+    "source_runtime": "Terraform 1.15.8",
+    "source_sha256": [
+      "68c986acf77f4b066bd6a19f362649adc4bb013978230f123054d62ed9b7d2a8",
+      "45d67ad7683d0109dda4dcedf34c02909f2bb01694dcac7246be4700c4f803de"
+    ],
+    "unit_sha256": [
+      "16dfa2dfbc54f1ab5e3299c25324b7d915aa623f1afb3ae082471c9c1e6d8c8e",
+      "71df7737536e74928c7763bcbf736a5fe88cbeffbf2e62586ffa28b3df932cf4"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "nix",
+    "kind": "predicate",
+    "source_runtime": "nix-instantiate (Nix) 2.18.1",
+    "source_sha256": [
+      "8c86501dc6742dc52b8808840bdda3451a959e6b0f417439d14a9fd4bf462fda",
+      "427f9d54a68eba0d5713cc85383fd9c1bb8e4973001ad78ee0a8111c8265082e"
+    ],
+    "unit_sha256": [
+      "e5db42af46cd84654e0a75ccd578fd04b538ed818902bfc11da18b887b7e6b21",
+      "9e26a84522131a0edd42d8676f33888da908631c00396cd05ba321078de65fc6"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "make",
+    "kind": "predicate",
+    "source_runtime": "GNU Make 4.3",
+    "source_sha256": [
+      "d6616ba047ff77ea80302cd37dfe7412235cf19c1c04ceb7b6a96e4b60725293",
+      "55dadb0fb79894e1324523bf0a131d5b72d9814240e81f74ed0e1e5239491baf"
+    ],
+    "unit_sha256": [
+      "9c3824bc220d4e0198462eb2b2523f4770149684b8e3a64cae11fd9aff2a0901",
+      "e7511269fe499cefaeffd9fb592554abd7cbb082908d37128d1f9a579647b746"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "css",
+    "kind": "predicate",
+    "source_runtime": "Chromium 158.0.8127.36 (headless)",
+    "source_sha256": [
+      "390507dc7357debf7e04e636b8afc9b2d4fc199102c70e2ffa1f6f3f97a63e52",
+      "47c1d98cde3734fbf47be42267206b292a50336003ff3efdb56621bad4eb4244"
+    ],
+    "unit_sha256": [
+      "0642dce74bc282f866866e8ca6761d914d7e0d2bb7f840de37ed74e8e08eb96d",
+      "0b56c91352947f0cadd10efa0187fffff0d6066fdfdfeea3c9c72f977c0a1400"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "css",
+    "kind": "subtract",
+    "source_runtime": "Chromium 158.0.8127.36 (headless)",
+    "source_sha256": [
+      "6aa1a0aadbb7aae04f0b4e0545a21aa244a78f05daba5d6daf71c2144d467db7",
+      "5346898a739337e6913c6e2b5c2f2235712850c4c10844d8975b5993746e62a1"
+    ],
+    "unit_sha256": [
+      "ab8393f0f002c5c319f1e69fc8edaa9294b5cf4b5f69d79ba5500fafa1bb322f",
+      "7ad7cf4734fdb546de38ffe238d5b5036f50e37f7aa517c1976ca1f7e701d5ed"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "gcode",
+    "kind": "subtract",
+    "source_runtime": "pygcode 0.2.1",
+    "source_sha256": [
+      "a169d7677a4f8af42d1eddfe5b6eb12cac4c5511f87687550c3544005a265636",
+      "c6e3531afe276faa5b014fc25e747a8a8fed3bcb110fe496e2c8c0edc2e93a89"
+    ],
+    "unit_sha256": [
+      "ad8ee5c65166d3067217339f133bb2825e29198cdda904b4f52eddfa3dda9553",
+      "f6e6aebf0d85b4c28c1c9ebce2df60fcc4efba544292bd36b981e06410520f9e"
+    ],
+    "inputs_sha256": "3757b9b8a71b7fa4c407d4b026af6113d24e30634231edf5a12080ca5707cfd0",
+    "source_values": [
+      [
+        -8,
+        -7,
+        -1,
+        0,
+        1
+      ],
+      [
+        -9,
+        -8,
+        -2,
+        -1,
+        0
+      ]
+    ]
+  },
+  {
+    "language": "gcode",
+    "kind": "counter",
+    "source_runtime": "pygcode 0.2.1",
+    "source_sha256": [
+      "165bcbdfbba0b32f3c087e4089c9893563135db6404691080f1e23b93e6a151e",
+      "6748d029df64a74c9a0542a330a90b9df26908e1c2a4b351232d276901bb0566"
+    ],
+    "unit_sha256": [
+      "6e71aefd2978adb511d17673ed28b470b9cd7d0c7057ab0345d59cc344162d43",
+      "3213785bdfa59cf4bb08a6788f85f343b60bb61b8284922e932abf2e137bfdd3"
+    ],
+    "inputs_sha256": "a30ee5f5e7b64300c19cc9f2b5da8b6400092066d0b88da7528e2325a4f452e8",
+    "source_values": [
+      [
+        -1,
+        6,
+        7,
+        8
+      ],
+      [
+        0,
+        7,
+        8,
+        9
+      ]
+    ]
+  },
+  {
+    "language": "verilogams",
+    "kind": "predicate",
+    "source_runtime": "OpenVAF-reloaded unknown / ngspice-45.2 : Circuit level simulation program",
+    "source_sha256": [
+      "1b8eeb56184ed63bb407f9dd89eb879f196c5aaf21eb6ef9fd9422858137bd38",
+      "a04ccd7362365df641299d71d34dae721e79b22a12032d16143cb25c2af72b37"
+    ],
+    "unit_sha256": [
+      "3180bfd1e0e565160a665d140a455cf8803bd363bf3d4185e6241f6db3bc642f",
+      "1a3f98ea1a1916c242fd4f40f3e04d4e5ea3f9bae234ee59bc41270578b09409"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "x86",
+    "kind": "predicate",
+    "source_runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "source_sha256": [
+      "686ed0f18e21840e8666a3a4e2bef981a99255539777f5c8368f4d4d0230799b",
+      "2fa3a7f34b81053a9b2be9575e8a0399777b1151508beae01d815c0b2d47f1f0"
+    ],
+    "unit_sha256": [
+      "f2b23435ad63d1e77b200fa9a5384de4d5615482e6a8146402c2b1a22ece554c",
+      "d9fb06c2f1b4e94226ecd0ed350bb75e538867a6b08ac5ed42ca3e189b9fb371"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "arm",
+    "kind": "predicate",
+    "source_runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "source_sha256": [
+      "3617c88c0ae85a77d1ba2b348f58bce603b7450b64ff24382a718cab02a68c0a",
+      "4e984df5100afe502ffd2f01240e201b5809fc4c9cb661ed5e97f6864cd8f94c"
+    ],
+    "unit_sha256": [
+      "08846c25c1d9f96ab6727fc4c1b64fd2b85d89d2ee0379179639feee08d1a262",
+      "dada256d13f3e1b6093e92f9961dd42fe75446bee4a2a7a355d2a5a9c9355c23"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "riscv",
+    "kind": "predicate",
+    "source_runtime": "Ubuntu LLVM version 18.1.3 + Unicorn 2.1.4",
+    "source_sha256": [
+      "fa1830d0fcae2457410ecccfa71cf0ea729d8976b3fc252c4872c23f5ea1d88d",
+      "76b8470ecbe3cfac4c0a7f51965d292712e91d5c004295445d6ef980d75a9ce1"
+    ],
+    "unit_sha256": [
+      "201a79402ee840521e3280966d61424d930e06290d9b178149b43a85e3f50e97",
+      "09c95ac87c003a68df04b3a08be9faa26b3edd3a5197a255ee38b82dae2a02e0"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "sql",
+    "kind": "predicate",
+    "source_runtime": "SQLite 3.50.4",
+    "source_sha256": [
+      "20348a2da381e0f54a8606c6b6dbca3897ccb193519fea6c500f14d91c0cde0e",
+      "879d72cf53942373aaa1dbae1c03c47cf02c666d0272c48b393f22313607dc10"
+    ],
+    "unit_sha256": [
+      "e227768043aaca7c74948012754aeafad39a98a0f1c6024c62472db4208800ed",
+      "dc46e4c678a0937ad14dde9310bd06c4bc216cd10a9a67a7244f6dd2e94d504c"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "sparql",
+    "kind": "predicate",
+    "source_runtime": "rdflib 7.1.4",
+    "source_sha256": [
+      "94d37a9a702f39fe39abfc04e60831068d02327f2eda985a8f113b0f5e179e19",
+      "bd8afe612022d0c8e88135c5869e67ea6442613509f91eb028ae9a044cbe63c3"
+    ],
+    "unit_sha256": [
+      "f1deca7602945de350940ce118e219255239697542169b5cdbe35a774d4a75b4",
+      "b9bcd99bc1470f8c44e38f8e876db1b5b9106c6cf7efa1575450d34ea794657f"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xpath",
+    "kind": "predicate",
+    "source_runtime": "libxml2 2.11.9",
+    "source_sha256": [
+      "ca30d62b2f7cffd6e8b31a4f198982e6c21c8a9576387701799ea5f08ac3d3d9",
+      "a030402a7d032ed9c15c6cbb07893ed3a66e6302f471ef7c214c89fa8b5b99f8"
+    ],
+    "unit_sha256": [
+      "d96c2ed7afacdd64d0d00ecb234f7f0604067bb0bde4f645b2714c9745f763b3",
+      "0c743de0b4781743b5d04758a1e87776d6f9174f5da0b818cd863222f6101158"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xquery",
+    "kind": "predicate",
+    "source_runtime": "BaseX 9.7.2",
+    "source_sha256": [
+      "8e9ddf4b85513f9412d3daf897e09252ca30c48c293ea3021958e3f94db372bb",
+      "6f4328be7473f5db1f122156aa58c37c30e94e7d7524e5f9cd78caa52e3dbcf5"
+    ],
+    "unit_sha256": [
+      "61c75d8dd817e20234752119939a1e3e05628c6f0e88243be226f339a49b39d4",
+      "b858afed6db48a22b8c05ebba8b9ead1127b1629d663f76b4c0369e766ed98a6"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "openqasm",
+    "kind": "predicate",
+    "source_runtime": "amazon-braket-default-simulator 1.32.0 (local state vector)",
+    "source_sha256": [
+      "7c5e438837579e8ea4a50c3c9366dc51472110d4bef87571fb1f048f1f71e960",
+      "8d47f369cbdc0e4abffc58b6479b12ac5e515d9e42f61a22d325159d754a7a6e"
+    ],
+    "unit_sha256": [
+      "1b5639b0a74a17952f73af0434ebd8f12ca28e716974b52e82e470ab18af3d43",
+      "f52f14b92222abe7a6bf6e98c4e3c9c487ae55d7c44e462649c9128130c0e207"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "gcode",
+    "kind": "predicate",
+    "source_sha256": [
+      "3aeb66fc340054dbbef321ad1160dd7e234d883679e1b81999cf92fa67f948de",
+      "b57d79a5bab01632e010df901865db7ddc59061fda9e0669ca4f868f3095c6fc"
+    ],
+    "unit_sha256": [
+      "a3f45c091118853572b11f85c20e808b85d160260f76885911c680ee02d9b636",
+      "284a2233fb3c35e528543c7ccf98af2b23d0861f11f62ae308aadc6e4b1234b2"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_runtime": "LinuxCNC rs274 2.9.0~pre1+git20230208.f1270d6ed7-1+deb12u2 (standalone)",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "ladder",
+    "kind": "predicate",
+    "source_runtime": "Beremiz 1.5.1 + MatIEC dd35fae5004b",
+    "source_sha256": [
+      "be27f6298c7addf4c0e95da3027a20c513861ababec6159e2ceb973ffb92c3b5",
+      "8041c360f2d9fe2fc1ebb9483bef278fe4c6b3759bed9c183abd365cd3e7d6f1"
+    ],
+    "unit_sha256": [
+      "5317351b6da05e5a04829ca4e4f790e419408dcf0a5379e21a8ecf3e6844da81",
+      "1de3c0340080db95740070b18c2731a13f7ee0c0c14f25ca4496e21d39a373ee"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "verilog",
+    "kind": "predicate",
+    "source_runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "source_sha256": [
+      "1387b3cac4824d65345412ef7e1050b479ad3a101d63fe94a7a6e31bb6762ad6",
+      "60822ed209008764bb393b2115e796977b07af5d52bad5e16b6e34c93967eee5"
+    ],
+    "unit_sha256": [
+      "df6d604f24fc1d7695ac5e743352a6eeb7a517a32bfcd9290bbb89d1a5693b15",
+      "6d6f6051f6453f0ce801f4dbb7aac71e4010e5f4f994ecc0aacfcb6363265823"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "systemverilog",
+    "kind": "predicate",
+    "source_runtime": "Icarus Verilog version 12.0 (stable) ()",
+    "source_sha256": [
+      "8959f1f1f6a1e39350f5bc3fa04719b0dac6dc18ffaa8a3f3c73ed0f5f7f8b50",
+      "3206aaba22e11f946e5da75906f00eec0de8b219145ef6c6449dc79d40148c9d"
+    ],
+    "unit_sha256": [
+      "fa741dd9068f2f6295b55b4e65f91e4018a36322dda1e766c5f3e024a8b8775e",
+      "6ee2431250cd1456c25840546ebaba5a9a1b71b914197b7bf59434a97fdc16d1"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "vhdl",
+    "kind": "predicate",
+    "source_runtime": "GHDL 4.1.0 (Ubuntu 4.1.0+dfsg-0ubuntu2) [Dunoon edition]",
+    "source_sha256": [
+      "d84f0395500534ee897bbbc6db54210fe12c12cbeb473f3fd831091b2fd1b76f",
+      "aa19774d70b6f26b4c6d9f74b0fc35f3fba0f4012e716fce138e1b75d7fd1cd4"
+    ],
+    "unit_sha256": [
+      "bc3933b79aaa596fb5a9da910c50b6291a5e4ac26c8275a0bf5b4e6954701eed",
+      "6fe1534fc0a41d82a50c5993572fd7f3a5e60125667e91f10fc6bf40b0457071"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "cobol",
+    "kind": "predicate",
+    "source_runtime": "cobc (GnuCOBOL) 3.1.2.0",
+    "source_sha256": [
+      "0cac553a23f260b9352dd3a49e2b7394a6bcd542fdadbf6da6a734301ae6d60b",
+      "3517b367b5358e36dfdb2d117d39e22a9e879fb03ac072acbbcb7005ad8283ed"
+    ],
+    "unit_sha256": [
+      "2d4b3ff2be864d47ab7fd41b87faf18099dcc7100089a4b99c0a67e483876c9c",
+      "1d689703432b8b0eb3d05338b38058fa040ea72bbd6a5447678fb54ed8d59e8a"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "modelica",
+    "kind": "predicate",
+    "source_runtime": "OpenModelica 1.27.2",
+    "source_sha256": [
+      "19232cb3585bac0769ae4c4294edf2663362337412890be2200d30d5fccc383c",
+      "331fcf38de23a179deaede713a078bcc6bbed9a27d3fb45de896af1920a2639f"
+    ],
+    "unit_sha256": [
+      "e459bd39c3689c62771ba3e09fa637571b8fce0d90a7c53e09f19660a42ef00c",
+      "c7ca545a8f350037ebd3d01efa211dc52b4a4f7eb709cc3818e0ac8467132e96"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "latex",
+    "kind": "predicate",
+    "source_runtime": "pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)",
+    "source_sha256": [
+      "00bc2865436b8b43c1ce353269502f37c6acc52d25c0e4013ceb4233359a3478",
+      "623c6ecd6b307ba48be1b03b4c76f119e2d6a126440a6481ea7cb4438e49a760"
+    ],
+    "unit_sha256": [
+      "8fe909f49b5c79b40a3966fb2a507e99b261d4a82559522d68c2b39a40848cdf",
+      "a671acc19bed3e062e0e4717522137441a5249452a8972a93120ce9d56c885e1"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "alloy",
+    "kind": "predicate",
+    "source_runtime": "alloy-6.2.0.jar sha256 6037cbeee0e8423c / Kodkod 32-bit closed integer evaluator",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ],
+    "source_sha256": [
+      "9004c49f40599a93cdac8b079bee4e3629f2d50bfb7e553f3b4c71d9ce4ed5e1",
+      "78a4556db890cc0d1016d59d098221687bb0978a3ea815f8e36379356164e34a"
+    ],
+    "unit_sha256": [
+      "573006ea6d2af07546ef6b6cbc727d5955edcd27c24cb5480001629520b77a11",
+      "960f68ea3a6e6ccb486f41f63dcf3a1baa40c5712d6bdd149864f695573f938b"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641"
+  },
+  {
+    "language": "opencl",
+    "kind": "predicate",
+    "source_runtime": "Portable Computing Language 5.0+debian (CPU)",
+    "source_sha256": [
+      "1748322695ba832cf37ebaff7d98112c5edd0fb3e239077ae88df05f5ae2f3a8",
+      "ad932c28c702ca4dd46115f683af2ae0720e3cdc767a3fea292de35ea0286d84"
+    ],
+    "unit_sha256": [
+      "e8bbe2899cc6956f8739a67020147570e9fba7314601d8ed2fdaf37d65377471",
+      "a1492aa66d4ff919a32a785907d055ab3f8516f0a3f451ccd11905f700852606"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "xslt",
+    "kind": "predicate",
+    "source_runtime": "libxslt 1.1.39",
+    "source_sha256": [
+      "30562d21b90021f3fd216d2c8180a5c00ff7713842fb2302014d983b809ddfc5",
+      "91da72e772355d354fa0996ad996af38d30a34d47829c0b3e1c3eea8868308e2"
+    ],
+    "unit_sha256": [
+      "191989eab5d0694e8291daa8941e4cbd9020f046ca2bdbd56ed7fa7c80db166c",
+      "97ae6db8f6a1815771ba246bd28740a86fed341342840fb630a68e1ee93e2cb4"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "plpgsql",
+    "kind": "predicate",
+    "source_runtime": "PostgreSQL 16.13",
+    "source_sha256": [
+      "674578a2d7839e706112c0473ba0a37b6e043adfe73339819ab00938875a52da",
+      "a4185cbdbf682d4712e526d799897ffc032b14fdb3791a48cfb1f042bedd5a6c"
+    ],
+    "unit_sha256": [
+      "025f203be98788f7e21893e03b1703539d9c26d77192524c3fe1b6f305880d01",
+      "7e02ee11e51d607010c025b8674f95750067357a94203c1dcea2d4d6033a445e"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "cypher",
+    "kind": "predicate",
+    "source_runtime": "Neo4j/5.26.0",
+    "source_sha256": [
+      "bde492a1a52941e5692ffc2d0d8d9b069189059dc4ff7a8079594c6b2b2a4c8f",
+      "44598529fe18603e20dce3d1d23779464733681622366ba7fd7938565aadf64d"
+    ],
+    "unit_sha256": [
+      "40a6abd698fd19443f418dc404cdb8da01c0b2f49c6bed24ba518d522ea7015d",
+      "9cc78cf35caeb311c983ba3f5b59e679b164d0aab5dcc04e27e7a848107c2888"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "powerquery",
+    "kind": "predicate",
+    "source_runtime": "Microsoft PQTest 2.160.2+54db5752901118d15baa25d39ece72018bd397ff",
+    "source_sha256": [
+      "0a99366e1034514957267e298540ade211e13ebb89a543da7d4bf8d795ddb423",
+      "baa26138404c6de41b0a43a84e5d5e0d616afab4f39cb51cd214ade277086fcb"
+    ],
+    "unit_sha256": [
+      "a4c678316108eccc797c7453f4d8a0f804b942d398be3998a8385fd3fb9f5878",
+      "d548a4da4cd4a5955ab649782a072125830aa646ab04963726c07184e1c16d14"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "plsql",
+    "kind": "predicate",
+    "source_runtime": "Oracle AI Database 26ai Free Release 23.26.4.0.0",
+    "source_sha256": [
+      "b6023bd80340fb59a82ad17520f51180fe4660620734bc8ea6d274cdf8b9502c",
+      "c3484dca7e9a1aae9fef16c3f79a393b98ec5c11a5d8ed27c8ee3601322dce30"
+    ],
+    "unit_sha256": [
+      "fb2b91afab231c40ade7b9a29683ba0d37272fd30c09a337e05057b6f1f95c4b",
+      "aa87331361ab9d56d3fe4bcfe172347a7932d2ac311761be0e78eb025df19ec0"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "tsql",
+    "kind": "predicate",
+    "source_runtime": "Microsoft SQL Server 2025 (RTM-CU3) (KB5077896) - 17.0.4025.3 (X64)",
+    "source_sha256": [
+      "dc3d5e22fc26f11c2065737e9b63de03db3ca3a120bd1a35b4ceebaf6111555e",
+      "27b2e1c080e6daabaf63c0dc3331725a376dfabe7a849b3dac2cc1cc76189cd0"
+    ],
+    "unit_sha256": [
+      "d1df1d49e7847f08cf2a052a63215e6172f99e9177a678f24a138c038d35d29e",
+      "9602cc6b54a5230e9a3e9c0066a2751d3e9272123160881f28a04e79d73bad09"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  {
+    "language": "metal",
+    "kind": "predicate",
+    "source_runtime": "Metal / Apple Paravirtual device / 26.7.2",
+    "source_sha256": [
+      "3560ce4607a1e99828c29dd9ceaa17a8fefa2038aa7ff0da68c909e505b4ddb8",
+      "3a53a9b040d9cdfb86996d77b29e0d8c354e11b0754d4688d59f83877c8885dd"
+    ],
+    "unit_sha256": [
+      "801fbf80f6081dace34ca4a923b19abfcd14df628b7c37e842b6bdb24f68dd4f",
+      "e46b6e9cc0418c1f7a9a1ff6d4f4efacae0ab95f2cd1ddf1d98df39ff6c4cdea"
+    ],
+    "inputs_sha256": "64170118fb3e13071f4e39c914b63626c4d4bbdf432e7e406d5d44df80cad641",
+    "source_values": [
+      [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    ]
+  }
+]

@@ -1,0 +1,113 @@
+// A standalone contract, flow or expression number map uses the service
+// grammar. A part has no host calls or imports. Join always recompiles.
+fn sp_numbers(data) {
+    require(kind(data)=="map","S40 expected expression numbers");
+    let seen={};
+    for k in keys(data) {
+        let n=data[k];
+        require(size(k)>0 && kind(n)=="int" && n>0 && n<61439 && !has(seen,text(n)),"S40 invalid or duplicate expression number");
+        put(seen,text(n),true);
+    }
+    return data;
+}
+fn sp_body(s,part) {
+    svc_expect(s,part);svc_expect(s,"1");
+    let data=svc_fields(s,part=="flow");svc_skip(s);
+    if jch(s)!=-1 { svc_bad(s,"unexpected trailing input"); }
+    return data;
+}
+fn sp_parse(raw,label,part) {
+    require(has(["contract","flow","numbers"],part),"source: unknown part");
+    let s=svc_parser(raw,label);
+    let parsed=attempt sp_body(s,part);
+    if !parsed["ok"] {
+        let before=slice(s["s"],0,s["p"]);
+        let breaks=replace(replace(before,"\r\n","\n"),"\r","\n");
+        let line=1+size(breaks)-size(replace(breaks,"\n",""));
+        fail(label+" line "+text(line)+" "+parsed["error"]);
+    }
+    return parsed["value"];
+}
+fn sp_input(path,part) {
+    if !back(path,".bled") { return op_json(path); }
+    return sp_parse(sv_path(path,16777216),path,part);
+}
+fn sp_shape(doc,part) {
+    if part=="numbers" { sp_numbers(doc); }
+    else { source_schema(doc,json(asset(part),part+" schema"),part,part=="contract"); }
+}
+fn sp_write(doc,part) {
+    sp_shape(doc,part);
+    let body=buffer(0);
+    svc_section(body,oe_stable(doc),part=="flow",svc_step_fields());
+    let raw=part+" 1 "+replace(bytes(body),"\n  ","\n");
+    require(size(raw)<=16777216 && iu_equal(sp_parse(raw,"source round trip",part),doc),
+        "source: part did not preserve typed values");
+    return raw;
+}
+fn sp_directory(dir1) {
+    let path=scan_local(dir1);
+    require(pathpart(path,"kind")=="directory","source: expected a folder of three parts");
+    let names=["contract.bled","flow.bled","numbers.bled"];
+    require(sorted(directory_entries(path))==names,"source: expected only contract.bled, flow.bled and numbers.bled");
+    let bytes1=0;
+    for name in names {
+        let file=path+"/"+name;
+        require(pathpart(file,"kind")=="file","source: expected a regular file "+name);
+        let n=pathpart(file,"length");bytes1=bytes1+n;
+        require(n<=16777216 && bytes1<=33554432,"source: parts exceed input limit");
+    }
+    return path;
+}
+fn sp_join(dir1,lib) {
+    let path=sp_directory(dir1);
+    let c=sp_input(path+"/contract.bled","contract");let f=sp_input(path+"/flow.bled","flow");
+    let numbers=sp_numbers(sp_input(path+"/numbers.bled","numbers"));
+    let row=oe_validate(c,f,null,numbers,lib);
+    require(iu_equal(numbers,row["numbers"]),"S40 expression numbers differ");
+    return row;
+}
+fn sp_split(row,target,lib) {
+    let out=target["path"];let data={};let total=0;
+    for part in ["contract","flow","numbers"] {
+        let raw=sp_write(row[part],part);
+        total=total+size(raw);put(data,part+".bled",raw);
+    }
+    require(total<=33554432,"source: parts exceed 32 MiB");
+    if target["create"] {
+        mkdir(out);for name in sorted(keys(data)) { write(out+"/"+name,data[name]); }
+    }
+    let next=sp_join(out,lib);
+    for name in keys(data) { require(sv_path(out+"/"+name,16777216)==data[name],"source: different part "+name); }
+    require(row["raw"]==next["raw"] && iu_equal(oe_record(row),oe_record(next)),"source: operation changed during split");
+}
+fn sp_one(part,src,target) {
+    let doc=sp_input(src,part);let data="";
+    if target["single"] { data=sp_write(doc,part);oe_save_file(target,data); }
+    else {
+        let out=target["path"];require(back(out,".json"),"source: expected .bled or .json output");
+        sp_shape(doc,part);data=request_json(doc)+"\n";
+        require(size(data)<=16777216 && iu_equal(doc,json(data,"source JSON round trip")),"source: JSON conversion differs");
+        if target["create"] { write(out,data); }
+        require(sv_path(out,16777216)==data,"source: JSON file differs");
+    }
+    return {"format":"bled.source-part/1","part":part,"bytes":size(data),"sha256":fingerprint(data),
+        "compiled":false,"approved":false,"created":target["create"]};
+}
+fn sp_command(args) {
+    require(size(args)==5,"source split UNIT.bled | join DIR | contract|flow|numbers INPUT --out NEW | --compare FILE");
+    let part=args[1];let src=args[2];
+    let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let target=oe_target(opts);
+    if part=="join" || part=="split" {
+        let lib=library();let row=null;
+        if part=="split" {
+            row=oe_file(src,lib);sp_split(row,target,lib);
+        } else {
+            row=sp_join(src,lib);oe_save_file(target,oe_write(row,lib));
+        }
+        let report=oe_summary(row,part);put(report,"created",target["create"]);
+        put(report,"compiled",true);print(dump(report));return 0;
+    }
+    print(dump(sp_one(part,src,target)));return 0;
+}

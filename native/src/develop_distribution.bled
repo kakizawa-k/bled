@@ -1,0 +1,153 @@
+// A delivery contains exactly two developer kits, two matching startup
+// archives, editable source, public port tables and evidence. Collect from
+// both hosts first. Never run any executable from the saved verification.
+fn dvy_names() {
+    return sorted(words("Bled-dev-x64.zip Bled-dev-linux-x64.zip Bled-start-x64.zip Bled-start-linux-x64.zip Bled-project.zip "+
+        "project.json release.json tests.json windows.json linux.json collected.json thresholds.json "+
+        "coverage/tests.json coverage/tests.csv coverage/summary.json migration/bled-files.csv migration/bled-python.csv "+
+        "migration/unmapped.csv migration/summary.json START.md"));
+}
+fn dvy_source(source) {
+    ssz_checked(source);let raw=zip_build(zip_payloads("Bled-project",source));
+    require(ssz_read(raw,fingerprint(raw))==source,"distribute: source archive mismatch");
+    return {"Bled-project.zip":raw,"project.json":dump(ssz_record(source,raw,"pack",false))+"\n"};
+}
+fn dvy_start(extra,kit,sysv) {
+    let sha=fingerprint(extra["Bled-project.zip"]);let fields=bst_make(sysv,sha,kit[0]);
+    let raw=zip_build(zip_payloads(bst_root(sysv),fields));
+    let check=zip_read_verified(raw);
+    require(check[0]["profile"]=="starter" && check[0]["root"]==bst_root(sysv) && check[1]==fields,
+        "distribute: startup mismatch");
+    let name=if sysv { "Bled-start-linux-x64.zip" } else { "Bled-start-x64.zip" };
+    require(!has(extra,name),"distribute: repeated target");put(extra,name,raw);return null;
+}
+// The export is the public coverage table. The test record must also
+// prove all three sets of negative checks, with no other differences.
+fn dxc_bind(summary,observation) {
+    let rules=gth_rules()["coverage"];
+    let expected=merge(cx_shallow(summary),{"refusals":rules["refusals"],"unsigned_controls":rules["unsigned_controls"],"guard_controls":rules["guard_controls"]});
+    require(!has(summary,"refusals") && !has(summary,"unsigned_controls") && !has(summary,"guard_controls") && observation==expected,
+        "distribute: coverage or controls differ");
+    require(gth_one("coverage",observation)==size(rules),"distribute: coverage fields");
+    return true;
+}
+fn dxc_controls() {
+    let table={"files":26,"methods":219,"executed_original_tests":false,"approved":false,
+        "independently_verified":false,"counts":{"adapted":151,"partial":46,"pending":22},"csv_sha256":"test csv","json_sha256":"test json"};
+    let record=merge(cx_shallow(table),{"refusals":8,"unsigned_controls":6,"guard_controls":12});
+    require(dxc_bind(table,record),"distribute: valid coverage rejected");
+    let n=0;
+    for name in ["refusals","unsigned_controls","guard_controls"] {
+        for change in ["remove","type","value"] {
+            let wrong=gth_alter(record,name,change);
+            let probe=attempt dxc_bind(table,wrong);
+            require(!probe["ok"] && has(probe["error"],"coverage or controls"),"distribute: accepted altered controls");
+            n=n+1;
+        }
+    }
+    for bad in [merge(cx_shallow(record),{"unknown":0}),merge(cx_shallow(record),{"approved":true}),pv_except(record,["counts"]),
+            merge(cx_shallow(record),{"csv_sha256":"other"}),merge(cx_shallow(record),{"json_sha256":"other"}),merge(cx_shallow(record),{"executed_original_tests":true})] {
+        let badrow=attempt dxc_bind(table,bad);
+        require(!badrow["ok"] && has(badrow["error"],"coverage or controls"),"distribute: altered coverage");
+        n=n+1;
+    }
+    // A coordinated edit of the summary and its matching record must
+    // still fail the pinned counts in the threshold table.
+    for key in ["counts adapted","counts partial","counts pending"] {
+        let a=gth_alter(table,key,"value");let b=gth_alter(record,key,"value");
+        let result=attempt dxc_bind(a,b);
+        require(!result["ok"] && has(result["error"],key),"distribute: changed totals");
+        n=n+1;
+    }
+    require(n==18 && dxc_bind(table,record),"distribute: unstable coverage");return n;
+}
+fn dxc_inspect(path) {
+    let raw=sv_path(path,8388608);let data={"tests.json":raw};let tables=dvy_tables(data);
+    let conditions=json(data["thresholds.json"],"conditions");
+    require(raw==sv_path(path,8388608),"distribute: tests changed");
+    return {"format":"bled.distribution-tables/1","coverage":tables[0],"migration":tables[1],
+        "conditions":conditions,"tests_sha256":fingerprint(raw),"tables_checked":true,"executed":false,
+        "rebuilt":false,"distributed":false,"approved":false,"python_required":false,"independently_verified":false};
+}
+fn dvy_tables(data) {
+    let tests=dcl_tests(data["tests.json"])["results"];let a=cvg_inputs(".");let b=mg_files(".");
+    let cv=cvg_serialize(a[0],a[1]);let mg=mg_table(b[0],b[1]);
+    require(dxc_bind(cv[0],tests["coverage"]["value"]) &&
+        mg[0]==tests["migration"]["value"]["summary"],"distribute: migration evidence changed");
+    for key in keys(cv[1]) { put(data,"coverage/"+key,cv[1][key]); }
+    for key in keys(mg[1]) { put(data,"migration/"+key,mg[1][key]); }
+    let proof=gth_inspect(data["tests.json"]);
+    put(data,"thresholds.json",dump(proof)+"\n");return [cv[0],mg[0]];
+}
+fn dvy_help(data,cv,mg) {
+    let counts=cv["counts"];let en="";let ja="";
+    let paths=words("Bled-dev-x64.zip Bled-dev-linux-x64.zip Bled-project.zip Bled-start-x64.zip Bled-start-linux-x64.zip");
+    let rows=[];
+    for path in paths { push(rows,path+"  "+fingerprint(data[path])); }
+    let sha=fingerprint(data["Bled-project.zip"]);
+    ja="# Bled 開発版\n\n"+
+        "未署名です。提供元とファイルの指紋を別の経路で確認してから使います。\n\n"+
+        "通常はOSに合う Bled-dev のZIPを新しい場所に展開し、bin があるフォルダーで実行します。\n"+
+        "Windowsは PowerShell で .\\bin\\bled-dev.exe test --only compiler を実行します。\n"+
+        "Linuxは chmod +x bin/bledc bin/bled-dev の後、./bin/bled-dev test --only compiler を実行します。\n"+
+        "続いて同じ実行ファイルに guide --lang ja を指定すると開発手順を表示します。\n\n"+
+        "初回から組み直す場合はOSに合う Bled-start を別の場所に展開し、Bled-project.zip をその中に置き、"+
+        "展開した START.md に従います。初回に信頼できるコンパイラーとランナーが必要です。\n\n"+
+        "公開試験"+text(cv["methods"])+"件のうち、対応"+text(counts["adapted"])+"件、一部対応"+text(counts["partial"])+
+        "件、未移行"+text(counts["pending"])+"件です。旧Pythonファイル"+text(mg["python_files"])+"件の一覧は migration、"+
+        "公開試験別の制限は coverage にあります。実DB・本番署名の検証は含みません。\n\n";
+    en="## Bled development build\n\n"+
+        "Unsigned. Confirm the origin and digests independently before use. Extract the matching Bled-dev ZIP into a fresh folder. "+
+        "Run the following commands from its root.\n\n"+
+        "~~~powershell\n.\\bin\\bled-dev.exe test --only compiler\n.\\bin\\bled-dev.exe guide --lang en\n~~~\n\n"+
+        "~~~sh\nchmod +x bin/bledc bin/bled-dev\n./bin/bled-dev test --only compiler\n./bin/bled-dev guide --lang en\n~~~\n\n"+
+        "To rebuild from source, extract the matching Bled-start archive into a separate folder, place Bled-project.zip there "+
+        "and follow its START.md. You need trusted initial binaries. The source archive SHA-256 is "+sha+".\n\n"+
+        "See coverage for individual test limitations and migration for the original Python file inventory. "+
+        "Live database and production signature checks are outside this run.\n\n";
+    return ja+en+"## SHA-256\n\n~~~\n"+join(rows,"\n")+"\n~~~\n";
+}
+fn dvy_inventory(data) {
+    require(sorted(keys(data))==dvy_names(),"distribute: file list differs");
+    let members={};let total=0;
+    for key in sorted(keys(data)) {
+        let s=data[key];let n=size(s);total=total+n;
+        require(n>0 && n<=33554432 && total<=133169152,"distribute: size limit");
+        put(members,key,{"sha256":fingerprint(s),"bytes":n});
+    }
+    return {"format":"bled.distribution/1","members":members,"listed_files":size(members),"listed_bytes":total,
+        "approved":false,"signed":false,"python_required":false,"trusted_binaries_required":true,"independently_verified":false};
+}
+fn dvy_controls() {
+    let test={};for name in dvy_names() { put(test,name,"synthetic "+name); }
+    let ref=dvy_inventory(test);let n=0;
+    for name in dvy_names() {
+        let part=pv_except(test,[name]);let check=attempt dvy_inventory(part);
+        require(!check["ok"] && has(check["error"],"file list"),"distribute: missing file accepted");
+        put(part,name,"");let short=attempt dvy_inventory(part);
+        require(!short["ok"] && has(short["error"],"size limit"),"distribute: empty file accepted");
+        put(part,name,dk_mutate(test[name],0));
+        require(dvy_inventory(part)["members"][name]!=ref["members"][name],"distribute: missed changed file");
+        n=n+3;
+    }
+    let work=cx_shallow(test);put(work,"unlisted","extra");let bad=attempt dvy_inventory(work);
+    require(!bad["ok"] && n==60 && dvy_inventory(test)==ref,"distribute: unexpected file or inventory");
+    return {"files":20,"detected":n+1,"coverage_refused":dxc_controls(),"executed":false,"python_required":false};
+}
+fn dvy_command(args) {
+    if size(args)==4 && args[2]=="--check-tests" { print(dump(dxc_inspect(scan_local(args[3]))));return 0; }
+    if size(args)==3 && args[2]=="--self" { print(dump(dvy_controls()));return 0; }
+    require(size(args)==6,"dev distribute WINDOWS_VERIFY LINUX_VERIFY --out DIR | --compare DIR");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let windows=scan_local(args[2]);let linux=scan_local(args[3]);
+    require(windows!=linux,"distribute: expected two inputs");
+    let collected=dcl_verify(windows,linux,true);let data=collected[0];
+    let original=json(data["project.json"],"project receipt");
+    require(collected[1]["source_sha256"]==original["source_sha256"],"distribute: different project");
+    let tables=dvy_tables(data);put(data,"START.md",dvy_help(data,tables[0],tables[1]));
+    let record=dvy_inventory(data);let raw=dump(record)+"\n";require(size(raw)<=1048576,"distribute: manifest size");
+    put(data,"distribution.json",raw);dk_store(data,dest,has(opts,"--compare"));
+    let message=cx_shallow(record);put(message,"distribution_sha256",fingerprint(raw));
+    put(message,"files",size(data));put(message,"compared",has(opts,"--compare"));
+    print(dump(message));return 0;
+}

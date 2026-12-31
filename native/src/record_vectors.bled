@@ -1,0 +1,147 @@
+// Vector observations for the two fixed forms in layer3_science.
+// Accumulate integral quarters so the interpolation and second differences
+// use a distinct arithmetic path from col_science.
+fn vq_modes() { return ["sample-quantile","grid-curvature"]; }
+fn vq_operand(k,src) {
+    if k=="sample-quantile" {
+        for n in [0,25,50,75,100] {
+            if src=="sample_q <- function(x) unname(quantile(x, probs = "+text(n)+" / 100, na.rm = TRUE, type = 7))" { return n; }
+        }
+    } else if k=="grid-curvature" {
+        for n in [1,2,4,8] {
+            if src=="curvature(x) = diff(diff(x)) ./ ("+text(n)+" ^ 2)" { return n; }
+        }
+    }
+    fail("vectors: unsupported sample formula");
+}
+fn vq_convert(v) {
+    let x=col_quarter(v);
+    if x==decimal("0.0") { return 0; }
+    let bits=unpack(floatbytes(x),0,8);let exp=((bits>>52)&2047)-1023;
+    let q=((bits&4503599627370495)+4503599627370496)>>(50-exp);
+    return if x<0 { 0-q } else { q };
+}
+fn vq_calculate(q,n,row) {
+    let xs=[];
+    for value in col_rows(row) {
+        if value==null && q { continue; }
+        push(xs,vq_convert(value));
+    }
+    if q {
+        if !size(xs) { return null; }
+        let a=sorted(xs);let index=(size(a)-1)*n;let lo=index/100;let hi=(index+99)/100;
+        let r=index%100;
+        return decimal(text(a[lo]*(100-r)+a[hi]*r))/400;
+    }
+    let out=[];let i=1;
+    while i+1<size(xs) {
+        push(out,decimal(text(xs[i-1]-2*xs[i]+xs[i+1]))/(4*n*n));i=i+1;
+    }
+    return out;
+}
+fn vq_lines(raw) {
+    require(kind(raw)=="str" && size(raw)<=1048576,"vectors: stream size");
+    let s=replace(raw,"\r\n","\n");if s=="" { return []; }
+    if back(s,"\n") { s=slice(s,0,-1); }
+    require(!has(s,"\r"),"vectors: invalid separator");
+    return split(s,"\n");
+}
+fn vq_scalar(raw) {
+    require(size(raw)>0 && size(raw)<=64,"vectors: sample result length");
+    let got=json(raw,"vector result");
+    require(kind(got)=="float" || kind(got)=="int","vectors: expected numerical result");
+    return if kind(got)=="float" { got } else { decimal(text(got)) };
+}
+fn vq_check(q,isawk,lines,expect) {
+    if q {
+        require(size(lines)==1,"vectors: expected one quantile");
+        if expect==null { require(lines[0]=="NA","vectors: expected missing value"); }
+        else { require(vq_scalar(lines[0])==expect,"vectors: quantile differs"); }
+        return 0;
+    }
+    let items=[];
+    if isawk {
+        require(size(lines)==size(expect),"vectors: awk length differs");
+        for line in lines { push(items,vq_scalar(line)); }
+    } else {
+        require(size(lines)==1 && size(lines[0])<=8192,"vectors: expected one Julia vector");
+        items=json(lines[0],"vector result");
+    }
+    require(kind(items)=="list" && size(items)==size(expect),"vectors: curvature length differs");
+    let i=0;
+    for x in items {
+        require(kind(x)=="int" || kind(x)=="float","vectors: expected numeric curvature");
+        let observed=if kind(x)=="int" { decimal(text(x)) } else { x };
+        require(observed==expect[i],"vectors: curvature differs");i=i+1;
+    }
+}
+fn vq_request(item) {
+    let k=item["kind"];let q=k=="sample-quantile";let fields=["kind","source","inputs"];
+    if has(item,"stream") { push(fields,"stream"); }
+    if has(item,"awk") { push(fields,"awk"); }
+    require(sorted(keys(item))==sorted(fields) && kind(item["source"])=="str","vectors: invalid request");
+    let n=vq_operand(k,item["source"]);let xs=item["inputs"];
+    require(kind(xs)=="list" && size(xs)<=2048,"vectors: observation count");
+    let streams=[];let captures=[];
+    if has(item,"stream") {
+        streams=vq_lines(item["stream"]);require(size(streams)==size(xs),"vectors: stream length differs");
+    }
+    if has(item,"awk") {
+        captures=item["awk"];require(kind(captures)=="list" && size(captures)==size(xs),"vectors: capture count");
+    }
+    let values=[];let wire=[];let awkin=[];let length=0;let i=0;
+    for row in xs {
+        let result=vq_calculate(q,n,row);
+        require(iu_equal(result,col_science(k,n,row)),"vectors: computation differs");
+        let data=[];
+        for v in row { push(data,if v==null { "NA" } else { text(v) }); }
+        let line=join(data,",")+"\n";
+        let records=if size(data) { join(data,"\n")+"\n" } else { "" };
+        length=length+size(line)+size(records)+size(dump(result));
+        require(length<=4194304,"vectors: result budget");
+        push(wire,line);push(awkin,records);push(values,result);
+        if has(item,"stream") { vq_check(q,false,[streams[i]],result); }
+        if has(item,"awk") { vq_check(q,true,vq_lines(captures[i]),result); }
+        i=i+1;
+    }
+    let targets={};
+    for target in ["sql","awk"] { put(targets,target,fingerprint(xt_science_profiles_emit(k,n,target))); }
+    return {"values":values,"inputs":join(wire,""),"awk_inputs":awkin,"outputs":targets,
+        "stream_checked":has(item,"stream"),"awk_checked":has(item,"awk")};
+}
+fn vq_controls() {
+    let a="sample_q <- function(x) unname(quantile(x, probs = 25 / 100, na.rm = TRUE, type = 7))";
+    let b="curvature(x) = diff(diff(x)) ./ (2 ^ 2)";
+    let q={"kind":"sample-quantile","source":a,"inputs":[[],[null,null],[-2,null,1],[3,3,3]],
+        "stream":"NA\r\nNA\r\n-1.25\r\n3\r\n","awk":["NA\n","NA","-1.25\n","3.0\n"]};
+    let g={"kind":"grid-curvature","source":b,"inputs":[[],[1,2],[0,1,4,9],[0,1,-2]],
+        "stream":"[]\n[]\n[0.5,0.5]\n[-1]\n","awk":["","","0.5\n0.5\n","-1\n"]};
+    require(vq_request(q)["inputs"]=="\nNA,NA\n-2,NA,1\n3,3,3\n" && vq_request(g)["awk_inputs"][2]=="0\n1\n4\n9\n",
+        "vectors: source and target encoding");
+    let full=[];while size(full)<128 { push(full,size(full)-64); }
+    for n in [0,25,50,75,100] {
+        require(vq_calculate(true,n,full)==decimal(text(127*n-6400))/100,"vectors: percentile boundary");
+    }
+    for n in [1,2,4,8] {
+        let x=vq_calculate(false,n,[-1000000,1000000,-1000000]);
+        require(x[0]==decimal("-4000000")/(n*n),"vectors: curvature boundary");
+    }
+    let bad=0;
+    for row in [[q,"source",replace(a,"25","50.0")],[g,"source",replace(b,"2 ^","3 ^")],
+        [q,"inputs",[full+[1]]],[q,"inputs",[[true]]],[g,"inputs",[[null]]],[g,"inputs",[[1000001]]],
+        [q,"inputs",[[decimal("0.125")]]],[q,"inputs",[[-1000001]]]] {
+        let item=clone(row[0]);put(item,row[1],row[2]);
+        let trial=attempt vq_request({"kind":item["kind"],"source":item["source"],"inputs":item["inputs"]});
+        require(!trial["ok"],"vectors: invalid input accepted");bad=bad+1;
+    }
+    for row in [[q,"stream","NA\nNA\n-1.25"],[q,"stream","NA\nNA\n-1.25\n3\n\n"],
+        [q,"stream","NA\n0\n-1.25\n3"],[q,"stream","NA\nNA\n-1\n3"],
+        [q,"awk",["NA","NA","-1.25","true"]],[q,"awk",["NA","NA","-1.25","3\n4\n"]],
+        [g,"stream","[]\n[]\n[0.5,0.5]\n[true]"],[g,"stream","[]\n[]\n[0.5]\n[-1]"],
+        [g,"stream","[]\n[]\n[0.5,0.5]\n[1]"],[g,"awk",["","","0.5\n0.5\n"]],
+        [g,"awk",["0","","0.5\n0.5","-1"]],[g,"awk",["","","0.5\n0.5","1"]]] {
+        let item=clone(row[0]);put(item,row[1],row[2]);let trial=attempt vq_request(item);
+        require(!trial["ok"],"vectors: wrong capture accepted");bad=bad+1;
+    }
+    require(bad==20,"vectors: controls");return bad;
+}

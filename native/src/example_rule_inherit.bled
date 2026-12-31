@@ -1,0 +1,83 @@
+// Exercise both the complete front end and the inheritance checker for
+// conditions which can already be rejected by contract or flow validation.
+fn ob_inherit_key(code) {
+    if code=="N06c" { return "0a03"; }
+    if has(["N02","N04p","N05","N12"],code) { return "0a02"; }
+    if code=="N04" { return "0a04"; }
+    if code=="N03" { return "0a06"; }
+    if code=="N13" { return "0c05"; }
+    if code=="N15" { return "0c06"; }
+    return "0a01";
+}
+fn ob_inherit_fault(c,f,code) {
+    let steps=f["main"]["steps"];let e=c["exprs"][0];
+    if code=="N02" { put(steps[4]["v"][2][3][1][0],1,["c",1]); }
+    else if code=="N03" {
+        let audit1=clone(steps[-1]["else"][1]);
+        put(audit1["v"][2],3,["dict",[]]);
+        er_at(f,1,[audit1],0);
+    } else if code=="N04" {
+        put(index_by(c["input"]["fields"],"name")["title"],"min_len",2);
+    } else if code=="N04p" { put(c["input"]["fields"][0],"pattern","[a-z]+"); }
+    else if code=="N05" {
+        pop(c["exprs"]);er_at(f,4,[],1);
+    } else if code=="N06c" {
+        let branch1=index_by(c["branches"],"key")["not_found"];put(branch1,"status",403);
+    } else if code=="N08" {
+        let x=er_assigned("tenant_id",["c","tenant"]);
+        let y=er_assigned("pair",["dict",[[["c","tenant_id"],["c","value"]]]]);
+        let test=["cmp","==",["l","tenant_id"],er_col("pair","tenant_id")];
+        er_at(f,2,[x,y,er_assigned("__seen",test)],0);
+    } else if code=="N08a" {
+        put(e,"scope","shared");
+        put(e,"sql",["select n.id::text as id, n.title from app.notes n"]);
+    } else if code=="N08c" {
+        er_at(f,1,[er_assigned("__seen",["cmp","==",er_col("user","tenant_id"),["c","tenant"]])],0);
+    } else if code=="N09b" {
+        er_at(f,2,[er_assigned("first",["first",["l","rows"]]),er_assigned("__field",er_col("first","id"))],0);
+    } else if code=="N10b" {
+        push(f["procs"],{"name":"unused","params":[],"steps":[{"op":"return"}]});
+    } else if code=="N10c" { er_at(f,1,[er_assigned("unused",["c",1])],0); }
+    else if code=="N12" { put(e["args"][0],"src",{"mouth":true}); }
+    else if code=="N13" {
+        let sql=c["exprs"][1]["sql"];
+        put(sql,0,sql[0]+" and bled.actor() is not null");
+    } else if code=="N15" {
+        let read1=index_by(c["exprs"],"key")["get_status"];
+        put(read1["sql"],0,join(split(read1["sql"][0],"select status from"),"select status, user_id from"));
+        push(read1["cols"],"user_id");push(read1["col_types"],"text");push(steps[5]["v"][3],"text");
+        let owner=["ga",["first",["l","rows"]],"user_id"];
+        er_at(f,6,[er_assigned("__owner",["cmp","==",owner,er_col("user","user_id")])],0);
+    } else if code=="N16" { er_at(f,2,[er_group(["l","rows"],[],[])],0); }
+    else { fail("rules: unknown inheritance case "+code); }
+}
+fn ob_inheritance(ctx) {
+    let prior={"N03":"F32","N05":"S18","N12":"S11"};
+    for code in words("N02 N03 N04 N04p N05 N06c N08 N08a N08c N09b N10b N10c N12 N13 N15 N16") {
+        let original=ctx["records"]["op_000000"+ob_inherit_key(code)];
+        let row=clone(original);let c=row["contract"];let f=row["flow"];
+        ob_inherit_fault(c,f,code);
+        ob_unit(ctx,code,"inherit",row);
+        if has(prior,code) {
+            let component=contract_ctx(original["contract"],ctx["spec"]["common"]);
+            // Direct unit test with invalid input. Never pass this context to an emitter.
+            put(component,"c",c);put(component,"ex",index_by(c["exprs"],"key"));
+            let check=attempt check_inherit(component,f);
+            let got=ob_actual(ctx,check);let item=ctx["index"][code];
+            let primary=item["primary"];let ok=got==code && primary["actual"]==prior[code];
+            put(item,"component",{"actual":got,"earlier_expected":prior[code],"match":ok});
+            if ok { put(item,"status","component"); }
+        }
+    }
+}
+fn ob_conform(ctx) {
+    let lib=ctx["library"];let disputed=clone(lib["names"]);
+    pop(disputed);
+    let before=dump(lib["names"]);let raw=dump(disputed);
+    let ok=attempt op_conform_names(lib["names"],lib);
+    require(ok["ok"] && before!=raw,"rules: expected a valid library index");
+    let actual=attempt op_conform_names(disputed,lib);
+    require(before==dump(lib["names"]) && raw==dump(disputed),"rules: library labels changed");
+    ob_capture(ctx,"conform","names",disputed);
+    ob_case(ctx,"conform","names",raw,actual);
+}

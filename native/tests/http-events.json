@@ -1,0 +1,1 @@
+[{"kind":"open","at":0,"slot":1},{"kind":"data","at":0,"slot":1,"text":"GET /notes HTTP/1.1\r\nHost: bled.test\r\n"},{"kind":"open","at":1,"slot":2},{"kind":"data","at":1000,"slot":2,"text":"GET /nowhere HTTP/1.1\r\nHost: bled.test\r\n\r\nGET /notes HTTP/1.1\r\nHost: bled.test\r\nConnection: close\r\n\r\n"},{"kind":"tick","at":3000}]

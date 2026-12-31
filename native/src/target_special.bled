@@ -1,0 +1,101 @@
+// Text operations for bounded targets. Adapted from Bled bled/ingest at
+// 08be9c297ddbb8506c470a961e3717ee51219378. All generated text stays inert.
+fn xt_xml_name(s) {
+    if kind(s)!="str" || !size(s) || !az(byte(s,0)) { return false; }
+    let i=1;
+    while i<size(s) {
+        if !gr_ident(byte(s,i)) && s[i]!="-" && s[i]!="." { return false; }
+        i=i+1;
+    }
+    return true;
+}
+fn xt_escape(s) {
+    return replace(replace(replace(s,"&","&amp;"),"<","&lt;"),">","&gt;");
+}
+fn xt_repr(v) {
+    if kind(v)!="str" { return text(v); }
+    return "'"+replace(replace(v,"\\","\\\\"),"'","\\'")+"'";
+}
+fn xt_fixed10(n) {
+    let v=text(n);
+    require(size(v)<=10 && n>=0,"expected up to ten decimal digits");
+    return slice("0000000000",size(v),10)+v;
+}
+fn xt_make_padding() {
+    let out=[];let width=1;
+    while width<=10 {
+        push(out,"zeroes_"+text(width)+" := "+slice("0000000000",width,10));
+        width=width+1;
+    }
+    return join(out,"\n");
+}
+fn xt_bit_tail(n) {
+    require(n>0 && n<=256,"invalid multiplier");
+    let bits=[];
+    while n>1 { push(bits,text(n&1));n=n>>1; }
+    return reverse(bits);
+}
+fn xt_indent(body,prefix,final,nonempty) {
+    let lines=split(body,"\n");let result=[];
+    if size(lines) && lines[-1]=="" { pop(lines); }
+    for line in lines {
+        if nonempty && !size(words(line)) { push(result,line); }
+        else { push(result,prefix+line); }
+    }
+    let s=join(result,"\n");
+    if (final && size(lines)) || (nonempty && back(body,"\n")) { s=s+"\n"; }
+    return s;
+}
+
+// shader_scripts.py, emit. For finite binary64 values in [1,9], binary32 is
+// exact iff the bottom 29 bits of the normalized significand are all zero.
+fn xt_shader_scripts_emit(plan,target) {
+    if !has(["position","pixel","invocations"],plan[0]) || !has(["python","javascript"],target) { return null; }
+    let value="";
+    if plan[0]=="invocations" { value="x * "+text(plan[1]["n"]); }
+    else {
+        let x=plan[1]["real"];
+        if kind(x)!="float" || x<1 || x>9 || (unpack(floatbytes(x),0,4)&536870911)!=0 { return null; }
+        let v=text(x);let vector="["+v+", 0.0, 0.0, 1.0]";
+        if plan[0]=="position" { vector="["+join([v,v,v,v],", ")+"]"; }
+        value=if target=="python" { "["+vector+" for _ in range(x)]" }
+            else { "Array.from({length: x}, () => "+vector+")" };
+    }
+    if target=="python" {
+        return "def observe(x):\n    if type(x) is not int or not 0 <= x <= 256:\n"+
+            "        raise ValueError('expected a bounded observation count')\n    return "+value+"\n";
+    }
+    return "export function observe(x) {\n  if (!Number.isInteger(x) || x < 0 || x > 256) {\n"+
+        "    throw new RangeError('expected a bounded observation count');\n  }\n  return "+value+";\n}\n";
+}
+
+// scalar_xslt.py, emit. Only fixed element names and checked integer fields
+// reach this writer. Indentation and empty elements follow the reference.
+fn xt_scalar_xslt_emit(plan,target) {
+    if target!="xslt" { return null; }
+    let what=plan[0];let a=plan[1];let n=get(a,"n",null);
+    if kind(n)!="int" || n<0 || n>=2147483648 { return null; }
+    let op={"counter":"+","subtract":"-","invocations":"*"};let expression="";
+    if has(op,what) {
+        if sorted(keys(a))!=["n"] || (what=="invocations" && (n<1 || n>256)) { return null; }
+        expression="$x "+op[what]+" "+text(n);
+    } else if has(["predicate","bounded-predicate","fee"],what) {
+        let fields=if what=="fee" { ["n","no","op","yes"] } else { ["n","op"] };
+        if sorted(keys(a))!=fields || !has([">=",">"],a["op"]) || (what=="bounded-predicate" && n>15) { return null; }
+        expression=xt_escape("$x "+a["op"]+" "+text(n));
+    } else { return null; }
+    let boolean=has(["predicate","bounded-predicate"],what);
+    let label=if boolean { "boolean" } else { "integer" };
+    let body="<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\">\n"+
+        "  <xsl:template match=\"/\">\n    <xsl:variable name=\"x\" select=\"number(/request/@amount)\" />\n"+
+        "    <result type=\""+label+"\">\n";
+    if what=="fee" {
+        for key in ["yes","no"] { if kind(a[key])!="int" || a[key]<0 || a[key]>=2147483648 { return null; } }
+        body=body+"      <xsl:choose>\n        <xsl:when test=\""+expression+"\">"+text(a["yes"])+"</xsl:when>\n"+
+            "        <xsl:otherwise>"+text(a["no"])+"</xsl:otherwise>\n      </xsl:choose>\n";
+    } else {
+        if !boolean { expression="format-number("+expression+", '0')"; }
+        body=body+"      <xsl:value-of select=\""+expression+"\" />\n";
+    }
+    return body+"    </result>\n  </xsl:template>\n</xsl:stylesheet>\n";
+}

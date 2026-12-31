@@ -1,0 +1,269 @@
+// BLEX 3 has version word 1. The rows at 0xefff and above describe the library.
+// The assembler and decoder share widths; the independent verifier follows edges.
+fn isa() {
+    let names = words("invalid jmp jz jnz resp respdb push drop dup swap lget lset add sub mul divu remu and or xor shl shru rotr eq ltu eqz ld8 ld32 st8 st32 req call calld resc cpy meq txc txr callc more proc pcall pret lcall");
+    let widths=[0,2,2,2,0,0,4,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4,1,2,0,0,0,0,0,0,2,0,2,2,0,2];
+    let need=[0,0,1,1,3,1,0,1,1,2,0,1,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,2,2,2,2,3,3,3,3,0,0,2,3,0,0,0,0];
+    let give=[0,0,0,0,0,0,1,0,2,2,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,1,1,1,1,0,1,1,1,1,0,0,0,0,0];
+    require(size(widths)==size(names) && size(need)==size(names) && size(give)==size(names),"ISA table");
+    return {"op":positions(names),"name":names,"width":widths,"need":need,"give":give};
+}
+fn fits(n,width) {
+    require(n>=0 && n<(1<<(width*8)),"unsigned value outside "+text(width)+" bytes");
+    return pack(n,width);
+}
+fn image(mid,region,code,data,rows) {
+    require(size(rows)<=240 && size(data)<=16384 && size(code)<=65536,"BLEX size limit");
+    let header="BLEX"+pack(1,2)+fits(size(rows),2)+fits(mid,4)+fits(region,4)+fits(size(code),4)+fits(size(data),4);
+    let table=buffer(0);
+    for row in rows { append(table,fits(row[0],2)+fits(row[1],2)); }
+    let body=bytes(table)+code+data;
+    return header+sha256(header+zeros(32)+body)+body;
+}
+fn address_op(op) { return op==1 || op==2 || op==3 || op==41; }
+fn encode(code,ops) {
+    let at=[];
+    let pc=0;
+    for ins in code {
+        push(at,pc);
+        pc=pc+1+ops["width"][ins[0]];
+    }
+    require(pc<=65536,"instruction stream exceeds BLEX limit");
+    let out=buffer(0);
+    for ins in code {
+        let op=ins[0];
+        let w=ops["width"][op];
+        append(out,fits(op,1));
+        if w!=0 {
+            let v=ins[1];
+            if address_op(op) {
+                require(v>=0 && v<size(at),"address out of instruction range");
+                v=at[v];
+            }
+            append(out,fits(v,w));
+        }
+    }
+    return bytes(out);
+}
+fn assemble(src) {
+    let ops=isa();
+    let labels={};
+    let symbols={};
+    let offset={};
+    let code=[];
+    let rows=[];
+    let names=[];
+    let idx={};
+    let id=null;
+    let data=buffer(0);
+    for line in split(src,"\n") {
+        let t=words(line);
+        if size(t)==0 { continue; }
+        let w=t[0];
+        if w==".id" {
+            require(id==null && size(t)==2,"expected one library id");
+            id=number(t[1]); continue;
+        }
+        if w==".stmt" {
+            require(size(t)==3,"invalid statement row");
+            push(rows,[number(t[1]),number(t[2])]); continue;
+        }
+        if w==".bytes" {
+            require(size(t)>=2 && size(t)<=3 && !has(symbols,t[1]),"invalid constant");
+            put(symbols,t[1],size(data));
+            if size(t)>2 { append(data,unhex(t[2])); }
+            append(data,zeros((4-size(data)%4)%4));
+            continue;
+        }
+        if back(w,":") {
+            let label=slice(w,0,-1);
+            require(size(label)>0 && !has(labels,label),"duplicate assembly label "+label);
+            put(labels,label,size(code));
+            // For aliases at one PC the canonical ABI symbol is the first label.
+            if !has(offset,text(size(code))) { put(offset,text(size(code)),label); }
+            if size(t)==1 { continue; }
+            t=slice(t,1,size(t));w=t[0];
+        }
+        let op=ops["op"][w];
+        require(op>0,"unknown operation");
+        let arg=0;
+        if op==40 {
+            require(size(t)==3,"procedure header");
+            let name=offset[text(size(code))];
+            let ni=number(t[1]);
+            let no=number(t[2]);
+            require(ni>=0 && ni<=8 && no>=0 && no<=8,"procedure arity");
+            put(idx,name,size(names));push(names,[name,ni,no]);
+            arg=ni+256*no;
+        } else if ops["width"][op]!=0 {
+            require(size(t)==2,"missing assembly operand");
+            arg=t[1];
+        } else { require(size(t)==1,"unexpected assembly operand"); }
+        push(code,[op,arg]);
+    }
+    put(symbols,"LIBL",size(data));
+    for inst in code {
+        let arg=inst[1];
+        if kind(arg)!="str" { continue; }
+        if address_op(inst[0]) { put(inst,1,labels[arg]);continue; }
+        let val=0;
+        for part in split(arg,"+") {
+            if has(symbols,part) { val=val+symbols[part]; }
+            else { val=val+number(part); }
+        }
+        put(inst,1,val);
+    }
+    let payload=encode(code,ops);
+    let raw=image(id,big(64,size(data)),payload,bytes(data),rows);
+    return {"binary":raw,"names":names,"idx":idx,"rows":rows,"L":size(data),"ops":ops};
+}
+fn header(raw) {
+    require(size(raw)>=56 && front(raw,"BLEX") && unpack(raw,4,2)==1,"BLEX header or version");
+    let n=unpack(raw,6,2);
+    let mid=unpack(raw,8,4);
+    let region=unpack(raw,12,4);
+    let nc=unpack(raw,16,4);
+    let nd=unpack(raw,20,4);
+    let pos=56+4*n;
+    require(n<=240 && mid>0 && region>=64 && region<=131072 && region%4==0,"BLEX bounds");
+    require(nc>0 && nc<=65536 && nd<=16384 && nd<=region && pos+nc+nd==size(raw),"BLEX size");
+    require(sha256(slice(raw,0,24)+zeros(32)+slice(raw,56,size(raw)))==slice(raw,24,56),"BLEX digest mismatch");
+    let rows=[];
+    let i=0;
+    while i<n { push(rows,[unpack(raw,56+4*i,2),unpack(raw,58+4*i,2)]);i=i+1; }
+    return {"mid":mid,"region":region,"rows":rows,"code":sliceat(raw,pos,nc),"data":sliceat(raw,pos+nc,nd)};
+}
+fn decode_stream(code,region,ops,imports,stmts) {
+    let pc=0;
+    let ins=[];
+    // The checked header caps this at 65,536 bytes. Every decoded
+    // instruction has a distinct starting offset and an index < 65,536.
+    // Zero in an operand slot must never alias the first instruction.
+    require(size(code)<=65536,"BLEX size");let loc=buffer(2*size(code));let widths=ops["width"];
+    let targets=[];
+    let roots=[0];
+    let owner=[];
+    while pc<size(code) {
+        let op=byte(code,pc);
+        if op<1 || op>43 { fail("BLEX unknown instruction "+text(op)); }
+        let w=widths[op];
+        let v=0;
+        if w>0 {
+            // Reject before calling the primitive so an attempted check
+            // can report a truncated operand and continue inspecting.
+            require(pc+w<size(code),"byte range");v=unpack(code,pc+1,w);
+        }
+        if op==10 || op==11 { require(v<=31,"BLEX local"); }
+        if op==30 { require(v<=9,"BLEX request selector"); }
+        if op==26 || op==28 { require(v+1<=region,"BLEX byte offset"); }
+        if op==27 || op==29 { require(v+4<=region,"BLEX word offset"); }
+        if op==31 || op==38 { require(has(stmts,text(v)),"BLEX unlisted statement"); }
+        if op==43 { require(has(imports,text(v)),"BLEX unlisted import"); }
+        if op==40 {
+            require((v&255)<=8 && (v>>8)<=8 && pc!=0 && size(roots)<=160,"BLEX procedure signature");
+            push(roots,size(ins));
+        }
+        copybytes(loc,pc*2,pack(size(ins),2),0,2);
+        push(owner,roots[-1]);
+        let row=[op,v,pc];push(ins,row);
+        if op<=3 || op==41 { push(targets,row); }
+        pc=pc+w+1;
+    }
+    for k in targets {
+        let dst=k[1];require(dst<size(code),"BLEX instruction boundary");
+        let index=unpack(loc,dst*2,2);
+        require(index<size(ins) && ins[index][2]==dst,"BLEX instruction boundary");
+        put(k,1,index);
+    }
+    return {"ins":ins,"owner":owner,"roots":roots};
+}
+// A byte stores the stack depth plus one. A zero byte means unseen.
+// Valid depths 0..250 and procedure entries 0..8 cannot overlap it.
+// Follow fallthrough immediately. Queue a newly seen branch destination
+// first so the same conflicting edge is reported in the same order.
+fn bx_visit_graph(parsed,ops,imports,record) {
+    let ins=parsed["ins"];let owner=parsed["owner"];let n=size(ins);
+    let depths=buffer(n);let need=ops["need"];let give=ops["give"];
+    let count=0;
+    for root in parsed["roots"] {
+        let todo=[root];let start=0;
+        if root!=0 { start=ins[root][1]&255; }
+        require(start<=8 && byte(depths,root)==0,"BLEX procedure signature");
+        copybytes(depths,root,pack(start+1,1),0,1);
+        if record!=null {put(record,text(root),start);}
+        while size(todo)>0 {
+            let j=pop(todo);let d=byte(depths,j)-1;
+            while true {
+                count=count+1;
+                let inst=ins[j];let op=inst[0];let v=inst[1];
+                let inputs=need[op];let outputs=give[op];
+                if op==41 {
+                    require(ins[v][0]==40 && v>root,"BLEX backward call or non-procedure");
+                    inputs=ins[v][1]&255;outputs=ins[v][1]>>8;
+                }
+                if op==43 { let sig=imports[text(v)];inputs=sig>>8;outputs=sig&255; }
+                require(d>=inputs,"BLEX stack underflow");
+                let nd=d-inputs+outputs;require(nd<=250,"BLEX stack overflow");
+                if op>=1 && op<=3 {
+                    require(v>=0 && v<n && ins[v][0]!=40 && owner[j]==owner[v],
+                        "BLEX cross-procedure edge or fallthrough");
+                    let old=byte(depths,v);
+                    if old!=0 { require(old==nd+1,"BLEX conflicting stack depths"); }
+                    else {
+                        copybytes(depths,v,pack(nd+1,1),0,1);push(todo,v);
+                        if record!=null {put(record,text(v),nd);}
+                    }
+                }
+                if op==42 {
+                    require(root!=0 && d==(ins[root][1]>>8),"BLEX return arity");break;
+                }
+                if op==1 || op==4 || op==5 {break;}
+                let next=j+1;
+                require(next<n && ins[next][0]!=40 && owner[j]==owner[next],
+                    "BLEX cross-procedure edge or fallthrough");
+                let old=byte(depths,next);
+                if old!=0 {require(old==nd+1,"BLEX conflicting stack depths");break;}
+                copybytes(depths,next,pack(nd+1,1),0,1);
+                if record!=null {put(record,text(next),nd);}
+                j=next;d=nd;
+            }
+        }
+    }
+    require(count==n,"BLEX unreachable code");
+}
+fn check_graph(parsed,ops,imports) {
+    let depth={};bx_visit_graph(parsed,ops,imports,depth);return depth;
+}
+fn verify_image(raw,lib) {
+    let p=header(raw);
+    let seen={}; let stmts={}; let imports={}; let base=0;
+    for row in p["rows"] {
+        let n=row[0]; let k=text(n);let v=row[1];
+        require(n!=0 && !has(seen,k),"BLEX duplicate or zero row");
+        put(seen,k,true);
+        if n<61439 {
+            require(v<=16,"BLEX database argument count");
+            put(stmts,k,v);
+        } else if n==61439 {
+            base=v*4;
+            require(lib!=null && base==lib["L"],"BLEX library data");
+        } else {
+            let id=n-61440;
+            require(lib!=null && id<size(lib["names"]),"BLEX import out of bounds");
+            let sig=lib["names"][id];
+            require(v==sig[1]*256+sig[2],"BLEX import signature");
+            put(imports,text(id),v);
+        }
+    }
+    require((size(imports)==0 || has(seen,"61439")) && base+size(p["data"])<=p["region"],"BLEX library bounds");
+    let ops=isa();
+    let parsed=decode_stream(p["code"],p["region"],ops,imports,stmts);
+    bx_visit_graph(parsed,ops,imports,null);
+    put(p,"L",base);put(p,"stmts",stmts);
+    return merge(p,parsed);
+}
+fn library() { return bl_compile(asset("shared"),null); }
+fn summary(p) {
+    return {"id":p["mid"],"region":p["region"],"instructions":size(p["ins"]),"procedures":size(p["roots"])-1,
+        "code":size(p["code"]),"data":size(p["data"]),"rows":size(p["rows"])};
+}

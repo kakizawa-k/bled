@@ -1,0 +1,97 @@
+// The five probes use the normal in-memory service checks. Transactions
+// on a database, generated code execution and store writes are excluded.
+// See examples/tickets/run_faults.py at Bled 08be9c29 for the public EX3 set.
+fn fx3_context(project) {
+    let records={};let entries={};
+    for item in project["entries"] {
+        put(records,item["id"],oe_record(item));put(entries,item["id"],item);
+    }
+    return {"source":{"units":records,"figures":project["figures"]},"entries":entries,
+        "spec":op_inputs(),"lib":project["library"],"form":json(asset("whole"),"whole")};
+}
+fn fx3_figures(ctx,src) {
+    let form=ctx["form"];let figs=src["figures"];let contracts=[];let spec=ctx["spec"];
+    require(sorted(keys(form["figures"])+["world"])==sorted(keys(figs)),"E01 figure set mismatch");
+    for id in sorted(keys(src["units"])) {
+        let c=src["units"][id]["contract"];
+        source_schema(c,spec["cs"],id,true);require(id==c["id"],"operation id");
+        contract_ctx(c,spec["common"]);push(contracts,c);
+    }
+    let scope=world_projection(contracts,figs["world"],form);put(scope,"form",form);
+    check_figures(scope,pv_except(figs,["world"]));return true;
+}
+fn fx3_probe(ctx,stage,trial) {
+    let id=trial["id"];let src=trial["source"];let u=src["units"][id];let c=u["contract"];let f=u["flow"];
+    let spec=ctx["spec"];let common=spec["common"];let lib=ctx["lib"];let raw=trial["raw"];
+    if stage=="contract" {
+        source_schema(c,spec["cs"],"contract",true);contract_ctx(c,common);default_numbers(c);
+    } else if stage=="flow" {
+        unit_validate(c,f,common,spec["cs"],spec["fs"],null);
+    } else if stage=="conform" {
+        let row=op_prepare(c,f,null,lib,spec);
+        require(u["numbers"]==row["numbers"],"S40 expression number mismatch");
+        let image1=verify_image(raw,lib);
+        walk_compare(c,f,image1,lib,common,u["numbers"]);
+        require(raw==row["raw"],"conform: binary differs from re-emission");
+    } else if stage=="figures" { fx3_figures(ctx,src); }
+    else {
+        require(stage=="chain","faults: stage");
+        let project=compile_using("memory",src,lib);
+        for row in project["entries"] {
+            let expected=if row["id"]==id { raw } else { ctx["entries"][row["id"]]["raw"] };
+            require(row["raw"]==expected,"chain: binary differs from re-emission");
+        }
+    }
+    return true;
+}
+fn fx3_baseline(ctx) {
+    let first=true;
+    for id in sorted(keys(ctx["entries"])) {
+        let trial={"id":id,"source":ctx["source"],"raw":ctx["entries"][id]["raw"]};
+        // The last two stages always inspect all operations together.
+        for stage in fx3_stages() {
+            if first || !has(["figures","chain"],stage) {
+                require(fx3_probe(ctx,stage,trial),"faults: control failed");
+            }
+        }
+        first=false;
+    }
+    require(!first,"faults: no baseline operations");
+}
+fn fx3_inside(ctx,edit) {
+    let trial=fx3_trial(ctx,edit);let rejected=[];let why={};
+    for stage in fx3_stages() {
+        let outcome=attempt fx3_probe(ctx,stage,trial);
+        if !outcome["ok"] {
+            let reason=split(outcome["error"],"\n")[0];
+            push(rejected,stage);put(why,stage,slice(reason,0,utf8_floor(reason,192)));
+        } else { require(outcome["value"]==true,"faults: unexpected result"); }
+    }
+    let mark="OTHER";if has(rejected,edit["stage"]) { mark="OK"; }
+    if size(rejected)==0 { mark="HOLE"; }
+    return {"case":edit["case"],"label":edit["label"],"id":edit["id"],"stage":edit["stage"],
+        "result":mark,"rejected":rejected,"reasons":why};
+}
+fn fx3_command(args) {
+    require(size(args)>=4,"measure faults PROJECT PLAN.json [--from N] [--limit N] [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe","--from":"maybe","--limit":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"faults: choose one output");
+    let raw=sv_path(args[3],1048576);let plan=json(raw,"fault plan");
+    let ctx=fx3_context(compile_folder(scan_local(args[2])));let start=dump(ctx["source"]);
+    let rows=fx3_plan(ctx,plan);let total=size(rows);let r=cx_range(merge({"--limit":"128"},opts),total);
+    let i=r[0];let details=[];let counts={"OK":0,"OTHER":0,"HOLE":0};let stages={};
+    fx3_baseline(ctx);
+    while i<r[1] {
+        let result=fx3_inside(ctx,rows[i]);push(details,result);cx_count(counts,result["result"]);
+        for stage in result["rejected"] { cx_count(stages,stage); }
+        i=i+1;
+    }
+    require(start==dump(ctx["source"]),"faults: project mutated during test");
+    let matched=counts["OK"]==size(details);let complete=total==size(details);
+    let report={"format":"bled.fault-results/1","source_sha256":fingerprint(start),"plan_sha256":fingerprint(raw),
+        "baseline":true,"operations":size(ctx["entries"]),"from":r[0]+1,"total":total,"tested":size(details),
+        "complete":complete,"intended":counts["OK"],"caught":size(details)-counts["HOLE"],"counts":counts,
+        "stages":stages,"details":details,"ok":matched && complete,"selected_ok":matched,
+        "approved":false,"independently_verified":false};
+    sv_emit(report,opts);return if matched { 0 } else { 1 };
+}

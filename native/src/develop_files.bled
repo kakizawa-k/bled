@@ -1,0 +1,120 @@
+// Bled developer workspace. Use only the release allowlist. The old source
+// tree, its optional adapters and previously built programs are not inputs
+// when rebuilding an existing kit.
+fn dk_mode(s) {
+    require(has(["win64","linux64"],s),"dev: target must be win64 or linux64");
+    return s=="linux64";
+}
+fn dk_directions() {
+    return {"LICENSE":"LICENSE","licenses/LICENSE":"LICENSE","licenses/Bled-NOTICE":"NOTICE",
+        "licenses/NOTICE":"native/NOTICE","schemas/common.json":"bled/contract/common.json",
+        "schemas/contract.json":"bled/contract/schema.json","schemas/flow.json":"bled/flow/figure.schema.json",
+        "schemas/whole.json":"bled/figures/whole_form.json"};
+}
+fn dk_input(root,checkout) {
+    let list1=zip_system_source(false);
+    require(list1==zip_system_source(true),"dev: platform-specific source");
+    return dk_capture(root,checkout,list1);
+}
+fn dk_capture(root,checkout,list1) {
+    let prefix=root;if checkout { prefix=root+"/native"; }
+    let data={};let links=dk_directions();let budget=33554432;
+    for name in list1 {
+        zip_name("Bled/"+name);
+        require(!has(data,name) && !front(name,"bin/") && !back(name,".py") && !back(name,".cmake") &&
+            !back(name,".c") && !back(name,".cpp") && !back(name,".bto"),"dev: unexpected input "+name);
+        let blob="";
+        if checkout && front(name,"examples/") {
+            require(has(["examples/notes.bled","examples/tickets.bled"],name),"dev: unexpected example");
+            let src=root+"/"+slice(name,0,size(name)-5);
+            let p=compile_folder(src);blob=svc_write(p);
+            let reparsed=compile_source("",svc_read(blob,"prepared sample"));
+            require(manifest(reparsed)==manifest(p),"dev: different sample after export "+name);
+        } else {
+            let file=prefix+"/"+name;
+            if checkout && has(links,name) { file=root+"/"+links[name]; }
+            blob=sv_path(file,small(budget,8388608));
+        }
+        require(size(blob)<=budget,"dev: input bytes");budget=budget-size(blob);put(data,name,blob);
+    }
+    zip_system_trust(data);
+    let n=dn_sources(prefix,data,"src");let v=dn_sources(prefix,data,"values/src");
+    let sys=dn_sources(prefix,data,"src/system");let assets=resource_paths();
+    require(v==9 && sys==3 && n>0,"dev: source count");
+    let inherited=[];
+    for key in ordered_copy(keys(assets)) {
+        let path=assets[key];
+        if !has(data,path) {
+            require(front(key,"adapter_") || front(key,"host_"),"dev: missing resource "+path);
+            push(inherited,path);
+        }
+    }
+    let info={"compiler":n,"values":v,"system":sys,"source_files":size(data),
+        "source_bytes":33554432-budget,"inherited_templates":inherited};
+    dk_source_profile(data,info);return [data,info];
+}
+fn dk_source_profile(data,info) {
+    let bled=resource_manifest(data)[1]=="bled";
+    if bled {
+        let omitted=info["inherited_templates"];
+        require(size(omitted)==7,"dev: unexpected template list");
+        put(info,"inherited_templates",[]);put(info,"omitted_templates",omitted);put(info,"bled_only",true);
+    }
+}
+fn dk_only(input) {
+    let data=input[0];let info=input[1];let file="src/embedded.bled";
+    let tokens=resource_manifest(data);let old=data[file];
+    if tokens[1]=="bled" {
+        require(info["bled_only"] && !info["inherited_templates"],"dev: inconsistent resource profile");
+        return input;
+    }
+    require(size(split(old,"embed assets;"))==2,"dev: expected one literal embed assets; declaration");
+    let updated=replace(old,"embed assets;","embed bled;");
+    put(data,file,updated);put(tokens,1,"bled");
+    require(resource_manifest(data)==tokens,"dev: changed more than the resource declaration");
+    put(info,"source_bytes",info["source_bytes"]-size(old)+size(updated));dk_source_profile(data,info);
+    return input;
+}
+fn dk_tree(data) {
+    let table={"":[]};let seen={};
+    for key in ordered_copy(keys(data)) {
+        zip_name("Bled/"+key);let at="";let bits=split(key,"/");let i=0;
+        while i<size(bits) {
+            let name=bits[i];let path=at+name;
+            if !has(seen,path) { put(seen,path,true);push(table[at],name); }
+            if i+1<size(bits) {
+                at=path+"/";require(!has(data,path),"dev: file/directory overlap "+path);
+                if !has(table,at) { put(table,at,[]); }
+            }
+            i=i+1;
+        }
+    }
+    return table;
+}
+fn dk_store(data,dest,check) {
+    let tree=dk_tree(data);
+    require(check || !exists(dest),"dev: destination exists");
+    if !check { mkdir(dest); }
+    for dir1 in ordered_copy(keys(tree)) {
+        if dir1!="" {
+            let path=dest+"/"+slice(dir1,0,size(dir1)-1);
+            if !check { mkdir(path); }
+            require(pathpart(path,"kind")=="directory","dev: expected directory "+path);
+        }
+    }
+    if !check { for name in ordered_copy(keys(data)) { write(dest+"/"+name,data[name]); } }
+    for dir1 in ordered_copy(keys(tree)) {
+        let path=dest;
+        if dir1!="" { path=dest+"/"+slice(dir1,0,size(dir1)-1); }
+        require(files(path)==ordered_copy(tree[dir1]),"dev: directory contents differ "+path);
+    }
+    for key in ordered_copy(keys(data)) { compare_blob(dest+"/"+key,data[key]); }
+}
+fn dk_dest(opts) {
+    let check=has(opts,"--compare");
+    require(check!=has(opts,"--out"),"dev: choose --out NEW or --compare DIR");
+    let dest=scan_local(if check { opts["--compare"] } else { opts["--out"] });
+    if check { require(pathpart(dest,"kind")=="directory","dev: expected comparison directory"); }
+    else { require(!exists(dest),"dev: destination exists"); }
+    return dest;
+}

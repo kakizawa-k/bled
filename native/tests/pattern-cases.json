@@ -1,0 +1,5 @@
+[
+  {"pattern":"[A-Z][0-9][0-9]","inputs":["X01","F00","X0","a54",""],"want":[true,true,false,false,false]},
+  {"pattern":"^a+b$","inputs":["ab","aab","b","aba"],"want":[true,true,false,false]},
+  {"pattern":"a+b","inputs":["ab","aab","b","aba"],"want":[true,true,false,true]}
+]

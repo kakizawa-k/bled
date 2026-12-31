@@ -1,0 +1,102 @@
+// Public sample contracts and request cases are data. Search an explicit
+// distribution root or a source root, never the user's home or environment.
+fn sample_path(root,name) {
+    require(has(["notes","tickets"],name),"expected sample notes or tickets");
+    let base1=root+"/examples/"+name;
+    let src=if exists(base1+".bled") { base1+".bled" } else { base1 };
+    let tests=root+"/tests";
+    if !exists(tests+"/reference.json") { tests=root+"/native/tests"; }
+    require(exists(src) && exists(tests+"/reference.json") && exists(tests+"/"+name+".cases.json"),"sample missing, use --root with distribution or source root");
+    return {"source":src,"cases":tests+"/"+name+".cases.json","reference":tests+"/reference.json"};
+}
+fn sample_match_binaries(project,expected,info) {
+    require(size(expected)==size(project["entries"])+2 && info["library"]==expected["lib.blex"] && info["bundle"]==expected["bundle.bin"],"reference library or bundle mismatch");
+    for id in keys(project["index"]) {
+        require(project["index"][id]["sha256"]==expected[id+".blex"],"reference operation differs "+id);
+    }
+}
+fn sample_match_results(ref,cases,res) {
+    require(size(cases)==ref["cases"] && fingerprint(dump(res["results"]))==ref["trace"],"reference trace differs");
+}
+fn sample_open(root,name) {
+    let paths=sample_path(root,name);
+    return sample_verify(name,paths,compile_folder(paths["source"]));
+}
+fn sample_verify(name,paths,project) {
+    let ref=loadjson(paths["reference"])[name];let expected=ref["artifacts"];
+    let score=walk_score(project);let info=manifest(project);
+    sample_match_binaries(project,expected,info);
+    let cases=loadjson(paths["cases"]);let res=replay_cases(project,cases,30000000,true);
+    sample_match_results(ref,cases,res);
+    let report={"example":name,"operations":size(project["entries"]),"paths":score["total_paths"],
+        "cases":size(cases),"calls":res["calls"],"instructions":res["instructions"],"matched":true,"mock":true,"approved":false};
+    return {"report":report,"project":project,"cases":cases,"ref":ref,"paths":paths};
+}
+fn sample_cases(rows) {
+    let items=[];let n=0;
+    for x in rows {
+        n=n+1;
+        push(items,{"case":n,"name":x["name"],"id":x["id"],"method":x["request"]["method"],"path":x["request"]["path"],"status":x["status"]});
+    }
+    return items;
+}
+fn sample_pick(sample,number1) {
+    let cases=sample["cases"];
+    if number1!=null {
+        let i=number(number1);
+        require(i>0 && i<=size(cases),"sample case number outside list");
+        return cases[i-1];
+    }
+    for x in cases {
+        if x["status"]>=200 && x["status"]<300 {
+            let env=request_env(x["request"]);
+            if dispatch(sample["project"]["bundle"]["routes"],env["4"],env["0"])==x["id"] { return x; }
+        }
+    }
+    fail("no successful sample request");
+}
+fn sample_run(sample,x,trace) {
+    let project=sample["project"];
+    let res=run_case(project,x["request"],x["db"],x["id"],30000000,trace);
+    verify_case(project,x,res);
+    put(res,"mock",true);put(res,"case",x["name"]);
+    if !trace { put(res,"db_calls",size(res["calls"]));del(res,"calls"); }
+    print(dump(res));return 0;
+}
+fn sample_create(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--example":"one","--root":"maybe","--run":"flag"});
+    let target=args[1];require(!exists(target),"output exists");
+    let sample=sample_open(get(opts,"--root","."),opts["--example"]);
+    let project=sample["project"];let x=sample_pick(sample,null);
+    if back(target,".bled") {
+        let src=svc_write(project);let again=compile_source("",svc_read(src,"new sample"));
+        require(manifest(project)==manifest(again),"sample service mismatch");write(target,src);
+    } else {
+        svc_materialize(project,target);
+        let again=compile_folder(target);require(manifest(project)==manifest(again),"sample project mismatch");
+        write(target+"/request.json",dump(x["request"])+"\n");write(target+"/dev.db.json",dump(x["db"])+"\n");
+        write(target+"/sample-cases.json",dump(sample["cases"])+"\n");
+        write(target+"/README.md","# Bled\n\nRun `bledc run . --request request.json` here. Use `bledc replay . --cases sample-cases.json` to check the supplied cases. All requests use mock data.\n");
+        write(target+"/README.ja.md","# Bled\n\nここで `bledc run . --request request.json` を実行します。`bledc replay . --cases sample-cases.json` で全見本を確認できます。模擬データだけを使います。\n");
+    }
+    if has(opts,"--run") { return sample_run(sample,x,false); }
+    let report=sample["report"];put(report,"separate_fixtures",!back(target,".bled"));print(dump(report));return 0;
+}
+fn sample_command(args) {
+    require(size(args)>=2,"sample list | generate tickets | cases NAME | run NAME [--case N] [--trace] [--root DIR]");
+    let mode=args[1];
+    if mode=="generate" { return tg_command(args); }
+    if mode=="list" {
+        let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe"});
+        let items=[];let root=get(opts,"--root",".");
+        for n in ["notes","tickets"] { push(items,sample_open(root,n)["report"]); }
+        print(dump(items));return 0;
+    }
+    require(size(args)>=3 && has(["cases","run"],mode),"sample cases NAME | run NAME");
+    let spec={"--root":"maybe"};
+    if mode=="run" { put(spec,"--case","maybe");put(spec,"--trace","flag"); }
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    let sample=sample_open(get(opts,"--root","."),args[2]);
+    if mode=="cases" { print(dump(sample_cases(sample["cases"])));return 0; }
+    return sample_run(sample,sample_pick(sample,get(opts,"--case",null)),has(opts,"--trace"));
+}

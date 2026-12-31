@@ -1,0 +1,91 @@
+// Deterministic structural edits of the public text views. Compute the
+// expected typed tree independently of the statement boundaries in text.
+fn ve_layout(f) {
+    let doc=pv_write(f);let tokens=pv_tokens(doc["source"]);let lines=split(doc["source"],"\n");
+    let starts=[];let end=size(lines);let chunks=[];
+    for r in tokens["lines"] {
+        if r["indent"]==0 && size(starts)>0 { end=r["line"]-1;break; }
+        if r["indent"]!=4 || has(["else","except"],r["tokens"][0]) || pv_prefix(r,["flow",".","keys"]) { continue; }
+        push(starts,r["line"]-1);
+    }
+    require(size(starts)==size(f["main"]["steps"]) && size(starts)>=2,"edits: unexpected statement boundaries");
+    let prefix=slice(lines,0,starts[0]);let suffix=slice(lines,end,size(lines));
+    push(starts,end);let i=0;
+    while i+1<size(starts) {
+        push(chunks,join(slice(lines,starts[i],starts[i+1]),"\n"));i=i+1;
+    }
+    require(join(prefix+chunks+suffix,"\n")==doc["source"],"edits: text changed during split");
+    return {"prefix":prefix,"chunks":chunks,"suffix":suffix,"meta":doc["meta"],"tree":f};
+}
+fn ve_insert(xs,i,item) { return slice(xs,0,i)+[item]+slice(xs,i,size(xs)); }
+fn ve_drop(xs,i) { return slice(xs,0,i)+slice(xs,i+1,size(xs)); }
+fn ve_swap(xs,i) { let x=xs[i];put(xs,i,xs[i+1]);put(xs,i+1,x); }
+fn ve_one(frame,no,kind1,slot) {
+    let parts=cx_shallow(frame["chunks"]);let expected=clone(frame["tree"]);let seq=expected["main"]["steps"];
+    let n=size(seq);let i=slot%n;let name="fz"+text(no);let refused=false;
+    if kind1=="delete" { seq=ve_drop(seq,i);parts=ve_drop(parts,i); }
+    else if kind1=="swap" { i=slot%(n-1);ve_swap(seq,i);ve_swap(parts,i); }
+    else {
+        i=slot%(n+1);let v=(no*37+13)%100;let value={"op":"set","to":name,"v":["c",v]};
+        let line="    "+name+" = "+text(v);
+        if kind1=="tag" || kind1=="reflow" || kind1=="comments" {
+            let feature="marker"+text(no);put(value,"marker",feature);
+            line="    with flow.keys({'marker': '"+feature+"'}):\n    "+line;
+        } else if kind1=="lookalike" || kind1=="fullwidth" {
+            // The portable name grammar is ASCII. Neither spelling may be
+            // merged with the ASCII name used by an unrelated statement.
+            let head=if kind1=="fullwidth" { "ｆ" } else { "ϝ" };
+            line=line+"\n    "+head+"z"+text(no)+" = 10";refused=true;
+        } else if kind1=="empty" {
+            line="    with flow.keys({'marker':'empty'}):";refused=true;
+        } else if kind1=="conflict" {
+            line="    with flow.keys({'op':'in'}):\n    "+line;refused=true;
+        } else { require(kind1=="insert","edits: unknown scenario"); }
+        seq=ve_insert(seq,i,value);parts=ve_insert(parts,i,line);
+    }
+    put(expected["main"],"steps",seq);
+    let lines=frame["prefix"]+parts+frame["suffix"];
+    if kind1=="comments" { lines=slice(lines,1,size(lines)); }
+    let source=join(lines,"\n");
+    if kind1=="reflow" { source=wr_layout(source,68+no%39,true)["raw"]; }
+    let answer=attempt pv_read(source,frame["meta"]);
+    if refused {
+        require(!answer["ok"],"edits: ambiguous text accepted at "+text(no));
+        return [no,kind1,i,"refused",fingerprint(source)];
+    }
+    require(answer["ok"],"edits: valid structural edit refused at "+text(no)+" "+get(answer,"error",""));
+    require(iu_equal(expected,answer["value"]),"edits: typed flow differs at "+text(no));
+    return [no,kind1,i,"same",fingerprint(source)];
+}
+fn ve_one_plan(row,quick) {
+    let f=json(row[3],row[1]);let g=clone(f);vr_mark(g["main"]["steps"],0);
+    let plain=ve_layout(f);let marked=ve_layout(g);
+    let cases=words("delete insert tag swap reflow comments fullwidth lookalike empty conflict");
+    let count=if quick { 15 } else { 120 };let i=0;let expected=0;let seen={};let results=[];let kinds={};
+    while i<count {
+        let mode=cases[i%size(cases)];let frame=if (i/size(cases)+i)%2==0 { marked } else { plain };
+        let rec=ve_one(frame,i+1,mode,17*i+(i/10)*29+3);
+        if rec[3]=="refused" { expected=expected+1; }
+        put(seen,rec[4],true);cx_count(kinds,mode);push(results,rec);i=i+1;
+    }
+    require(expected==(if quick { 4 } else { 48 }) && size(results)==count,"edits: coverage differs");
+    return {"key":row[0]+"/"+row[1],"cases":count,"counts":kinds,"unique_texts":size(seen),
+        "refused":expected,"same":count-expected,"results":results};
+}
+fn ve_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--only":"maybe","--quick":"flag",
+        "--out":"maybe","--compare":"maybe"});
+    let input=rpr_fixture(scan_local(get(opts,"--root",".")));let quick=has(opts,"--quick");
+    let only=get(opts,"--only","");let items=[];let count=0;let same=0;let refused=0;let distinct=0;
+    for row in input["rows"] {
+        if row[0]=="range" || (only!="" && only!=row[0]+"/"+row[1]) { continue; }
+        let result=ve_one_plan(row,quick);push(items,result);
+        count=count+result["cases"];same=same+result["same"];refused=refused+result["refused"];
+        distinct=distinct+result["unique_texts"];
+    }
+    require(size(items)==(if only=="" { 20 } else { 1 }) && same+refused==count,"edits: unknown operation");
+    let report={"format":"bled.view-edits/1","operations":size(items),"cases":count,"quick":quick,"trials":items,
+        "refused":refused,"same":same,"unique_texts_by_operation":distinct,"violations":0,
+        "input_sha256":input["sha256"],"python_required":false,"independently_verified":false,"approved":false};
+    stable_report(report,opts);return 0;
+}

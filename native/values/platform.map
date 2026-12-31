@@ -1,0 +1,4 @@
+{
+    global: BledWord_*;
+    local: *;
+};

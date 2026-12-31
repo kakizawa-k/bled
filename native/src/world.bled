@@ -1,0 +1,172 @@
+// Bled world contract + operation contracts -> the four paired projections.
+// Form classes a,b,d have semantics in the projection. Class c is for readers.
+fn figure_sections() {
+    return [["blocks","org","block"],["jobs","org","job"],["parties","correlation","party"],
+            ["screens","correlation","screen"],["limits","dependency","limits"],["tasks","dependency","task"],
+            ["timers","dependency","timer"],["op_deps","dependency","op_dep"],["same_groups","dependency","same_group"]];
+}
+fn pretty_json(x,indent) { return pretty_layout(x,indent,true); }
+// Only the historical generator preserves the declaration order of keys.
+fn pretty_layout(x,indent,sort_keys) {
+    if kind(x)!="list" && kind(x)!="map" { return dump(x); }
+    if size(x)==0 { return dump(x); }
+    let items=[];let left="[";let right="]";let pad=indent+" ";
+    if kind(x)=="list" {
+        for el in x { push(items,pad+pretty_layout(el,pad,sort_keys)); }
+    } else {
+        left="{";right="}";
+        let names=keys(x);if sort_keys { names=sorted(names); }
+        for k in names { push(items,pad+quote(k)+": "+pretty_layout(x[k],pad,sort_keys)); }
+    }
+    return left+"\n"+join(items,",\n")+"\n"+indent+right;
+}
+fn element_id(typ,ids) {
+    if has(ids,"name") { return ids["name"]; }
+    if has(ids,"method") { return ids["method"]+" "+ids["path"]; }
+    if has(ids,"from") { return ids["from"]+"->"+ids["to"]; }
+    if typ=="screen" { return "{\"root\": "+quote(ids["root"])+", \"route\": "+quote(ids["route"])+"}"; }
+    fail("E03 unsupported figure key");
+}
+fn element_put(result,name,typ,ids,values) {
+    for k in keys(ids) { require(kind(ids[k])=="str" && size(ids[k])>0,"E23 missing key "+name+"/"+typ+"/"+k); }
+    let id=element_id(typ,ids);
+    let key=typ+" "+id;
+    require(!has(result[name],key),"E04 duplicate element "+name+"/"+key);
+    put(result[name],key,{"type":typ,"id":id,"keys":ids,"values":values});
+}
+fn field_subset(spec) {
+    let fields=[];
+    for k in keys(spec["fields"]) { if spec["fields"][k]["class"]!="c" { push(fields,k); } }
+    return fields;
+}
+fn string_list(v) {
+    if kind(v)!="list" { return false; }
+    for x in v { if kind(x)!="str" { return false; } }
+    return true;
+}
+fn check_roles_world(contracts) {
+    let roles=[];
+    for c in contracts {
+        for g in c["gates"] { if g["kind"]=="role" { roles=roles+g["roles"]; } }
+        for e in c["exprs"] { if e["rw"]=="w" { roles=roles+e["roles"]; } }
+    }
+    let every=sorted(unique(roles));
+    for c in contracts {
+        if has(column(c["gates"],"kind"),"role") { continue; }
+        for e in c["exprs"] {
+            if e["rw"]=="w" { require(sorted(e["roles"])==every,"D2_roles write without a gate must cover all roles "+c["id"]+"/"+e["key"]); }
+        }
+    }
+}
+fn task_length(graph,node,memo) {
+    if has(memo,node) { return memo[node]; }
+    let depth=1;
+    for dep in graph[node] { depth=big(depth,1+task_length(graph,dep,memo)); }
+    put(memo,node,depth);return depth;
+}
+fn check_tasks(world,contracts) {
+    let graph={};
+    for task in world["tasks"] {
+        let calls=task["calls"];if calls==null { calls=[]; }
+        require(string_list(calls),"E11 task calls must be references");
+        put(graph,task["name"],calls);
+    }
+    for name in keys(graph) { require(subset(graph[name],graph),"E12 unknown task in "+name); }
+    acyclic(graph,"R4_acyclic");
+    let roots=[];
+    for c in contracts { roots=roots+column(c["enqueues"],"job"); }
+    for timer in world["timers"] { if timer["calls"]!=null { roots=roots+timer["calls"]; } }
+    require(size(world["limits"])==1 && world["limits"][0]["no_cycle"]==true,"R4_no_cycle_off task graph");
+    let limit=world["limits"][0]["max_chain_len"];
+    let memo={};
+    for k in roots {
+        require(has(graph,k),"R4_job_listed "+k);
+        let n=task_length(graph,k,memo);
+        require(limit==null || n<=limit,"R4_limit task chain "+k);
+    }
+    require(subset(keys(graph),memo),"R4_task_used unused task");
+}
+fn world_projection(contracts,world,form) {
+    require(world["form"]=="bled-world/1","expected bled-world/1");
+    let result={"org":{},"relation":{},"correlation":{},"dependency":{}};
+    let names=["form","tables"];
+    for section in figure_sections() {
+        let sec=section[0];let name=section[1];let typ=section[2];push(names,sec);
+        let spec=form["figures"][name]["elements"][typ];
+        let fields=field_subset(spec);
+        require(has(world,sec) && kind(world[sec])=="list","world section "+sec);
+        for row in world[sec] {
+            require(sorted(keys(row))==sorted(spec["keys"]+fields),"world fields "+sec);
+            let ids={};let vs={};
+            for k in spec["keys"] { put(ids,k,row[k]); }
+            for k in fields { put(vs,k,row[k]); }
+            element_put(result,name,typ,ids,vs);
+        }
+    }
+    require(sorted(keys(world))==sorted(names) && kind(world["tables"])=="list","world sections");
+    let blocks=index_by(world["blocks"],"name");
+    let used_blocks={};let parents={};let graph={};let roots=0;
+    for k in keys(blocks) {
+        let parent=blocks[k]["parent"];
+        if parent==null { roots=roots+1;put(graph,k,[]); }
+        else {
+            require(has(blocks,parent),"E12 unknown parent "+k);
+            put(parents,parent,true);put(graph,k,[parent]);
+        }
+    }
+    require(roots==1,"E24 expected one root block");acyclic(graph,"E13");
+    let tables=index_by(world["tables"],"name");let used={};let links={};
+    for t in world["tables"] {
+        require(has(t,"owner_block") && subset(keys(t),["name","owner_block","pii"]),"invalid world table");
+        if t["owner_block"]!=null {
+            require(has(blocks,t["owner_block"]),"E12 unknown owner block "+t["name"]);
+            put(used_blocks,t["owner_block"],true);
+        }
+        if has(t,"pii") { element_put(result,"correlation","table",{"name":t["name"]},{"pii":t["pii"]}); }
+    }
+    let sent={};let parties=index_by(world["parties"],"name");
+    for c in contracts {
+        let tr=c["trigger"];let block=c["block"];
+        require(has(blocks,block) && !has(parents,block),"R1_leaf operation is outside a leaf block "+c["id"]);
+        element_put(result,"org","op",{"method":tr["method"],"path":tr["path"]},{"block":block});
+        put(used_blocks,block,true);
+        for e in c["exprs"] {
+            let write=[];let read1=[];
+            for v in e["writes"] { push(write,split(v,".")[-1]); }
+            for v in e["reads"] { push(read1,split(v,".")[-1]); }
+            for key in unique(write+read1) {
+                let owner=get(get(tables,key,{}),"owner_block",null);
+                put(used,key,owner);
+                if owner!=null && owner!=block {
+                    let id=block+"->"+owner;
+                    if !has(links,id) {
+                        put(links,id,[{"from":block,"to":owner},{"read_allowed":false,"write_allowed":false}]);
+                    }
+                    if has(write,key) {
+                        require(e["rw"]!="w","R2_own_write "+c["id"]+"/"+key);
+                        put(links[id][1],"write_allowed",true);
+                    } else { put(links[id][1],"read_allowed",true); }
+                }
+            }
+        }
+        for g in c["egress"] {
+            let dest=g["dest"];
+            require(has(parties,dest),"R3_dest_listed "+dest);
+            let sent_data=get(g,"data",[]);require(string_list(sent_data),"D1_pair invalid egress data "+dest);
+            put(sent,dest,unique(get(sent,dest,[])+sent_data));
+        }
+    }
+    for k in keys(blocks) { require(has(parents,k) || has(used_blocks,k),"R1_block_used "+k); }
+    require(subset(keys(tables),used),"R2_table_used world contains unused table");
+    for key in sorted(keys(used)) {
+        element_put(result,"relation","table",{"name":key},{"owner_block":used[key]});
+    }
+    for id in sorted(keys(links)) { element_put(result,"relation","link",links[id][0],links[id][1]); }
+    for dest in keys(parties) {
+        require(has(sent,dest),"R3_party_used "+dest);
+        let allowed=parties[dest]["allowed_data"];if allowed==null { allowed=[]; }
+        require(sorted(allowed)==sorted(sent[dest]),"D1_pair allowed_data "+dest);
+    }
+    check_tasks(world,contracts);check_roles_world(contracts);
+    return {"expected":result,"parents":parents};
+}

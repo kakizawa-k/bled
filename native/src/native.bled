@@ -1,0 +1,86 @@
+// Build a stand-alone C++20 project and its portable equivalent from one
+// checked Bled program. No compiler invocation or shell command occurs here.
+fn native_build_file() {
+    return "cmake_minimum_required(VERSION 3.20)\n"+
+        "cmake_policy(SET CMP0091 NEW)\n"+
+        "project(BledProgram LANGUAGES CXX)\n"+
+        "set(CMAKE_CXX_STANDARD 20)\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n"+
+        "set(CMAKE_MSVC_RUNTIME_LIBRARY \"MultiThreaded$<$<CONFIG:Debug>:Debug>\")\n"+
+        "add_executable(bled-app main.cpp host.cpp)\n"+
+        "if(MSVC)\n"+
+        "  target_compile_options(bled-app PRIVATE /utf-8 /bigobj /permissive- /EHsc /Brepro /W3)\n"+
+        "  target_link_options(bled-app PRIVATE /STACK:16777216 /INCREMENTAL:NO /Brepro)\n"+
+        "endif()\n"+
+        "install(TARGETS bled-app RUNTIME DESTINATION bin)\n"+
+        "install(FILES LICENSE Bled-NOTICE NOTICE Blood-MIT.txt DESTINATION licenses)\n";
+}
+fn native_inputs(params) {
+    require(size(params)>0,"expected Bled tool sources");
+    let paths=params;
+    if params[0]=="--source-dir" {
+        require(size(params)==2 && pathpart(params[1],"kind")=="directory","expected --source-dir DIR");
+        paths=tool_files(params[1]);
+    }
+    require(size(paths)>0 && size(paths)<=1024,"expected 1..1024 Bled sources");
+    let seen={};let total=0;
+    for path in paths {
+        require(back(path,".bled") && !has(seen,path) && pathpart(path,"kind")=="file","expected distinct regular .bled files");
+        put(seen,path,true);
+        let length=pathpart(path,"length");require(length>=0 && length<=8388608-total,"tool source limit");
+        total=total+length;
+    }
+    return tool_program(paths);
+}
+fn native_project(program,mode,ops) {
+    let data=bytes(bto_program(program));let image=ti_load(data);
+    let cpp=bytes(cpp_program(program));
+    let out={"main.cpp":cpp,"program.bto":data,"CMakeLists.txt":native_build_file(),
+             "host.cpp":asset("host_source"),"host.hpp":asset("host_header"),
+             "LICENSE":asset("bled_license"),"Bled-NOTICE":asset("bled_notice"),
+             "NOTICE":asset("native_notice"),"Blood-MIT.txt":asset("blood_mit")};
+    let lengths={};let total=0;
+    for k in sorted(keys(out)) {
+        let length=size(out[k]);total=total+length;
+        require(length>0 && length<=33554432 && total<=100663296,"native output budget");put(lengths,k,length);
+    }
+    let metadata={"format":"Bled native 1","mode":mode,"operations":ops,"approved":false,"python_required":false,
+        "functions":size(program),"from_main":ti_reach(image,"main"),"instructions":image["instructions"],"payload_sizes":lengths};
+    put(out,"project.json",dump(metadata)+"\n");
+    return [out,metadata];
+}
+fn native_compare(out,folder) {
+    require(pathpart(folder,"kind")=="directory","expected native project directory");
+    require(files(folder)==sorted(keys(out)),"native project content list differs");
+    for k in sorted(keys(out)) {
+        let p=folder+"/"+k;require(pathpart(p,"kind")=="file","expected a regular file in native project");
+        compare_blob(p,out[k]);
+    }
+}
+fn native_command(args) {
+    require(size(args)>=5 && has(["tool","mock"],args[1]) && has(["--out","--compare"],args[-2]),
+            "native tool FILE.bled ... | tool --source-dir DIR | mock PROJECT  --out NEW_DIR | --compare DIR");
+    let folder=args[-1];let compare=args[-2]=="--compare";let mode=args[1];
+    require(size(folder)>0 && (compare || !exists(folder)),"expected new output directory");
+    let program=null;let ops=0;
+    if mode=="tool" { program=native_inputs(slice(args,2,-2)); }
+    else {
+        require(size(args)==5,"native mock PROJECT --out NEW_DIR | --compare DIR");
+        let project=compile_folder(args[2]);ops=size(project["entries"]);program=mock_program(project)[1];
+    }
+    let built=native_project(program,mode,ops);let out=built[0];let meta=built[1];
+    if !compare {
+        mkdir(folder);
+        for name in sorted(keys(out)) { write(folder+"/"+name,out[name]); }
+    }
+    native_compare(out,folder);put(meta,"compared",compare);put(meta,"matched",true);
+    print(dump(meta));return 0;
+}
+fn native_eval(args) {
+    let end=1;
+    if get(args,1,"")=="--source-dir" { end=3; }
+    else { while end<size(args) && !front(args[end],"--") { end=end+1; } }
+    require(end>1 && end<=size(args),"eval FILE.bled ... [--files FILES.json] [--out NEW.json] [--fuel N] [-- ARGS ...]");
+    let opts=ti_options(["bto","eval",""]+slice(args,end,size(args)));
+    let program=native_inputs(slice(args,1,end));
+    return ti_eval_report(ti_load(bytes(bto_program(program))),opts);
+}

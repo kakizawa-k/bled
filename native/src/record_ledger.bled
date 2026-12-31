@@ -1,0 +1,145 @@
+// Input and observation protocol for the public banking rows.
+// The COBOL and ABAP wrappers are assembled as inert text. Only the
+// two declared expression families can enter their bodies.
+fn led_operand(mode,body) {
+    let head="";let tail="";
+    if mode=="posting-round" {
+        head="COMPUTE posted-cents ROUNDED = amount-cents * ";tail=" / 100.";
+    } else {
+        require(mode=="currency-total","ledger: unknown mode");
+        head="CLEAR total.\nLOOP AT postings INTO posting WHERE currency = '";
+        tail="'.\n  total = total + posting-cents.\nENDLOOP.";
+    }
+    require(kind(body)=="str" && front(body,head) && back(body,tail) && size(body)>size(head)+size(tail),
+        "ledger: unsupported source");
+    let key=slice(body,size(head),size(body)-size(tail));
+    if mode=="posting-round" {
+        let rate=bl_int(key,100,"ledger: rate ");
+        require(rate>=1 && rate<=100 && text(rate)==key,"ledger: rate must be in 1..100");return {"rate":rate};
+    }
+    require(pat_currency(key),"ledger: expected a three-letter code");return {"currency":key};
+}
+fn led_rows(mode,operand,xs) {
+    require(size(xs)<=128,"ledger: at most 128 cases");
+    let values=[];let count=0;
+    for x in xs {
+        if mode=="posting-round" {
+            let v=obs_int(x,-10000000,10000000);let mag=if v<0 { 0-v } else { v };
+            let prod=mag*operand["rate"];let cents=prod/100+flag(prod%100>=50);
+            push(values,if v<0 { 0-cents } else { cents });count=count+1;
+        } else {
+            let sum=0;let by_currency={};
+            for row in col_rows(x) {
+                require(kind(row)=="list" && size(row)==2 && kind(row[0])=="str" && pat_currency(row[0]),
+                    "ledger: expected currency and cents");
+                let key=row[0];let cents=obs_int(row[1],-10000000,10000000);
+                put(by_currency,key,get(by_currency,key,0)+cents);count=count+1;
+            }
+            sum=get(by_currency,operand["currency"],0);push(values,sum);
+        }
+    }
+    require(count<=16384,"ledger: input bound");return [values,count];
+}
+fn led_cobol(mode,body,xs) {
+    let post=mode=="posting-round";
+    let declarations=if post { "01 amount-cents PIC S9(8).\n01 posted-cents PIC S9(10)." }
+        else { "01 batch-data.\n  05 ledger-entry OCCURS 128 TIMES.\n    10 entry-currency PIC X(3).\n"+
+            "    10 entry-cents PIC S9(8).\n01 entry-count PIC 999.\n01 idx PIC 999.\n01 total-cents PIC S9(10)." };
+    let out=if post { "posted-cents" } else { "total-cents" };let lines=[];
+    for x in xs {
+        if post { push(lines,"MOVE "+text(x)+" TO amount-cents"); }
+        else {
+            push(lines,"MOVE "+text(size(x))+" TO entry-count");let i=1;
+            for item in x {
+                push(lines,"MOVE \""+item[0]+"\" TO entry-currency("+text(i)+")");
+                push(lines,"MOVE "+text(item[1])+" TO entry-cents("+text(i)+")");i=i+1;
+            }
+        }
+        push(lines,"PERFORM observe-case");push(lines,"MOVE "+out+" TO observed-text");push(lines,"DISPLAY observed-text");
+    }
+    return "IDENTIFICATION DIVISION.\nPROGRAM-ID. banking.\nDATA DIVISION.\nWORKING-STORAGE SECTION.\n"+
+        declarations+"\n01 observed-text PIC +9(10).\nPROCEDURE DIVISION.\n"+join(lines,"\n")+
+        "\nSTOP RUN.\nobserve-case.\n"+body+"\n";
+}
+fn led_abap(mode,body,xs) {
+    let post=mode=="posting-round";
+    let declarations=if post { "DATA amount_cents TYPE i.\nDATA posted_cents TYPE i." }
+        else { "TYPES: BEGIN OF ty_posting,\n  currency TYPE c LENGTH 3,\n  cents TYPE i,\nEND OF ty_posting.\n"+
+            "DATA postings TYPE STANDARD TABLE OF ty_posting WITH DEFAULT KEY.\nDATA posting TYPE ty_posting.\nDATA total TYPE i." };
+    let out=if post { "posted_cents" } else { "total" };let lines=[];
+    for x in xs {
+        if post { push(lines,"amount_cents = "+text(x)+"."); }
+        else {
+            push(lines,"CLEAR postings.");
+            for item in x {
+                push(lines,"posting-currency = '"+item[0]+"'.");
+                push(lines,"posting-cents = "+text(item[1])+".");push(lines,"APPEND posting TO postings.");
+            }
+        }
+        push(lines,"PERFORM observe.");push(lines,"WRITE / |{ "+out+" }|.");
+    }
+    return "REPORT zfee.\n"+declarations+"\nFORM observe.\n"+body+
+        "\nENDFORM.\nSTART-OF-SELECTION.\n"+join(lines,"\n")+"\n";
+}
+fn led_integer(raw) {
+    let s=gd_trim(raw);let i=0;let sign=1;let value=0;
+    if front(s,"-") { i=1;sign= -1; } else if front(s,"+") { i=1; }
+    require(size(s)>i && size(s)<=10+i,"ledger: invalid line length");
+    while i<size(s) {
+        let d=byte(s,i)-48;require(d>=0 && d<=9,"ledger: expected signed decimal");
+        value=value*10+d;i=i+1;
+    }
+    return sign*value;
+}
+fn led_capture(stream,values) {
+    require(kind(stream)=="str" && size(stream)<=8192,"ledger: invalid output stream");
+    let raw=replace(stream,"\r\n","\n");let lines=[];
+    if size(raw) {
+        if back(raw,"\n") { raw=slice(raw,0,-1); }
+        lines=split(raw,"\n");
+    }
+    require(size(lines)==size(values),"ledger: wrong line count");let n=0;
+    for line in lines {
+        require(led_integer(line)==values[n],"ledger: result differs at row "+text(n+1));n=n+1;
+    }
+    return n;
+}
+fn led_compare(mode,source,xs,stream) {
+    let operand=led_operand(mode,source);let result=led_rows(mode,operand,xs);
+    let post=mode=="posting-round";
+    let peer=if post { "abap" } else { "cobol" };
+    let other=xt_banking_profiles_emit(mode,operand,peer);
+    let cobol=led_cobol(mode,if post { source } else { other },xs);
+    let abap=led_abap(mode,if post { other } else { source },xs);
+    require(size(cobol)+size(abap)<=4194304,"ledger: output budget");
+    if stream!=null { led_capture(stream,result[0]); }
+    return {"values":result[0],"entries":result[1],"stream_checked":stream!=null,
+        "wrappers":{"cobol":fingerprint(cobol),"abap":fingerprint(abap)},"executed":false};
+}
+fn led_controls() {
+    let x="COMPUTE posted-cents ROUNDED = amount-cents * 50 / 100.";
+    let y="CLEAR total.\nLOOP AT postings INTO posting WHERE currency = 'USD'.\n  total = total + posting-cents.\nENDLOOP.";
+    let a=led_compare("posting-round",x,[-3,-2,-1,0,1,2,3],"-0000000002\r\n-1\n-1\n0\n+1\n1\n+0000000002\n");
+    require(a["values"]==[-2,-1,-1,0,1,1,2],"ledger: tie or sign mismatch");
+    for rate in [1,5,15,50,99,100] {
+        let body=replace(x,"50",text(rate));
+        let trial=led_compare("posting-round",body,[-10000000,-100,0,100,10000000],null);
+        require(trial["values"]==[0-rate*100000,0-rate,0,rate,rate*100000],"ledger: rate boundary");
+    }
+    let full=[];while size(full)<128 { push(full,["USD",10000000]); }
+    let b=led_compare("currency-total",y,[[],[["EUR",8],["USD",-1]],full],"0\n-1\n1280000000\n");
+    require(b["entries"]==130 && b["values"]==[0,-1,1280000000],"ledger: totals or input bound");
+    let bad=0;
+    for item in [["posting-round",x,[10000001]],["posting-round",x,[-10000001]],["posting-round",x,[true]],
+        ["posting-round",replace(x,"50","0"),[]],["posting-round",replace(x,"50","101"),[]],
+        ["posting-round",replace(x,"50","05"),[]],["currency-total",y,[full+[["USD",0]]]],
+        ["currency-total",y,[[["usd",1]]]],["currency-total",y,[[["EUR",10000001]]]],
+        ["currency-total",replace(y,"USD","US1"),[]],["currency-total",y+"\n",[]]] {
+        let r=attempt led_compare(item[0],item[1],item[2],null);
+        require(!r["ok"],"ledger: accepted invalid input");bad=bad+1;
+    }
+    for raw in ["","1\n2","1.00","+","-","-1","0x1","++1","00000000001"] {
+        let r=attempt led_capture(raw,[1]);require(!r["ok"],"ledger: accepted wrong stream");bad=bad+1;
+    }
+    require(bad==20,"ledger: controls");return bad;
+}

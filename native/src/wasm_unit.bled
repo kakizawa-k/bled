@@ -1,0 +1,91 @@
+// BLX4 version 5 records adapted from bled/wasm_entry/core.py.
+// Only accept the pure integer profile and a canonical select sequence.
+fn wa_pack(m) {
+    let order=sorted(keys(m["exports"]));let out=buffer(0);
+    append(out,"BLX4"+pack(5,2)+zeros(2));
+    for n in [size(m["types"]),size(m["procs"]),0,0,0,size(order),64,m["min"],m["max"],5000,size(m["code"]),64] {
+        append(out,fits(n,4));
+    }
+    for n in m["types"] { append(out,fits(n,1)+zeros(n)+pack(1,1)+zeros(1)); }
+    for f in m["procs"] {
+        append(out,fits(f["pc"],4)+fits(f["type"],2)+fits(f["locals"],2)+zeros(f["locals"]+2));
+    }
+    for name in order { append(out,fits(size(name),1)+name+fits(m["exports"][name],4)); }
+    append(out,m["code"]);append(out,zeros(64));let body=bytes(out);
+    return body+sha256(body);
+}
+fn wa_unit(raw) {
+    let m=wa_empty();let lim=m["limits"];
+    require(size(raw)>=88 && size(raw)<=lim["file"],"unit.size");
+    let body=slice(raw,0,size(raw)-32);
+    require(sha256(body)==slice(raw,size(body),size(raw)),"unit.hash");
+    let r=wa_reader(body);
+    require(wa_take(r,4)=="BLX4" && wa_le(r,2)==5 && wa_le(r,2)==0,"unit.version");
+    let nt=wa_le(r,4);let np=wa_le(r,4);
+    require(nt>=1 && nt<=lim["types"] && np>=1 && np<=lim["procs"],"unit.count");
+    require(wa_take(r,12)==zeros(12),"unit.nonempty_tables");
+    let ne=wa_le(r,4);require(ne>=1 && ne<=lim["exports"],"unit.exports");
+    require(wa_le(r,4)==64,"unit.global_area");
+    let lo=wa_le(r,4);let hi=wa_le(r,4);
+    require(lo<=hi && hi<=lim["pages"],"unit.pages");put(m,"min",lo);put(m,"max",hi);
+    require(wa_le(r,4)==lim["max_depth"],"unit.depth");
+    let clen=wa_le(r,4);require(clen<=lim["code"] && wa_le(r,4)==64,"unit.length");
+    while nt>0 {
+        let n=wa_byte(r);
+        require(n<=lim["params"] && wa_take(r,n)==zeros(n) && wa_le(r,2)==1,"unit.signature");
+        push(m["types"],n);nt=nt-1;
+    }
+    while np>0 {
+        let pc=wa_le(r,4);let t=wa_le(r,2);let loc=wa_le(r,2);
+        require(t<size(m["types"]) && loc<=lim["locals"] && wa_take(r,loc+2)==zeros(loc+2),"unit.locals");
+        push(m["procs"],{"pc":pc,"type":t,"params":m["types"][t],"locals":loc});np=np-1;
+    }
+    let last="";
+    while ne>0 {
+        let name=wa_label(wa_take(r,wa_byte(r)));let i=wa_le(r,4);
+        require(name>last && i<size(m["procs"]),"unit.export_order");
+        put(m["exports"],name,i);last=name;ne=ne-1;
+    }
+    put(m,"code",wa_take(r,clen));
+    require(wa_take(r,64)==zeros(64) && r["p"]==r["n"],"unit.data");
+    return m;
+}
+fn wa_check(m) {
+    let r=wa_reader(m["code"]);let lim=m["limits"];let n=0;let count=0;
+    require(wa_take(r,16)==wa_stub(),"unit.entry");
+    for f in m["procs"] {
+        let head=wa_header(f);
+        require(f["pc"]==r["p"] && wa_take(r,size(head))==head,"unit.prologue");
+        let ops=[];let h=0;let peak=0;
+        while true {
+            let at=r["p"];let k=wa_byte(r);let imm=0;let need=0;let give=1;
+            if k==42 { require(h==1,"unit.result");break; }
+            if k==2 {
+                require(wa_le(r,4)==at+11 && wa_take(r,2)==unhex("0701") && wa_le(r,4)==at+13
+                    && wa_take(r,2)==unhex("0907"),"unit.select");
+                need=3;
+            } else if k==6 { imm=wa_le(r,4); }
+            else if k==7 { need=1;give=0; }
+            else if k==8 { need=1;give=2; }
+            else if k==9 { need=2;give=2; }
+            else if k==10 || k==11 {
+                imm=wa_le(r,2);require(imm<f["locals"]+f["params"],"unit.local_index");
+                if k==11 { need=1;give=0; }
+            } else if (k>=12 && k<=24) || (k>=48 && k<=50) { need=2; }
+            else if k==25 || (k>=51 && k<=53) { need=1; }
+            else { fail("unit.opcode "+text(k)+" at "+text(at)); }
+            require(h>=need,"unit.stack_underflow at "+text(at));
+            h=h+give-need;peak=big(peak,h);
+            require(peak<=lim["stack"] && size(ops)<lim["instructions"],"limit.expanded_body");
+            push(ops,[k,imm,at,h]);count=count+1;
+        }
+        require(peak+f["locals"]+f["params"]<=lim["total_slots"],"limit.frame");
+        put(f,"peak",peak);put(f,"instructions",size(ops));push(m["functions"],ops);n=n+1;
+    }
+    require(r["p"]==r["n"],"unit.trailing_code");put(m,"instructions",count);return m;
+}
+fn wa_summary(m) {
+    return {"format":"BLX4","version":5,"profile":"pure-i32","types":m["types"],"procs":m["procs"],"exports":m["exports"],
+        "min_pages":m["min"],"max_pages":m["max"],"code_bytes":size(m["code"]),"instructions":m["instructions"],"ports":0,
+        "sha256":fingerprint(wa_pack(m))};
+}

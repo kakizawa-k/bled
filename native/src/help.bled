@@ -1,0 +1,97 @@
+// Local help is data. No command strings in the help are executed.
+fn hc_preparations(name) {
+    if name=="" { return []; }
+    if name=="fee" { return ["bledc new fee.bled --tool --run"]; }
+    if name=="bundle" { return ["bledc compile examples/notes.bled --out compiled-notes"]; }
+    if name=="chain" { return ["bledc source import examples/notes.bled --out notes-dir",
+        "bledc emit --all notes-dir --out emitted"]; }
+    if name=="selected" {
+        return ["bledc operation extract examples/notes.bled op_0000000a01 --out list.bled",
+            "bledc source split list.bled --out parts","bledc emit parts/contract.bled parts/flow.bled --out selected"];
+    }
+    if name=="project" { return ["bledc source import examples/notes.bled --out notes-dir"]; }
+    require(name=="parts","help: unknown preparation");
+    return ["bledc operation extract examples/notes.bled op_0000000a01 --out list.bled",
+        "bledc source split list.bled --out parts"];
+}
+fn hc_exits(cmd,lang) {
+    let ja=lang=="ja";let out={"0":if ja { "成功" } else { "Success" },
+        "2":if ja { "入力や処理を拒否" } else { "Input or operation rejected" }};
+    if has(["bto","measure","convert","ingest","lint","test","explain","flow","scan"],cmd) {
+        put(out,"1",if ja { "検査内容に不一致がある場合など。処理により異なります。" }
+            else { "Some checks signal a difference. Depends on the subcommand." });
+    }
+    if has(["run","new","decompile","http","names"],cmd) {
+        put(out,"3",if ja { "実行が停止するか追加検査で問題を検出" } else { "Stopped or failed an additional check" });
+    }
+    return out;
+}
+fn hc_catalogue(lang) {
+    let out={};let order=[];let ja=lang=="ja";
+    for item in hc_topics() {
+        let key=item[0];
+        require(!has(out,key) && split(item[3]," ")[0]==key && size(item[1])>0 && size(item[2])>0,"help: duplicate or incomplete topic");
+        put(out,key,{"command":key,"description":item[if ja { 2 } else { 1 }],"prepare":hc_preparations(item[4]),
+            "example":"bledc "+item[3],"exit_codes":hc_exits(key,lang)});
+        push(order,key);
+    }
+    require(size(order)==62 && order==sorted(order),"help: expected a sorted catalogue");
+    return {"format":"bled.help/1","language":lang,"count":size(order),"topics":out};
+}
+fn hc_syntax(topic,lines,example) {
+    let result=[];let last=false;
+    for line in lines {
+        if (front(line,"          [--") || front(line,"          --")) && last { push(result,line);continue; }
+        last=false;
+        if !front(line,"  ") { continue; }
+        let s=slice(line,2,size(line));
+        if front(s,"bledc ") { s=slice(s,6,size(s)); }
+        if front(s,topic+" ") || s==topic { push(result,s);last=true; }
+    }
+    if size(result)==0 { push(result,slice(example,6,size(example))); }
+    return result;
+}
+fn hc_single(topic,catalogue,lines) {
+    let topics=catalogue["topics"];
+    require(has(topics,topic),"help: unknown command "+topic+spelling_hint(topic,keys(topics)));
+    let item=clone(topics[topic]);
+    put(item,"language",catalogue["language"]);put(item,"format","bled.help-topic/1");
+    put(item,"usage",hc_syntax(topic,lines,item["example"]));return item;
+}
+fn hc_show(item) {
+    let ja=item["language"]=="ja";
+    print("bledc "+item["command"]+"   "+item["description"]);
+    print(if ja { "使い方" } else { "Usage" });
+    for line in item["usage"] { print("  "+line); }
+    if size(item["prepare"])>0 {
+        print(if ja { "配布フォルダーでの準備" } else { "Prepare in the distribution folder" });
+        for line in item["prepare"] { print("  "+line); }
+    }
+    print(if ja { "実行例" } else { "Example" });
+    print("  "+item["example"]);
+    print(if ja { "終了コード" } else { "Exit codes" });
+    for n in sorted(keys(item["exit_codes"])) { print("  "+n+"   "+item["exit_codes"][n]); }
+}
+fn hc_command(args) {
+    if size(args)>=2 && args[1]=="previous" { return hp_command(args); }
+    let i=if size(args)==0 { 0 } else { 1 };
+    let topic="";
+    if i<size(args) && (!front(args[i],"--") || args[i]=="--version") {
+        topic=args[i];require(size(topic)>0,"help: expected a command");i=i+1;
+    }
+    let opts=cli_options(slice(args,i,size(args)),{"--lang":"maybe","--json":"flag"});
+    let lang=cli_language(opts);let encoded=has(opts,"--json");
+    let lines=if lang=="ja" { cli_help_ja() } else { usage() };
+    if topic=="" && !encoded { for line in lines { print(line); }return 0; }
+    let catalog=hc_catalogue(lang);
+    if topic=="" || topic=="list" {
+        if encoded { print(dump(catalog));return 0; }
+        for name in sorted(keys(catalog["topics"])) {
+            print("bledc "+name+"   "+catalog["topics"][name]["description"]);
+        }
+        return 0;
+    }
+    let item=hc_single(topic,catalog,lines);
+    if encoded { print(dump(item)); } else { hc_show(item); }
+    return 0;
+}

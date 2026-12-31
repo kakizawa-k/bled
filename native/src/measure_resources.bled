@@ -1,0 +1,83 @@
+// Planning only. Never bind a socket, reserve a port, or start or stop a PID.
+// An explicit snapshot replaces OS queries for reproducible plans.
+fn mr_int(v,lo,hi,label) {
+    require(kind(v)=="int" && v>=lo && v<=hi,"expected "+label+" in "+text(lo)+".."+text(hi));return v;
+}
+fn mr_range(lo,hi,limit) {
+    mr_int(lo,1024,65535,"first port");mr_int(hi,lo,65535,"last port");require(hi-lo<limit,"port range too wide");
+    return [lo,hi];
+}
+fn mr_busy(values) {
+    require(kind(values)=="list" && size(values)<=65536,"expected list of busy ports");
+    let busy={};for n in values { put(busy,text(mr_int(n,1,65535,"busy port")),true); }return busy;
+}
+fn mr_allocate(plan) {
+    require(kind(plan)=="map" && subset(keys(plan),["low","high","busy","owners","take","release"]),"port plan: unexpected fields");
+    let lo=get(plan,"low",45000);let hi=get(plan,"high",45999);mr_range(lo,hi,16384);
+    let busy=mr_busy(get(plan,"busy",[]));let initial=get(plan,"owners",{});
+    let take=get(plan,"take",[]);let release=get(plan,"release",[]);
+    require(kind(initial)=="map" && kind(take)=="list" && kind(release)=="list" && size(initial)+size(take)+size(release)<=8192,
+        "port plan: expected owners and take/release lists");
+    let occupied={};let state={};let events=[];
+    for owner in keys(initial) {
+        ms_label(owner);let number1=mr_int(initial[owner],1024,65535,"recorded port");
+        require(!has(occupied,text(number1)),"port plan: duplicate assignment");
+        put(occupied,text(number1),owner);put(state,owner,number1);
+    }
+    for key in release {
+        ms_label(key);
+        if has(state,key) { del(occupied,text(state[key]));del(state,key); }
+    }
+    let next=lo;
+    for name in take {
+        ms_label(name);let previous=get(state,name,null);
+        if previous!=null && !has(busy,text(previous)) { push(events,[name,previous,true]);continue; }
+        while next<=hi && (has(occupied,text(next)) || has(busy,text(next))) { next=next+1; }
+        require(next<=hi,"no free port in range");
+        if previous!=null { del(occupied,text(previous)); }
+        put(occupied,text(next),name);put(state,name,next);
+        push(events,[name,next,false]);next=next+1;
+    }
+    return {"owners":state,"events":events,"bound":false,"reserved":false,"range":[lo,hi]};
+}
+fn mr_memory(s,warn) {
+    require(kind(s)=="map" && subset(keys(s),["avail_gb","commit_free_gb","pressure_flag","inputs","limit_bytes"]),
+        "memory: unexpected fields");
+    let a=get(s,"avail_gb",null);let c=get(s,"commit_free_gb",null);
+    require(has(["int","float"],kind(a)) && a>=0 && (c==null || has(["int","float"],kind(c))),"expected memory readings");
+    require(warn>0 && warn<=65536,"warn threshold in (0,65536]");
+    let marked=get(s,"pressure_flag",false);require(kind(marked)=="bool","expected pressure_flag");
+    let hot=a<warn || (c!=null && c<warn*2);
+    let count=0;let total=0;let large=0;let peak=0;
+    let inputs=get(s,"inputs",[]);let limit=mr_int(get(s,"limit_bytes",8388608),1,33554432,"input limit");
+    require(kind(inputs)=="list" && size(inputs)<=65536,"memory: invalid input list");
+    for input in inputs {
+        let value=null;
+        if kind(input)=="str" { value=size(input); }
+        else { value=mr_int(input,0,1099511627776,"input size"); }
+        count=count+1;total=total+value;peak=big(peak,value);if value>limit { large=large+1; }
+    }
+    return {"pressed":hot,"flag":marked,"under_pressure":marked || hot,"inputs":count,"limit_bytes":limit,
+            "total_bytes":total,"max_bytes":peak,"too_large":large,"admissible":!marked && !hot && large==0,
+            "launched":false,"cap_applied":false};
+}
+fn mr_command(args) {
+    require(size(args)>=3,"measure ports PLAN.json | memory SNAPSHOT.json|--now [--flag FILE] [--warn-gb N] [--out NEW.json]");
+    let is_memory=args[1]=="memory";let spec={"--out":"maybe"};if is_memory { put(spec,"--warn-gb","maybe");put(spec,"--flag","maybe"); }
+    let opts=cli_options(slice(args,3,size(args)),spec);
+    if has(opts,"--out") { require(back(opts["--out"],".json") && !exists(opts["--out"]),"new .json required"); }
+    let input=null;
+    if is_memory && args[2]=="--now" {
+        input=memory_info();require(input!=null,"live readings unavailable, supply a snapshot");
+        put(input,"pressure_flag",exists(scan_local(get(opts,"--flag","PRESSURE"))));
+    } else {
+        require(!has(opts,"--flag"),"use --flag with --now");
+        let p=scan_local(args[2]);require(pathpart(p,"kind")=="file" && pathpart(p,"length")<=8388608,"measure: expected snapshot up to 8 MiB");
+        input=loadjson(p);
+    }
+    let out=if is_memory { mr_memory(input,decimal(get(opts,"--warn-gb","4"))) } else { mr_allocate(input) };
+    let body=dump(out);
+    if has(opts,"--out") { write(opts["--out"],body+"\n");print(dump({"written":true,"admissible":get(out,"admissible",true)})); }
+    else { print(body); }
+    return flag(!get(out,"admissible",true));
+}

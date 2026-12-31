@@ -1,0 +1,44 @@
+// Compile both versions in memory. An individual part can be checked for
+// shape and typed data, but has no program without the other parts.
+fn wr_snapshot(raw,tag,file,lib) {
+    if tag=="tool" {
+        let state=tool_inputs(null);
+        tool_add(state,file,raw,{});
+        let program=tool_finish(state);
+        return {"data":null,"program":bytes(bto_program(program)),"encoding":"BTO1"};
+    }
+    if tag=="unit" {
+        let row=oe_read(raw,file,lib);
+        return {"data":oe_record(row),"program":row["raw"],"encoding":"BLEX3"};
+    }
+    if tag=="service" {
+        let docs=svc_read(raw,file);let project=compile_using(file,docs,lib);
+        return {"data":docs,"program":project["bundle"]["binary"],"encoding":"bundle"};
+    }
+    let part=sp_parse(raw,file,tag);sp_shape(part,tag);
+    return {"data":part,"program":null,"encoding":"typed-data"};
+}
+fn wr_command(args) {
+    require(size(args)>=6,"source wrap tool|unit|service|contract|flow|numbers FILE.bled [--columns N] --out NEW.bled | --compare FILE.bled");
+    let tag=args[2];let file=scan_local(args[3]);
+    require(back(file,".bled") && has(["tool","unit","service","contract","flow","numbers"],tag),"wrap: expected Bled input and source kind");
+    let opts=cli_options(slice(args,4,size(args)),{"--columns":"maybe","--out":"maybe","--compare":"maybe"});
+    let width=bl_int(get(opts,"--columns","88"),320,"wrap: ");
+    require(width>=32,"wrap: expected 32 to 320 columns");
+    let target=oe_target(opts);require(target["single"],"wrap: expected .bled file");
+    let raw=sv_path(file,8388608);let lib=null;
+    if tag=="unit" || tag=="service" { lib=library(); }
+    let original=wr_snapshot(raw,tag,file,lib);
+    let stats=wr_layout(raw,width,false);let text1=stats["raw"];del(stats,"raw");
+    let updated=wr_snapshot(text1,tag,file,lib);
+    require(original["program"]==updated["program"] && iu_equal(original["data"],updated["data"]),
+        "wrap: code or typed input changed");
+    require(wr_layout(text1,width,false)["raw"]==text1,"wrap: second pass differs");
+    let compiled=original["program"]!=null;
+    let expected=if compiled { fingerprint(original["program"]) } else { null };
+    let report=merge(stats,{"format":"bled.source-wrap/1","kind":tag,"byte_count":size(text1),
+        "original_sha256":fingerprint(raw),"result_sha256":fingerprint(text1),"program_sha256":expected,
+        "verified":original["encoding"],"compiled":compiled,"unchanged":text1==raw,"stable":true,
+        "executed":false,"approved":false,"created":target["create"]});
+    oe_save_file(target,text1);print(dump(report));return 0;
+}

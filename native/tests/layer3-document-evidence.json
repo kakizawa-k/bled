@@ -1,0 +1,151 @@
+[
+  {
+    "language": "xslt",
+    "kind": "cell",
+    "source_runtime": "libxslt 1.1.39",
+    "source_sha256": [
+      "f986bc306c44a2728014fedaa814581895e89fd3836323f12de133ef63c9d1f6",
+      "a5739e2d9c88d3feb49b6ba1674d63c7c1c8fb9dacdf7eb819233f735d7a604a"
+    ],
+    "unit_sha256": [
+      "d8f96af039b190b8ca54330999d1cb6a4bb25065a8e24d1d8af950231faf603a",
+      "7aff8ef702e4a7a34f0cee1535ab323d7b388a2174db6af9f457ca1227a00d7e"
+    ],
+    "inputs_sha256": "685b8349b5a0f0941bb002462d8556dcdcb1072dcd628727a47bd9de522cce2e",
+    "source_values": [
+      [
+        [
+          7,
+          "Total"
+        ],
+        null,
+        null,
+        null,
+        [
+          7,
+          "Total"
+        ]
+      ],
+      [
+        [
+          8,
+          "Total"
+        ],
+        null,
+        null,
+        null,
+        [
+          8,
+          "Total"
+        ]
+      ]
+    ],
+    "targets": {
+      "html": {
+        "output": [
+          "6cd0153e839f29dbb88501c79540f156cdd455e65dcc08be1e0d6c94aeae8c78",
+          "f1f2d8311af05c1e19bb01d325e451d69d8d04fffad518985ef027714497e538"
+        ],
+        "runtime": "jsdom 26.1.0",
+        "values": [
+          [
+            [
+              7,
+              "Total"
+            ],
+            null,
+            null,
+            null,
+            [
+              7,
+              "Total"
+            ]
+          ],
+          [
+            [
+              8,
+              "Total"
+            ],
+            null,
+            null,
+            null,
+            [
+              8,
+              "Total"
+            ]
+          ]
+        ]
+      },
+      "python": {
+        "output": [
+          "a26a1b8007317a96bd7956e654d9be71fc72f31a8d25817084ba5f414e635f61",
+          "fb150a603bf58e634ae694b0be29158c1429d55a04eb36266dfa389123f02f05"
+        ],
+        "runtime": "CPython 3.12.13",
+        "values": [
+          [
+            [
+              7,
+              "Total"
+            ],
+            null,
+            null,
+            null,
+            [
+              7,
+              "Total"
+            ]
+          ],
+          [
+            [
+              8,
+              "Total"
+            ],
+            null,
+            null,
+            null,
+            [
+              8,
+              "Total"
+            ]
+          ]
+        ]
+      },
+      "javascript": {
+        "output": [
+          "d9fd7f805386d20ca28a92d382656823479a87e7279f38b3dc025782bea74c2f",
+          "88d932360e2a9e3a1520adedbadb6d5b8f2edb4ee370cdef923aa6ac2e283213"
+        ],
+        "runtime": "javascript v24.18.0",
+        "values": [
+          [
+            [
+              7,
+              "Total"
+            ],
+            null,
+            null,
+            null,
+            [
+              7,
+              "Total"
+            ]
+          ],
+          [
+            [
+              8,
+              "Total"
+            ],
+            null,
+            null,
+            null,
+            [
+              8,
+              "Total"
+            ]
+          ]
+        ]
+      }
+    }
+  }
+]

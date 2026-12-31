@@ -1,0 +1,86 @@
+// Bled measurement templates. Only a closed literal is evaluated here.
+// The separate bto test command can exercise the author's own test_* functions.
+fn mp_template(lang,plan,mut) {
+    let intro=cli_say(lang,
+        "// Run bledc measure freeze DIR once, then bledc measure run DIR --bled.\n// The shape test alone does not verify your project. F1 is supplied by the runner.\n",
+        "// bledc measure freeze DIR で固定し、bledc measure run DIR --bled で測定します。\n// 形式試験だけでは対象の合格になりません。F1 は実行側で検査します。\n");
+    let value=svc_literal({"checks":plan,"mutations":mut},"    ");
+    return intro+"fn measure_plan() {\n    return "+value+";\n}\n\n"+
+        "fn test_structure() {\n    let p=measure_plan();\n"+
+        "    require(p[\"checks\"][\"version\"]==1,\"plan version\");\n"+
+        "    require(size(p[\"checks\"][\"lines\"])>0,\"missing lines\");\n"+
+        "    require(size(p[\"mutations\"][\"rules\"])>0,\"missing rules\");\n}\n\n"+
+        "fn main(args) {\n    require(size(args)==0,\"use bledc measure run DIR --bled\");\n"+
+        "    test_structure();\n    print(\"structure checked only\");\n    return 0;\n}\n";
+}
+fn mp_decode(src) {
+    require(size(src)<=1048576 && isutf8(src),"measure: expected Bled source up to 1 MiB");
+    let im=ti_load(dk_image(src));require(has(im["names"],"measure_plan"),"measure: missing measure_plan()");
+    let def=im["functions"][im["names"]["measure_plan"]];
+    require(def["argc"]==0 && size(def["code"])<=500000,"measure: measure_plan() signature or size");
+    let i=0;
+    while i<size(def["code"]) {
+        let op=byte(def["code"],i);
+        require(op==0 || op==4 || op==5 || op==11,"measure: measure_plan must return a literal");
+        i=i+5;
+    }
+    let env=tv_environment({},100000);let got=tv_call(im,def,[],env,1);
+    require(got["ok"] && size(env["hosts"])==0,"measure: invalid plan evaluation");
+    let data=got["value"];
+    require(kind(data)=="map" && size(data)==2 && has(data,"checks") && has(data,"mutations"),"measure: checks and mutations required");
+    return data;
+}
+fn mp_read(root,opts) {
+    let file=me_target(root,"run_checks.bled");
+    if !has(opts,"--bled") {
+        require(!has(opts,"--expect"),"measure: --expect requires --bled");
+        require(pathpart(file,"kind")=="unknown","measure: use --bled for run_checks.bled");
+        return null;
+    }
+    for name in ["checks.json","mutations.json"] {
+        require(pathpart(me_target(root,name),"kind")=="unknown","measure: ambiguous Bled and JSON plans");
+    }
+    let raw=sv_path(file,1048576);let data=mp_decode(raw);
+    put(data,"source",fingerprint(me_norm("run_checks.bled",raw)));
+    return data;
+}
+fn mp_fixed(root,custom,opts) {
+    let file=me_target(root,"FROZEN.json");
+    if pathpart(file,"kind")=="unknown" {
+        require(!has(opts,"--expect"),"measure: no FROZEN.json");
+        return {"ok":false,"total":null,"pinned":false};
+    }
+    let patterns=me_patterns(false);let old=loadjson(file);
+    require(kind(old)=="map" && old["patterns"]==patterns && me_total(old["files"])==old["total"],"measure: invalid Bled freeze");
+    if has(opts,"--expect") { require(opts["--expect"]==old["total"],"measure: unexpected total"); }
+    let state={"patterns":patterns,"legacy":false,"files":{},"bytes":0,"n":0,"paths":0};
+    me_collect(root,"",state,0);
+    let now=state["files"];let match=me_diff(old["files"],now);
+    let ok=match["ok"] && get(now,"run_checks.bled",null)==custom["source"];
+    return {"ok":ok,"total":old["total"],"pinned":has(opts,"--expect")};
+}
+fn mp_line(report,fixed) {
+    put(report,"frozen",fixed["total"]);put(report,"pinned",fixed["pinned"]);
+    me_push(report,if fixed["ok"] { "PASS" } else { "FAIL" },"F1","freeze","tools");
+}
+fn mp_test(seed) {
+    let stats=me_evaluate(seed);let plan={"version":1,"lines":me_initial(true)};
+    let mutation={"file":"fixture.txt","rules":[["prefix","item","list"]]};
+    for lang in ["en","ja"] {
+        let src=mp_template(lang,plan,mutation);let custom=mp_decode(src);
+        require(me_plan("",custom)==plan["lines"] && me_mutation_plan("",custom)==mutation,"measure: template round trip");
+        let st=tool_inputs(null);put(st,"lint",true);tool_add(st,"run_checks.bled",src,null);
+        let suite=tu_collect(st,["run_checks.bled"],[fingerprint(src)],{});
+        let test=suite["choices"]["test_structure"];tu_run(suite["program"],test,{},100000);
+        require(test["status"]=="passed" && test["assertions"]==3,"measure: template test");
+    }
+    let bad=0;
+    for body in ["return null;","fail(\"no\");","write(\"demo\",\"no\");return null;","while true { } return null;",
+                 "print(\"wrong\");return null;","return zeros(1);","return {\"checks\":1};"] {
+        let trial=attempt mp_decode("fn measure_plan() { "+body+" }\nfn main(_args) { return 0; }\n");
+        require(!trial["ok"],"measure: accepted a nonliteral or incomplete plan");bad=bad+1;
+    }
+    let out=me_result(seed,false,[]);mp_line(out,{"ok":false,"total":null,"pinned":false});
+    require(out["counts"]["FAIL"]==1,"measure: missing freeze accepted");
+    put(stats,"templates",2);put(stats,"bad_plans",bad);return stats;
+}

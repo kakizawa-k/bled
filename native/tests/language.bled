@@ -1,0 +1,58 @@
+// Deliberately small, deterministic language regression test.
+fn push_and_count(a,v) { push(a,v);return size(a); }
+fn pair(a,b) { return [a,b]; }
+fn fib(n) {
+    if n<2 { return n; }
+    return fib(n-2)+fib(n-1);
+}
+fn checked_value(a) {
+    require(a>=0,"negative");
+    if a>100 { fail("big"); }
+    return a+1;
+}
+fn nested_check(a) { return checked_value(a); }
+fn attempt(x) { return x; }
+fn main(args) {
+    require(attempt nested_check(-1)=={"ok":false,"error":"negative"},"nested rejection");
+    require(attempt checked_value(200)=={"ok":false,"error":"big"},"explicit failure");
+    require(attempt checked_value(0)=={"ok":true,"value":1},"successful tool call");
+    require(attempt(7)==7,"contextual attempt");
+    let attempt=3;require(attempt+(1)==4,"attempt as local");
+    let seq=[];
+    require(attempt pair(push_and_count(seq,4),push_and_count(seq,5))=={"ok":true,"value":[1,2]} && seq==[4,5],"attempt argument order");
+    require(args==["引数","test"],"argv");
+    let y=if false { fail("unused branch") } else { if 1<2 { 11 } else { 3 } };
+    require(y==11 && (if true { {"p":12} } else { fail("unused branch") })["p"]==12,"lazy choice");
+    let x="outside";let seen=[];
+    if true {
+        let x=x+" / inside";push(seen,x);
+        if true { let x=x+" again";push(seen,x); }
+        push(seen,x);
+    }
+    require(x=="outside" && seen==["outside / inside","outside / inside again","outside / inside"],"scope");
+    let xs=[0,1,2,3,4,5];let sum=0;
+    for x in xs {
+        push(xs,9);
+        if x==1 { continue; }
+        let i=0;while i<4 { i=i+1;if i==3 { break; }sum=sum+x; }
+        if x==4 { break; }
+    }
+    require(size(xs)==11 && sum==18 && x=="outside","iteration");
+    let order=[];
+    require(pair(push_and_count(order,5),push_and_count(order,9))==[1,2] && order==[5,9],"argument order");
+    require(!false && (true || fail("wrong short circuit")) && !(false && fail("wrong short circuit")),"logic");
+    require((0 || 5)==true && ("x" && 0)==false,"truth");
+    require(1+2*3==7 && (1<<4|6)==22 && (~0 & 255)==255 && (-7/3)==-2,"math");
+    require(fib(12)==144 && {"x":[1,null]}["x"][-1]==null,"recursion");
+    require(size("\0")==1 && chars("🙂日本")==3 && lower("A")=="a","utf8");
+    require(sorted([3,-1,3,4,1])==[-1,1,3,3,4] && sort_order(["b","a","b","a","a"])==[1,3,4,0,2],"stable sort");
+    require(sorted([])==[] && reverse([1,2,3])==[3,2,1] && upper("АbÇ1")=="АBÇ1","core");
+    require(words("\tBled\n  is \rok  ")==["Bled","is","ok"],"whitespace");
+    let bin=buffer(256);let ix=0;
+    while ix<256 { put(bin,ix,ix);ix=ix+1; }
+    require(unhex(upper(hex(bytes(bin))))==bytes(bin) && hex(unhex("0aFf"))=="0aff","hex");
+    let l=[1,2,3];let n=0;
+    for y in l { push(l,y);n=n+1; }
+    require(n==3 && l==[1,2,3,1,2,3],"snapshot");
+    print("Bled tool language passed");return 0;
+}

@@ -1,0 +1,177 @@
+{
+  "schema": "bled.comparison-labels/1",
+  "source": "08be9c297ddbb8506c470a961e3717ee51219378",
+  "purpose": {
+    "subtract": [
+      "Integer returned or assigned by the procedural query",
+      "手続き型クエリが返した整数または代入した値"
+    ],
+    "variable": [
+      "CMake variable lookup by name (string or absent)",
+      "CMakeの変数名で取得した文字列または未定義"
+    ],
+    "attribute": [
+      "Numeric attribute lookup by name, including an absent name",
+      "属性名から取得した数値と未定義名"
+    ],
+    "bounded-predicate": [
+      "Satisfiability at signed 5-bit integer inputs",
+      "符号付き5ビット整数を与えたときに述語が成立するか"
+    ],
+    "fee": [
+      "Fee after evaluating the two branches at the threshold",
+      "境界額で条件分岐した後の料金"
+    ],
+    "graph-nodes": [
+      "IDs of matched Order nodes, sorted",
+      "一致したOrderノードのIDを整列"
+    ],
+    "filter-rows": [
+      "Rows retained by the DATA step",
+      "DATAステップの条件に該当する行"
+    ],
+    "current": [
+      "Device current for the applied DC terminal voltages",
+      "端子に直流電圧を印加したときの素子電流"
+    ],
+    "derivative": [
+      "Initial derivative at each supplied state",
+      "指定した初期状態における時間微分"
+    ],
+    "block-store": [
+      "Entire output buffer after one race-free CUDA block",
+      "CUDAの1ブロックを起動した後のバッファ全体"
+    ],
+    "grid-store": [
+      "Entire shared buffer after a Metal dispatch",
+      "Metalのカーネル実行後の共有バッファ全体"
+    ],
+    "pixel": [
+      "RGBA32F pixels from the compiled HLSL fragment shader",
+      "コンパイルしたHLSLが実際に描画した浮動小数点RGBA画素"
+    ],
+    "position": [
+      "Four-component gl_Position captured for each submitted vertex",
+      "投入した頂点ごとのgl_Positionを4成分で取得"
+    ],
+    "invocations": [
+      "Original WGSL dispatch and invocation count from an atomic counter probe",
+      "元のWGSLを起動し、観測用のカウンターを加えた版で呼び出し数を測定"
+    ],
+    "quantum": [
+      "Unchanged q[0] measurement and outcome of an appended index probe",
+      "元のq[0]測定結果と、指定番号の量子ビットを追加で測定した結果"
+    ],
+    "decimal-fit": [
+      "Exact signed-decimal representability at the declared precision and scale",
+      "宣言された総桁数・小数桁数で正負の値を丸めず表現できるか"
+    ],
+    "rung": [
+      "Named coil outputs across successive contact-input scans",
+      "接点の入力を順に切り替えたときのコイル出力"
+    ],
+    "counter": [
+      "Section counter observed after the supplied signed increment",
+      "指定分を加減した後の節カウンターの値"
+    ],
+    "move": [
+      "Final X, Y and feed in absolute/relative millimetre mode",
+      "絶対座標・相対座標での移動後のX・Y・送り速度"
+    ],
+    "bindings": [
+      "Matching RDF subjects, sorted with solution multiplicity",
+      "条件に合うRDF主語を解の重複も含めて整列"
+    ],
+    "store": [
+      "Entire buffer after a 1-D CPU OpenCL launch with an offset",
+      "CPUでOpenCLを1次元実行し、範囲外の要素も含めて確認したバッファ"
+    ],
+    "cell": [
+      "DOM query by row and cell index, yielding span and text or null",
+      "行・セル番号でDOMを引き、結合列数と文字列またはnullを取得"
+    ],
+    "margin": [
+      "Computed left margin in CSS pixels, including class and inline overrides",
+      "クラス一致とインライン指定を含む左余白の計算値（CSSピクセル）"
+    ],
+    "predicate": [
+      "Boolean result for each integer",
+      "各整数に対する真偽値"
+    ],
+    "echo-if": [
+      "Lines written to stdout for each integer",
+      "各整数で標準出力に出る行"
+    ],
+    "awk": [
+      "Projected fields in record order",
+      "条件を満たす行から取り出したフィールド"
+    ],
+    "select": [
+      "Projected row IDs, sorted with duplicates retained",
+      "抽出した行IDを重複も含めて整列"
+    ],
+    "rounded": [
+      "Unsigned COMPUTE ROUNDED result or SIZE ERROR",
+      "符号なし金額の四捨五入結果または桁あふれ"
+    ],
+    "edge": [
+      "Output q after each settled binary clock/data sample",
+      "クロック・信号の各変化が落ち着いた時点の出力q"
+    ],
+    "nodes": [
+      "Selected element string values in document order",
+      "選択した要素の文字列値を文書順で取得"
+    ],
+    "first-text": [
+      "Text emitted by the root template",
+      "ルートテンプレートが出力する文字列"
+    ],
+    "add32": [
+      "Destination register after one assembled instruction, including wraparound",
+      "組み立てた1命令の実行後のレジスタ値と32ビットの桁あふれ"
+    ],
+    "outdated": [
+      "Does GNU make consider the target out of date?",
+      "GNU makeが時刻から再ビルドを要すると判断するか"
+    ]
+  },
+  "reference": {
+    "gdscript": "Godot",
+    "clojure": "Clojure",
+    "pascal": "Free Pascal",
+    "fsharp": ".NET SDK",
+    "powershell": "PowerShell",
+    "javascript": "Node.js",
+    "typescript": "Node.js",
+    "java": "JDK",
+    "c": "GCC",
+    "cpp": "G++",
+    "fortran": "GNU Fortran",
+    "r": "GNU R",
+    "ocaml": "OCaml",
+    "verilog": "Icarus/vvp",
+    "systemverilog": "Icarus/vvp"
+  },
+  "notes": {
+    "rpg": [
+      "No IBM i host with ILE RPG; paired assignment probes prepared",
+      "ILE RPGを使えるIBM iがなく、代入試験の2本のソースまで用意"
+    ],
+    "pli": [
+      "No z/OS host with Enterprise PL/I; paired assignment probes prepared",
+      "Enterprise PL/Iを使えるz/OSがなく、代入試験の2本のソースまで用意"
+    ],
+    "sas": [
+      "No Base SAS batch executable or configured SAS environment",
+      "Base SASのバッチ処理系と利用できるSAS環境がなく、元のDATAステップは未実行"
+    ],
+    "apex": [
+      "Salesforce CLI 2.159.7 found no authorized org; both attempts returned NoDefaultEnvError",
+      "Salesforce CLI 2.159.7の認証済み組織は0件。元・変更後とも実行先未設定"
+    ],
+    "vba": [
+      "Excel opened both workbooks but could not invoke the macros under the current settings",
+      "Excelは2冊とも開けたが、既存の設定ではどちらのマクロも呼び出せず"
+    ]
+  }
+}

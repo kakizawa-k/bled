@@ -1,0 +1,180 @@
+// Compile the checked 64-bit word dialect used by values/src. An expression
+// returns its value in RAX. Bindings and live arguments have disjoint stack
+// slots. Never emit an address from a word program or name an arbitrary
+// external symbol. A private namespace is reserved for embedded system code.
+fn wx_part(s,data) {
+    let code=s["code"];append(code,data);
+    require(size(code)<=8388608,"word object: code limit");
+}
+fn wx_branch(code,op) {
+    // CALL and JMP have fixed one-byte opcodes followed by a rel32.
+    if op=="e8" { append(code,pack(232,1)+zeros(4)); }
+    else if op=="e9" { append(code,pack(233,1)+zeros(4)); }
+    else { append(code,unhex(op)+zeros(4)); }
+    return size(code)-4;
+}
+fn wx_label(code,ref) { dx_fix(code,ref,size(code)); }
+fn wx_call(s,name) {
+    let at=wx_branch(s["code"],"e8");push(s["calls"],[name,at]);
+}
+fn wx_stack(s,slot) {
+    require(slot>=0 && slot<440,"word object: frame slot limit");
+    if slot+1>s["high"] { put(s,"high",slot+1); }
+    return s["outgoing"]+8*slot;
+}
+fn wx_local(s,op,slot) {
+    // Only the fixed instruction bytes are shared within a compilation.
+    // Check each slot and its current displacement, even on a cache hit.
+    let disp=wx_stack(s,slot);let forms=s["stack_forms"];let pair=get(forms,op,null);
+    if pair==null {
+        let raw=unhex(op);let compact=null;
+        if size(raw)==4 && byte(raw,3)==36 && (byte(raw,2)&199)==132 {
+            compact=slice(raw,0,2)+pack(byte(raw,2)-64,1)+pack(36,1);
+        }
+        pair=[raw,compact];
+        if size(raw)==4 && size(forms)<32 { put(forms,op,pair); }
+    }
+    if disp<128 {
+        require(pair[1]!=null,"word object: unexpected stack addressing");
+        wx_part(s,pair[1]+fits(disp,1));
+    } else { wx_part(s,pair[0]+fits(disp,4)); }
+}
+fn wx_immediate(s,n) {
+    if n==0 { wx_part(s,unhex("31c0")); }
+    else if n>=0 && n<4294967296 { wx_part(s,unhex("b8")+pack(n,4)); }
+    else if n>=-2147483648 && n<0 { wx_part(s,unhex("48c7c0")+pack(n,4)); }
+    else { wx_part(s,unhex("48b8")+pack(n,8)); }
+}
+fn wx_flag(s,negate) {
+    let op=if negate { "0f94c0" } else { "0f95c0" };
+    wx_part(s,unhex("4885c0"+op+"0fb6c0"));
+}
+fn wx_arguments(s,base,count) {
+    let i=0;let regs=s["regs"];let sysv=s["sysv"];
+    require(count*8<=s["outgoing"],"word object: at most eight arguments");
+    while i<count {
+        if i<size(regs) { wx_local(s,regs[i][0],base+i); }
+        else {
+            wx_local(s,"488b8424",base+i);
+            let off=if sysv { (i-6)*8 } else { i*8 };
+            wx_part(s,unhex("48898424")+fits(off,4));
+        }
+        i=i+1;
+    }
+}
+fn wx_inputs(s,arity) {
+    let i=0;let regs=s["regs"];let sysv=s["sysv"];
+    require(arity<=8,"word object: at most eight parameters");
+    while i<arity {
+        if i<size(regs) { wx_local(s,regs[i][1],i); }
+        else {
+            let off=if sysv { (i-6)*8 } else { i*8 };
+            wx_part(s,unhex("488b8424")+zeros(4));
+            push(s["incoming"],[size(s["code"])-4,8+off]);
+            wx_local(s,"48898424",i);
+        }
+        i=i+1;
+    }
+}
+fn wx_binary(s,op) {
+    let code=s["code"];
+    // Left in RAX, right in RDX. Low 64 bits for wrapping arithmetic.
+    if has(s["binary"],op) { wx_part(s,s["binary"][op]);return null; }
+    if has(s["cmp"],op) {
+        wx_part(s,unhex("4839d00f"+s["cmp"][op]+"c00fb6c0"));return null;
+    }
+    if op=="<<" || op==">>" {
+        // The existing value ABI requires unsigned shifts smaller than 64.
+        wx_part(s,unhex("4883fa40"));push(s["shift"],wx_branch(code,"0f83"));
+        wx_part(s,unhex("4889d1"));wx_part(s,if op=="<<" { unhex("48d3e0") } else { unhex("48d3e8") });
+        return null;
+    }
+    require(op=="/" || op=="%","word object: unknown binary operation");
+    // Reject a zero divisor and MIN / -1 before signed hardware division.
+    wx_part(s,unhex("4885d2"));push(s["div"],wx_branch(code,"0f84"));
+    wx_part(s,unhex("4883faff"));let normal=wx_branch(code,"0f85");
+    wx_part(s,unhex("48b900000000000000804839c8"));push(s["div"],wx_branch(code,"0f84"));
+    wx_label(code,normal);wx_part(s,unhex("4889d1489948f7f9"));
+    if op=="%" { wx_part(s,unhex("4889d0")); }
+}
+fn wx_expr(s,e,k) {
+    let code=s["code"];let tag=e[0];let a=e[1];
+    if tag=="value" {
+        if kind(a)=="bool" { wx_immediate(s,flag1w(a));return null; }
+        if kind(a)=="int" { wx_immediate(s,a);return null; }
+        require(kind(a)=="str" && size(a)<=3499,"word object: expected integer, bool or string");
+        if has(s,"os_refs") { sy_text(s,a);return null; }
+        let pool=s["pool"];
+        if !has(pool,a) {
+            require(size(pool)<4096,"word object: too many strings");put(pool,a,size(pool));
+        }
+        wx_part(s,s["arg"]+fits(pool[a],4));wx_call(s,"@literal");return null;
+    }
+    if tag=="var" { wx_local(s,"488b8424",a);return null; }
+    if tag=="unary" {
+        wx_expr(s,e[2],k);
+        if a=="!" { wx_flag(s,true); }
+        else {
+            require(a=="~" || a=="-","word object: invalid unary expression");
+            wx_part(s,if a=="~" { unhex("48f7d0") } else { unhex("48f7d8") });
+        }
+        return null;
+    }
+    if tag=="choice" {
+        let no=[];wf_jump(s,a,k,false,no);
+        wx_expr(s,e[2],k);let done=wx_branch(code,"e9");
+        wf_patch(s,no);wx_expr(s,e[3],k);wx_label(code,done);return null;
+    }
+    if tag=="op" {
+        wx_expr(s,e[2],k);
+        if a=="&&" || a=="||" {
+            wx_flag(s,false);wx_part(s,unhex("85c0"));
+            let done=wx_branch(code,if a=="&&" { "0f84" } else { "0f85" });
+            wx_expr(s,e[3],k);wx_flag(s,false);wx_label(code,done);return null;
+        }
+        wf_op(s,a,e[3],k);return null;
+    }
+    require(tag=="call" || tag=="host","word object: only word operations are available");
+    if has(s,"os_refs") && has(s["os_inline"],a) { sy_inline(s,a,e[2],k);return null; }
+    if tag=="host" && ws_access(s,a,e[2],k) { return null; }
+    if tag=="call" && (a=="vt_tick" || a=="v_must") && wg_inline(s,a,e[2],k) { return null; }
+    if tag=="call" && wi_apply(s,a,e[2],k) { return null; }
+    wf_call(s,e[2],k);wx_call(s,a);
+    if has(s,"os_refs") { sy_abi_result(s,a); }
+}
+fn wx_block(s,items,loop) {
+    let code=s["code"];let slot=s["slots"];
+    for item in items {
+        let tag=item[0];
+        if tag=="break" || tag=="continue" {
+            require(loop!=null,"word object: statement outside loop");
+            let pos=wx_branch(code,"e9");
+            if tag=="break" { push(loop[1],pos); }
+            else { dx_fix(code,pos,loop[0]); }
+            continue;
+        }
+        if tag=="set" || tag=="let" {
+            wx_expr(s,item[2],slot);wx_local(s,"48898424",item[1]);continue;
+        }
+        if tag=="drop" || tag=="return" {
+            wx_expr(s,item[1],slot);
+            if tag=="return" { push(s["return"],wx_branch(code,"e9")); }
+            continue;
+        }
+        require(tag=="if" || tag=="while","word object: expected a while loop or if statement");
+        if tag=="while" && get(s,"release_scan",false) { wd_prefix(s,item); }
+        let at=size(code);
+        if tag=="while" && loop==null && get(s,"lookup_scan",false) { lr_prefix(s); }
+        let pos=[];wf_jump(s,item[1],slot,false,pos);
+        if tag=="while" {
+            let out=pos;wx_block(s,item[2],[at,out]);dx_fix(code,wx_branch(code,"e9"),at);
+            for stop in out { wx_label(code,stop); }
+        } else {
+            wx_block(s,item[2],loop);
+            if size(item[3])>0 {
+                let done=wx_branch(code,"e9");wf_patch(s,pos);
+                wx_block(s,item[3],loop);wx_label(code,done);
+            } else { wf_patch(s,pos); }
+        }
+    }
+}

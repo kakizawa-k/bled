@@ -1,0 +1,15 @@
+fn unused(x) { return "unused label"; }
+fn take(row) {
+    if size(row)<2 { fail("short"); }
+    return row[1];
+}
+fn main(args) {
+    require(attempt take([])=={"ok":false,"error":"short"},"rejection");
+    require(!exists("result/log.txt") && dir("source"),"virtual paths");
+    let raw=read("source/message");
+    mkdir("result");write("result/log.txt",raw+" "+args[0]);
+    let files1=directory_entries("/result");
+    require(files1==["log.txt"] && pathpart("/result","kind")=="directory","listing");
+    print(read("result/log.txt"));warn("test warning");
+    write("result/raw",read("/source/bin"));return 7;
+}

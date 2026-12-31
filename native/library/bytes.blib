@@ -1,0 +1,188 @@
+// Adapted from https://github.com/anomalyco/blood at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Experimental Bled translation. Inputs are byte values 0..255 only. Boolean results use 0 and 1.
+// MIT License
+// 
+// Copyright (c) 2026 Anomaly
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+// 
+library 51000
+export byte_is_ascii_space 1 1
+export byte_is_ascii_digit 1 1
+export byte_is_ascii_upper 1 1
+export byte_is_ascii_lower 1 1
+export byte_is_ascii_alpha 1 1
+export byte_is_ascii_alnum 1 1
+export byte_is_ascii_hexdigit 1 1
+export byte_ascii_lower 1 1
+export byte_ascii_upper 1 1
+export byte_reverse_bits 1 1
+export byte_is_space 1 1
+export byte_is_lower_hex 1 1
+export byte_is_json_space 1 1
+export byte_is_json_escape 1 1
+export byte_needs_json_escape 1 1
+export byte_is_utf8_continuation 1 1
+
+fn byte_is_ascii_space(b) -> 1
+    return b100449(b);
+end
+
+fn byte_is_ascii_digit(b) -> 1
+    return b100450(b);
+end
+
+fn byte_is_ascii_upper(b) -> 1
+    return b100451(b);
+end
+
+fn byte_is_ascii_lower(b) -> 1
+    return b100452(b);
+end
+
+fn byte_is_ascii_alpha(b) -> 1
+    return b100453(b);
+end
+
+fn byte_is_ascii_alnum(b) -> 1
+    return b100454(b);
+end
+
+fn byte_is_ascii_hexdigit(b) -> 1
+    return b100455(b);
+end
+
+fn byte_ascii_lower(b) -> 1
+    return b100456(b);
+end
+
+fn byte_ascii_upper(b) -> 1
+    return b100457(b);
+end
+
+fn byte_reverse_bits(b) -> 1
+    return b86723(b);
+end
+
+fn byte_is_space(b) -> 1
+    return b87012(b);
+end
+
+fn byte_is_lower_hex(b) -> 1
+    return b89304(b);
+end
+
+fn byte_is_json_space(b) -> 1
+    return b90393(b);
+end
+
+fn byte_is_json_escape(b) -> 1
+    return b90394(b);
+end
+
+fn byte_needs_json_escape(b) -> 1
+    return b90396(b);
+end
+
+fn byte_is_utf8_continuation(b) -> 1
+    return b93248(b);
+end
+
+// std/text/case.blood#L7 std.text.is_ascii_space -> bool
+fn b100449(b) -> 1
+    return (((((b == 32) || (b == 9)) || (b == 10)) || (b == 12)) || (b == 13));
+end
+
+// std/text/case.blood#L12 std.text.is_ascii_digit -> bool
+fn b100450(b) -> 1
+    return ((b >= 48) && (b <= 57));
+end
+
+// std/text/case.blood#L17 std.text.is_ascii_upper -> bool
+fn b100451(b) -> 1
+    return ((b >= 65) && (b <= 90));
+end
+
+// std/text/case.blood#L22 std.text.is_ascii_lower -> bool
+fn b100452(b) -> 1
+    return ((b >= 97) && (b <= 122));
+end
+
+// std/text/case.blood#L27 std.text.is_ascii_alpha -> bool
+fn b100453(b) -> 1
+    return (b100451(b) || b100452(b));
+end
+
+// std/text/case.blood#L32 std.text.is_ascii_alnum -> bool
+fn b100454(b) -> 1
+    return (b100453(b) || b100450(b));
+end
+
+// std/text/case.blood#L39 std.text.is_ascii_hexdigit -> bool
+fn b100455(b) -> 1
+    return ((b100450(b) || ((b >= 97) && (b <= 102))) || ((b >= 65) && (b <= 70)));
+end
+
+// std/text/case.blood#L44 std.text.ascii_lower -> u8
+fn b100456(b) -> 1
+    return (if b100451(b) { (b + 32) } else { b });
+end
+
+// std/text/case.blood#L49 std.text.ascii_upper -> u8
+fn b100457(b) -> 1
+    return (if b100452(b) { (b - 32) } else { b });
+end
+
+// std/bits.blood#L183 std.u8.reverse_bits -> u8
+fn b86723(b) -> 1
+    vars t0 t1
+    t0 = ((((b & 85) << (1 & 7)) & 255) | ((b >> (1 & 7)) & 85));
+    t1 = ((((t0 & 51) << (2 & 7)) & 255) | ((t0 >> (2 & 7)) & 51));
+    return ((((t1 & 15) << (4 & 7)) & 255) | (t1 >> (4 & 7)));
+end
+
+// std/bytes.blood#L2682 std.bytes.is_space -> bool
+fn b87012(b) -> 1
+    return ((b == 32) || ((b >= 9) && (b <= 13)));
+end
+
+// std/enc/hex.blood#L432 std.enc.is_lower_hex_byte -> bool
+fn b89304(b) -> 1
+    return (((b >= 48) && (b <= 57)) || ((b >= 97) && (b <= 102)));
+end
+
+// std/json/parse.blood#L10 std.json.is_ws -> bool
+fn b90393(b) -> 1
+    return ((((b == 32) || (b == 9)) || (b == 10)) || (b == 13));
+end
+
+// std/json/parse.blood#L16 std.json.is_simple_escape -> bool
+fn b90394(b) -> 1
+    return ((((((((b == 34) || (b == 92)) || (b == 47)) || (b == 98)) || (b == 102)) || (b == 110)) || (b == 114)) || (b == 116));
+end
+
+// std/json/parse.blood#L26 needs_json_escape -> bool
+fn b90396(b) -> 1
+    return (((b < 32) || (b == 34)) || (b == 92));
+end
+
+// std/rt/args.blood#L588 rt_utf8_cont -> bool
+fn b93248(b) -> 1
+    return ((b >= 128) && (b <= 191));
+end

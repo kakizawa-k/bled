@@ -1,0 +1,96 @@
+// Produce Bled functions that compare a single argument to a finite set.
+// All inputs and result literals are rendered from typed values.
+fn tx_code(row,m) {
+    let output=buffer(0);let ty=row["inputs"][0][1];
+    append(output,"// "+row["file"]+"#L"+text(row["line"])+" "+row["name"]+"\n");
+    append(output,"fn txt"+text(row["id"])+"(x) {\n");
+    if ty=="str" { append(output,"    require(kind(x)==\"str\" && isutf8(x),\"text required\");\n"); }
+    else if ty=="bool" { append(output,"    require(kind(x)==\"bool\",\"boolean required\");\n"); }
+    else {
+        let hi=tx_bound(ty);let min1=0;
+        if ty[0]=="i" { min1=0-hi-1; }
+        let test="kind(x)==\"int\"";
+        if ty!="i64" { test=test+" && x>="+text(min1)+" && x<="+text(hi); }
+        append(output,"    require("+test+",\"integer range\");\n");
+    }
+    for arm in m[1] {
+        let condition="has("+dump(arm[0])+",x)";
+        if size(arm[0])==1 { condition="x=="+dump(arm[0][0]); }
+        append(output,"    if "+condition+" { return "+dump(arm[1])+"; }\n");
+    }
+    append(output,"    return "+dump(m[2])+";\n}\n");return bytes(output);
+}
+fn tx_safe(file) {
+    require(kind(file)=="str" && size(file)>6 && back(file,".blood"),"expected Blood path");
+    let j=0;
+    while j<size(file) { require(gr_ident(byte(file,j)) || has("./-",file[j]),"invalid path character");j=j+1; }
+    for segment in split(file,"/") {
+        require(segment!="" && segment!=".." && segment!="." && !has(segment,":") && !has(segment,"\\") &&
+            !has(segment,"\n") && !has(segment,"\r") && !has(segment,"\0"),"expected relative local filename");
+    }
+}
+fn tx_reason(s) {
+    if front(s,"body:") {
+        if has(s,"unexpected byte") { return "outside-lexer"; }
+        if has(s,"invalid escape") { return "unsupported-escape"; }
+        return "outside-expression";
+    }
+    return s;
+}
+fn tx_one(row,raw,src,hash1) {
+    let id=row["id"];let name=row["name"];
+    require(kind(id)=="int" && id>=0 && id<200000 && kind(name)=="str","expected index and name");
+    require(kind(row["line"])=="int" && row["line"]>0 && size(name)<256 && !has(name,"\r") && !has(name,"\n"),"bad source metadata");
+    require(size(name)>0 && az(byte(name,0)),"bad declaration");
+    let j=0;
+    while j<size(name) { require(gr_ident(byte(name,j)) || name[j]==".","bad declaration");j=j+1; }
+    require(kind(raw)=="str" && size(raw)>1 && raw[0]=="{" && raw[-1]=="}" && fingerprint(raw)==row["sha256"],"body inventory differs");
+    let result=attempt tx_parse(row,raw,src,hash1);
+    if !result["ok"] { return {"id":id,"status":"review","reason":tx_reason(result["error"])}; }
+    let m=result["value"];let count=0;
+    for arm in m[1] { count=count+size(arm[0]); }
+    return {"id":id,"status":"translated","reason":m[0],"model":m,"entries":count,"code":tx_code(row,m)};
+}
+fn tx_analyze(spec,root,license) {
+    let rows=[];let tally={};let files1=spec["files"];let seen={};let distinct={};
+    let prev="";let raw="";let translated=0;let count=0;let code=buffer(0);
+    append(code,"// Literal decisions adapted from anomalyco/blood "+spec["revision"]+".\n");
+    for line in split(replace(license,"\r\n","\n"),"\n") { append(code,"// "+line+"\n"); }
+    append(code,"// Input categories and output values are restricted. Local trial only.\n\n");
+    require(kind(spec["units"])=="list" && size(spec["units"])<=8192,"unit count");
+    for row in spec["units"] {
+        let p=row["file"];let id=text(row["id"]);tx_safe(p);
+        require(!has(seen,id) && has(files1,p),"unexpected entry");put(seen,id,true);put(distinct,p,true);
+        if p!=prev {
+            let path=root+"/"+p;require(pathpart(path,"kind")=="file","expected regular checkout file");
+            raw=read(path);prev=p;
+        }
+        let lo=row["start"];let hi=row["end"];
+        require(lo>=0 && lo<hi && hi<=size(raw) && hi-lo<=65536,"invalid body span");
+        let out=tx_one(row,slice(raw,lo,hi),raw,files1[p]);let reason=out["reason"];
+        require(reason!="unexpected-table-source","table source differs from inventory");
+        put(tally,reason,get(tally,reason,0)+1);
+        if out["status"]=="translated" {
+            translated=translated+1;count=count+out["entries"];
+            append(code,out["code"]);append(code,"\n");del(out,"code");
+        }
+        push(rows,out);
+    }
+    let stats={"files":size(distinct),"total":size(rows),"translated":translated,"review":size(rows)-translated,
+               "entries":count,"by_reason":tally,"source_bytes":size(code)};
+    return [stats,rows,bytes(code)];
+}
+fn main(args) {
+    require(size(args)==4 && args[2]=="--out","bled-text INDEX.json BLOOD --out NEW_DIR");
+    let folder=args[3];require(!exists(folder),"new output directory expected");
+    let plan=read(args[0]);
+    require(size(plan)<=1048576 && fingerprint(plan)=="d2981af9f9d121bae072a0fc014b8175438bde38b9b0ae77593e742f1511c73a","expected original text inventory");
+    let spec=json(plan,args[0]);let root=args[1];let license=utf8(read(root+"/LICENSE"));
+    require(spec["revision"]=="f3debcfbd7e3a89b7097d254384a85dd083634ef","expected reviewed revision");
+    require(size(license)<=4096 && fingerprint(replace(license,"\r\n","\n"))=="b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021","expected MIT notice");
+    let data=tx_analyze(spec,root,license);
+    let summary=dump({"revision":spec["revision"],"stats":data[0],"decisions":data[1]})+"\n";
+    require(size(summary)<=8388608 && size(data[2])<=4194304,"result too large");
+    mkdir(folder);write(folder+"/study.json",summary);write(folder+"/decisions.bled",data[2]);
+    write(folder+"/Blood-MIT.txt",license);print(dump(data[0]));return 0;
+}

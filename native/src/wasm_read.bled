@@ -1,0 +1,158 @@
+// A closed i32 subset of the Wasm reader in Bled wasm_entry/_base.py.
+// All lengths are checked before slicing. The only memory is a declaration.
+// No import, external port, table, image, start function, or indirect call.
+fn wa_reader(blob) { return {"data":blob,"p":0,"n":size(blob)}; }
+fn wa_take(r,n) {
+    let p=r["p"];require(n>=0 && n<=r["n"]-p,"malformed.truncated");
+    put(r,"p",p+n);return sliceat(r["data"],p,n);
+}
+fn wa_le(r,n) { return unpack(wa_take(r,n),0,n); }
+fn wa_byte(r) {
+    let p=r["p"];require(p<r["n"],"malformed.truncated");
+    put(r,"p",p+1);return byte(r["data"],p);
+}
+fn wa_leb(r,signed) {
+    let x=0;let n=0;
+    while n<5 {
+        let v=wa_byte(r);let d=v&127;
+        if n==4 {
+            if signed { require(d<=7 || d>=120,"malformed.sleb32"); }
+            else { require(d<=15,"malformed.uleb32"); }
+        }
+        x=x|(d<<(7*n));n=n+1;
+        if v<128 {
+            if signed && (v&64)!=0 && n<5 { x=x-(1<<(7*n)); }
+            return u32(x);
+        }
+    }
+    fail("malformed.leb32");
+}
+fn wa_count(r,n) { let v=wa_leb(r,false);require(v<=n,"limit.count");return v; }
+fn wa_label(name) {
+    require(size(name)>0 && size(name)<=127 && gr_good(name),"unsupported.export_name");
+    return name;
+}
+fn wa_limits() {
+    return {"version":5,"params":8,"results":1,"locals":31,"stack":32,"total_slots":32,"instructions":1536,
+        "types":256,"procs":128,"exports":128,"pages":65536,"file":1048576,"code":163840,"max_depth":5000};
+}
+fn wa_empty() {
+    return {"types":[],"procs":[],"exports":{},"min":0,"max":0,"functions":[],"limits":wa_limits()};
+}
+fn wa_module(raw) { return wa_parse_module(raw,null); }
+fn wa_parse_module(raw,meta) {
+    let m=wa_empty();let lim=m["limits"];let r=wa_reader(raw);
+    require(size(raw)<=lim["file"],"limit.size");
+    require(wa_take(r,8)==unhex("0061736d01000000"),"malformed.module");
+    let last=0;let found={};let names={};let sections=0;
+    while r["p"]<r["n"] {
+        let id=wa_byte(r);let n=wa_leb(r,false);let part=wa_reader(wa_take(r,n));sections=sections+1;
+        require(sections<=512,"limit.sections");
+        if id==0 {
+            let name=wa_take(part,wa_count(part,4096));utf8(name);continue;
+        }
+        require(id>last,"malformed.section_order");last=id;put(found,text(id),true);
+        if id==1 {
+            let cnt=wa_count(part,lim["types"]);
+            while cnt>0 {
+                require(wa_byte(part)==96,"unsupported.type");
+                let inputs=wa_count(part,lim["params"]);let i=0;
+                while i<inputs { require(wa_byte(part)==127,"unsupported.param");i=i+1; }
+                require(wa_count(part,1)==1 && wa_byte(part)==127,"unsupported.result");
+                push(m["types"],inputs);cnt=cnt-1;
+            }
+        } else if id==3 {
+            let cnt=wa_count(part,lim["procs"]);
+            while cnt>0 {
+                let sig=wa_leb(part,false);require(sig<size(m["types"]),"malformed.type_index");
+                push(m["procs"],{"type":sig,"params":m["types"][sig],"locals":0});cnt=cnt-1;
+            }
+        } else if id==5 {
+            require(wa_count(part,1)==1,"memory.none");
+            let flag1=wa_count(part,1);let low=wa_count(part,lim["pages"]);
+            let high=if flag1 { wa_count(part,lim["pages"]) } else { big(low,256) };
+            require(high>=low,"malformed.memory");put(m,"min",low);put(m,"max",high);
+        } else if id==6 && meta!=null {
+            wm_declarations(part,meta);
+        } else if id==7 {
+            let cnt=wa_count(part,lim["exports"]);
+            while cnt>0 {
+                let name=wa_label(wa_take(part,wa_count(part,127)));
+                require(!has(names,name),"malformed.duplicate_export");put(names,name,true);
+                let k=wa_byte(part);let i=wa_leb(part,false);
+                if k==0 { require(i<size(m["procs"]),"malformed.export");put(m["exports"],name,i); }
+                else if k==3 && meta!=null { wm_export(meta,name,i); }
+                else {
+                    require(k==2 && i==0 && has(found,"5"),"unsupported.export");
+                    if meta!=null { push(meta["excluded_memory_exports"],name); }
+                }
+                cnt=cnt-1;
+            }
+        } else if id==10 {
+            let cnt=wa_count(part,lim["procs"]);require(cnt==size(m["procs"]),"malformed.function_count");
+            let code=buffer(0);append(code,wa_stub());
+            for f in m["procs"] {
+                let body=wa_reader(wa_take(part,wa_count(part,65536)));let runs=wa_count(body,lim["locals"]);
+                let count=0;
+                while runs>0 {
+                    count=count+wa_count(body,lim["locals"]);
+                    require(count<=lim["locals"] && wa_byte(body)==127,"unsupported.locals");runs=runs-1;
+                }
+                put(f,"pc",size(code));put(f,"locals",count);
+                wa_body(body,f,code,lim);
+                require(size(code)<=lim["code"],"limit.code");
+            }
+            put(m,"code",bytes(code));
+        } else { fail("unsupported.section "+text(id)); }
+        require(part["p"]==part["n"],"malformed.section_length");
+    }
+    require(has(found,"5") && has(found,"10") && size(m["procs"]) && size(m["exports"]),"missing memory, functions or exports");
+    return m;
+}
+fn wa_stub() { return unhex("06f40100000600000000060000000004"); }
+fn wa_header(f) {
+    let n=f["params"];let out=pack(40,1)+pack(n,1)+pack(1,1);
+    while n>0 { n=n-1;out=out+pack(11,1)+pack(n,2); }
+    return out;
+}
+fn wa_simple(op1) {
+    if op1>=69 && op1<=79 {
+        let setbit=unhex("06000000801309"+"060000008013");
+        let lt=setbit+unhex("0918");let gt=setbit+pack(24,1);
+        return [pack(25,1),pack(23,1),unhex("1719"),lt,pack(24,1),gt,unhex("0918"),gt+pack(25,1),
+            unhex("091819"),lt+pack(25,1),unhex("1819")][op1-69];
+    }
+    if op1>=103 && op1<=120 {
+        if op1==119 { return unhex("0600000000090d16"); }
+        return pack([51,52,53,12,13,14,49,15,50,16,17,18,19,20,48,21,22,22][op1-103],1);
+    }
+    if op1==192 || op1==193 {
+        let sign=if op1==192 { 128 } else { 32768 };
+        return pack(6,1)+pack(2*sign-1,4)+unhex("1106")+pack(sign,4)+unhex("1306")+pack(sign,4)+pack(13,1);
+    }
+    fail("op.unsupported "+text(op1));
+}
+fn wa_body(r,f,out,lim) {
+    append(out,wa_header(f));let steps=0;let returned=false;
+    while true {
+        let op1=wa_byte(r);steps=steps+1;require(steps<=lim["instructions"],"limit.body");
+        if op1==11 { break; }
+        require(!returned,"unsupported.unreachable");
+        if op1==15 { returned=true;continue; }
+        if op1==1 { continue; }
+        if op1==65 { append(out,pack(6,1)+pack(wa_leb(r,true),4));continue; }
+        if op1>=32 && op1<=34 {
+            let i=wa_leb(r,false);require(i<f["params"]+f["locals"],"malformed.local");
+            if op1==34 { append(out,pack(8,1)); }
+            append(out,pack(if op1==32 { 10 } else { 11 },1)+pack(i,2));continue;
+        }
+        if op1==26 { append(out,pack(7,1));continue; }
+        if op1==27 || op1==28 {
+            if op1==28 { require(wa_count(r,1)==1 && wa_byte(r)==127,"unsupported.select_type"); }
+            let pos=size(out);
+            append(out,pack(2,1)+pack(pos+11,4)+unhex("0701")+pack(pos+13,4)+unhex("0907"));continue;
+        }
+        append(out,wa_simple(op1));
+    }
+    require(r["p"]==r["n"],"malformed.body_length");append(out,pack(42,1));
+}

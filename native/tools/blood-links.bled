@@ -1,0 +1,59 @@
+// Cross-reference a lexical call with a unique, visible function spelling.
+// This is a triage index. Only Blood can resolve generic and receiver dispatch.
+fn bi_add(map,key,row) {
+    if !has(map,key) { put(map,key,row); }
+    else if map[key]!=row { put(map,key,null); }
+}
+fn bi_full(ns,name) {
+    if ns=="" || front(name,ns+".") { return name; }
+    return ns+"."+name;
+}
+fn bi_register(lex,files) {
+    let own={};let shared={};let global={};
+    for record in lex {
+        let path=record["path"];let pkg=files[path]["package"];
+        let unit={};put(own,path,unit);
+        let ns=record["ns"];let scope=pkg+"/"+ns+"/";
+        for symbol in record["symbols"] {
+            if symbol[2]!="fn" || symbol[4]!=0 { continue; }
+            let name=symbol[3];let row=[path,symbol[0]];
+            let full=bi_full(ns,name);let vis=symbol[1];
+            bi_add(unit,name,row);bi_add(unit,full,row);
+            if vis=="priv" || files[path]["kind"]!="source" { continue; }
+            bi_add(shared,scope+name,row);bi_add(shared,scope+full,row);
+            if vis=="pub" && has(full,".") { bi_add(global,full,row); }
+        }
+    }
+    return {"own":own,"shared":shared,"global":global};
+}
+fn bi_links(group,registry,files) {
+    let result=[];
+    for path in keys(group) {
+        let row=files[path];let own=registry["own"][path];
+        let prefix=row["package"]+"/"+row["namespace"]+"/";
+        let calls=group[path];let edges=[];let stats={};
+        for key in keys(calls) {
+            let match1=null;let how="unresolved";let hit=calls[key];
+            if has(own,key) { match1=own[key];how="file"; }
+            else if has(registry["shared"],prefix+key) { match1=registry["shared"][prefix+key];how="namespace"; }
+            else if has(registry["global"],key) { match1=registry["global"][key];how="qualified"; }
+            if match1!=null { push(edges,[hit[0],key,hit[1],match1[0],match1[1],how]); }
+            else if how!="unresolved" { how="ambiguous"; }
+            put(stats,how,get(stats,how,0)+hit[1]);
+        }
+        push(result,[path,stats,edges]);
+    }
+    return result;
+}
+fn main(args) {
+    require(size(args)==5 && args[3]=="--out","bled-links LEXICAL.json FILES.json CALLS_DIR --out NEW_DIR");
+    let files=index_by(loadjson(args[1]),"path");let registry=bi_register(loadjson(args[0]),files);
+    let target=args[4];mkdir(target);let n=0;
+    for part in sorted(directory_entries(args[2])) {
+        if !back(part,".json") { continue; }
+        let data=bi_links(loadjson(args[2]+"/"+part),registry,files);
+        write(target+"/"+part,dump(data)+"\n");n=n+size(data);
+    }
+    require(n==size(registry["own"]),"missing or extra modules");
+    print("lexical cross-references for "+text(n)+" modules");return 0;
+}

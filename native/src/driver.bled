@@ -1,0 +1,380 @@
+fn health_checked(n) { require(n>=0,"negative input");if n>10 { fail("large input"); }return n+1; }
+fn health_check() {
+    require(attempt health_checked(5)=={"ok":true,"value":6},"attempt success");
+    require(attempt health_checked(-1)=={"ok":false,"error":"negative input"},"attempt rejection");
+    require(attempt health_checked(11)=={"ok":false,"error":"large input"},"attempt failure");
+    require((if true { 5 } else { fail("unused arm") })+(if false { fail("unused arm") } else { 6 })==11,"conditional expression");
+    require(utf8_floor("A🙂文",3)==1 && utf8_floor("A🙂文",5)==5 && utf8_floor("A🙂文",7)==5 && utf8_floor("A🙂文",9)==8 && utf8_floor("",0)==0,"UTF-8 chunk boundary");
+    require(fingerprint("")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","SHA-256 empty");
+    require(fingerprint("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","SHA-256 abc");
+    require(dump(json("{\"b\":[null,true,false,12,-7,2.0],\"a\":\"\\u65e5\\ud83d\\ude00\"}","sample"))=="{\"a\":\"日😀\",\"b\":[null,true,false,12,-7,2.0]}","JSON canonicalization");
+    require(spelling_distance("chekc","check",1)==1 && spelling_distance("emti","emit",2)==1,"transposition");
+    require(spelling_distance("compare","compute",1)==null && spelling_distance("compare","compute",2)==2,"spelling cap");
+    require(spelling_hint("cmpile",["compile","compare"])==" (did you mean 'compile'?)","spelling hint");
+    require(sort_order(["b","a","c","a","b"])==[1,3,0,4,2],"stable merge");
+    require(sort_within([2,1,1,1],[3,1,2,0])==[3,1,2,0],"secondary ordering");
+    require(sorted([])==[] && reverse([0])==[0] && sorted(["猫","b","a"])==["a","b","猫"],"basic order");
+    // Compare the value-only ordering with the independent index path.
+    // Exercise both sides of the insertion threshold and an uneven tail.
+    for m in [1,2,15,16,17,31,32,33,65] {
+        let items=[];let p=0;
+        while p<m { push(items,(7*p+3)%13);p=p+1; }
+        let original=slice(items,0,m);let want=[];
+        for k in sort_order(items) { push(want,items[k]); }
+        let result=ordered_copy(items);let again=ordered_copy(result);
+        require(result==want && again==want && items==original,"value-only order");
+        put(again,0,null);put(result,0,false);
+        require(items==original && again[0]==null && want[0]!=null,"sort must return a copy");
+    }
+    // Two distinct integers can tie with a rounded binary64 value.
+    // Preserve the order chosen by the original stable index merge.
+    let mixture=[9007199254740993,decimal("9007199254740992.0"),9007199254740992];
+    let prior=[];for slot in sort_order(mixture) { push(prior,mixture[slot]); }
+    require(dump(ordered_copy(mixture))==dump(prior) && prior[0]==9007199254740992 &&
+        kind(prior[0])=="int" && prior[1]==9007199254740993,"numeric comparison order");
+    let all_bytes=buffer(256);let j=0;while j<256 { put(all_bytes,j,j);j=j+1; }
+    require(unhex(upper(hex(all_bytes)))==bytes(all_bytes) && hex(unhex("ABCD0123"))=="abcd0123","hexadecimal");
+    require(words("\t first \nsecond  end \r")==["first","second","end"] && lower("A_日本Z")=="a_日本z","word split and case");
+    let crc1=zip_crc_tables();
+    require(zip_crc("",crc1)==0 && zip_crc("123456789",crc1)==3421780262 && zip_crc(bytes(all_bytes),crc1)==688229491,"CRC-32");
+    let lib=library();
+    require(size(lib["names"])==143 && size(lib["binary"])==37300,"library ABI drift");
+    require(fingerprint(lib["binary"])=="56ba49e7a0fa4b05a85a31149d7a210d310e07181d96ba763817f31f1785014b","library digest");
+    let c=starter_contract("items");let f=starter_flow(c);let numbers=default_numbers(c);
+    let common=json(asset("common"),"common");let ctx=contract_ctx(c,common);validate_flow(ctx,f);
+    let raw=emit_operation(c,f,numbers,lib,common);let parsed=verify_image(raw,lib);
+    let score=walk_compare(c,f,parsed,lib,common,numbers);
+    let req=request_env({"method":"GET","path":"/items"});
+    let db={"10":[0,["","u1","t1","[\"admin\"]"]],"10000":[0,["","[]"]]};
+    let res=vm_run(parsed,lib["parsed"],req,db,30000000,false);
+    require(res["stop"]==0 && res["status"]==200 && res["body"]=="{\"items\":[]}","mock execution");
+    return {"selftest":"pass","library":summary(lib["parsed"]),"handler":score,"http":res["status"]};
+}
+fn selftest() {
+    print(dump(health_check()));
+    return 0;
+}
+fn usage() {
+    return [
+        "Bled native compiler 0.1.0 / BLEX 3 / local research edition",
+        "  bledc demo --no-db --example notes",
+        "  bledc new shop.bled --run",
+        "  bledc doctor",
+        "  bledc new fee.bled --tool --run",
+        "  bledc new NEW_DIR --tool-project [--shipping [--rates FILE.blx4]]",
+        "  bledc test DIR --tool [--out NEW.json | --compare FILE.json]",
+        "  bledc build DIR --tool --out NEW_DIR | --compare DIR",
+        "  bledc help list [--lang en|ja]",
+        "  bledc help previous [COMMAND [SUBCOMMAND]] [--lang en|ja] [--json]",
+        "  bledc help COMMAND [--lang en|ja] [--json]",
+        "  bledc help --json [--lang en|ja]",
+        "",
+        "  bledc inspect native FILE [--out NEW.json | --compare FILE.json]",
+        "  bledc compile win64|linux64 tool FILES... | mock PROJECT [--values DIR] --out DIR | --compare DIR",
+        "  bledc doctor --native win64|linux64 [--root KIT] [--lang en|ja] [--json]",
+        "  bledc doctor [--root DIR] | demo --no-db [--example notes|tickets] [--root DIR] [--work NEW [--clean] | --compare DIR]",
+        "  bledc explain CODE | list | figures [RULE] [--lang en|ja] [--json]",
+        "  bledc explain paths PROJECT FILE.blex [--also FILE.blex --json] | explain seal CODE",
+        "  doctor, demo and explain accept --lang and --json. Japanese help: help --lang ja",
+        "  bledc test PROJECT --cases FILE.json [--cases MORE.json] [--min-success N] [--min-other N] [--min-4xx N] [--out NEW.json | --compare FILE.json]",
+        "  bledc operation extract PROJECT ID --out NEW.bled | check UNIT.bled",
+        "  bledc operation prepare CONTRACT.json FLOW.json [--exprno NUMBERS.json] --out NEW.bled",
+        "  bledc operation add|replace PROJECT UNIT.bled --out NEW.bled|NEW_DIR",
+        "  bledc operation fold UNIT.bled [--out NEW.bled | --compare FILE.bled]",
+        "  bledc operation inspect UNIT.bled [--strict] [--out NEW.json | --compare FILE.json]",
+        "  bledc operation example NOTES helpers|methods|integer|float-add --out NEW.bled | --compare UNIT.bled",
+        "  bledc operation recent PROJECT [--limit N] [--run] --out NEW.bled|NEW_DIR",
+        "  bledc operation recent STARTER_DIR --draft --out NEW_DIR | --compare DIR",
+        "  Use --compare in place of --out to validate a previous operation result.",
+        "  bledc package native TARGET KIT | executable TARGET tool FILES... | executable TARGET mock PROJECT",
+        "  bledc package core TARGET KIT | binary TARGET tool FILES... | binary TARGET mock PROJECT [--kit KIT]",
+        "  bledc package service PROJECT | source ROOT | compiler TARGET KIT | app TARGET tool FILES... | app TARGET mock PROJECT",
+        "        [--kit DIR for app] --list | --out NEW.zip | --compare FILE.zip   TARGET is win64 or linux64",
+        "  bledc package check FILE.zip",
+        "  bledc source wrap tool|unit|service|contract|flow|numbers FILE.bled [--columns N] --out NEW.bled | --compare FILE.bled",
+        "  bledc source split UNIT.bled --out NEW_DIR | source join DIR --out NEW.bled",
+        "  bledc source contract|flow|numbers INPUT --out NEW.bled|NEW.json (or --compare PATH)",
+        "  bledc source export PROJECT --out NEW.bled | source import APP.bled --out NEW_PROJECT",
+        "  PROJECT is a project directory or a service source file for check, compile, compare and run.",
+        "  bledc ir export PROJECT --out NEW.json | show PROJECT ID | verify PROJECT FILE.json",
+        "  bledc decompile to-bled FLOW [-o NEW.bled] | to-flow FLOW.bled [-o NEW.json]",
+        "  bledc decompile to-python FLOW.json [-o VIEW.txt] | to-flow VIEW.txt --like FLOW.json [-o NEW.json]",
+        "  bledc decompile run VIEW --contract CONTRACT [--exprno NUMBERS] [--req FILE] [--db MOCK] [--fuel N] [--trace]",
+        "  bledc view export FLOW.json --out NEW_DIR | import SOURCE [--meta META.json] --out NEW.json",
+        "  bledc view extract PROJECT ID --out NEW.bled|NEW.txt | apply PROJECT ID VIEW --out NEW.bled",
+        "  bledc view run PROJECT ID VIEW [run options] | replay PROJECT ID VIEW [replay options]",
+        "  bledc grammar check FILE.blg | compile FILE.blg --out NEW.json | parse FILE.blg PROFILE SOURCE",
+        "  bledc lower LANGUAGE SOURCE --out NEW.bled|NEW.bto",
+        "  bledc lower --group SOURCES.json --out NEW.bled|NEW.bto",
+        "  bledc translate LANGUAGE SOURCE --targets | --to TARGET --out NEW_FILE",
+        "  bledc translate list | --batch REQUESTS.json --out NEW.json",
+        "  bledc observe LANGUAGE SOURCE [--inputs VALUES.json] | --batch REQUESTS.json",
+        "  bledc ingest check UNIT.json | export UNIT.json --to TARGET -o NEW_FILE | observe PROFILE SOURCE INPUT.json",
+        "  bledc ingest syntax TESTS PROFILE SOURCE | --batch INPUT.json [--out NEW.json | --compare FILE.json]",
+        "  bledc ingest list | read PROFILE SOURCE [--out NEW.json] | verify PROFILE SOURCE UNIT.json",
+        "  bledc wasm files build SPEC.json --out NEW.bin | check FILE.bin | compare SPEC.json FILE.bin",
+        "  bledc wasm ports list | audit FILE.wasm | shim FILE.wasm [--out NEW.json]",
+        "  bledc wasm policy POLICIES.json | selftest",
+        "  bledc wasm profile | example --out NEW.wasm | translate INPUT.wasm --out NEW.blx4",
+        "  bledc wasm verify UNIT.blx4 | inspect FILE | run FILE ENTRY [U32 ... | --cases CASES.json]",
+        "  bledc wasm test-ops [--only i32.OP] [--out FILE.json | --compare FILE.json | --cases NEW.json]",
+        "  bledc wasm test-ops --module NEW.wasm",
+        "  bledc wasm bindings FILE [--prefix NAME] [--out NEW.bled | --compare FILE.bled]",
+        "  bledc wasm extract INPUT.wasm [--out NEW.blx4 | --compare FILE.blx4]",
+        "  bledc wasm compile FILE ENTRY --out NEW.bled|NEW.bto",
+        "  bledc wasm lift|flow|to-bled|to-javascript|to-python FILE ENTRY --out NEW_FILE",
+        "  bledc new NEW_OR_EMPTY_DIR [--resource items] [--run] | new NEW.bled [--run]",
+        "  bledc new NEW_PROJECT --example notes|tickets [--root DIR] [--run]",
+        "  bledc sample generate tickets [--world FILE.json | --root KIT] --out NEW_PROJECT | --compare PROJECT",
+        "  bledc sample list | cases NAME | run NAME [--case N] [--trace] [--root DIR]",
+        "  CONTRACT and FLOW inputs accept .json and .bled parts. Use source split to obtain all three parts.",
+        "  bledc convert sample --out DIR | --compare DIR",
+        "  bledc convert cobol INPUT.cob --out PLAN.json | --compare PLAN.json",
+        "  bledc convert emit PLAN.json --out OUTPUT.cob | --compare OUTPUT.cob",
+        "  bledc convert run PLAN.json --inputs INPUT.txt [--against EXPECTED.txt] [--out REPORT.json | --compare REPORT.json]",
+        "  bledc convert build PLAN.json --inputs INPUT.txt --against EXPECTED.txt [--source INPUT.cob] [--variant SECOND.json] --out DIR | --compare DIR",
+        "  bledc convert compare BUNDLE WIN_RUN LINUX_RUN BROWSER.json",
+        "  bledc convert native win64|linux64 BUNDLE --verify RUN",
+        "  bledc contract check CONTRACT.json [--against OLD.json | --lang en|ja] | flow check CONTRACT.json FLOW.json",
+        "  bledc flow review CONTRACT.json FLOW.json [--lang en|ja]",
+        "  bledc emit CONTRACT.json FLOW.json | emit --all DIR_OR_SERVICE [--out NEW_DIR | --compare DIR]",
+        "  bledc conform CONTRACT.json FLOW.json MOUTH.blex --names FILE.json --exprno FILE.json [--verbose]",
+        "  bledc chain build DIR [--since PREVIOUS_DIR] [--verbose]   Recheck every operation, compare pack data.",
+        "  bledc chain build DIR [--emitted DIR] [--figures DIR] [--lib FILE] --out NEW_DIR | --compare DIR",
+        "  bledc conform plan|binding|source|binary PROJECT ID [--out NEW.json]",
+        "          [--from N --limit N --trace]  (except plan)",
+        "  bledc dev repro export | plan | binding|source|rewrite KEY | merge MODE DIR [--quick]",
+        "  bledc dev catalog | bootstrap win64|linux64 [--root DIR] --out NEW | --compare EXISTING",
+        "  bledc dev parity [--root KIT] --export NEW_DIR | --reference DIR [--out NEW.json | --compare REPORT.json]",
+        "  bledc dev runner win64|linux64 --out NEW_DIR | --compare DIR",
+        "  bledc dev probes|workflow win64|linux64 --out NEW_DIR | --verify RESULTS",
+        "  bledc dev prepare | build win64|linux64 [--driver] | release [--driver] [--root DIR] --out NEW_DIR | --compare DIR",
+        "  bledc dev test [--only SUITE] [--root KIT] [--out NEW.json | --compare FILE.json] | --list",
+        "  bledc dev trial PROJECT --cases FILE.json [--db MOCK.json] [--config PLAN.json]",
+        "          [--out NEW.json | --compare FILE.json] [--fuel N]",
+        "  bledc devdb check PROJECT --db MOCK.json | replay PROJECT --cases FILE.json [--fuel N]",
+        "          [--out NEW.json | --compare FILE.json]",
+        "  bledc manifest export PROJECT --out NEW.json | verify PROJECT FILE.json",
+        "          [--ticket NAME] [--idem NAME] [--candidate DIR]",
+        "  bledc guard security --out NEW_DIR | --compare DIR",
+        "  bledc guard examples --out NEW_DIR | --compare DIR",
+        "  bledc guard simulate rename|list|none|revoked|expired|member|hold PROPOSAL.json ...",
+        "  bledc guard pg-fixture --out NEW_DIR | --compare DIR",
+        "  bledc guard pg-trial --out NEW_DIR | --compare DIR",
+        "  bledc guard pg-replay-inputs EVIDENCE.zip --out NEW_DIR | --compare DIR",
+        "  bledc guard pg-replay-check EVIDENCE.zip LOG --out NEW.json | --compare FILE.json",
+        "  bledc guard pg-review TEST_SOURCE|--index FIXTURE_DIR|--regenerate LOG_STEM --out NEW.json | --compare FILE.json",
+        "  bledc guard trial win64|linux64 --out NEW_DIR | --compare DIR",
+        "  bledc guard trial-check SCENARIO LOG DIR FILE.json ...",
+        "  bledc guard model-input DOCUMENT RESPONSE --out NEW.json | --compare FILE.json [llama-b13810]",
+        "  bledc guard model-check operator|none DIR WIRE raw|llama-b13810 LOG",
+        "  bledc guard evidence-build PROOF_DIR --out NEW.zip | --compare FILE.zip",
+        "  bledc guard evidence-check FILE.zip [--out NEW.json | --compare FILE.json]",
+        "  bledc guard model-pack PLAN INPUTS RAW RUNS --out NEW.json | --compare ARCHIVE.json",
+        "  bledc guard model-proof ARCHIVE.json --out NEW.json | --compare REPORT.json",
+        "  bledc guard model-audit PLAN INPUTS RAW RUNS [--rebuild] --out NEW.json | --compare FILE.json",
+        "  bledc guard sqlite-test win64|linux64 --out NEW_DIR | --compare DIR",
+        "  bledc guard plan|catalog|gen-checks PROJECT --out NEW.json|NEW.sql",
+        "  bledc guard verify|drift|verify-sql PROJECT FILE | mutants PROJECT",
+        "  bledc measure split IDS.json --seed N --out NEW.json",
+        "  bledc measure memory SNAPSHOT.json|--now [--flag FILE] [--warn-gb N] [--out NEW.json]",
+        "  bledc measure ports PLAN.json [--out NEW.json]",
+        "  bledc measure init NEW_DIR [--dir PARENT] [--lang en|ja] [--example] [--bled] | selftest [--seed N]",
+        "  bledc measure freeze DIR [--legacy] [--check [--expect TOTAL]]",
+        "  bledc measure run DIR [--bled [--expect TOTAL]] [--seed N] [--quick] [--only PREFIX,...] [--out NEW.json]",
+        "  bledc measure examples NOTES TICKETS [--out NEW.json | --compare FILE.json]",
+        "  bledc measure figures [--out NEW.json | --compare FILE.json]",
+        "  bledc measure recordings TESTS [--out NEW.json | --compare FILE.json]",
+        "  bledc measure variants TESTS [--out NEW.json | --compare FILE.json]",
+        "  bledc measure table TESTS [--lang ja|en] [--receipts RECORDS.json] --out NEW.md | --check FILE.md | --compare FILE.md",
+        "  bledc measure receipts --sas-log LOG SCHEMA VALUES",
+        "  bledc measure receipts TESTS RECORDS.json [--out NEW.json | --compare FILE.json]",
+        "  bledc measure directions TESTS [--all] [--from ID] [--to ID] [--out NEW.json | --compare FILE.json]",
+        "  bledc measure translations TESTS [--out NEW.json | --compare FILE.json]",
+        "  bledc measure support REPORT.json [--from ID] [--to ID] [--case N] [--out NEW.json | --compare FILE]",
+        "  bledc measure vectors TESTS --out NEW_DIR | --compare DIR",
+        "  bledc measure languages TESTS [--case NAME] [--out NEW.json | --compare FILE.json]",
+        "  bledc measure parts NOTES TICKETS [--out NEW.json | --compare FILE.json]",
+        "  bledc measure rules NOTES TICKETS [--out NEW.json | --compare FILE.json | --corpus NEW.json]",
+        "  bledc measure review NOTES TICKETS [--out NEW.json | --compare FILE.json]",
+        "  bledc measure faults PROJECT PLAN.json [--from N] [--limit N] [--out FILE | --compare FILE]",
+        "  bledc measure mutants DIR [--bled [--expect TOTAL]] [--seed N] [--out NEW.json] | compare A.json B.json [--out NEW.json]",
+        "  bledc text locate FILE --byte N | --line N --column N | --row N --utf16 N",
+        "  bledc text csv | csv-write FILE [--tsv] [--header] --out NEW_FILE | --compare FILE",
+        "  bledc text excerpt FILE POSITION [--radius N] [--ascii | --json]",
+        "  bledc text review FILE [--strict] [--out NEW.json | --compare FILE.json]",
+        "  bledc text inspect FILE ... | check FILE ... | normalize FILE --out NEW_FILE | --compare FILE",
+        "  bledc names check TARGET NAME ... | plan SPEC.json [--out NEW.json|--compare PLAN.json]",
+        "  bledc names project TARGET PROJECT | tool TARGET DIR [--out NEW.json|--compare PLAN.json]",
+        "  bledc pattern check CASES.json",
+        "  bledc scan ROOT [--words FILE.json] [--lang en|ja] [--json]",
+        "  bledc check PROJECT",
+        "  bledc build PROJECT --out NEW_DIR | --compare DIR | --against DATA_DIR",
+        "  bledc compile PROJECT --out NEW_DIR",
+        "  bledc compile PROJECT --mock NEW.bto|NEW.bled",
+        "  bledc compare PROJECT --mock FILE.bto|FILE.bled",
+        "  bledc compare PROJECT CANDIDATE",
+        "  bledc figures check PROJECT | check --figures DIR CONTRACT.json ...",
+        "  bledc figures emit PROJECT --out NEW_DIR | --compare DIR",
+        "  bledc graph PROJECT | --input GRAPH.json | --source-dir DIR",
+        "  bledc graph --indexed GRAPH.json --closure ID | --closures ROOTS.json [--out NEW.json | --compare FILE.json]",
+        "  bledc graph --indexed GRAPH.json --causes MASK [--from ID] [--out NEW.json]",
+        "  bledc graph --indexed GRAPH.json [--from ID | --users ID] [--to ID] [--out NEW.json]",
+        "  bledc impact OLD_PROJECT NEW_PROJECT [--contracts] [--out NEW.json | --compare FILE.json]",
+        "  bledc paths PROJECT [FILE.blex]",
+        "  bledc run DIR --tool [--files MAP.json] [--fuel N] [--out NEW.json | --compare FILE] [-- ARGS]",
+        "  bledc run PROJECT [--input JSON_OR_FILE | --request FILE | --method GET --path /items]",
+        "  bledc run OP.mouth.blex --project PROJECT --input FILE [--lib SHARED.blex]",
+        "            [--db MOCK.json] [--fuel N] [--calls | --trace]",
+        "  bledc replay PROJECT --cases INPUT.json [--trace]",
+        "  bledc lib --out NEW.blex | check | plan | build [FILE.blib] [--roots NAMES.json] [--out NEW.blex]",
+        "  bledc lib run FILE.blib FUNCTION [U32 ... | --cases INPUT.json] [--fuel N]",
+        "  bledc lib table FILE.blib FUNCTION --bits N[,N] --out NEW.bin [--fuel N]",
+        "  bledc lib abi | listing [FILE.blib] --out NEW.json",
+        "  bledc lib assemble FILE.blexasm --out NEW.blex",
+        "  bledc inspect FILE.blex",
+        "  bledc eval SOURCE.bled ... [--files FILES.json] [--out NEW.json] [--fuel N] [-- ARGS ...]",
+        "  bledc http encode REQUEST.json --out NEW.http | --compare FILE.http",
+        "  bledc http run PROJECT --request FILE.http [--db FILE] [--out NEW.http|--compare FILE.http]",
+        "  bledc http replay PROJECT --cases FILE.json [--chunk N] | events PROJECT --events INPUT.json [--rate CONFIG.json]",
+        "  bledc http rate PLAN.json [--out NEW.json | --compare FILE.json]",
+        "  bledc seal check-build PROJECT UNSIGNED_DIR [--lang en|ja]  Compare an unsigned build.",
+        "  bledc seal inspect FILE | signature PUBLIC_KEY MESSAGE SIGNATURE",
+        "  bledc seal payload PROJECT --version N --floor N --out NEW.bsl1 [--candidate DIR]",
+        "  bledc seal compare PROJECT PAYLOAD --version N --floor N [--minimum N] [--candidate DIR]",
+        "  bledc runtime profile --abi N [--config SETTINGS.json] [--out NEW.json | --compare FILE.json]",
+        "  bledc guard names PROJECT [--config NAMES.json] [--out NEW.json | --compare FILE.json]",
+        "  bledc seal review PROJECT RECORD --public FILE --minimum N [--build DIR]",
+        "  bledc runtime rebuild win64|linux64 LIBRARY VALUES_DIR --out NEW_LIBRARY | --compare LIBRARY",
+        "  bledc runtime archive win64|linux64 LIBRARY --out NEW_LIBRARY | --compare LIBRARY",
+        "  bledc runtime values-object win64|linux64 SOURCE_DIR --out NEW_DIR | --compare DIR",
+        "  bledc runtime values SOURCE_DIR --out NEW.inc | --compare FILE.inc",
+        "  bledc runtime table [--out NEW.bin | --compare FILE.bin]",
+        "  bledc runtime inspect FILE.blex | check PROJECT [--build DIR] [--out NEW.json | --compare FILE.json]",
+        "  bledc runtime plan PROJECT | log LOG [--strict] | events EVENTS.json [--config FILE] [--out NEW_FILE | --compare FILE]",
+        "  bledc program wasm32 FILE.blib FUNCTION [--fuel N] [--example A,B] [--labels X,Y] --out NEW_DIR | --compare DIR",
+        "  bledc program win64|linux64 FILE.blib FUNCTION [--fuel N] --out NEW_DIR | --compare DIR",
+        "  bledc object win64|linux64|wasm32 FILE.blib FUNCTION --out NEW_DIR | --compare DIR",
+        "  bledc standalone seed NATIVE_SOURCE_DIR --out NEW_DIR | --compare DIR",
+        "  bledc standalone tool FILE.bled ... | tool --source-dir DIR | mock PROJECT",
+        "          [--values WORD_SOURCE_DIR] --out NEW_DIR | --compare DIR",
+        "  bledc standalone source FILE.bled ... | --source-dir DIR [--data-dir DIR] --out NEW.c | --compare FILE.c",
+        "  bledc direct core win64|linux64 tool FILES... | tool --source-dir DIR | mock PROJECT [--kit KIT] --out NEW_DIR | --compare DIR",
+        "  bledc direct obj win64|linux64 tool SOURCE.bled ... | tool --source-dir DIR | mock PROJECT --out NEW_DIR",
+        "  bledc direct [win64|linux64] tool SOURCE.bled ... | tool --source-dir DIR | mock PROJECT",
+        "          [--runtime DIR] --out NEW_DIR | --compare DIR    default win64",
+        "  bledc native tool SOURCE.bled ... | tool --source-dir DIR | mock PROJECT",
+        "          --out NEW_DIR | --compare DIR",
+        "  bledc lint tool FILES... | --source-dir DIR [--entry FUNCTION ...] [--strict] [--out NEW.json | --compare REPORT.json]",
+        "  bledc bto check TOOL.bto [--out NEW.json] | show TOOL.bto FUNCTION",
+        "  bledc bto link TOOL.bto --out NEW.bto",
+        "  bledc bto test FILES... | --source-dir DIR [--only test_NAME] [--list] [--files FILES.json] [--fuel N] [--out NEW.json | --compare FILE.json]",
+        "  bledc bto eval TOOL.bto [--files FILES.json] [--out NEW.json] [--fuel N] [-- ARGS ...]",
+        "  bledc build-tool SOURCE.bled ... --out NEW.bto",
+        "  bledc build-tool --source-dir DIR [--data-dir DIR] --out NEW.bto",
+        "  bledc tool SOURCE.bled ... --out NEW.cpp",
+        "  bledc selftest | licenses | --version",
+        "  bledc selftest examples|expressions|receipts [--root DIR] [--out NEW.json | --compare FILE.json]",
+        "  bledc selftest shapes PROJECT [--operation ID] [--out NEW.json | --compare FILE.json]",
+        "  bledc selftest changes PROJECT ID [--from N] [--limit N] [--out NEW.json | --compare FILE.json]",
+        "Unsigned candidates only. Local mock execution. No SQL server or listener.",
+        "Use --trace only for synthetic data. It includes the call argument bytes."
+    ];
+}
+fn main(args) {
+    let op1=get(args,0,"help");
+    if op1=="convert" { return cbo_command(args); }
+    if has(["help","--help","-h"],op1) { return hc_command(args); }
+    if size(args)==2 && has(["--help","-h"],args[1]) { return hc_command(["help",op1]); }
+    if size(args)==3 && has(["--help","-h"],args[2]) && has(hp_names(),op1+" "+args[1]) {
+        return hp_command(["help","previous",op1,args[1]]);
+    }
+    if op1=="doctor" { return doctor_command(args); }
+    if op1=="explain" && get(args,1,"")=="figures" { return fgh_command(args); }
+    if op1=="explain" { return cli_explain(args); }
+    if op1=="demo" { return demo_command(args); }
+    if op1=="--version" { require(size(args)==1,"--version");print("bledc 0.1.0 (BLEX 3, research)");return 0; }
+    if op1=="licenses" {
+        require(size(args)==1,"licenses");
+        for key in ["native_notice","blood_mit","bled_notice","bled_license"] { print(asset(key)); }
+        return 0;
+    }
+    if op1=="program" { return xp_command(args); }
+    if op1=="object" { return xa_command(args); }
+    if op1=="standalone" { return c17_command(args); }
+    if op1=="package" { return zip_command(args); }
+    if op1=="compile" && has(["win64","linux64"],get(args,1,"")) && has(["tool","mock"],get(args,2,"")) {
+        return sy_command(args);
+    }
+    if op1=="direct" { return dx_command(args); }
+    if op1=="native" { return native_command(args); }
+    if op1=="eval" { return native_eval(args); }
+    if op1=="lint" { return tl_command(args); }
+    if op1=="bto" {
+        if get(args,1,"")=="test" { return tu_command(args); }
+        return ti_command(args);
+    }
+    if op1=="tool" || op1=="build-tool" { return tool(args); }
+    if op1=="wasm" { return wa_command(args); }
+    if (op1=="test" || op1=="build") && size(args)>=3 && args[2]=="--tool" { return tp_command(args); }
+    if op1=="test" { return tc_command(args); }
+    if op1=="operation" { return oe_command(args); }
+    if op1=="source" {
+        if get(args,1,"")=="wrap" { return wr_command(args); }
+        if has(["split","join","contract","flow","numbers"],get(args,1,"")) { return sp_command(args); }
+        return svc_command(args);
+    }
+    if op1=="ir" { return ir_command(args); }
+    if op1=="decompile" { return dc_command(args); }
+    if op1=="view" { return view_command(args); }
+    if op1=="grammar" { return gr_grammar(args); }
+    if op1=="lower" { return lower_command(args); }
+    if op1=="translate" { return xt_command(args); }
+    if op1=="observe" { return obs_command(args); }
+    if op1=="ingest" { return ingest_command(args); }
+    if op1=="flow" && get(args,1,null)=="review" { return rev_command(args); }
+    if op1=="contract" || op1=="flow" { return op_check(args); }
+    if op1=="emit" { return op_emit(args); }
+    if op1=="chain" { return op_chain(args); }
+    if op1=="conform" && (back(get(args,1,""),".json") || back(get(args,1,""),".bled")) { return op_conform(args); }
+    if op1=="conform" { return cx_command(args); }
+    if op1=="http" { return hw_command(args); }
+    if op1=="seal" && get(args,1,"")=="review" { return pr_review(args); }
+    if op1=="runtime" && has(["archive","rebuild"],get(args,1,"")) { return ar_command(args); }
+    if op1=="runtime" && get(args,1,"")=="values-object" { return wx_command(args); }
+    if op1=="runtime" && get(args,1,"")=="values" { return wv_command(args); }
+    if op1=="runtime" && get(args,1,"")=="profile" { return rp_command(args); }
+    if op1=="guard" && get(args,1,"")=="names" { return gn_command(args); }
+    if op1=="seal" { return ps_command(args); }
+    if op1=="runtime" { return sv_command(args); }
+    if op1=="dev" { return dv_command(args); }
+    if op1=="devdb" { return dd_command(args); }
+    if op1=="build" { return st_command(args); }
+    if op1=="manifest" { return mf_command(args); }
+    if op1=="guard" { return gd_command(args); }
+    if op1=="measure" { return measure_command(args); }
+    if op1=="scan" { return scan_command(args); }
+    if op1=="text" { return src8_command(args); }
+    if op1=="names" { return names_command(args); }
+    if op1=="pattern" { return pattern_command(args); }
+    if op1=="sample" { return sample_command(args); }
+    if op1=="new" && size(args)>=3 && args[2]=="--tool-project" { return tp_new(args); }
+    if op1=="new" { return new_command(args); }
+    if op1=="selftest" {
+        if size(args)==1 { return selftest(); }
+        return ax_command(args);
+    }
+    if op1=="lib" { return lib_command(args); }
+    if op1=="run" || op1=="replay" { return run_command(args); }
+    if op1=="figures" { return figures_command(args); }
+    if op1=="graph" { return graph_command(args); }
+    if op1=="impact" { return impact_command(args); }
+    if op1=="paths" { return path_command(args); }
+    if op1=="inspect" && size(args)>=3 && args[1]=="native" { return nv_command(args); }
+    if op1=="inspect" {
+        require(size(args)==2,"inspect FILE.blex");
+        print(dump(summary(verify_image(read(args[1]),library()))));return 0;
+    }
+    if has(["compile","compare","check"],op1) { return project_command(args); }
+    fail("unknown command "+op1+spelling_hint(op1,words("contract flow emit chain build compile compare check tool build-tool bto lint native direct package standalone program object eval lib inspect wasm run replay figures graph impact paths scan conform http seal runtime dev devdb manifest guard measure names text pattern sample new source operation test ir view decompile grammar ingest observe translate lower licenses selftest help doctor explain demo")));
+}

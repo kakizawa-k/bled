@@ -1,0 +1,46 @@
+// Read the state once. Separate authorization, no-op, conflict and write paths.
+fn tg_status(desk) {
+    let sql="select status from app.tickets where tenant_id = bled.tenant() and id::text = $1->>1";
+    let suffix=if desk { " and bled.gate_ok('g2')" } else { " and requester_id = bled.ticket_user()" };
+    return tg_expr("get_status","r",["app.tickets"],[],tg_id_args(),["status"],["text"],sql+suffix,
+        tg_after(if desk { "authz_facts" } else { "c.ctx" },true),if desk { {"enforces":["g2"]} } else { {} });
+}
+fn tg_status_steps() {
+    return [tg_assign("rows",["rows","get_status",[tg_ten(),["l","tid"]],["text"]]),tg_no_result(),
+        tg_assign("st",["gi",["gi",["l","rows"],["c",0]],["c","status"]])];
+}
+fn tg_conflict_text(msg) {
+    let texts=tg_not_found();put(texts,"t_conflict",{"s":msg,"n":0});return texts;
+}
+fn tg_refuse(op,state) { return tg_if(["cmp",op,["l","st"],["c",state]],[tg_fail("conflict")]); }
+fn tg_transition(n,action,role,from1,to1) {
+    let table=["app.tickets"];let key="t_"+action;let change="set_"+action;let audit="audit_"+action;
+    let sql="update app.tickets set status = '"+to1+"', updated_at = now() where tenant_id = bled.tenant() "+
+        "and id::text = $1->>1 and bled.gate_ok('g2')";
+    let exprs=[tg_status(true),tg_modify(change,table,table,tg_id_args(),sql,tg_after("get_status",true),
+        {"enforces":["g2"],"need":[key]}),tg_audit(audit,action,change,key,"path.id")];
+    let done=tg_end("ok_none",["dict",[[["c","rowcount"],["c",0]]]]);
+    let steps=[tg_read_id(),tg_check("path")]+tg_status_steps()+[tg_if(["cmp","==",["l","st"],["c",to1]],[done])];
+    let branches={"input_path":tg_input_error("path"),"not_found":tg_error()};let texts=tg_not_found();
+    if from1!=null {
+        push(steps,tg_refuse("!=",from1));put(branches,"conflict",tg_conflict());
+        texts=tg_conflict_text("ticket is not in a state that allows this change");
+    }
+    push(steps,tg_write("r",change,[tg_ten(),["l","tid"]]));
+    push(steps,tg_audit_step(audit,"tid",[]));push(steps,tg_end("ok",["l","r"]));
+    put(branches,"ok_none",tg_none());put(branches,"ok",tg_ok_audit(key));
+    return {"n":n,"kind":"write","method":"POST","path":"/tickets/{id}/"+action,"role":role,"fields":[tg_path()],
+        "texts":texts,"audits":tg_audits(key,action),"exprs":exprs,"steps":steps,"out":tg_result(),
+        "idem":{"mode":"natural","repeat_branch":"ok_none"},"branches":branches};
+}
+fn tg_operations() {
+    let ops=tg_reads()+[tg_create(),tg_assign_ticket(),tg_reply(),tg_delete(),
+        tg_transition(6,"start","agent","open","in_progress"),
+        tg_transition(7,"close","agent","in_progress","closed"),
+        tg_transition(8,"reopen","admin",null,"open")];
+    let out=[];let numbers=column(ops,"n");
+    for i in sort_order(numbers) {
+        require(numbers[i]==size(out)+1,"tickets: missing or repeated operation");push(out,ops[i]);
+    }
+    require(size(out)==14,"tickets: incomplete operation set");return out;
+}

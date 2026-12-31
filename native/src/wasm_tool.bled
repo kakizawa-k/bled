@@ -1,0 +1,99 @@
+// Lower a validated pure i32 export to a freestanding Bled program.
+// Constant folding adapts the integer subset of wasm_entry/native.py,
+// _fold_bin. Traps are always checked in the original evaluation order.
+fn wt_temp(state,expr) {
+    let index=state["count"];put(state,"count",index+1);
+    append(state["body"],"    push(t, "+expr+");\n");return "t["+text(index)+"]";
+}
+fn wt_folded(state,val) { put(state,"folded",state["folded"]+1);return val; }
+fn wt_binary_expr(k,a,b) {
+    if k==12 || k==13 { return "("+a+(if k==12 { " + " } else { " - " })+b+") & 4294967295"; }
+    if k==14 { return "wi_product("+a+", "+b+")"; }
+    if k>=15 && k<=19 { return a+[" / "," % "," & "," | "," ^ "][k-15]+b; }
+    if k==20 { return "wi_lshift("+a+", "+b+")"; }
+    if k==21 { return "wi_rshift("+a+", "+b+")"; }
+    if k==22 { return "wi_rotate("+a+", "+b+")"; }
+    if k==23 { return "if "+a+" == "+b+" { 1 } else { 0 }"; }
+    if k==24 { return "if "+a+" < "+b+" { 1 } else { 0 }"; }
+    if k==48 { return "wi_shift("+a+", "+b+")"; }
+    let sign=if k==49 { " / " } else { " % " };
+    require(k==49 || k==50,"tool binary operation");
+    return "(wi_signed("+a+")"+sign+"wi_signed("+b+")) & 4294967295";
+}
+fn wt_binary(state,k,x,y) {
+    let a=text(x);let b=text(y);let checked=has([15,16,49,50],k);
+    let overflow=k==49 && x==2147483648 && y==4294967295;
+    if kind(x)=="int" && kind(y)=="int" && !(checked && y==0) && !overflow {
+        return wt_folded(state,wa_binary(k,x,y));
+    }
+    if checked {
+        append(state["body"],"    if "+b+" == 0 { return [106, []]; }\n");
+        if k==49 { append(state["body"],"    if "+a+" == 2147483648 && "+b+" == 4294967295 { return [112, []]; }\n"); }
+    }
+    return wt_temp(state,wt_binary_expr(k,a,b));
+}
+fn wt_unary(state,k,x) {
+    if kind(x)=="int" { return wt_folded(state,wa_unary(k,x)); }
+    if k==25 { return wt_temp(state,"if "+x+" == 0 { 1 } else { 0 }"); }
+    return wt_temp(state,"wi_count("+x+", "+text(k)+")");
+}
+fn wt_function(m,idx) {
+    let f=m["procs"][idx];let slots=[];let data=[];let i=0;
+    while i<f["params"] { push(slots,"x["+text(i)+"]");i=i+1; }
+    while size(slots)<f["params"]+f["locals"] { push(slots,0); }
+    let body=buffer(0);let state={"body":body,"count":0,"folded":0};
+    append(body,"fn evaluate(x) {\n    require(kind(x)==\"list\" && size(x)=="+text(f["params"])+", \"argument count\");\n");
+    append(body,"    for input in x { wi_arg(input); }\n    let t = [];\n");
+    for op in m["functions"][idx] {
+        let k=op[0];let imm=op[1];
+        if k==2 {
+            let cond=pop(data);let no=pop(data);let yes=pop(data);
+            if kind(cond)=="int" { push(data,wt_folded(state,if cond { yes } else { no })); }
+            else { push(data,wt_temp(state,"if "+cond+" { "+text(yes)+" } else { "+text(no)+" }")); }
+        } else if k==6 { push(data,imm); }
+        else if k==7 { pop(data); }
+        else if k==8 { push(data,data[-1]); }
+        else if k==9 { let right=pop(data);let left=pop(data);push(data,right);push(data,left); }
+        else if k==10 { push(data,slots[imm]); }
+        else if k==11 { put(slots,imm,pop(data)); }
+        else if k==25 || k>=51 { let v=pop(data);push(data,wt_unary(state,k,v)); }
+        else { let right=pop(data);let left=pop(data);push(data,wt_binary(state,k,left,right)); }
+        require(size(data)==op[3],"tool lowered stack mismatch");
+    }
+    require(size(data)==1,"tool return count");
+    append(body,"    return [0, ["+text(data[0])+"]];\n}\n");
+    put(state,"body",bytes(body));return state;
+}
+fn wt_entry() {
+    return "fn main(args) {\n"+
+      "    if args==[\"--licenses\"] { print(licenses()); return 0; }\n"+
+      "    if size(args)==2 && args[0]==\"--cases\" {\n"+
+      "        let raw=read(args[1]); require(size(raw)<=2097152,\"case file limit\");\n"+
+      "        let cases=json(raw,\"cases\"); let out=[]; let stopped=0;\n"+
+      "        require(kind(cases)==\"list\" && size(cases)>0 && size(cases)<=8192,\"expected 1..8192 cases\");\n"+
+      "        for row in cases {\n"+
+      "            require(kind(row)==\"map\",\"expected an object\");\n"+
+      "            for k in keys(row) { require(has([\"args\",\"want\",\"stop\"],k),\"unknown case field\"); }\n"+
+      "            let r=evaluate(row[\"args\"]);\n"+
+      "            if r[0]!=0 { stopped=stopped+1; }\n"+
+      "            require(r[0]==get(row,\"stop\",0),\"unexpected stop\");\n"+
+      "            if has(row,\"want\") { require(r[1]==row[\"want\"],\"unexpected result\"); }\n"+
+      "            push(out,r[1]);\n"+
+      "        }\n"+
+      "        print(dump({\"cases\":size(cases),\"stopped\":stopped,\"results\":out})); return 0;\n"+
+      "    }\n"+
+      "    let x=[]; for arg in args { push(x,number(arg)); }\n"+
+      "    let answer=evaluate(x); print(dump({\"stop\":answer[0],\"values\":answer[1]}));\n"+
+      "    if answer[0]!=0 { return 3; } return 0;\n}\n";
+}
+fn wt_compile(m,name,idx,path) {
+    let image=back(path,".bto");require(image || back(path,".bled"),"expected NEW.bled or NEW.bto");
+    let state=wt_function(m,idx);
+    let entry="// Bled standalone integer export "+name+" from BLX4 SHA-256 "+fingerprint(wa_pack(m))+"\n"+
+              "// Includes Bled helpers. See licenses() or run with --licenses.\n"+
+              state["body"]+"\n"+wt_entry()+"\n"+lower_licenses();
+    let linked=lower_link(entry);let data=if image { bytes(bto_program(linked[1])) } else { linked[0] };
+    let digest1=fingerprint(data);write(path,data);
+    print(dump({"entry":name,"format":if image { "BTO1" } else { "Bled" },"folded":state["folded"],
+                "temporaries":state["count"],"helpers":linked[2],"bytes":size(data),"sha256":digest1}));return 0;
+}

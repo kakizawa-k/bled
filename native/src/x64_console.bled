@@ -1,0 +1,98 @@
+// Windows console frontend for the arithmetic backend. The generated
+// executable accepts decimal u32 arguments and prints exactly one JSON line.
+// There are four fixed imports and no loading of user-provided object code.
+fn xc_ref(s,ins,key) {
+    xa_emit(s,ins);push(s["outside"],[size(s["code"]),key]);xa_out(s,zeros(4));
+}
+fn xc_get(s) { xa_emit(s,"410fb702"); } // eax = UTF-16 code unit at r10
+fn xc_next(s) { xa_emit(s,"4983c202"); }
+fn xc_path(s) {
+    // The first token names the executable. Double quotes may enclose
+    // a path with spaces. Never read past the terminating word.
+    xc_ref(s,"ff15","GetCommandLineW");
+    xa_emit(s,"4989c24531c9");xa_label(s,"exe");xc_get(s);xa_emit(s,"85c0");xa_branch(s,"0f84","pathEnd");
+    xa_emit(s,"83f822");xa_branch(s,"0f85","ordinary");xa_emit(s,"4183f101");xa_branch(s,"e9","advance");
+    xa_label(s,"ordinary");xa_emit(s,"4585c9");xa_branch(s,"0f85","advance");
+    xa_emit(s,"83f820");xa_branch(s,"0f84","pathEnd");xa_emit(s,"83f809");xa_branch(s,"0f84","pathEnd");
+    xa_label(s,"advance");xc_next(s);xa_branch(s,"e9","exe");
+    xa_label(s,"pathEnd");xa_emit(s,"4585c9");xa_branch(s,"0f85","bad");
+}
+fn xc_spaces(s,id) {
+    xa_label(s,id+"space");xc_get(s);xa_emit(s,"83f820");xa_branch(s,"0f84",id+"skip");
+    xa_emit(s,"83f809");xa_branch(s,"0f85",id+"begin");
+    xa_label(s,id+"skip");xc_next(s);xa_branch(s,"e9",id+"space");xa_label(s,id+"begin");
+}
+fn xc_u32(s,i) {
+    let id="arg"+text(i);xc_spaces(s,id);
+    // ECX accumulator, R9D quoted flag, EAX next character.
+    xa_emit(s,"31c94531c983f822");xa_branch(s,"0f85",id+"digit");
+    xa_emit(s,"41ffc1");xc_next(s);xc_get(s);
+    xa_label(s,id+"digit");xa_emit(s,"83e83083f809");xa_branch(s,"0f87","bad");
+    xa_emit(s,"81f9");xa_out(s,pack(429496729,4));xa_branch(s,"0f87","bad");xa_branch(s,"0f82",id+"add");
+    xa_emit(s,"83f805");xa_branch(s,"0f87","bad");
+    xa_label(s,id+"add");xa_digit_step(s);xc_next(s);xc_get(s);
+    xa_emit(s,"83f830");xa_branch(s,"0f82",id+"end");xa_emit(s,"83f839");xa_branch(s,"0f86",id+"digit");
+    xa_label(s,id+"end");xa_emit(s,"4585c9");xa_branch(s,"0f84",id+"check");
+    xa_emit(s,"83f822");xa_branch(s,"0f85","bad");xc_next(s);xc_get(s);
+    xa_label(s,id+"check");xa_emit(s,"85c0");xa_branch(s,"0f84",id+"store");
+    xa_emit(s,"83f820");xa_branch(s,"0f84",id+"store");xa_emit(s,"83f809");xa_branch(s,"0f85","bad");
+    xa_label(s,id+"store");xa_slot(s,"41898b",i+2);
+}
+fn xc_digits(s) {
+    // Local leaf subroutine. Append EAX as unsigned decimal to R10.
+    // Write the remainders, then reverse the at-most-ten new characters.
+    xa_label(s,"digits");xa_emit(s,"4d89d1b90a000000");xa_label(s,"digitLoop");
+    xa_emit(s,"31d2f7f180c23041881249ffc285c0");xa_branch(s,"0f85","digitLoop");
+    xa_emit(s,"4d89d049ffc8");xa_label(s,"reverse");
+    xa_emit(s,"4d39c1");xa_branch(s,"0f83","digitDone");
+    xa_emit(s,"418a01418a1041881141880049ffc149ffc8");xa_branch(s,"e9","reverse");
+    xa_label(s,"digitDone");xa_emit(s,"c3");
+}
+fn xc_chars(s,literal) {
+    if has(s,"audit") { put(s["audit"],"chars",s["audit"]["chars"]+size(literal)); }
+    let j=0;while j<size(literal) {
+        xa_emit(s,"41c602");xa_out(s,literal[j]);xa_emit(s,"49ffc2");j=j+1;
+    }
+}
+fn xc_number(s,offset) { xa_load(s,offset);xa_branch(s,"e8","digits"); }
+fn xc_report(s,info) {
+    // R11 is caller-saved. Restore the frame after the arithmetic call.
+    xc_ref(s,"4c8d1d","frame");xc_ref(s,"4c8d15","output");xa_emit(s,"89442428");
+    xc_chars(s,"{\"values\":[");xa_emit(s,"85c0");xa_branch(s,"0f85","noValues");
+    let i=0;
+    while i<info["outputs"] {
+        if i>0 { xc_chars(s,","); }
+        xc_number(s,i+10);i=i+1;
+    }
+    xa_label(s,"noValues");xc_chars(s,"],\"stop\":");xa_emit(s,"8b442428");xa_branch(s,"e8","digits");
+    xc_chars(s,",\"fuel_used\":");xc_number(s,1);xc_chars(s,"}\n");
+    xa_emit(s,"837c242800");xa_branch(s,"0f84","write");xa_emit(s,"c744242803000000");xa_branch(s,"e9","write");
+    xa_label(s,"bad");xc_ref(s,"4c8d15","output");
+    xc_chars(s,"{\"error\":\"expected "+text(info["inputs"])+" decimal u32 arguments\"}\n");
+    xa_emit(s,"c744242802000000");
+}
+fn xc_write(s) {
+    // Slots [rsp+40,44,48] hold process status, length and bytes written.
+    // The first 32 bytes are the Win64 home area. The fifth argument is null.
+    xa_label(s,"write");xc_ref(s,"488d15","output");xa_emit(s,"4929d2448954242c");
+    xa_emit(s,"b9f5ffffff");xc_ref(s,"ff15","GetStdHandle");
+    xa_emit(s,"4889c1");xc_ref(s,"488d15","output");
+    xa_emit(s,"448b44242c4c8d4c243048c744242000000000");xc_ref(s,"ff15","WriteFile");
+    xa_emit(s,"85c0");xa_branch(s,"0f84","ioError");xa_emit(s,"8b4424303b44242c");xa_branch(s,"0f85","ioError");
+    xa_emit(s,"8b4c2428");xa_branch(s,"e9","exit");
+    xa_label(s,"ioError");xa_emit(s,"b904000000");xa_label(s,"exit");xc_ref(s,"ff15","ExitProcess");
+    xa_emit(s,"4883c438c3");
+}
+fn xc_console(body,info,fuel) {
+    let s={"code":buffer(0),"labels":{},"refs":[],"outside":[],"words":info["words"]};
+    xa_emit(s,"4883ec38");xc_path(s);xc_ref(s,"4c8d1d","frame");
+    xa_slot(s,"41c783",0);xa_out(s,fits(fuel,4));
+    let j=0;while j<info["inputs"] { xc_u32(s,j);j=j+1; }
+    xc_spaces(s,"last");xa_emit(s,"85c0");xa_branch(s,"0f85","bad");
+    xa_emit(s,"4c89d9ba");xa_out(s,fits(info["words"],4));xa_branch(s,"e8","calculate");
+    xc_report(s,info);xc_write(s);
+    let end=size(s["code"]);xc_digits(s);
+    while size(s["code"])%16!=0 { xa_emit(s,"90"); }
+    xa_label(s,"calculate");let offset=size(s["code"]);xa_out(s,body);
+    return {"text":xa_finish(s),"entry_end":end,"outside":s["outside"],"offset":offset};
+}

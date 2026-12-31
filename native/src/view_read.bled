@@ -1,0 +1,147 @@
+// Read the legacy editable flow view into data. No import, eval, exec or
+// interpreter entry points. Unsupported statements fail at the source line.
+fn pv_row(c) { return get(c["lines"],c["i"],null); }
+fn pv_advance(c) {
+    let row=pv_row(c);require(row!=null,"unexpected end of text view");
+    put(c,"i",c["i"]+1);return row;
+}
+fn pv_end(s) { if peek(s)!="" { syntax_error(s,"unexpected trailing syntax"); } }
+fn pv_prefix(s,prefix) { return size(s["tokens"])>=size(prefix) && slice(s["tokens"],0,size(prefix))==prefix; }
+fn pv_extra(s) {
+    expect(s,"flow");expect(s,".");expect(s,"keys");expect(s,"(");
+    let val=pv_plain(pv_expr(s,1));expect(s,")");
+    require(kind(val)=="map","flow.keys expects an object");return val;
+}
+fn pv_add(target,extra) {
+    for k in keys(extra) {
+        require(!has(target,k),"duplicate flow key "+k);put(target,k,extra[k]);
+    }
+    return target;
+}
+fn pv_named(s) {
+    expect(s,"flow");expect(s,".");let op1=pv_id(s);expect(s,"(");
+    if op1=="raw_step" {
+        let v=pv_plain(pv_expr(s,1));expect(s,")");
+        require(kind(v)=="map" && has(v,"op"),"invalid raw step");return v;
+    }
+    let d={"op":op1};
+    while peek(s)!=")" {
+        let k=pv_id(s);require(!has(d,k),"duplicate argument "+k);
+        expect(s,"=");let value=pv_expr(s,1);
+        if !has(["v","det"],k) { value=pv_plain(value); }
+        put(d,k,value);
+        if !eat(s,",") { break; }
+    }
+    expect(s,")");return d;
+}
+fn pv_simple(s) {
+    if eat(s,"return") {
+        if peek(s)=="" { return {"op":"return"}; }
+        return {"op":"return","v":pv_expr(s,1)};
+    }
+    if pv_prefix(s,["flow","."]) && has(["end","fail","gate","check","authz","todo","raw_step"],get(s["tokens"],2,"")) {
+        return pv_named(s);
+    }
+    let e=pv_expr(s,1);
+    if !eat(s,"=") { return {"op":"do","v":e}; }
+    if e[0]=="gi" { return {"op":"setitem","on":e[1],"key":e[2],"v":pv_expr(s,1)}; }
+    require(e[0]=="l","unsupported assignment target");
+    let dest=pv_local(e[1]);
+    if peek(s)=="flow" && get(s["tokens"],s["i"]+1,"")=="." && has(["input","body"],get(s["tokens"],s["i"]+2,"")) {
+        take(s);take(s);let k=take(s);expect(s,"(");
+        let value=pv_plain(pv_expr(s,1));expect(s,")");
+        if k=="input" { return {"op":"in","field":value,"to":dest}; }
+        return {"op":"body","to":dest,"fields":value};
+    }
+    return {"op":"set","to":dest,"v":pv_expr(s,1)};
+}
+fn pv_block(c,outer,level,extra) {
+    require(level<=48,"text view block depth");
+    let row=pv_row(c);
+    require(row!=null && row["indent"]>outer,"missing indented block");
+    let indent=row["indent"];let result=[];let first=true;
+    while pv_row(c)!=null && pv_row(c)["indent"]>outer {
+        let s=pv_advance(c);
+        require(s["indent"]==indent,"unexpected indent at "+text(s["line"]));
+        if first && extra!=null && pv_prefix(s,["flow",".","keys"]) {
+            pv_add(extra,pv_extra(s));pv_end(s);first=false;continue;
+        }
+        first=false;
+        if eat(s,"pass") { pv_end(s);continue; }
+        if eat(s,"try") {
+            expect(s,":");pv_end(s);
+            let block=pv_block(c,indent,level+1,null);let handlers=[];let other=[];
+            while pv_row(c)!=null && pv_row(c)["indent"]==indent && peek(pv_row(c))=="except" {
+                let h=pv_advance(c);expect(h,"except");let group=eat(h,"(");let types=[pv_id(h)];
+                if group {
+                    while eat(h,",") && peek(h)!=")" { push(types,pv_id(h)); }
+                    expect(h,")");
+                }
+                let alias=null;if eat(h,"as") { alias=pv_local(pv_id(h)); }
+                expect(h,":");pv_end(h);
+                push(handlers,{"types":types,"as":alias,"do":pv_block(c,indent,level+1,null)});
+            }
+            require(size(handlers)>0,"text view line "+text(s["line"])+": try requires a named handler");
+            if pv_row(c)!=null && pv_row(c)["indent"]==indent && peek(pv_row(c))=="else" {
+                let alt=pv_advance(c);expect(alt,"else");expect(alt,":");pv_end(alt);
+                other=pv_block(c,indent,level+1,null);
+            }
+            push(result,{"op":"try","do":block,"catch":handlers,"else":other});
+        } else if eat(s,"if") {
+            let cond=pv_expr(s,1);expect(s,":");pv_end(s);
+            let yes=pv_block(c,indent,level+1,null);let no=[];
+            if pv_row(c)!=null && pv_row(c)["indent"]==indent && peek(pv_row(c))=="else" {
+                let alt=pv_advance(c);expect(alt,"else");expect(alt,":");pv_end(alt);
+                no=pv_block(c,indent,level+1,null);
+            }
+            push(result,{"op":"if","cond":cond,"then":yes,"else":no});
+        } else if eat(s,"for") {
+            let names=[pv_local(pv_id(s))];while eat(s,",") { push(names,pv_local(pv_id(s))); }
+            let dest=names;if size(names)==1 { dest=names[0]; }
+            expect(s,"in");let it=pv_expr(s,1);expect(s,":");pv_end(s);
+            push(result,{"op":"for","to":dest,"in":it,"do":pv_block(c,indent,level+1,null)});
+        } else if eat(s,"with") {
+            let data=pv_extra(s);expect(s,":");pv_end(s);
+            let nested=pv_block(c,indent,level+1,null);
+            require(size(nested)==1,"flow.keys must wrap one statement");
+            require(has(["set","setitem","if","for","try","return","do","in","body"],nested[0]["op"]),
+                "flow.keys cannot wrap this statement");
+            push(result,pv_add(nested[0],data));
+        } else {
+            push(result,pv_simple(s));pv_end(s);
+        }
+    }
+    return result;
+}
+fn pv_read(src,meta) {
+    let c=pv_tokens(src);let names={};let procs=[];let f={};
+    pv_add(f,get(meta,"top",{}));
+    require(!has(f,"main") && !has(f,"procs"),"metadata cannot override a function");
+    while pv_row(c)!=null {
+        let s=pv_advance(c);require(s["indent"]==0,"functions must start at column one");
+        expect(s,"def");let name=pv_id(s);
+        require(!has(names,name),"duplicate function "+name);
+        if !names { require(name=="main","first function must be main"); }
+        else { pv_local(name); }
+        put(names,name,true);expect(s,"(");
+        let params=[];
+        while peek(s)!=")" {
+            let p=pv_local(pv_id(s));require(!has(params,p),"duplicate function parameter "+p);push(params,p);
+            if !eat(s,",") { break; }
+        }
+        expect(s,")");expect(s,":");pv_end(s);
+        let extra={};let steps1=pv_block(c,0,1,extra);
+        let unit={"steps":steps1};
+        if name=="main" {
+            require(!params,"main takes no parameters");put(f,"main",pv_add(unit,extra));
+        } else {
+            unit={"name":name,"params":params,"steps":steps1};
+            push(procs,pv_add(unit,extra));
+        }
+    }
+    require(has(f,"main"),"missing main");
+    if procs || get(meta,"has_procs",true) { put(f,"procs",procs); }
+    let ordered={};
+    for key in get(meta,"order",[]) { if has(f,key) { put(ordered,key,f[key]); } }
+    merge(ordered,f);return ordered;
+}

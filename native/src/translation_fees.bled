@@ -1,0 +1,12 @@
+// The bounded subtraction output of Bled bled/ingest/export.py (08be9c29).
+// The caller selects the three supported dialects before dispatching.
+fn xt_fee(cfg,a,target) {
+    if keys(a)!=["n"] || kind(a["n"])!="int" { return null; }
+    let n=a["n"];
+    if target=="sas" {
+        if n<0 || n>1073741824 { return null; }
+        return "data work.net_orders(keep=net);\n  set work.orders;\n  net = amount - "+text(n)+";\nrun;\n";
+    }
+    if n<1 || n>9 { return null; }
+    return replace(cfg["vendor"][target],"~",text(n));
+}

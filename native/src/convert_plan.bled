@@ -1,0 +1,145 @@
+// Closed data flow. Unsigned decimal fields have a width, not a host type.
+// A destination keeps the least significant digits of the absolute value.
+// Only addition/subtraction of two at most eight-digit operands is allowed.
+fn cbv_limit(n) {
+    let m=1;while n { m=m*10;n=n-1; }return m;
+}
+fn cbv_use(v,known) {
+    if kind(v)=="int" { require(v>=0 && v<=99999999,"convert: literal outside the unsigned 8-digit range");return; }
+    require(kind(v)=="str" && has(known,v),"convert: undeclared or uninitialized operand");
+}
+fn cbv_expr(expr,known,predicate) {
+    if !predicate && kind(expr)!="list" { cbv_use(expr,known);return; }
+    require(kind(expr)=="list" && size(expr)==3,"convert: expected [operand, operator, operand]");
+    let allowed=if predicate { ["=","<>","<",">","<=",">="] } else { ["+","-"] };
+    require(kind(expr[1])=="str" && has(allowed,expr[1]),"convert: operator not supported");
+    cbv_use(expr[0],known);cbv_use(expr[2],known);
+}
+fn cbv_block(body,known,ctx,depth) {
+    require(depth<=6 && kind(body)=="list" && size(body)<=64,"convert: invalid block or nesting");
+    for item in body {
+        let n=ctx["steps"]+1;require(n<=64 && kind(item)=="map","convert: statement or size limit");
+        put(ctx,"steps",n);
+        if get(item,"op","")=="if" {
+            require(sorted(keys(item))==["else","op","test","then"] && kind(item["then"])=="list" && size(item["then"])>0,
+                "convert: invalid conditional");
+            cbv_expr(item["test"],known,true);
+            require(ctx["conditions"]<24,"convert: condition limit");put(ctx,"conditions",ctx["conditions"]+1);
+            let yes=cbv_block(item["then"],cx_shallow(known),ctx,depth+1);
+            let no=cbv_block(item["else"],cx_shallow(known),ctx,depth+1);
+            for k in keys(yes) { if has(no,k) { put(known,k,true); } }
+        } else {
+            require(sorted(keys(item))==["op","to","value"] && item["op"]=="set" && kind(item["to"])=="str" &&
+                has(ctx["digits"],item["to"]),"convert: invalid assignment");
+            cbv_expr(item["value"],known,false);put(known,item["to"],true);
+        }
+    }
+    return known;
+}
+fn cbv_check(plan) {
+    require(kind(plan)=="map" && sorted(keys(plan))==["body","fields","format","inputs","name","outputs"] &&
+        plan["format"]=="bled.integer-flow/1" && cbi_name(plan["name"]),"convert: expected bled.integer-flow/1");
+    let fields=plan["fields"];let names={};
+    require(kind(fields)=="list" && size(fields)>0 && size(fields)<=14,"convert: expected 1..14 fields");
+    for field in fields {
+        require(kind(field)=="map" && sorted(keys(field))==["digits","name"] && cbi_name(field["name"]) &&
+            lks_uint(field["digits"],1,8) && !has(names,field["name"]) && field["name"]!=plan["name"],
+            "convert: duplicate or invalid field");
+        put(names,field["name"],field["digits"]);
+    }
+    let ctx={"digits":names,"steps":0,"conditions":0};let known={};
+    for label in ["inputs","outputs"] {
+        let items=plan[label];let seen={};
+        require(kind(items)=="list" && size(items)>0 && size(items)<=6,"convert: expected 1..6 "+label);
+        for k in items {
+            require(kind(k)=="str" && has(names,k) && !has(seen,k),"convert: unknown or repeated "+label);
+            put(seen,k,true);
+        }
+        if label=="inputs" { known=seen; }
+    }
+    cbv_block(plan["body"],known,ctx,0);
+    for k in plan["outputs"] { require(has(known,k),"convert: output may be uninitialized "+k); }
+    return ctx;
+}
+fn cbv_width(n,w) {
+    let s=text(n);require(n>=0 && size(s)<=w,"convert: numeric output width");
+    return sliceat("00000000",0,w-size(s))+s;
+}
+fn cbv_val(a,env) { if kind(a)=="int" { return a; }return env[a]; }
+fn cbv_eval(v,env) {
+    if kind(v)!="list" { return cbv_val(v,env); }
+    let a=cbv_val(v[0],env);let b=cbv_val(v[2],env);let op=v[1];
+    if op=="+" { return a+b; }if op=="-" { return a-b; }
+    if op=="=" { return a==b; }if op=="<>" { return a!=b; }
+    if op=="<" { return a<b; }if op==">" { return a>b; }
+    if op=="<=" { return a<=b; }require(op==">=","convert: comparison");return a>=b;
+}
+fn cbv_execute(items,env,ctx,trace,active) {
+    for item in items {
+        if item["op"]=="if" {
+            let bit=1<<trace[0];put(trace,0,trace[0]+1);
+            let yes=active && cbv_eval(item["test"],env);
+            if active { put(trace,1,trace[1]|bit); }
+            if yes { put(trace,2,trace[2]|bit); }
+            cbv_execute(item["then"],env,ctx,trace,yes);
+            cbv_execute(item["else"],env,ctx,trace,active && !yes);
+        } else if active {
+            let k=item["to"];let v=cbv_eval(item["value"],env);
+            if v<0 { v=0-v; }put(env,k,v%cbv_limit(ctx["digits"][k]));
+        }
+    }
+}
+fn cbv_run(plan,ctx,args) {
+    require(kind(args)=="list" && size(args)==size(plan["inputs"]),"convert: input count");
+    let env={};let i=0;
+    for k in plan["inputs"] {
+        require(lks_uint(args[i],0,cbv_limit(ctx["digits"][k])-1),"convert: input outside field "+k);
+        put(env,k,args[i]);i=i+1;
+    }
+    let trace=[0,0,0];cbv_execute(plan["body"],env,ctx,trace,true);
+    require(trace[0]==ctx["conditions"],"convert: branch numbering");
+    let row=[];let values=[];
+    for k in plan["outputs"] { push(row,cbv_width(env[k],ctx["digits"][k]));push(values,env[k]); }
+    return {"values":values,"visited":trace[1],"taken":trace[2],"line":join(row,":")};
+}
+fn cbv_lines(raw,label) {
+    require(size(raw)<=65536 && size(raw)>0 && isutf8(raw) && back(raw,"\n"),"convert: "+label+" requires complete lines");
+    let list1=split(replace(raw,"\r\n","\n"),"\n");
+    require(pop(list1)=="" && size(list1)<=256,"convert: expected at most 256 rows");
+    return list1;
+}
+fn cbv_inputs(plan,ctx,raw) {
+    let rows=[];let at=0;
+    for line in cbv_lines(raw,"input") {
+        at=at+1;let parts=split(line," ");let one=[];let i=0;
+        require(size(parts)==size(plan["inputs"]),"convert: column count on row "+text(at));
+        for k in plan["inputs"] {
+            let s=parts[i];
+            require(size(s)==ctx["digits"][k] && cbi_nat(s),"convert: expected fixed-width unsigned digits on row "+text(at)+" in "+k);
+            push(one,number(s));i=i+1;
+        }
+        push(rows,one);
+    }
+    return rows;
+}
+fn cbv_report(plan,inputs,reference) {
+    let ctx=cbv_check(plan);let rows=cbv_inputs(plan,ctx,inputs);let actual=[];let changes=[];let i=0;let expected=[];
+    if reference!=null { expected=cbv_lines(reference,"reference"); }
+    let results=[];
+    for args in rows {
+        let item=cbv_run(plan,ctx,args);let line=item["line"];push(actual,line);
+        put(item,"input",args);push(results,item);
+        if reference!=null && get(expected,i,null)!=line {
+            push(changes,{"row":i+1,"expected":get(expected,i,null),"actual":line});
+        }
+        i=i+1;
+    }
+    while i<size(expected) { push(changes,{"row":i+1,"expected":expected[i],"actual":null});i=i+1; }
+    let raw=join(actual,"\n")+"\n";
+    let header={"format":"bled.integer-run/1","plan_sha256":fingerprint(dump(plan)+"\n"),"inputs_sha256":fingerprint(inputs),
+        "output_sha256":fingerprint(raw),"reference_sha256":if reference==null { null } else { fingerprint(reference) },
+        "count":size(rows),"compared":reference!=null,"matched":reference!=null && !changes,"differences":changes,
+        "conditions":ctx["conditions"],"statements":ctx["steps"],"executed_input":false,"python_required":false,
+        "approved":false,"independently_verified":false};
+    return [header,raw,results];
+}

@@ -1,0 +1,138 @@
+// Convert every exported integer function to a callable Bled definition.
+// The synthetic entry is used for linkage only. The file owns no main.
+fn wb_prefix(s) {
+    require(gr_good(s) && size(s)<=24 && !front(s,"_") && !front(s+"_","test_"),
+        "wasm bindings: expected a prefix starting with a letter, up to 24 bytes, outside test_");
+    return s;
+}
+fn wb_notice() {
+    let lines=[];
+    for name in ["native_notice","blood_mit","bled_notice","bled_license"] {
+        let body=replace(replace(asset(name),"\r\n","\n"),"\r","\n");
+        for line in split(body,"\n") { push(lines,"// "+line); }
+    }
+    return join(lines,"\n")+"\n";
+}
+fn wb_function(m,name,api,base) {
+    let i=m["exports"][name];let n=m["procs"][i]["params"];
+    let p=[];while size(p)<n { push(p,"arg"+text(size(p))); }
+    let formal=join(p,", ");let fname=api+"_"+name;
+    require(gr_good(fname) && !has(primitives(),fname),"wasm bindings: invalid public name "+fname);
+    let internal=base+"proc_"+text(i);
+    let body="fn "+fname+"("+formal+") {\n"+
+        "    let result="+internal+"(["+formal+"]);\n"+
+        "    require(result[0]==0,\"wasm "+fname+" stopped with code \"+text(result[0]));\n"+
+        "    return result[1][0];\n}\n";
+    let dummy=[];while size(dummy)<n { push(dummy,"0"); }
+    return {"name":fname,"private":internal,"text":body,"reference":"    "+fname+"("+join(dummy,",")+");\n",
+        "index":i,"params":n};
+}
+fn wb_helper(body,name,base) {
+    let parts=split(body,name+"(");if size(parts)==1 { return body; }
+    let built=buffer(0);let i=0;
+    while i<size(parts) {
+        let s=parts[i];append(built,s);i=i+1;
+        if i<size(parts) {
+            if size(s)==0 || !gr_ident(byte(s,size(s)-1)) { append(built,base); }
+            append(built,name+"(");
+        }
+    }
+    return bytes(built);
+}
+fn wb_generate(m,prefix) {
+    let api=wb_prefix(prefix);let base="__bled_"+api+"_";
+    let names=sorted(keys(m["exports"]));let done={};let rows=[];
+    let sections=buffer(0);let entry=buffer(0);
+    append(entry,"fn main(args) {\n");
+    for name in names {
+        let def=wb_function(m,name,api,base);let i=def["index"];let key=text(i);
+        if !has(done,key) {
+            let compiled=wt_function(m,i);let fntext=compiled["body"];
+            require(front(fntext,"fn evaluate(x) {"),"wasm bindings: unexpected function header");
+            append(sections,replace(fntext,"fn evaluate(","fn "+def["private"]+"(")+"\n");
+            put(done,key,true);
+        }
+        append(sections,def["text"]+"\n");append(entry,def["reference"]);
+        require(size(sections)<=4194304,"wasm bindings: generated functions exceed 4 MiB");
+        push(rows,{"export":name,"name":def["name"],"index":i,"params":def["params"]});
+    }
+    append(entry,"    return 0;\n}\n");
+    let start=bytes(entry);
+    let linked=link_standalone(start+bytes(sections),["rt_scalar"],true);
+    let body=slice(linked[0],size(start),size(linked[0]));
+    // Rename helper references and definitions together. The user export
+    // spellings are protected by the public prefix and checked again below.
+    for name in ["wi_arg","wi_product","wi_signed","wi_shift","wi_rotate","wi_count","wi_lshift","wi_rshift"] {
+        body=wb_helper(body,name,base);
+    }
+    let hash=fingerprint(wa_pack(m));
+    let source="// Bled callable integer functions from BLX4 SHA-256 "+hash+"\n"+
+        "// Unsigned 32-bit arguments and result. Source module notices remain separate.\n"+
+        body+"\n"+wb_notice();
+    require(size(source)<=8388608,"wasm bindings: output limit");
+    let check=tool_inputs(null);tool_add(check,"bindings.bled",source,null);
+    require(!has(check["names"],"main"),"wasm bindings: output includes a main function");
+    for row in rows { require(has(check["names"],row["name"]),"wasm bindings: altered export name"); }
+    tool_add(check,"probe.bled",start,null);let program=tool_finish(check);
+    require(size(program)==size(linked[1]) && size(program)==1+size(rows)+size(done)+linked[2],
+        "wasm bindings: closure changed");
+    return {"source":source,"report":{"format":"bled.wasm-bindings/1","prefix":api,"exports":rows,
+        "implementations":size(done),"helpers":linked[2],"functions":size(program)-1,
+        "unit_sha256":hash,"sha256":fingerprint(source),"bytes":size(source),
+        "has_main":false,"executed":false,"approved":false}};
+}
+fn wasm_bindings_command(args) {
+    require(size(args)>=3 && !front(args[2],"--"),
+        "wasm bindings FILE [--prefix NAME] [--out NEW.bled | --compare FILE.bled]");
+    let opts=cli_options(slice(args,3,size(args)),{"--prefix":"maybe","--out":"maybe","--compare":"maybe"});
+    let create=has(opts,"--out");let compare=has(opts,"--compare");
+    require(!create || !compare,"wasm bindings: choose one output");
+    let prefix=wb_prefix(get(opts,"--prefix","wasm"));
+    let dest="";
+    if create || compare {
+        dest=scan_local(if create { opts["--out"] } else { opts["--compare"] });
+        require(back(lower(dest),".bled") && (!create || !exists(dest)),"wasm bindings: expected a new .bled file");
+    }
+    let raw=sv_path(args[2],1048576);let result=wb_generate(wa_open(raw),prefix);
+    let data=result["source"];let report=result["report"];
+    if compare { require(sv_path(dest,8388608)==data,"wasm bindings: source differs"); }
+    if create { write(dest,data); }
+    merge(report,{"created":create,"compared":compare,"input_sha256":fingerprint(raw)});
+    print(dump(report));return 0;
+}
+
+// Link the two fee exports into the same application as the receipt logic.
+// The test data, receipt computation and source of the charges are separate.
+fn wb_charges() {
+    return join([
+        "fn check_amount(n) {",
+        "    require(kind(n)==\"int\" && n>=0 && n<=4294967295,\"invalid_order_amount\");",
+        "    return n;",
+        "}",
+        "fn net_amount(subtotal,discount) {",
+        "    let net=check_amount(subtotal)-check_amount(discount);",
+        "    return if net>0 { net } else { 0 };",
+        "}",
+        "fn shipping_fee(subtotal) {",
+        "    return rates_shipping_fee(check_amount(subtotal));",
+        "}",
+        "fn discounted_shipping_fee(subtotal,discount) {",
+        "    return rates_discounted_shipping_fee(check_amount(subtotal),check_amount(discount));",
+        "}",
+        ""
+    ],"\n");
+}
+fn wb_rates(file,config,files1) {
+    let raw=sv_path(file,1048576);
+    require(front(raw,"BLX4"),"new --rates: expected a checked BLX4 unit");
+    let m=wa_open(raw);let exp=m["exports"];
+    require(has(exp,"shipping_fee") && has(exp,"discounted_shipping_fee") &&
+        m["procs"][exp["shipping_fee"]]["params"]==1 && m["procs"][exp["discounted_shipping_fee"]]["params"]==2,
+        "new --rates: expected shipping_fee(1) and discounted_shipping_fee(2)");
+    let result=wb_generate(m,"rates");
+    put(config,"sources",["rates.bled","fee.bled","receipt.bled","main.bled"]);
+    put(files1,"src/rates.bled",result["source"]);put(files1,"src/fee.bled",wb_charges());
+    let total=0;for name in keys(files1) { total=total+size(files1[name]); }
+    require(total<=8388608,"new --rates: project exceeds 8 MiB");
+    return result["report"];
+}

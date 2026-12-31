@@ -1,0 +1,93 @@
+[
+  {
+    "name": "signed out op_0000000a05",
+    "id": "op_0000000a05",
+    "request": {
+      "method": "POST",
+      "path": "/outbox/3"
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "queue_mail",
+      "enqueue_send"
+    ]
+  },
+  {
+    "name": "wrong method op_0000000a05",
+    "id": "op_0000000a05",
+    "request": {
+      "method": "PUT",
+      "path": "/outbox/3"
+    },
+    "db": {},
+    "status": 405,
+    "never": [
+      "queue_mail",
+      "enqueue_send"
+    ]
+  },
+  {
+    "name": "signed out op_0000000a06",
+    "id": "op_0000000a06",
+    "request": {
+      "method": "POST",
+      "path": "/notes/purge",
+      "body": {
+        "ids": []
+      }
+    },
+    "db": {
+      "ctx": {
+        "status": 0,
+        "cols": [
+          "A"
+        ]
+      },
+      "audit_auth": {
+        "status": 0,
+        "cols": [
+          "",
+          "1"
+        ]
+      }
+    },
+    "status": 401,
+    "contains": "E_AUTH_REQUIRED",
+    "never": [
+      "authz_facts",
+      "delete_one",
+      "audit_notes_purge"
+    ]
+  },
+  {
+    "name": "wrong method op_0000000a06",
+    "id": "op_0000000a06",
+    "request": {
+      "method": "PUT",
+      "path": "/notes/purge"
+    },
+    "db": {},
+    "status": 405,
+    "never": [
+      "authz_facts",
+      "delete_one",
+      "audit_notes_purge"
+    ]
+  }
+]

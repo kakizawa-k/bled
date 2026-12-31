@@ -1,0 +1,121 @@
+// Recheck the public evidence for a deliberately unavailable source.
+// This never launches a language runtime or updates the published inputs.
+fn pd_index(rows,ids) {
+    let table={};
+    for r in rows {
+        if has(ids,r["id"]) {
+            require(!has(table,r["id"]),"pending: duplicate primary");put(table,r["id"],r);
+        }
+    }
+    require(sorted(keys(table))==sorted(ids),"pending: missing primary");return table;
+}
+fn pd_absent(row) {
+    let copy={};
+    for k in words("id inputs_sha256 kind output source") { put(copy,k,row[k]); }
+    put(copy,"source_status","ENV");put(copy,"reason","test host has no source runtime");return copy;
+}
+fn pd_source(ctx,rows,id) {
+    let r=rows[id];
+    require(has(["ENV","NO_REFERENCE","REFUSED"],r["source_status"]),"pending: available or invalid source");
+    lc_record(r["reason"]);return lc_primary(ctx,id,ctx["pairs"][id],r);
+}
+fn pd_emitted(src,ids) {
+    let out={};
+    for t in ids {
+        let a=src["outputs"][0][t];let b=src["outputs"][1][t];
+        require(a!=b && size(a)>0 && size(b)>0,"pending: incomplete variants");put(out,t,[fingerprint(a),fingerprint(b)]);
+    }
+    return {"source_sha256":src["source"],"inputs_sha256":src["inputs_sha256"],"values":src["values"],
+        "unit_sha256":[],"outputs":out};
+}
+fn pd_context(base,records,ids,pins) {
+    let items={};let cells={};let sources={};let primary=[];
+    for id in ids {
+        let rec=records[id];push(primary,rec);put(sources,id,rec["source_status"]);
+        let item=if rec["source_status"]=="PASS" { lc_primary(base,id,base["pairs"][id],rec) }
+            else { pd_source(base,records,id) };
+        put(items,id,item);let row={};for t in ids { put(row,t,"–"); }put(cells,id,row);
+    }
+    let ctx={"items":items,"ids":ids,"sources":sources,"primary":primary,"cells":cells,"pins":pins,
+        "domains":{},"patterns":{},"confirmed":{},"different":{}};
+    ld_index(ctx);return ctx;
+}
+fn pd_predicate(base,records,ids) {
+    let ctx=pd_context(base,records,ids,{});let src=ctx["items"]["python"];
+    require(!src["present"],"pending: test requires unavailable source");
+    let out=pd_emitted(src,ids);put(ctx["pins"],"python",records["python"]["source"]);
+    let checks=0;let seed=clone(ctx["cells"]);
+    for pair in [["–","S"],["B","S"],["S","S"],["T","T"],["✓","✓"]] {
+        put(ctx,"cells",clone(seed));let row=ctx["cells"]["python"];
+        put(row,"javascript",pair[0]);if checks>0 { put(row,"vba","T"); }
+        let stats=ld_classify(ctx,"python","predicate",out,null);
+        require(row=={"python":"B","javascript":pair[1],"vba":if checks==0 { "B" } else { "T" }} &&
+            stats["observed_targets"]==["javascript"] && stats["unmeasured_targets"]==["python","vba"] &&
+            stats["emitted_targets"]==ids && stats["new_observed_targets"]==if checks<2 { ["javascript"] } else { [] },
+            "pending: partial observation changed stronger evidence");
+        checks=checks+1;
+    }
+    require(seed["python"]["javascript"]=="–","pending: original grid changed");return checks;
+}
+fn pd_mutations(base,records,ids) {
+    let n=0;let js=records["javascript"];
+    for row in [["javascript","output",reverse(js["output"])],["javascript","inputs_sha256",hex(zeros(32))],
+                ["javascript","output_values",[[true],[false]]],["javascript","method","source-only"],
+                ["javascript","output_runtime",""],["javascript","source_status","ERROR"],
+                ["vba","output",reverse(records["vba"]["output"])],["python","reason"," "],
+                ["python","source_status","ERROR"]] {
+        let changed=clone(records);put(changed[row[0]],row[1],row[2]);
+        let failure=attempt pd_predicate(base,changed,ids);require(!failure["ok"],"pending: altered "+row[1]);n=n+1;
+    }
+    let same=clone(records);put(same,"python",base["published"]["python"]);
+    let present=attempt pd_source(base,same,"python");require(!present["ok"],"pending: measured source");
+    let pair=clone(base["pairs"]["python"]);put(pair["samples"],1,pair["samples"][0]);
+    let duplicate=attempt lc_primary(base,"python",pair,records["python"]);
+    require(!duplicate["ok"],"pending: same variant accepted");return n+2;
+}
+fn pd_net(base,records) {
+    let ids=["rpg","pli","sas","plsql"];let pins=lc_reimport();let ctx=pd_context(base,records,ids,pins);
+    let src=ctx["items"]["plsql"];let out=pd_emitted(src,ids);
+    for id in keys(pins) {
+        let dest=ctx["items"][id];let code=[src["outputs"][0][id],src["outputs"][1][id]];
+        lc_roundtrip(base,src,dest,code,out["outputs"][id]);
+        let changed=attempt lc_roundtrip(base,src,dest,[code[0]+" ",code[1]],[fingerprint(code[0]+" "),fingerprint(code[1])]);
+        require(!changed["ok"],"pending: altered net output accepted");
+    }
+    let row=ctx["cells"]["plsql"];put(row,"rpg","S");put(row,"pli","✓");
+    let a=ld_classify(ctx,"plsql","subtract",out,records["plsql"]["source_runtime"]);
+    require(row=={"rpg":"S","pli":"✓","sas":"T","plsql":"✓"} && a["unmeasured_targets"]==["rpg","pli","sas"],
+        "pending: promoted reimport");
+    let item=null;
+    for pair in ld_pairs(base["profiles"],base["pairs"])["pending"] { if pair["language"]=="sas" { item=pair; } }
+    let raw=ld_trial(base,"sas","subtract",item["sources"],item["inputs"],item["expected"],null);
+    let b=ld_classify(ctx,"sas","subtract",raw,null);
+    require(ctx["cells"]["sas"]=={"rpg":"B","pli":"B","sas":"B","plsql":"S"} &&
+        b["observed_targets"]==["plsql"],"pending: claimed external run");
+    let fake=clone(raw);put(fake["outputs"],"rpg",reverse(fake["outputs"]["rpg"]));
+    let swapped=attempt ld_classify(ctx,"sas","subtract",fake,null);
+    require(!swapped["ok"],"pending: changed gap key accepted");put(ctx,"gaps",{});
+    let no_record=attempt ld_classify(ctx,"sas","subtract",raw,null);
+    require(!no_record["ok"],"pending: no output record");
+    let invalid=0;
+    for args in [["reason"," "],["source_status","ERROR"],["source_status","PASS"]] {
+        let data=clone(records);put(data["rpg"],args[0],args[1]);let test=attempt pd_source(base,data,"rpg");
+        require(!test["ok"],"pending: invalid unavailable target");invalid=invalid+1;
+    }
+    let repeat=attempt pd_index(ctx["primary"]+[records["rpg"]],ids);require(!repeat["ok"],"pending: duplicate diagnostic");
+    return size(pins)+2+invalid+1;
+}
+fn pd_verify(root) {
+    let tests=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let ids=["python","javascript","vba"];let all=ids+["rpg","pli","sas","plsql"];
+    let raw=sv_json(tests+"/layer3-evidence.json",1048576);let published=pd_index(raw,all);
+    let records=clone(published);put(records,"python",pd_absent(published["python"]));
+    let profiles=ingest_profiles();let base={"profiles":profiles,"syntax":sg_rules(tests,profiles),"pins":lc_reimport(),
+        "config":json(asset("targets"),"pending targets"),"forms":json(asset("observations"),"pending observations"),
+        "pairs":lx_inventory(tests)["pairs"],"published":published};
+    let before=fingerprint(dump(records));let passed=pd_predicate(base,records,ids);
+    let rejected=pd_mutations(base,records,ids);let net=pd_net(base,records);
+    require(before==fingerprint(dump(records)) && published["python"]["source_status"]=="PASS","pending: input changed");
+    return {"profiles":size(all),"prior_states":passed,"predicate_rejections":rejected,"net_rejections":net,
+        "unchanged":true,"external_runtimes":false,"new_reference_runs":0};
+}

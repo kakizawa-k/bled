@@ -1,0 +1,116 @@
+// Compare an unsigned build with a fresh compilation. Read only the fixed
+// members produced by st_generate. Never open a key or sign a store.
+fn sbp_problem(kind1,name) { return {"issue":kind1,"file":name}; }
+fn sbp_message(problem,lang) {
+    let name=problem["file"];let why=problem["issue"];
+    if why=="missing" {
+        return cli_say(lang,"The build is incomplete. Check the chain build output and run it again.",
+            "ビルドが完了していません。chain build の結果を確認し、再実行してください。");
+    }
+    if why=="source" {
+        return cli_say(lang,"The project failed to compile. Check the source and the chain build output.",
+            "プロジェクトのコンパイルに失敗しました。ソースと chain build の結果を確認してください。");
+    }
+    if why=="changed" {
+        return cli_say(lang,name+" differs from the project. Check the chain build output.",
+            name+" がプロジェクトと一致しません。chain build の結果を確認してください。");
+    }
+    if why=="absent" {
+        return cli_say(lang,name+" is missing or not a regular file. Check the chain build output.",
+            name+" が存在しないか通常ファイルではありません。chain build の結果を確認してください。");
+    }
+    if why=="extra" {
+        return cli_say(lang,"Unexpected files in the unsigned build. Check the chain build output.",
+            "未署名ビルドに想定外のファイルがあります。chain build の結果を確認してください。");
+    }
+    return cli_say(lang,"Cannot recheck the unsigned build. Check the chain build output.",
+        "未署名ビルドを再確認できません。chain build の結果を確認してください。");
+}
+fn sbp_diff(expected,actual) {
+    if !has(actual,"candidate.json") { return sbp_problem("missing",""); }
+    for name in sorted(keys(expected)) {
+        if !has(actual,name) { return sbp_problem("absent",name); }
+        if expected[name]!=actual[name] { return sbp_problem("changed",name); }
+    }
+    if size(expected)!=size(actual) { return sbp_problem("extra",""); }
+    return null;
+}
+fn sbp_prepare(path) {
+    let source=st_input(path);let project=compile_folder(source);
+    return st_generate(source,project,false);
+}
+fn sbp_compare(folder,expected) {
+    let top=["figures"];let nested=[];let current={};
+    if pathpart(folder+"/figures","kind")!="directory" { return sbp_problem("absent","figures"); }
+    for name in sorted(keys(expected)) {
+        if front(name,"figures/") { push(nested,slice(name,8,size(name))); } else { push(top,name); }
+        let file=folder+"/"+name;
+        if pathpart(file,"kind")!="file" { return sbp_problem("absent",name); }
+        let n=size(expected[name]);if pathpart(file,"length")!=n { return sbp_problem("changed",name); }
+        put(current,name,sv_path(file,n));
+    }
+    let mismatch=sbp_diff(expected,current);if mismatch!=null { return mismatch; }
+    if files(folder)!=sorted(top) || files(folder+"/figures")!=sorted(nested) { return sbp_problem("extra",""); }
+    st_check(folder,expected,true);return null;
+}
+fn sbp_stop(problem,lang) { print(sbp_message(problem,lang));return 1; }
+fn sbp_command(args) {
+    require(size(args)>=4,"seal check-build PROJECT UNSIGNED_DIR [--lang en|ja]");
+    let opts=cli_options(slice(args,4,size(args)),{"--lang":"maybe"});let lang=cli_language(opts);
+    let found=attempt scan_local(args[3]);
+    if !found["ok"] { return sbp_stop(sbp_problem("missing",""),lang); }
+    let folder=found["value"];
+    if pathpart(folder,"kind")!="directory" || pathpart(folder+"/candidate.json","kind")!="file" {
+        return sbp_stop(sbp_problem("missing",""),lang);
+    }
+    let data=attempt sbp_prepare(args[2]);
+    if !data["ok"] { return sbp_stop(sbp_problem("source",""),lang); }
+    let result=attempt sbp_compare(folder,data["value"]);
+    if !result["ok"] { return sbp_stop(sbp_problem("unreadable",""),lang); }
+    if result["value"]!=null { return sbp_stop(result["value"],lang); }
+    print(dump({"format":"bled.unsigned-build-check/1","matched":true,"files_checked":size(data["value"]),
+        "created":false,"signature_checked":false,"key_read":false,"signed":false,"approved":false,
+        "python_required":false,"independently_verified":false}));return 0;
+}
+fn sbp_words(problem) {
+    let en=sbp_message(problem,"en");let ja=sbp_message(problem,"ja");
+    for line in [en,ja] {
+        require(has(line,"chain build") && !has(line,"\n") && !has(line,"\r") && !has(line,"Error") &&
+            !has(line,"Traceback") && (problem["file"]=="" || has(line,problem["file"])),"unsigned check: message");
+    }
+    let i=0;while i<size(en) { require(byte(en,i)<128,"unsigned check: English expected");i=i+1; }
+    require(has(ja,"確認"),"unsigned check: Japanese expected");return 2;
+}
+fn sbp_tests(root) {
+    let source=sample_path(root,"notes")["source"];let expected=sbp_prepare(source);let before=fingerprint(expected["bundle.bin"]);
+    require(size(expected)==11 && sbp_diff(expected,clone(expected))==null,"unsigned check: expected complete build");
+    let missing=0;let changed=0;let messages=0;
+    for name in sorted(keys(expected)) {
+        let absent=cx_shallow(expected);del(absent,name);let issue=sbp_diff(expected,absent);
+        if name=="candidate.json" { require(issue==sbp_problem("missing",""),"unsigned check: incomplete"); }
+        else { require(issue==sbp_problem("absent",name),"unsigned check: missing file"); }
+        messages=messages+sbp_words(issue);missing=missing+1;
+        let edited=cx_shallow(expected);let raw=expected[name];
+        put(edited,name,dk_mutate(raw,size(raw)-1));let different=sbp_diff(expected,edited);
+        require(different==sbp_problem("changed",name),"unsigned check: unnoticed change");
+        messages=messages+sbp_words(different);changed=changed+1;
+    }
+    let extra=cx_shallow(expected);put(extra,"extra.txt","test");
+    require(sbp_diff(expected,extra)==sbp_problem("extra",""),"unsigned check: extra file");
+    for why in ["source","extra","unreadable"] { messages=messages+sbp_words(sbp_problem(why,"")); }
+    let pack=expected["store.pack.json"];let text1=replace(pack,"note not found","note NOT found");
+    require(pack!=text1 && size(pack)==size(text1),"unsigned check: expected example message");
+    let replaced=cx_shallow(expected);put(replaced,"store.pack.json",text1);
+    require(sbp_diff(expected,replaced)==sbp_problem("changed","store.pack.json") &&
+        fingerprint(expected["bundle.bin"])==before && sbp_diff(expected,clone(expected))==null,"unsigned check: recovery");
+    return {"files":size(expected),"missing":missing,"changed":changed+1,"extra":1,"messages":messages,
+        "key_read":false,"signed":false,"signature_checked":false,"approved":false};
+}
+fn sbp_scope(plan) {
+    for key in ["test_cli.py#test_change_after_the_seal","test_seal_figures.py#test_sign_after_chain_build_stopped"] {
+        let row=get(plan,key,[]);
+        require(size(row)==4 && row[0]=="partial" && row[1]=="development" && has(row[2],"seal check-build") &&
+            has(row[3],"No signature"),"coverage: unsigned build comparison must stay partial");
+    }
+    return true;
+}

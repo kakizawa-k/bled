@@ -1,0 +1,192 @@
+// Bled-only counterpart to the public contract, flow and inheritance probes.
+// Edit disposable copies of public notes. Never store a modified project.
+fn er_assigned(name,v) { return {"op":"set","to":name,"v":v}; }
+fn er_group(cond,yes,no) { return {"op":"if","cond":cond,"then":yes,"else":no}; }
+fn er_col(name,key) { return ["ga",["l",name],key]; }
+fn er_at(f,index1,chunk,skip) {
+    let seq=f["main"]["steps"];
+    put(f["main"],"steps",slice(seq,0,index1)+chunk+slice(seq,index1+skip,size(seq)));
+}
+fn er_one(c,f,label) {
+    let s=f["main"]["steps"];let rows=["l","rows"];let empty=["c",null];
+    if front(label,"status-") {
+        let more=clone(index_by(c["branches"],"key")["ok"]);
+        put(more,"key","ok_more");put(more,"status",if label=="status-same" { 200 } else { 201 });
+        push(c["branches"],more);
+        let arm=clone(s[2]);put(arm,"branch","ok_more");
+        put(s,2,er_group(rows,[s[2]],[arm]));
+    } else if label=="reraise" { er_at(f,2,[{"op":"reraise"}],0); }
+    else if label=="dead-step" { push(s,er_assigned("__never",["c",1])); }
+    else if label=="empty-if" { er_at(f,2,[er_group(rows,[],[])],0); }
+    else if label=="unused" { er_at(f,2,[er_assigned("unused",["c",1])],0); }
+    else if label=="unused-proc" { push(f["procs"],{"name":"unused","params":[],"steps":[{"op":"return","v":["c",1]}]}); }
+    else if label=="commit" { er_at(f,2,[{"op":"commit"}],0); }
+    else if label=="commit-value" { er_at(f,2,[{"op":"do","v":["commit"]}],0); }
+    else if label=="no-tenant" { put(c["exprs"][0],"sql",["select 1"]); }
+    else if front(label,"nullable-") {
+        let x=er_col("one","id");let local=["l","one"];
+        if label=="nullable-guarded" { x=["and",[local,x]]; }
+        if label=="nullable-or" { x=["or",[["not",local],x]]; }
+        if label=="nullable-ife" { x=["ife",local,x,empty]; }
+        er_at(f,2,[er_assigned("one",["first",rows]),er_assigned("__value",x)],0);
+    } else { fail("review examples: unknown list case"); }
+}
+fn er_operator(c,label) {
+    let g=c["gates"][0];let steps=[{"scope":"query.title"}];
+    if label=="operator-absent" { steps=[{"scope":"query.missing"}]; }
+    if label=="operator-many" { push(steps,{"scope":"query.title"}); }
+    put(g,"kind","operator");put(g,"steps",steps);
+    if has(["operator-absent","operator-many","operator-ok"],label) { return; }
+    let e=c["exprs"][0];put(e,"scope","target_tenant");
+    if label=="operator-key" { put(e["args"][1],"use","key"); }
+    if has(["operator-via","operator-other"],label) {
+        put(e["args"][1],"use","key");
+        let sub=c["exprs"][1];put(sub,"scope","target_tenant");
+        let arg=if label=="operator-via" { "title" } else { "tenant" };
+        merge(sub["args"][0],{"use":"key","src":{"expr":e["key"],"arg":arg}});
+    }
+}
+fn er_handler(c,s,label) {
+    let types=["any"];let handler=[];let body=[s[4]];
+    if label=="catch-action" { handler=[clone(s[4])]; }
+    else if label=="catch-fail" { handler=[{"op":"reraise"}]; }
+    else if label!="catch-plain" {
+        body=[er_assigned("__v",["c",3])];
+        types=[{"catch-foreign":"KeyError","catch-empty":"any","catch-other":"other","catch-egress":"egress","catch-declared":"egress"}[label]];
+        if label=="catch-declared" { put(c,"unknown",["/egress"]); }
+    }
+    put(s,4,{"op":"try","do":body,"catch":[{"types":types,"as":null,"do":handler}],"else":[]});
+}
+fn er_write(c,f,label) {
+    let s=f["main"]["steps"];let w=s[3];let no=["c",null];
+    put(s[4]["v"][2],3,no);put(s[5],"v",no);
+    if has(["row-direct","row-target","row-never","row-count","row-skip"],label) { put(s,3,{"op":"do","v":w["v"]}); }
+    if has(["row-target","row-never","row-skip"],label) {
+        put(c["exprs"][0]["args"][0],"src",{"expr":"insert_note","col":"tenant_id"});
+    }
+    if label=="row-target" { er_at(f,3,[er_group(["not",["l","user"]],[clone(s[5])],[])],0); }
+    if label=="row-count" { put(s[3],"v",["ga",w["v"],"rowcount"]); }
+    if label=="row-skip" { er_at(f,4,[],1); }
+    if front(label,"row-return") {
+        let body=[{"op":"do","v":w["v"]},{"op":"return","v":["c",1]}];
+        if label=="row-return-nested" { put(body,0,er_group(["l","title"],[body[0]],[])); }
+        push(f["procs"],{"name":"writer","params":["user","title"],"steps":body});
+        put(s,3,er_assigned("__ret",["callfn","writer",[["l","user"],["l","title"]]]));
+        if label=="row-return-twice" { er_at(f,4,[clone(s[3])],0); }
+    }
+}
+fn er_two(c,f,label) {
+    let s=f["main"]["steps"];
+    if front(label,"operator-") { er_operator(c,label); }
+    else if front(label,"pointer-") {
+        let refs={"pointer-bad":"/exprs/12/key","pointer-known":"/exprs/0/key","pointer-partial":"/exprs",
+            "pointer-tilde":"/texts/a~01b","pointer-overflow":"/exprs/9999999999999999999999999/key"};
+        put(c,"unknown",[refs[label]]);
+    } else if label=="unbuilt" { put(index_by(c["branches"],"key")["ok"],"by","unbuilt"); }
+    else if front(label,"catch-") { er_handler(c,s,label); }
+    else if front(label,"row-") { er_write(c,f,label); }
+    else if front(label,"key-") {
+        let arg=if label=="key-provided" { c["exprs"][0]["args"][0] } else { c["exprs"][1]["args"][4] };
+        merge(arg,{"use":"key","src":{"mouth":true}});
+        if label=="key-complex" { put(s[4]["v"][2],3,["l","title"]); }
+        if label=="key-null" { put(s[4]["v"][2],3,["c",null]); }
+    } else if label=="no-audit" { er_at(f,4,[],1); }
+    else { fail("review examples: unknown write case"); }
+}
+fn er_perm(c,f,label) {
+    put(index_by(c["branches"],"key")["not_found"],"status",403);
+    let s=f["main"]["steps"];let a=s[6];let arg=s[3]["to"];let user=s[2]["to"];
+    if label=="permission-level" { put(a,"cond",["cmp","<",er_col(user,"clearance_lv"),["c",3]]); }
+    if label=="permission-rank" { put(a,"cond",["cmp","<",["callfn","admin_tier_rank",[er_col(user,"roles")]],["c",1]]); }
+    if label=="permission-direct" { put(a,"cond",["l",arg]); }
+    if label=="permission-local" {
+        er_at(f,6,[er_assigned("user_value",["l",arg])],0);
+        put(a,"cond",["l","user_value"]);
+    }
+    if label=="permission-independent" { put(a,"cond",er_col(user,"user_id")); }
+    if label=="permission-bypass" { er_at(f,6,[er_group(["l",arg],[clone(s[-1])],[])],0); }
+    if label=="permission-precheck" {
+        let err={"op":"fail","branch":"not_found","msg":["text"],"det":["c",null]};
+        er_at(f,6,[er_group(["l",arg],[err],[])],0);
+    }
+    if label=="permission-level-input" { put(a,"cond",["cmp","<",er_col(arg,"clearance_lv"),["c",2]]); }
+}
+fn er_three(c,f,label) {
+    let s=f["main"]["steps"];
+    if front(label,"permission") { er_perm(c,f,label); }
+    else if label=="missing-role" { er_at(f,1,[],1); }
+    else if front(label,"tenant") {
+        let eq=if label=="tenant-reverse" { "==" } else { "!=" };
+        let cond=["cmp",eq,er_col("record","tenant_id"),["l","tenant_id"]];
+        if label=="tenant-any" { cond=["or",[["c",false],cond]]; }
+        put(s[6],"cond",cond);
+        if label=="tenant-open" { put(s[6],"then",[er_assigned("__temp",["c",5])]); }
+    } else if front(label,"user-") {
+        put(s[6],"cond",["cmp","!=",er_col("record","user_id"),["l","user_id"]]);
+        let r=c["exprs"][0];let w=c["exprs"][1];
+        require(r["rw"]=="r" && w["rw"]=="w","review examples: sample expression order");
+        merge(r,{"reads":w["writes"],"cols":["user_id"]});
+        let sql="bled.tenant()";
+        if label=="user-move" { sql="(m.\"tenant_id\" = bled.tenant()) AND true"; }
+        if label=="user-checked" { sql="bled.ticket_user()"; }
+        put(w,"sql",[sql]);
+    } else if label=="raise" { er_at(f,6,[{"op":"raise","type":"KeyError","branch":"not_found"}],0); }
+    else if label=="unused-message" { put(s[6]["then"][0],"msg",["or",[["text"],["c","fallback"]]]); }
+    else if label=="no-sql-role" { put(c["exprs"][1],"sql",["select bled.actor(),bled.tenant()"]); }
+    else { fail("review examples: unknown permission case"); }
+}
+fn er_verify(ctx,label,c,f,stock,extra,base) {
+    let raw=dump([c,f]);let report=rev_analyze(c,f,ctx["spec"],"en");
+    require(!report["executed"] && !report["approved"] && !report["rewritten"] && raw==dump([c,f]),
+        "review examples: input changed");
+    let obtained=[];
+    for item in report["findings"] {
+        push(obtained,item["type"]+" "+item["at"]+" "+item["fix"]);
+    }
+    let want=sorted(stock+extra);let got=sorted(obtained);
+    let standard=sorted(stock)==got;
+    let match=want==got && (!base || report["normal_check"]);
+    push(ctx["cases"],{"name":label,"stock":stock,"supplement":extra,"obtained":got,
+        "stock_match":standard,"match":match,"normal_check":report["normal_check"],
+        "source_sha256":fingerprint(raw)});
+}
+fn er_command(args) {
+    require(size(args)>=4,"measure review NOTES TICKETS [--out NEW.json | --compare FILE.json]");
+    let opts=cli_options(slice(args,4,size(args)),{"--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"review examples: choose one output");
+    let notes=compile_folder(scan_local(args[2]));let tickets=compile_folder(scan_local(args[3]));
+    require(size(notes["entries"])==6 && size(tickets["entries"])==14,"review examples: expected notes and tickets");
+    let report=er_evaluate(exr_prepare(notes,tickets));
+    stable_report(report,opts);return if report["expected_results"] { 0 } else { 1 };
+}
+fn er_evaluate(ctx) {
+    let original=ctx["records"];let start=dump(original);
+    for id in sorted(keys(original)) {
+        let row=original[id];
+        er_verify(ctx,id,row["contract"],row["flow"],[],[],true);
+    }
+    for entry in er_expectations() {
+        let label=entry[0];let n=entry[1];
+        let row=clone(original["op_0000000a0"+text(n)]);
+        let c=row["contract"];let f=row["flow"];
+        if n==1 { er_one(c,f,label); }
+        else if n==2 { er_two(c,f,label); }
+        else { require(n==3,"review examples: case group");er_three(c,f,label); }
+        require(c!=original[c["id"]]["contract"] || f!=original[c["id"]]["flow"],"review examples: missing change "+label);
+        er_verify(ctx,label,c,f,entry[2],entry[3],false);
+    }
+    let cases=ctx["cases"];let stock=0;let extended=0;let supplements=0;
+    require(start==dump(original) && size(cases)==87 && size(index_by(cases,"name"))==87,"review examples: inventory drift");
+    for item in cases {
+        if item["match"] { extended=extended+1; }
+        if item["stock_match"] { stock=stock+1; }
+        if item["supplement"] { supplements=supplements+1; }
+    }
+    require(supplements==2,"review examples: missing optional gate cases");
+    let valid=extended==size(cases) && stock+supplements==size(cases);
+    let report={"format":"bled.review-examples/1","tested":size(cases),"stock_matches":stock,
+        "supplemental_cases":supplements,"with_advisory_matches":extended,"expected_results":valid,
+        "stock_identical":stock==size(cases),"details":cases,"source_sha256":fingerprint(start),
+        "approved":false,"independently_verified":false,"updated_project":false};
+    return report;
+}

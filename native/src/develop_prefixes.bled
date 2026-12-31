@@ -1,0 +1,149 @@
+// Route prefix controls, based on the public second half of
+// repro/duplicate_and_prefix.py. Verify both dispatches from serialized
+// rows and run their original route using the in-memory BLEX executor.
+fn prf_path(path,mode,n,rng) {
+    if mode=="w" { return path+"/zz"+text(n); }
+    if mode=="p" { return path+"/{k}"; }
+    let parts=split(slice(path,1,size(path)),"/");let ids=[];let literals=[];let i=0;
+    for s in parts {
+        if front(s,"{") { push(ids,i); } else if i>0 { push(literals,i); }
+        i=i+1;
+    }
+    if mode=="v" {
+        if size(literals)==0 { return null; }
+        put(parts,literals[ms_index(rng,size(literals))],"{k}");
+    } else {
+        require(mode=="l","prefixes: unknown mode");if size(ids)==0 { return null; }
+        put(parts,ids[size(ids)-1],"zz"+text(n));
+    }
+    return "/"+join(parts,"/");
+}
+fn prf_fields(c,path) {
+    let names=parse_route(path)["params"];let known={};let fields=[];
+    for field in c["input"]["fields"] {
+        if field["in"]=="path" {
+            let name=field["name"];if !has(names,name) { continue; }
+            put(known,name,true);
+        }
+        push(fields,field);
+    }
+    for name in sorted(names) {
+        if !has(known,name) { push(fields,{"name":name,"required":true,"nullable":false,"type":"str","in":"path"}); }
+    }
+    put(c["input"],"fields",fields);put(c["trigger"],"path",path);
+}
+fn prf_candidate(ctx,u,path,mode,n,rng) {
+    let c=clone(u["contract"]);let f=clone(u["flow"]);prf_fields(c,path);
+    let lower1=n%2==0;let original=u["image"]["mid"];let trial=0;
+    while trial<400 {
+        let id=duf_id(rng);let mid=unpack(sha256(id),0,4);
+        trial=trial+1;
+        if mode!="l" && (mid<original)!=lower1 { continue; }
+        duf_other(c,f,id);
+        let test=attempt emit_operation(c,f,u["numbers"],ctx["lib"],ctx["common"]);
+        if !test["ok"] {
+            let reason=split(test["error"],"\n")[0];
+            require(mode=="l" && reason=="unknown input field path.id","prefixes: unexpected emission failure "+reason);
+            return {"emit":false,"id":id,"reason":reason,"draws":trial};
+        }
+        let raw=test["value"];
+        require(mid==unpack(raw,8,4) && mid!=original && (mid<original)==lower1,"prefixes: wrong side");
+        return {"emit":true,"id":id,"contract":c,"flow":f,"numbers":u["numbers"],"raw":raw,"mid":mid,
+            "lower":lower1,"draws":trial,"first":duf_front(rng)};
+    }
+    return {"emit":false,"id":"","draws":400,"reason":"order-unavailable"};
+}
+fn prf_figures(figs,u,path) {
+    let value=merge({},figs);let org=merge({},figs["org"]);let original=org["elements"];
+    let t=u["contract"]["trigger"];let key=t["method"]+" ";
+    let new=clone(mt_first(original,"id",key+t["path"]));
+    require(new["type"]=="op","prefixes: operation missing in org");
+    put(new,"id",key+path);put(new["keys"],"path",path);
+    put(org,"elements",original+[new]);put(value,"org",org);return value;
+}
+fn prf_request(item) {
+    let t=item["contract"]["trigger"];
+    return {"method":t["method"],"path":replace(wire_path(t["path"]),chr(1),"5")};
+}
+fn prf_validate(ctx,u,v,p,path) {
+    let c=v["contract"];let f=v["flow"];let requested=v["id"];
+    let nums=unit_validate(c,f,ctx["common"],ctx["cs"],ctx["fs"],requested);
+    require(v["numbers"]==nums,"prefixes: changed expression numbers");
+    let item=unit_emit(c,f,nums,ctx["lib"],ctx["common"]);
+    require(item["raw"]==v["raw"],"prefixes: re-emission differs");
+    let figs=prf_figures(p["figures"],u,path);
+    let list1=if v["first"] { [item]+p["entries"] } else { p["entries"]+[item] };
+    duf_checked(ctx,list1,figs);
+    let b=make_bundle(list1,ctx["common"]);let rows=dr_table(b,list1);
+    let a=prf_request(u);let other=prf_request(item);
+    dr_target(rows,u,a["path"]);dr_target(rows,item,other["path"]);
+    let project={"entries":list1,"bundle":b,"library":ctx["lib"]};
+    let r=run_case(project,a,{},null,30000000,true);
+    require(r["id"]==u["id"] && !(r["status"]==404 && has(r["body"],"Not Found")),"prefixes: original route reached another operation");
+    return {"bundle":fingerprint(b["binary"]),"original":u["id"],"added":requested,"status":r["status"],"stop":r["stop"]};
+}
+// A bundle can also fail its own reachability check when different
+// methods share an ambiguous fallback route. Verify the overlap before
+// counting such a refusal, even when the original is the blocked route.
+fn prf_conflict(why,v,p) {
+    if !front(why,"unreachable route ") { return false; }
+    let blocked=words(why)[2];let pattern=wire_path(v["contract"]["trigger"]["path"]);
+    for entry in p["entries"] {
+        if (blocked==entry["id"] || blocked==v["id"]) &&
+            path_overlap(pattern,wire_path(entry["contract"]["trigger"]["path"])) { return true; }
+    }
+    return false;
+}
+fn prf_evaluate(ctx,u,v,p,path) {
+    if !v["emit"] { return ["emit",v["reason"]]; }
+    let res=attempt prf_validate(ctx,u,v,p,path);
+    if res["ok"] { return ["both",res["value"]]; }
+    let why=split(res["error"],"\n")[0];
+    require(prf_conflict(why,v,p) || front(why,"overlapping route ") || front(why,"F26 ") || front(why,"F20 ") ||
+        front(why,"S02 ") || front(why,"F41 ") || front(why,"S03 "),
+        "prefixes: unexpected refusal "+u["id"]+" "+path+" "+why);
+    return ["refused",why];
+}
+fn prf_report(root,quick,only) {
+    let source=rpr_fixture(root);let ctx=rpr_context();put(ctx,"form",json(asset("whole"),"whole"));
+    let rng=ms_random(1);let projects={};let counts={"emit":0,"both":0,"refused":0};
+    let per=if quick { 1 } else { 5 };let details=[];let first=0;let lower1=0;let kinds={};let originals=0;
+    for name in ["notes","tickets"] {
+        let p=duf_project(root,ctx,name);put(projects,name,p);
+        for u in p["entries"] {
+            let path=u["contract"]["trigger"]["path"];let id=u["id"];
+            let trials=[];
+            for mode in ["w","p","v","l"] {
+                let i=0;
+                while i<per {
+                    let n=i;i=i+1;let revised=prf_path(path,mode,n,rng);if revised==null { continue; }
+                    let v=prf_candidate(ctx,u,revised,mode,n,rng);
+                    if only!="" && only!=mode { continue; }
+                    let result=prf_evaluate(ctx,u,v,p,revised);
+                    if get(v,"first",false) { first=first+1; }
+                    if get(v,"lower",false) { lower1=lower1+1; }
+                    push(trials,[mode,n,revised,v["id"],v["draws"],get(v,"first",null)]+result);
+                    cx_count(counts,result[0]);cx_count(kinds,mode);
+                }
+            }
+            push(details,[name,id,trials]);originals=originals+1;
+        }
+    }
+    let generated=counts["both"]+counts["refused"];
+    require(size(projects)==2 && originals==20,"prefixes: source coverage");
+    if only=="" {
+        require(generated==51*per && counts["emit"]==13*per && counts["both"]==32*per && counts["refused"]==19*per &&
+            first>0 && first<generated && lower1>0 && (quick || lower1<generated),
+            "prefixes: unexpected count "+dump([kinds,counts,first,lower1]));
+    }
+    return {"format":"bled.route-prefixes/1","source_sha256":source["sha256"],"operations":originals,
+        "quick":quick,"only":only,"complete":only=="" && !quick,"seed":1,"tested":generated,"counts":counts,
+        "first":first,"last":generated-first,"stolen":0,"wrong_404":0,"lower":lower1,"higher":generated-lower1,
+        "details":details,"kinds":kinds,"passed":true,"mock":true,"python_required":false,
+        "approved":false,"signed":false,"signing_attempted":false,"independently_verified":false};
+}
+fn prf_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--root":"maybe","--quick":"flag","--out":"maybe","--compare":"maybe","--only":"maybe"});
+    let mode=get(opts,"--only","");require(has(["","w","p","v","l"],mode),"prefixes: expected w, p, v or l");
+    stable_report(prf_report(scan_local(get(opts,"--root",".")),has(opts,"--quick"),mode),opts);return 0;
+}

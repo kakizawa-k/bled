@@ -1,0 +1,118 @@
+// Public selftest.t_whole, t_lib and emit.LIB_NAMES from Bled 08be9c29.
+// Test the emitter interface separately from building the shared code.
+fn whl_imports() {
+    return [
+        ["begin",3,0],["route",4,0],["rv_init",3,0],["rv_ctx_build",0,0],
+        ["set_path",3,0],["out_ok",1,0],["out_exc",0,0],["ctx_get",0,1],
+        ["v_list",0,1],["v_dict",0,1],["v_push",2,0],["v_dset",3,0],
+        ["v_lit",2,1],["v_int",1,1],["v_getattr",3,1],["x_rows",4,1],
+        ["x_exec",2,1],["rv_ridstr",0,1],["rv_ipstr",0,1],["req_query",3,1],
+        ["param_conv",1,1],["app_err",5,1],["verr_flush",0,0],["req_path",1,1],
+        ["x_run",2,1],["cell_true",2,1],["v_eq",2,1],["v_ne",2,1],
+        ["body_pre",1,1],["body_is_dict",1,1],["bchk",8,0],["v_getitem",2,1],
+        ["req_header",2,1],["v_truthy",1,1],["v_setitem",3,0],["v_getattr_d",4,1],
+        ["v_is_none",1,1],["v_isinstance",2,1],["v_leni",1,1],["verr_add",4,0],
+        ["v_iter",1,1],["v_list_len",1,1],["v_list_get",2,1],["v_lt",2,1],
+        ["v_gt",2,1],["v_le",2,1],["v_ge",2,1],["v_builtin",2,1],
+        ["v_in",2,1],["v_list_in",2,1],["v_bool",1,1],["v_add",2,1],
+        ["v_neg",1,1],["v_slice",3,1],["v_str_of",1,1],["v_concat",1,1],
+        ["v_first",1,1],["v_col0",1,1],["v_flit",2,1]
+    ];
+}
+fn whl_match(names) {
+    let entries={};
+    for row in names {
+        require(size(row)==3 && !has(entries,row[0]),"whole: repeated procedure");
+        put(entries,row[0],row);
+    }
+    let found=0;
+    for need in whl_imports() {
+        require(has(entries,need[0]),"whole: missing procedure "+need[0]);
+        require(entries[need[0]]==need,"whole: different signature "+need[0]);found=found+1;
+    }
+    return found;
+}
+fn whl_library(lib) {
+    let names=lib["names"];let count=whl_match(names);
+    require(count==59 && size(names)==143 && size(lib["binary"])>1000,"whole: shared interface");
+    let other=[];let changed=clone(names);let first=whl_imports()[0];
+    for row in names { if row[0]!=first[0] { push(other,row); } }
+    for row in changed { if row[0]==first[0] { put(row,1,row[1]+1); } }
+    let missing=attempt whl_match(other);let wrong=attempt whl_match(changed);
+    let repeated=attempt whl_match(names+[first]);
+    require(!missing["ok"] && front(missing["error"],"whole: missing procedure ") &&
+        !wrong["ok"] && front(wrong["error"],"whole: different signature ") &&
+        !repeated["ok"] && front(repeated["error"],"whole: repeated procedure") &&
+        whl_match(reverse(names))==59,"whole: signature controls");
+    return {"functions":size(names),"matched":count,"bytes":size(lib["binary"]),"sha256":fingerprint(lib["binary"]),
+        "imports_sha256":fingerprint(dump(whl_imports())),"negative_controls":3};
+}
+fn whl_change(code,cs,figs) {
+    if code=="R2_write_owner" { put(ob_element(figs,"relation","link","notes->platform")["fields"]["write_allowed"],"v",false); }
+    else if code=="R1_exists" { put(cs[0],"block","ghost"); }
+    else if code=="R1_leaf" { put(cs[0],"block","app"); }
+    else if code=="R1_consistent" { put(ob_element(figs,"org","op","GET /notes")["fields"]["block"],"v","platform"); }
+    else if code=="R2_unknown_table" { fgd_omit(figs,"relation","table","audit_log"); }
+    else if code=="R3_dest_listed" { push(cs[0]["egress"],{"dest":"ghost"}); }
+    else if code=="R4_job_listed" { push(cs[0]["enqueues"],{"job":"ghost"}); }
+    else {
+        require(code=="R4_acyclic","whole: outside plan");
+        for pair in [["job_a","job_b"],["job_b","job_a"]] {
+            push(figs["dependency"]["elements"],{"type":"task","id":pair[0],"keys":{"name":pair[0]},
+                "fields":{"calls":{"src":"declared","v":[pair[1]],"rule":"sample"}}});
+        }
+        push(cs[0]["enqueues"],{"job":"job_a"});
+    }
+}
+fn whl_checks(cs,figs) {
+    let out={};let before=fingerprint(dump([cs,figs]));let used={};
+    let codes=words("R2_write_owner R1_exists R1_leaf R1_consistent R2_unknown_table R3_dest_listed R4_job_listed R4_acyclic");
+    for code in codes {
+        let a=clone(cs);let b=clone(figs);whl_change(code,a,b);
+        let raw=fingerprint(dump([a,b]));require(raw!=before && !has(used,raw),"whole: inactive change");put(used,raw,true);
+        let world=qs_world(b);let expected=null;
+        for lang in ["en","ja"] {
+            let trial=fgd_report(a,world,b,lang);let got=column(trial["findings"],"code");
+            require(!trial["passed"] && has(got,code),"whole: missed "+code+" received "+dump(got)+" "+trial["reason"]);
+            if expected==null { expected=got; }
+            else { require(expected==got,"whole: inconsistent rule number"); }
+        }
+        require(raw==fingerprint(dump([a,b])),"whole: diagnostic mutated its input");
+        put(out,code,{"input_sha256":raw,"detected":expected});
+    }
+    require(before==fingerprint(dump([cs,figs])) && size(out)==8,"whole: original changed");return out;
+}
+fn whl_disk(cs,figs,world,dir1) {
+    let broken=clone(figs);del(ob_element(broken,"org","op","GET /notes")["fields"],"block");
+    let data={};
+    for key in keys(figs) {
+        put(data,"correct/"+key+".json",dump(figs[key])+"\n");
+        put(data,"broken/"+key+".json",dump(broken[key])+"\n");
+    }
+    for key in ["correct","broken"] { put(data,key+"/world.json",dump(world)+"\n"); }
+    dk_store(data,dir1,false);
+    let normal=whole_at(dir1+"/correct",cs,false);
+    require(normal["world"]==world && pv_except(normal,["world"])==figs,"whole: on-disk baseline");
+    let bad=attempt whole_at(dir1+"/broken",cs,false);
+    let missing=attempt whole_at(dir1+"/missing",cs,false);
+    let absent=attempt op_chain(["chain","build",dir1+"/correct","--figures",dir1+"/missing","--out",dir1+"/refused"]);
+    require(!bad["ok"] && front(bad["error"],"E05 "),"whole: missing field not detected");
+    require(!missing["ok"] && front(missing["error"],"E01 "),"whole: missing folder");
+    require(!absent["ok"] && front(absent["error"],"chain: whole figures absent:") && !exists(dir1+"/refused"),
+        "whole: missing diagram accepted");
+    dk_store(data,dir1,true);
+    return {"files":size(data),"shape":"E05","directory":"E01","chain":"absent","candidate_created":false};
+}
+fn whl_command(args) {
+    require(size(args)>=4,"dev repro whole NEW_DIR [--root KIT] [--out FILE | --compare FILE]");
+    let opts=cli_options(slice(args,4,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"whole: choose one output");
+    let dest=scan_local(args[3]);require(!exists(dest) && pathpart(dest,"kind")=="unknown","whole: expected new directory");
+    let root=scan_local(get(opts,"--root","."));let p=compile_folder(sample_path(root,"notes")["source"]);
+    let cs=column(p["entries"],"contract");let world=p["figures"]["world"];let figs=pv_except(p["figures"],["world"]);
+    require(size(cs)==6 && size(figs)==4 && fg_check(cs,world,figs) && qs_consistent(cs,figs),"whole: baseline");
+    let lib=whl_library(p["library"]);let edits=whl_checks(cs,figs);let disk=whl_disk(cs,figs,world,dest);
+    stable_report({"format":"bled.whole-tests/1","operations":size(cs),"edits":edits,"refused":size(edits),
+        "library":lib,"disk":disk,"python_required":false,"signed":false,"approved":false,
+        "independently_verified":false,"passed":true},opts);return 0;
+}

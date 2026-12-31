@@ -1,0 +1,68 @@
+// SHA-512 for offline verification of public Ed25519 signatures.
+// FIPS 180-4, sections 4.2.3, 5.3.5 and 6.4. The constants correspond
+// to SHA_IV and SHA_K in Bled runtime/ed25519_asm.py, revision 08be9c29.
+// Signed machine words carry bit strings. Sums use two 32-bit halves.
+fn ph_constants() {
+    let h=unhex("6a09e667f3bcc908bb67ae8584caa73b3c6ef372fe94f82ba54ff53a5f1d36f1510e527fade682d19b05688c2b3e6c1f1f83d9abfb41bd6b5be0cd19137e2179");
+    let k=unhex("428a2f98d728ae227137449123ef65cdb5c0fbcfec4d3b2fe9b5dba58189dbbc3956c25bf348b53859f111f1b605d019923f82a4af194f9bab1c5ed5da6d8118"+
+        "d807aa98a303024212835b0145706fbe243185be4ee4b28c550c7dc3d5ffb4e272be5d74f27b896f80deb1fe3b1696b19bdc06a725c71235c19bf174cf692694"+
+        "e49b69c19ef14ad2efbe4786384f25e30fc19dc68b8cd5b5240ca1cc77ac9c652de92c6f592b02754a7484aa6ea6e4835cb0a9dcbd41fbd476f988da831153b5"+
+        "983e5152ee66dfaba831c66d2db43210b00327c898fb213fbf597fc7beef0ee4c6e00bf33da88fc2d5a79147930aa72506ca6351e003826f142929670a0e6e70"+
+        "27b70a8546d22ffc2e1b21385c26c9264d2c6dfc5ac42aed53380d139d95b3df650a73548baf63de766a0abb3c77b2a881c2c92e47edaee692722c851482353b"+
+        "a2bfe8a14cf10364a81a664bbc423001c24b8b70d0f89791c76c51a30654be30d192e819d6ef5218d69906245565a910f40e35855771202a106aa07032bbd1b8"+
+        "19a4c116b8d2d0c81e376c085141ab532748774cdf8eeb9934b0bcb5e19b48a8391c0cb3c5c95a634ed8aa4ae3418acb5b9cca4f7763e373682e6ff3d6b2b8a3"+
+        "748f82ee5defb2fc78a5636f43172f6084c87814a1f0ab728cc702081a6439ec90befffa23631e28a4506cebde82bde9bef9a3f7b2c67915c67178f2e372532b"+
+        "ca273eceea26619cd186b8c721c0c207eada7dd6cde0eb1ef57d4f7fee6ed17806f067aa72176fba0a637dc5a2c898a6113f9804bef90dae1b710b35131c471b"+
+        "28db77f523047d8432caab7b40c724933c9ebe0a15c9bebc431d67c49c100d4c4cc5d4becb3e42b6597f299cfc657e2a5fcb6fab3ad6faec6c44198c4a475817");
+    return [h,k];
+}
+fn ph_word(s,i) {
+    return (byte(s,i)<<56)|(byte(s,i+1)<<48)|(byte(s,i+2)<<40)|(byte(s,i+3)<<32)
+         | (byte(s,i+4)<<24)|(byte(s,i+5)<<16)|(byte(s,i+6)<<8)|byte(s,i+7);
+}
+fn ph_be(v) { return be32(v>>32)+be32(u32(v)); }
+fn ph_add(a,b) {
+    let lo=(a&4294967295)+(b&4294967295);
+    return (((a>>32)+(b>>32)+(lo>>32))<<32)|(lo&4294967295);
+}
+fn ph_sum(a,b,c,d,e) {
+    let lo=(a&4294967295)+(b&4294967295)+(c&4294967295)+(d&4294967295)+(e&4294967295);
+    let hi=(a>>32)+(b>>32)+(c>>32)+(d>>32)+(e>>32)+(lo>>32);
+    return (hi<<32)|(lo&4294967295);
+}
+fn ph_r(x,n) { return (x>>n)|(x<<(64-n)); }
+fn ph_hash(src) {
+    require(size(src)<=1048640,"public verification: message size limit");
+    let constants=ph_constants();let h=[];let k=[];let i=0;
+    while i<8 { push(h,ph_word(constants[0],8*i));i=i+1; }
+    i=0;while i<80 { push(k,ph_word(constants[1],8*i));i=i+1; }
+    let data=src+pack(128,1)+zeros((239-size(src)%128)%128)+zeros(8)+ph_be(size(src)*8);
+    let off=0;
+    while off<size(data) {
+        let w=[];let j=0;
+        while j<16 { push(w,ph_word(data,off+j*8));j=j+1; }
+        while j<80 {
+            let x=w[j-15];let y=w[j-2];
+            let p=ph_r(x,1)^ph_r(x,8)^(x>>7);
+            let q=ph_r(y,19)^ph_r(y,61)^(y>>6);
+            push(w,ph_sum(w[j-16],p,w[j-7],q,0));j=j+1;
+        }
+        let a=h[0];let b=h[1];let c=h[2];let d=h[3];
+        let e=h[4];let f=h[5];let g=h[6];let z=h[7];j=0;
+        while j<80 {
+            let s1=ph_r(e,14)^ph_r(e,18)^ph_r(e,41);
+            let ch=(e&f)^((~e)&g);
+            let t1=ph_sum(z,s1,ch,k[j],w[j]);
+            let s0=ph_r(a,28)^ph_r(a,34)^ph_r(a,39);
+            let maj=(a&b)^(a&c)^(b&c);
+            z=g;g=f;f=e;e=ph_add(d,t1);
+            d=c;c=b;b=a;a=ph_sum(t1,s0,maj,0,0);j=j+1;
+        }
+        j=0;
+        for x in [a,b,c,d,e,f,g,z] { put(h,j,ph_add(h[j],x));j=j+1; }
+        off=off+128;
+    }
+    let result="";
+    for x in h { result=result+ph_be(x); }
+    return result;
+}

@@ -1,0 +1,53 @@
+// Keep the ordering of specialized writers in bled/ingest/export.py.
+fn xt_special(plan,target) {
+    let out=null;
+    out=xt_predicate_queries_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_machine_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_xml_rdf_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_database_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_build_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_gpu_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_graphics_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_hdl_emit(plan,target);if out!=null { return out; }
+    out=xt_remaining_scripts_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_machine_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_compiled_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_dynamic_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_jvm_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_queries_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_xslt_emit(plan,target);if out!=null { return out; }
+    out=xt_make_variable_emit(plan,target);if out!=null { return out; }
+    out=xt_record_sql_emit(plan,target);if out!=null { return out; }
+    out=xt_record_dynamic_emit(plan,target);if out!=null { return out; }
+    out=xt_record_perl_emit(plan,target);if out!=null { return out; }
+    out=xt_conductance_modelica_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_hcl_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_windows_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_science_emit(plan,target);if out!=null { return out; }
+    out=xt_record_hcl_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_cobol_nix_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_dax_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_vendor_gpu_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_fortran_csharp_emit(plan,target);if out!=null { return out; }
+    out=xt_nix_observations_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_hdl_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_st_emit(plan,target);if out!=null { return out; }
+    out=xt_config_scripts_emit(plan,target);if out!=null { return out; }
+    out=xt_decimal_dynamic_emit(plan,target);if out!=null { return out; }
+    out=xt_record_powershell_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_swift_ts_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_build_emit(plan,target);if out!=null { return out; }
+    out=xt_scalar_modelica_emit(plan,target);if out!=null { return out; }
+    out=xt_make_comparison_emit(plan,target);if out!=null { return out; }
+    out=xt_record_lua_emit(plan,target);if out!=null { return out; }
+    out=xt_xml_dynamic_emit(plan,target);if out!=null { return out; }
+    out=xt_html_number_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_css_emit(plan,target);if out!=null { return out; }
+    out=xt_gcode_increment_emit(plan,target);if out!=null { return out; }
+    out=xt_predicate_alloy_emit(plan,target);if out!=null { return out; }
+    out=xt_analog_comparison_emit(plan,target);if out!=null { return out; }
+    out=xt_openqasm_comparison_emit(plan,target);if out!=null { return out; }
+    out=xt_gcode_flag_emit(plan,target);if out!=null { return out; }
+    out=xt_ladder_comparison_emit(plan,target);if out!=null { return out; }
+    return null;
+}

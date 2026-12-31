@@ -1,0 +1,7 @@
+want(0 "${BC}" dev test --only compiler --out partial.json)
+want(2 "${BC}" dev thresholds partial.json)
+require_error("incomplete test suite")
+want(2 "${VM}" "${IMAGE}" dev thresholds partial.json --out unchecked.json)
+if(EXISTS "${work}/unchecked.json")
+  message(FATAL_ERROR "Claimed a complete set of conditions")
+endif()

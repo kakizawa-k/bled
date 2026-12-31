@@ -1,0 +1,96 @@
+// An independent, small decimal exercise for every development kit.
+// Source text, accepted rows, traces and failure cases run without a host.
+fn cbt_fixture() {
+    return join([
+        "identification division.",
+        "program-id. parcel-size.",
+        "data division.",
+        "working-storage section.",
+        "01 units-in pic 9(3).",
+        "01 units-out pic 999.",
+        "01 distance-n pic 99.",
+        "01 marker-n pic 9.",
+        "procedure division.",
+        "    accept units-in end-accept",
+        "    accept units-out end-accept",
+        "    compute distance-n = units-in - units-out end-compute",
+        "    if units-in < units-out",
+        "        move 1 to marker-n",
+        "    else",
+        "        if units-in = units-out then",
+        "            move 2 to marker-n",
+        "        else",
+        "            move 3 to marker-n",
+        "        end-if",
+        "    end-if",
+        "    add 1 to distance-n end-add",
+        "    display marker-n ':' distance-n end-display",
+        "    stop run.",""
+    ],"\n");
+}
+fn cbt_bad(src,plan,input) {
+    let n=0;
+    for x in [["pic 999","pic s999"],["pic 999","pic 9v99"],["pic 99.","pic 9(9)."],
+        ["01 units-out","01 units-in"],["    stop run.","    stop run. call unsafe."],
+        ["    if units-in","    perform action\n    if units-in"],["accept units-out","accept missing"],
+        ["    move 1 to marker-n","    move 1 to units-in"],["1 to marker-n","unknown to marker-n"],
+        ["units-in -","units-in *"],["< units-out","! units-out"],["marker-n ':'","marker-n ','"],
+        ["add 1 to","add 999999999 to"],["end-if","end-evaluate"],["procedure division.","copy x.\nprocedure division."],
+        ["units-in end-accept","units-in end-accept\n    accept units-in end-accept"]] {
+        let r=attempt cbi_parse(replace(src,x[0],x[1]));
+        require(!r["ok"],"convert: accepted unsupported source "+x[1]);n=n+1;
+    }
+    for bad in ["","001\n","000 00\n","000 0x0\n","000 -01\n","000 001 002\n","000 000","000 000\n\n"] {
+        let r=attempt cbv_report(plan,bad,null);require(!r["ok"],"convert: invalid input accepted");n=n+1;
+    }
+    let bad=clone(plan);put(bad,"outside",0);
+    let r=attempt cbv_report(bad,input,null);require(!r["ok"],"convert: unexpected key");n=n+1;
+    return n;
+}
+fn cbt_fields() {
+    let lead="identification division. program-id. write-back.\n"+
+        "data division. working-storage section. 01 amount-in pic 9(2).\nprocedure division.\naccept amount-in end-accept\n";
+    let tail="display amount-in end-display stop run.\n";
+    let cases=0;
+    for item in [["","00\n01\n99\n",false],["add 1 to amount-in end-add\n","01\n02\n00\n",true],
+        ["move 7 to amount-in\n","07\n07\n07\n",true],["if amount-in > 0 move 3 to amount-in end-if\n","00\n03\n03\n",true]] {
+        let plan=cbi_parse(lead+item[0]+tail);let ctx=cbv_check(plan);
+        let result=cbv_report(plan,"00\n01\n99\n",item[1]);
+        let wasm=cbw_build(plan,ctx);let checks=cbw_verify(plan,ctx,wasm,result[2]);
+        require(result[0]["matched"] && checks["calls"]==9 && checks["out_of_range"]==6 &&
+            has(cbn_source(plan,ctx),"fn flow_store(")==item[2],"convert: field write or empty flow");
+        cases=cases+1;
+    }
+    return cases;
+}
+fn cbt_suite() {
+    require(cbt_fields()==4,"convert: field controls");
+    let src=cbt_fixture();let plan=cbi_parse(src);let ctx=cbv_check(plan);
+    require(cbi_parse(cbs_cobol(plan))==plan && json(cbs_json(plan),"convert")==plan,"convert: round trip");
+    let input="000 000\n001 000\n000 001\n100 001\n001 101\n999 000\n100 100\n";
+    let ref="2:01\n3:02\n1:02\n3:00\n1:01\n3:00\n2:01\n";
+    let result=cbv_report(plan,input,ref);let rows=result[2];
+    require(result[0]["matched"] && result[1]==ref && rows[0]["visited"]==3 && rows[0]["taken"]==2 &&
+        rows[2]["visited"]==1 && rows[2]["taken"]==1,"convert: boundary or trace");
+    let graph=cbg_map(plan,src);for row in rows { cbg_trace(graph,row); }
+    let compiled=cbw_build(plan,ctx);let checks=cbw_verify(plan,ctx,compiled,rows);
+    let view=cbh_projection(plan,src,compiled,result);
+    let markup=cbh_render({"original":true,"views":[view],"reference":cbv_lines(ref,"reference"),"inputs":cbv_lines(input,"input")});
+    require(has(markup,"WebAssembly.Instance") && has(markup,"\\u003c") && has(view["diagram"],"L13") &&
+        has(markup,"default-src 'none'") && has(markup,hex(compiled["wasm"])),"convert: web output");
+    let config={"format":"bled.tool-project/1","sources":["main.bled"],"tests":["records.bled"]};
+    let project=tp_plan(config,{"bled.json":dump(config)+"\n","src/main.bled":cbn_source(plan,ctx),"tests/records.bled":cbn_tests(input,ref)});
+    let app=tpr_eval(project,["--batch",replace(join(cbv_lines(input,"input"),",")," ",":")],{},1000000);
+    let small1=attempt tpr_eval(project,["000","000"],{},1);
+    require(project["report"]["tests_passed"] && project["report"]["assertions"]==7 &&
+        app["passed"] && app["result"]["stdout"]==ref && !small1["ok"] && has(small1["error"],"BTO1 evaluation fuel exhausted"),"convert: generated tool or budget");
+    let faults=cbt_bad(src,plan,input);let detected=0;
+    for edit in [replace(ref,"3:02","3:03"),slice(ref,5,size(ref)),ref+"2:01\n"] {
+        let changed=cbv_report(plan,input,edit);
+        require(!changed[0]["matched"] && size(changed[0]["differences"])>0 && changed[1]==ref,"convert: missed mismatch");
+        detected=detected+1;
+    }
+    return {"conditions":ctx["conditions"],"cases":size(rows),"graph_nodes":size(graph["nodes"]),
+        "wasm":checks["calls"],"bad_fields":checks["out_of_range"],"unsupported":faults,
+        "differences":detected,"assertions":project["report"]["assertions"],"budget":true};
+}

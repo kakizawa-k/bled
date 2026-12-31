@@ -1,0 +1,66 @@
+// Port the public batch-log and observation checks. This parser never
+// starts SAS, chooses a runtime, writes a receipt, or promotes any cell.
+fn ns_text(raw) {
+    require(size(raw)<=1048576 && isutf8(raw) && !has(raw,"\0"),"SAS: expected UTF-8 text up to 1 MiB");
+    let s=replace(raw,"\r\n","\n");
+    require(!has(s,"\r"),"SAS: stray carriage return");return s;
+}
+fn ns_release(raw) {
+    let log=ns_text(raw);let label=null;let code=null;
+    let error=rx_compile("^\\s*error(\\s+[0-9]+(-[0-9]+)?)?:");
+    let cost={"left":16000000};let n=0;
+    for line in split(log,"\n") {
+        n=n+1;require(n<=65536,"SAS: log line limit");
+        let row=lower(line);
+        if has(row,"error") { require(!rn_test(error,row,cost),"SAS: batch log reports an error"); }
+        if front(line,"BLED_SAS_RELEASE=") {
+            require(label==null,"SAS: duplicate release");
+            label=slice(line,size("BLED_SAS_RELEASE="),size(line));
+            require(size(label)>0 && size(label)<=80,"SAS: release length");
+            let i=0;let numeric=false;
+            while i<size(label) {
+                let b=byte(label,i);if digit(b) { numeric=true; }
+                else { require(az(b) || has([43,45,46,95],b),"SAS: invalid release"); }
+                i=i+1;
+            }
+            require(numeric,"SAS: unexpanded release");
+        } else if front(line,"BLED_SAS_END=") {
+            require(code==null,"SAS: duplicate completion");code=slice(line,size("BLED_SAS_END="),size(line));
+        }
+    }
+    require(label!=null && code=="0","SAS: missing release or unsuccessful completion");return "SAS "+label;
+}
+fn ns_net(shape,values) {
+    let s=ns_text(shape);let v=ns_text(values);
+    if back(s,"\n") { s=slice(s,0,size(s)-1); }
+    if back(v,"\n") { v=slice(v,0,size(v)-1); }
+    require(!has(s,"\n") && !has(v,"\n"),"SAS: expected a single row");
+    let cost={"left":12000000};
+    require(rn_test(rx_compile("^NET[ ]+1[ ]*$"),s,cost),"SAS: expected one numeric NET column");
+    require(rn_test(rx_compile("^[ ]*-?(0|[1-9][0-9]{0,9})[ ]*$"),v,cost),"SAS: expected one integer");
+    let part=replace(v," ","");if part=="-0" { return 0; }return number(part);
+}
+fn ns_observe(args) {
+    require(size(args)==6,"measure receipts --sas-log LOG SCHEMA VALUES");
+    let label=ns_release(sv_path(args[3],1048576));let value=ns_net(sv_path(args[4],1048576),sv_path(args[5],1048576));
+    print(dump({"format":"bled.sas-observation/1","release":label,"net":value,"external_runtimes":false,
+        "published_receipts":0,"approved":false,"independently_verified":false}));return 0;
+}
+fn ns_log_tests() {
+    let rel="BLED_SAS_RELEASE=9.04.01M8P01182023\n";let end1="BLED_SAS_END=0\n";
+    require(ns_release(rel+end1)=="SAS 9.04.01M8P01182023" && ns_net("NET           1\n","       -1\n")==-1,"SAS: valid result");
+    require(ns_release(replace(rel+end1,"\n","\r\n"))=="SAS 9.04.01M8P01182023" &&
+        ns_net("NET 1\r\n","9999999999\r\n")==9999999999 && ns_net("NET 1","-0")==0,"SAS: bounds or CRLF");
+    let invalid=0;
+    for log in [rel,end1,end1+end1,rel+rel+end1,rel+end1+end1,"BLED_SAS_RELEASE=&sysvlong4\n"+end1,
+                rel+"BLED_SAS_END=4",rel+"ERROR 22-322: Invalid syntax\n"+end1,rel+"  error:\n"+end1,
+                rel+"\tErRoR 22: detail\n"+end1,"BLED_SAS_RELEASE=unknown\n"+end1] {
+        let test=attempt ns_release(log);require(!test["ok"],"SAS: bad log accepted");invalid=invalid+1;
+    }
+    let bad=0;
+    for row in [["NET 2","0"],["AMOUNT 1","0"],["NET 1\nOTHER 1","0"],["NET 1",""],["NET 1","0\n1"],
+                ["NET 1","."],["NET 1","7.5"],["NET 1","00"],["NET 1","10000000000"],["NET 1","+1"],["NET 1","1\n\n"]] {
+        let result=attempt ns_net(row[0],row[1]);require(!result["ok"],"SAS: bad observation accepted");bad=bad+1;
+    }
+    return {"logs_rejected":invalid,"observations_rejected":bad,"external_runtimes":false,"published_receipts":0};
+}

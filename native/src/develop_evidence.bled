@@ -1,0 +1,179 @@
+// Replay the fault controls for the public direction records. Every probe
+// uses the same parser, writer, lookup and comparison as the normal command.
+fn ecq_refused(log,label,trial,fragment) {
+    require(!trial["ok"],"evidence: accepted altered "+label);
+    require(has(trial["error"],fragment),"evidence: unexpected error for "+label+" "+trial["error"]);
+    push(log,label);
+}
+fn ecq_change(row,key) {
+    let copy=clone(row);
+    if key=="inputs_sha256" { put(copy,key,fingerprint("fault")); }
+    else if key=="runtime" { put(copy,key,{"name":"invalid metadata"}); }
+    else if back(key,"_runtime") { put(copy,key,""); }
+    else {
+        let pair=row[key];require(kind(pair)=="list" && size(pair)==2 && !iu_equal(pair[0],pair[1]),
+            "evidence: need a distinct pair "+key);
+        put(copy,key,[pair[1],pair[0]]);
+    }
+    return copy;
+}
+fn ecq_write(ctx,id,source,t) {
+    let result=xt_request(ctx["config"],ctx["profiles"],ctx["forms"],
+        {"language":id,"source":source,"targets":[t]});
+    require(has(result["outputs"],t),"evidence: unsupported export");return result["outputs"][t];
+}
+fn ecq_profiles(ctx,log) {
+    let code="pub fn free(amount: u32) -> bool { amount > 9 }";
+    let emitted=ecq_write(ctx,"rust",code,"python");let values=[];
+    for src in [emitted,replace(emitted," > "," >= ")] {
+        let tokens=words(src);
+        require(size(tokens)==6 && slice(tokens,0,4)==["def","free(amount):","return","amount"] &&
+            has([">",">="],tokens[4]) && tokens[5]=="9" &&
+            src=="def free(amount):\n    return amount "+tokens[4]+" "+tokens[5]+"\n",
+            "evidence: unexpected target predicate");
+        let ys=[];let threshold=number(tokens[5]);
+        for amount in [8,9,10] {
+            push(ys,if tokens[4]==">" { amount>threshold } else { amount>=threshold });
+        }
+        push(values,ys);
+    }
+    require(iu_equal(values,[[false,false,true],[false,true,true]]),"evidence: lost boundary");
+    for entry in [["rust","fn sample(bytes: [u8; 2]) -> u16 { u16::from_le_bytes(bytes) }","vhdl"],
+        ["sql","SELECT amount FROM orders WHERE amount >= 7;","sql"],["arm","add w0, w1, #7","x86"]] {
+        let bad=attempt ecq_write(ctx,entry[0],entry[1],entry[2]);
+        ecq_refused(log,"profile/"+entry[0]+"/"+entry[2],bad,"evidence: unsupported export");
+    }
+    return values;
+}
+fn ecq_base(ctx,sample,rec) {
+    let item=lc_primary(ctx,"javascript",sample,rec);lc_match(ctx,item,item);
+}
+fn ecq_route(ctx,items,bin,key,src,t,rec) {
+    lc_record(rec["runtime"]);let changes={};put(changes,key,rec);
+    let view={};merge(view,ctx);put(view,bin,changes);
+    lc_match(view,items[src],items[t]);
+}
+fn ecq_receipts(ctx,samples,items,log) {
+    let base=index_by(ctx["primary"],"id")["javascript"];let sample=samples["javascript"];
+    ecq_base(ctx,sample,base);
+    for k in words("source output inputs_sha256 source_values output_values source_runtime output_runtime") {
+        let bad=attempt ecq_base(ctx,sample,ecq_change(base,k));
+        ecq_refused(log,"primary/"+k,bad,"directions: ");
+    }
+    for pair in [["domains","ladder/st","ladder","st","source_sha256 output inputs_sha256 values runtime"],
+        ["patterns","predicate/sql","javascript","sql","values outputs inputs_sha256 runtime"]] {
+        let rec=ctx[pair[0]][pair[1]];
+        ecq_route(ctx,items,pair[0],pair[1],pair[2],pair[3],rec);
+        for k in words(pair[4]) {
+            let bad=attempt ecq_route(ctx,items,pair[0],pair[1],pair[2],pair[3],ecq_change(rec,k));
+            ecq_refused(log,pair[0]+"/"+k,bad,"directions: ");
+        }
+    }
+}
+fn ecq_source(ctx,rec,made,log) {
+    let id=made["language"];let k=made["kind"];
+    for key in ["source_sha256","unit_sha256","inputs_sha256","source_values","source_runtime"] {
+        let altered=ecq_change(rec,key);
+        let bad=attempt ld_source(ctx,id,k,altered,made["source_sha256"],made["unit_sha256"],
+            made["inputs_sha256"],made["values"]);
+        ecq_refused(log,"source/"+id+"/"+k+"/"+key,bad,if key=="source_runtime" { "directions:" } else { "additional:" });
+    }
+}
+fn ecq_batches(ctx,log) {
+    let count=0;let total=0;
+    for batch in ld_schedule() {
+        let root="layer3-"+batch[1];let rows=ld_read(ctx,root+"-examples.json",batch[2]);
+        let records=ld_read(ctx,root+"-evidence.json",batch[2]);let i=0;
+        for row in rows {
+            let id=row["language"];let k=row["kind"];let sources=[];let rec=records[i];i=i+1;
+            for value in row["operands"] { push(sources,replace(row["source"],"~",value)); }
+            let made=ld_trial(ctx,id,k,sources,row["inputs"],row["expected"],rec);
+            ecq_source(ctx,rec,made,log);count=count+1;
+            let targets=sorted(keys(rec["targets"]));
+            require(targets==sorted(row["targets"]) && targets==sorted(keys(made["outputs"])),"evidence: target set");
+            for t in targets {
+                let run=rec["targets"][t];ld_target(id,t,made,run,true);total=total+1;
+                for key in ["output","values","runtime"] {
+                    let change=ecq_change(run,key);let bad=attempt ld_target(id,t,made,change,true);
+                    ecq_refused(log,"target/"+id+"/"+k+"/"+t+"/"+key,bad,
+                        if key=="runtime" { "directions:" } else { "additional:" });
+                }
+            }
+        }
+    }
+    return [count,total];
+}
+// Classify a single regenerated output with its recorded row present, then
+// omit precisely the row the classifier would need to award that direction.
+fn ecq_one(ctx,made,t,mode) {
+    let id=made["language"];let k=made["kind"];let cells={};let row={};put(row,t,"–");put(cells,id,row);
+    let targets=if mode=="missing" { {} } else { ctx["targets"] };
+    let gaps=ctx["gaps"];
+    if mode=="swapped" {
+        let pair=made["outputs"][t];gaps={};ld_add(gaps,t,k,made["inputs_sha256"],[pair[1],pair[0]],true);
+    }
+    let check={"cells":cells,"ids":[t],"targets":targets,"gaps":gaps,"confirmed":{},"different":{}};
+    let r=ld_classify(check,id,k,made,"record");
+    if t=="apex" {
+        require(row[t]=="T" && r["matched"]==0 && r["unmeasured_targets"]==["apex"],
+            "evidence: unmeasured code was credited");
+    } else {
+        require(row[t]=="✓" && r["matched"]==1 && r["matched_targets"]==[t],"evidence: target not confirmed");
+    }
+}
+fn ecq_alternates(ctx,samples,log) {
+    let inputs=ld_pairs(ctx["profiles"],samples);let indexed={};let domain={};
+    let needed={"current":"verilogams","margin":"css","move":"gcode","bounded-predicate":"alloy","quantum":"openqasm",
+        "nodes":"xpath","graph-nodes":"cypher","predicate":"c","subtract":"plsql","counter":"latex"};
+    for g in inputs["groups"] {
+        for rec in ld_read(ctx,g[0],g[1]) {
+            let key=rec["language"]+"/"+rec["kind"];require(!has(indexed,key),"evidence: duplicate variant");
+            put(indexed,key,rec);if g[0]=="layer3-domain-source-evidence.json" { put(domain,key,true); }
+        }
+    }
+    let missing=0;let swapped=0;let checked=0;
+    for item in inputs["fixtures"] {
+        let id=item["language"];let k=item["kind"];let key=id+"/"+k;let rec=indexed[key];
+        let made=ld_trial(ctx,id,k,item["sources"],item["inputs"],item["expected"],rec);
+        ecq_source(ctx,rec,made,log);checked=checked+1;
+        if has(domain,key) || key=="verilog/subtract" {
+            let t=if has(domain,key) { needed[k] } else { "java" };
+            ecq_one(ctx,made,t,"present");
+            let bad=attempt ecq_one(ctx,made,t,"missing");
+            ecq_refused(log,"missing/"+key+"/"+t,bad,"additional: unrecorded output");missing=missing+1;
+        }
+        if key=="html/predicate" {
+            ecq_one(ctx,made,"apex","present");
+            let bad=attempt ecq_one(ctx,made,"apex","swapped");
+            ecq_refused(log,"unmeasured/"+key+"/apex",bad,"additional: unrecorded output");swapped=swapped+1;
+        }
+    }
+    require(size(indexed)==checked && size(domain)==53 && missing==54 && swapped==1,"evidence: incomplete variants");
+    return checked;
+}
+fn ecq_report(project) {
+    let root=pathpart(sample_path(project,"notes")["reference"],"parent");
+    let samples=lx_inventory(root)["pairs"];let ids=keys(samples);let ctx=lc_files(root);
+    let profiles=ingest_profiles();let config=json(asset("targets"),"evidence");let log=[];
+    require(size(ids)==82 && sorted(ids)==sorted(keys(config["targets"])),"evidence: profile set");
+    merge(ctx,{"config":config,"forms":json(asset("observations"),"forms"),"profiles":profiles,
+        "root":root,"syntax":sg_rules(root,profiles),"ids":ids,"batch":true});
+    let edges=ecq_profiles(ctx,log);
+    let items={};let i=0;
+    for id in ids {
+        let rec=ctx["primary"][i];let src=lc_primary(ctx,id,samples[id],rec);put(items,id,src);i=i+1;
+    }
+    let matrix=lc_matrix(ctx,items,ids);
+    ecq_receipts(ctx,samples,items,log);put(ctx,"items",items);ld_index(ctx);
+    let counts=ecq_batches(ctx,log);put(ctx,"batch",false);
+    let more=ecq_alternates(ctx,samples,log);
+    require(counts==[12,30] && more==68 && size(log)==564 && size(unique(log))==564,"evidence: counts differ");
+    return {"format":"bled.evidence-controls/1","profiles":size(ids),"base_sha256":matrix["base_sha256"],
+        "generated_pairs":matrix["generated_pairs"],"examples":counts[0],"targets":counts[1],"alternate_inputs":more,
+        "threshold":edges,"refused":size(log),"faults":log,"unmeasured":"apex","passed":true,
+        "external_executions":0,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn ecq_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let report=ecq_report(scan_local(get(opts,"--root",".")));stable_report(report,opts);return 0;
+}

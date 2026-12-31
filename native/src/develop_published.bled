@@ -1,0 +1,203 @@
+// Re-evaluate the Bled side of the public 82-row comparison. A published
+// reference stays a recording, even if this run reproduces all 768 values.
+// Labels and host descriptions adapted from repro/layer2_docs.py, 08be9c29.
+fn lv2_inputs(dir1) {
+    let hashes={
+        "layer2-results.json":"0ff1f003c901ae89fff60df6ab68de7d2368edc7ffcbec66454bc8ae1d0110b8",
+        "layer2-labels.json":"c23d6fadf0bf910c296e1fbd8dadcf98e1052252e82e72be4b7c74c5da0b5aca",
+        "observations.expected.json":"d1cf60f27d84c9883492ba7fe79c1489cc77b26331867b5f6f418bc342a1bc1a",
+        "layer2-vendor-host.json":"f6a0ad10a69eabdc370e98996e447d84111732bb307dd0ad185bf782a5261439",
+        "reproduction.json":"bde8533cc70d25454dd0e30124b7e5bcb73250a7265148c50d9f9dfd377b651b",
+        "observations.inputs.json":"5e267849dec8a1cce87b1ce1d7fe5a8f095fe6cfc01d0087ff37697e9037dc16"
+    };
+    let data={};
+    for name in keys(hashes) {
+        let raw=replace(sv_path(dir1+"/"+name,2097152),"\r\n","\n");
+        require(fingerprint(raw)==hashes[name],"published: file differs "+name);
+        put(data,name,json(raw,name));
+    }
+    return data;
+}
+fn lv2_primary(item,pair,forms) {
+    let kind1=item["kind"];let id=item["id"];let state=item["status"];let xs=forms[kind1]["inputs"];
+    let ys=forms[kind1]["expected"];let samples=pair["samples"];
+    require(id==pair["row"]["id"] && size(samples)==2 && size(item["plans"])==2 && size(xs)>0 && size(ys)==2 &&
+        iu_equal(item["bled"],ys),"published: crossed profile or results "+id);
+    for i in [0,1] {
+        let ref=samples[i]["reference"];
+        require(kind1==ref["kind"] && iu_equal(item["plans"][i],ref["args"]) &&
+            iu_equal(xs,samples[i]["request"]["inputs"]) && iu_equal(ys[i],ref["values"]),
+            "published: plan or observation differs "+id);
+    }
+    if state=="PASS" {
+        require(iu_equal(item["reference"],ys) && !iu_equal(ys[0],ys[1]),"published: recorded result "+id);
+    } else {
+        require(has(["ENV","NO_REFERENCE"],state) && !has(item,"reference"),"published: status without evidence "+id);
+    }
+    return state;
+}
+fn lv2_record(data) {
+    let rows=data["reproduction.json"];let pub=data["layer2-results.json"];let vendor=data["layer2-vendor-host.json"];
+    let labels=data["layer2-labels.json"];let forms=pub["observations"];
+    let suite=lx_index(rows,data["observations.inputs.json"],data["observations.expected.json"]);
+    let ctx={"profiles":ingest_profiles(),"forms":json(asset("observations"),"observations"),"vectors":forms};
+    require(size(pub["cases"])==82 && size(vendor["cases"])==7 && size(forms)==33 &&
+        sorted(keys(forms))==sorted(keys(labels["purpose"])) && labels["schema"]=="bled.comparison-labels/1",
+        "published: wrong public inventory");
+    let extra=index_by(vendor["cases"],"id");let counts={};let primary={};let n=0;let total=0;let ordered=[];
+    for row in rows {
+        let id=row["id"];let pair=suite["pairs"][id];let first=pub["cases"][n];let item=first;n=n+1;
+        let ci=lv2_primary(first,pair,forms);sv_count(primary,ci);let status=ci;
+        if has(extra,id) {
+            item=extra[id];let receipt=lx_receipt(item,first,vendor["observations"],row,ctx);
+            status=if receipt["recorded_reference"] { "LOCAL_PASS" } else { receipt["reported"] };
+        }
+        let test=lx_measure(ctx,pair);
+        require(test["match"] && test["matched_sources"]==2 && test["matched_values"]==test["observations"],
+            "published: Bled rerun differs "+id);
+        total=total+test["observations"];sv_count(counts,status);
+        push(ordered,{"id":id,"language":row["language"],"kind":first["kind"],"hosted":ci,"status":status,
+            "workstation":has(extra,id),"version":get(item,"version",get(item,"reason","—")),
+            "version_given":has(item,"version"),"reason":get(item,"reason",""),"rerun":test});
+    }
+    require(n==82 && total==768 && primary=={"PASS":75,"NO_REFERENCE":2,"ENV":5} &&
+        counts=={"PASS":75,"LOCAL_PASS":2,"NO_REFERENCE":2,"REFUSED":1,"ENV":2},
+        "published: expected the public comparison counts");
+    return {"format":"bled.recorded-comparisons/1","profiles":n,"kinds":size(forms),"sources":2*n,"values":total,
+        "ci":primary,"recorded":counts,"rows":ordered,"external_runs":0,"python_required":false,
+        "independently_verified":false,"approved":false,"data_sha256":suite["data_sha256"]};
+}
+fn lv2_cell(row,labels,ja) {
+    let status=row["status"];let id=row["id"];let k=row["kind"];let version=row["version"];
+    let names={"PASS":"一致","LOCAL_PASS":"手元で一致","ENV":"環境不足","REFUSED":"呼び出し不可","NO_REFERENCE":"参照経路未整備"};
+    let label=if ja { names[status] } else { status };let link=" · [`"+k+"`](#"+k+") · ";
+    if status=="LOCAL_PASS" {
+        let shown=if ja { "手元で一致" } else { "PASS on workstation" };
+        return shown+link+version+" · "+(if ja { "標準CIは環境不足" } else { "hosted CI lacks this runtime" });
+    }
+    if row["workstation"] {
+        let prefix=if row["version_given"] { version+" · " } else { "" };
+        return label+link+prefix+labels["notes"][id][if ja { 1 } else { 0 }];
+    }
+    if id=="verilogams" {
+        version=replace(version,"OpenVAF-reloaded unknown","OpenVAF-Reloaded v24.0.2mob (CI release)");
+    }
+    let name=get(labels["reference"],id,"");
+    if name!="" && !has(lower(version),lower(name)) { version=name+" "+version; }
+    let more=if row["version_given"] && row["reason"]!="" { " · "+row["reason"] } else { "" };
+    return label+link+replace(gd_trim(version),"|","\\|")+more;
+}
+// Preserve the order used in the published appendix only. Canonical JSON
+// and the compiler's source fingerprints use their normal renderer.
+fn dcm_ordered(v) {
+    if kind(v)=="list" {
+        let parts=[];for x in v { push(parts,dcm_ordered(x)); }return "["+join(parts,",")+"]";
+    }
+    if kind(v)=="map" {
+        let parts=[];for k in keys(v) { push(parts,quote(k)+":"+dcm_ordered(v[k])); }
+        return "{"+join(parts,",")+"}";
+    }
+    return dump(v);
+}
+fn dcm_compare(raw,expected,rows,labels,ja) {
+    let heading=if ja { "## 観測ごとの入力と期待値" } else { "## Inputs and expected values by observation" };
+    let parts=split(replace(raw,"\r\n","\n"),heading);let own=split(expected,heading);
+    require(size(parts)==2 && size(own)==2 && parts[1]==own[1],"published docs: observation appendix differs");
+    let seen=0;
+    for line in split(parts[0],"\n") {
+        if !front(line,"| ") || !back(line,"` |") { continue; }
+        let cols=split(line," | ");
+        if size(cols)<2 || !front(cols[-1],"`") { continue; }
+        require(seen<size(rows),"published docs: extra comparison");
+        let item=rows[seen];let id=item["id"];
+        require(cols[-1]=="`"+id+"` |","published docs: row order "+id);
+        let cell=lv2_cell(item,labels,ja);
+        require(cols[-2]==cell,"published docs: comparison differs "+id);seen=seen+1;
+    }
+    require(seen==82,"published docs: missing comparison");return fingerprint(heading+parts[1]);
+}
+fn dcm_files(dir1,report,data) {
+    let compared={};let controls=0;
+    for ja in [false,true] {
+        let name=if ja { "layer1-inputs.ja.md" } else { "layer1-inputs.md" };
+        let raw=sv_path(dir1+"/"+name,2097152);let expected=lv2_render(report,data,ja);
+        let labels=data["layer2-labels.json"];let rows=report["rows"];
+        let append1=dcm_compare(raw,expected,rows,labels,ja);
+        let cell=lv2_cell(rows[0],labels,ja);
+        let other=replace(raw,cell,"changed");let missing=replace(raw,"| `javascript` |","| `unknown` |");
+        for changed in [other,missing,raw+" "] {
+            let bad=attempt dcm_compare(changed,expected,rows,labels,ja);
+            require(!bad["ok"] && front(bad["error"],"published docs: "),"published docs: missed change");
+            controls=controls+1;
+        }
+        put(compared,name,{"cells":82,"observations":33,"appendix_sha256":append1,"source_sha256":fingerprint(raw)});
+    }
+    require(controls==6,"published docs: fault count");
+    return {"format":"bled.published-docs/1","compared":compared,"records":164,"observations":66,
+        "controls":controls,"line_endings_normalized":true,"external_runs":0,"python_required":false,
+        "approved":false,"passed":true};
+}
+fn lv2_render(report,data,ja) {
+    let labels=data["layer2-labels.json"];let obs=data["layer2-results.json"]["observations"];
+    let header=if ja { "# 公開された実行比較とBledでの再検査" } else { "# Published comparisons and Bled reruns" };
+    let counterpart=if ja { "[English](comparisons.md)" } else { "[日本語](comparisons.ja.md)" };
+    let intro=if ja {
+        "公開記録では82件中、CIで75件、作業用PCでさらに2件が一致しています。5件は元の処理系との比較がありません。今回のBledでの再検査は164入力、768個の値が対象です。元の処理系は起動していません。"
+    } else {
+        "The public records show 75 CI matches plus 2 workstation matches across 82 profiles. Five have no completed reference comparison. This run checks 164 inputs and 768 values in Bled. It does not launch the original runtimes."
+    };
+    let table=if ja { "| ID | 言語 | 公開された実行結果 | 今回のBledの値 |" } else { "| ID | Language | Recorded comparison | Bled values checked |" };
+    let lines=[header,"",counterpart,"",intro,"",table,"|---|---|---|---:|"];
+    for row in report["rows"] {
+        let label=replace(row["language"],"|","\\|");let cell=lv2_cell(row,labels,ja);
+        require(!has(cell,"\n") && !has(cell,"\r"),"published: multiline reference");
+        push(lines,"| `"+row["id"]+"` | "+label+" | "+cell+" | "+text(row["rerun"]["matched_values"])+" |");
+    }
+    push(lines,"");push(lines,if ja { "## 観測ごとの入力と期待値" } else { "## Inputs and expected values by observation" });
+    for k in keys(obs) {
+        let row=obs[k];let ys=row["expected"];
+        push(lines,"");push(lines,"### "+k);push(lines,"");push(lines,labels["purpose"][k][if ja { 1 } else { 0 }]);push(lines,"");
+        push(lines,(if ja { "入力 " } else { "Inputs " })+"`"+dcm_ordered(row["inputs"])+"`");push(lines,"");
+        push(lines,(if ja { "期待値（元 → 変更後） " } else { "Expected (original → changed) " })+"`"+dcm_ordered(ys[0])+"` → `"+dcm_ordered(ys[1])+"`");
+    }
+    let raw=join(lines,"\n")+"\n";require(size(raw)<=1048576,"published: markdown too large");return raw;
+}
+fn lv2_controls(data) {
+    let pub=data["layer2-results.json"];let host=data["layer2-vendor-host.json"];let first=pub["cases"][0];
+    let profile=lx_index(data["reproduction.json"],data["observations.inputs.json"],data["observations.expected.json"]);
+    let pair=profile["pairs"][first["id"]];let controls=0;
+    for change in [{"id":"other"},{"status":"ENV"},{"plans":[]},{"bled":[]},{"reference":[[],[]]}] {
+        let item=clone(first);merge(item,change);let bad=attempt lv2_primary(item,pair,pub["observations"]);
+        require(!bad["ok"],"published: missed edited comparison");controls=controls+1;
+    }
+    let ctx={"vectors":pub["observations"],"profiles":ingest_profiles(),"forms":json(asset("observations"),"observations")};
+    let primary=index_by(pub["cases"],"id");
+    for row in host["cases"] {
+        let copy1=clone(row);let id=row["id"];put(copy1,"source_sha256",["other","other"]);
+        let bad=attempt lx_receipt(copy1,primary[id],host["observations"],profile["pairs"][id]["row"],ctx);
+        require(!bad["ok"] && front(bad["error"],"recordings: changed or crossed source"),"published: missed source swap");
+        controls=controls+1;
+    }
+    require(controls==12,"published: control count");return controls;
+}
+fn lv2_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe","--self":"flag","--docs":"maybe"});
+    let root=scan_local(get(opts,"--root","."));let dir1=pathpart(sample_path(root,"notes")["reference"],"parent");
+    let data=lv2_inputs(dir1);
+    if has(opts,"--self") {
+        require(!has(opts,"--out") && !has(opts,"--compare") && !has(opts,"--docs"),"published: no file options for --self");
+        print(dump({"format":"bled.published-tests/1","refused":lv2_controls(data),"passed":true,"python_required":false}));return 0;
+    }
+    if has(opts,"--docs") {
+        require(!has(opts,"--out") && !has(opts,"--compare"),"published docs: no output options");
+        print(dump(dcm_files(scan_local(opts["--docs"]),lv2_record(data),data)));return 0;
+    }
+    let dest=dk_dest(opts);let report=lv2_record(data);
+    let out={"comparisons.md":lv2_render(report,data,false),"comparisons.ja.md":lv2_render(report,data,true),
+        "comparisons.json":dump(report)+"\n"};
+    dk_store(out,dest,has(opts,"--compare"));
+    for name in keys(out) { compare_blob(dest+"/"+name,out[name]); }
+    require(files(dest)==sorted(keys(out)),"published: unexpected records");
+    let summary=pv_except(report,["rows"]);put(summary,"files",size(out));put(summary,"passed",true);
+    print(dump(summary));return 0;
+}

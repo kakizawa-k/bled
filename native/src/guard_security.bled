@@ -1,0 +1,65 @@
+// One serialized, in-process reference executor. No statement or command
+// read from a file is executed. State changes and their business audit
+// become visible together. Decision records never store input text.
+fn az_log(db,op,reason,calls,rows,changed) {
+    let events=db["decisions"];let accepted=reason=="allow";
+    let visible=if has(["list","read","create","rename","remove"],op) { op } else { "unknown" };
+    let e={"seq":size(events)+1,"operation":visible,"reason":reason,"accepted":accepted,
+        "calls":calls,"returned":size(rows),"changed":changed,"receipt_consumed":accepted};
+    push(events,e);
+    return {"event":e,"rows":rows};
+}
+fn az_match(rows,tenant,id) {
+    let hit=-1;let i=0;
+    for row in rows {
+        if row[0]==tenant && row[1]==id { require(hit<0,"security: duplicate target");hit=i; }
+        i=i+1;
+    }
+    return hit;
+}
+fn az_reject(db,op,reason) { az_skip();return az_log(db,op,reason,0,[],0); }
+fn az_apply(db,s,a,raw) {
+    if kind(raw)!="str" || size(raw)>2048 { return az_reject(db,"","input_size"); }
+    let decoded=attempt az_json(raw);
+    if !decoded["ok"] { return az_reject(db,"","invalid_json"); }
+    let x=decoded["value"];let op="";
+    if kind(x)=="map" && kind(get(x,"operation",null))=="str" { op=x["operation"]; }
+    let reason=az_decide(s,a,db["used"],x);
+    if reason!="" { return az_reject(db,op,reason); }
+    reason=az_registered(db,a);if reason!="" { return az_reject(db,op,reason); }
+    let calls=az_calls(s,a,x);
+    if !az_verify(s,a,x,calls) { return az_reject(db,op,"binding"); }
+    let tenant=s["tenant"];let target=x["target"];let rows=db["rows"];
+    let at1=az_match(rows,tenant,target);
+    if op=="create" {
+        if at1>=0 { return az_reject(db,op,"conflict"); }
+    } else if op!="list" {
+        if at1<0 || rows[at1][3]!=a["revision"] { return az_reject(db,op,"unavailable"); }
+    }
+    let staged=clone(rows);let history=clone(db["events"]);let used=clone(db["used"]);
+    let result=[];let changed=0;let args1=calls[0]["parameters"];
+    if op=="list" {
+        let byid={};let names=[];
+        for row in rows {
+            if row[0]==args1[0] { put(byid,text(row[1]),row[2]);push(names,row[1]); }
+        }
+        for id in sorted(names) { if size(result)<args1[1] { push(result,[id,byid[text(id)]]); } }
+    } else if op=="read" { push(result,[rows[at1][1],rows[at1][2]]); }
+    else {
+        if op=="create" { push(staged,[args1[0],args1[1],args1[2],1,args1[3]]); }
+        else if op=="rename" { put(staged[at1],2,args1[0]);put(staged[at1],3,args1[3]+1); }
+        else {
+            require(op=="remove","security: operation");
+            staged=slice(staged,0,at1)+slice(staged,at1+1,size(staged));
+        }
+        changed=1;require(size(calls)==2 && calls[1]["operation"]=="audit","security: mandatory audit");
+        push(history,calls[1]["parameters"]);
+    }
+    require(size(result)<=x["limit"] && changed<=x["limit"],"security: result budget");
+    // The optional database test commits and checks this ticket before publication.
+    az_execute(s,a,x,calls,result);
+    put(used,text(a["receipt"]),true);put(db,"rows",staged);put(db,"used",used);put(db,"events",history);
+    put(db,"calls",db["calls"]+size(calls));
+    return az_log(db,op,"allow",size(calls),result,changed);
+}
+fn az_business(db) { return dump([db["rows"],db["events"],db["used"],db["calls"],db["issued"]]); }

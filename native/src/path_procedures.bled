@@ -1,0 +1,64 @@
+// Check a second view of call paths, with one entry per reachable procedure.
+// The expanded interpreter still checks propagation, audit and full bytes.
+// Compare every local decision, the invocation site and arguments; also
+// require a one-to-one mapping between source names and binary entries.
+fn pp_result(s,name,args) {
+    let slot=size(s["invocations"]);
+    push(s["invocations"],[name,size(args)]);
+    observe(s,["invoke",slot,args]);
+    return ["procedure-result",slot];
+}
+fn pp_bind(work,source,entry) {
+    let name=source[0];let addr=entry[0];let key=text(addr);
+    require(source[1]==entry[1],"conform: incompatible call arity");
+    if has(work["names"],name) {
+        require(work["names"][name]==addr && work["entries"][key]==name,"conform: procedure binding differs");return;
+    }
+    require(!has(work["entries"],key),"conform: shared procedure binding differs");
+    put(work["names"],name,addr);put(work["entries"],key,name);
+    push(work["todo"],[name,addr,source[1]]);
+}
+fn pp_handler(ctx,s,name,width) {
+    if name==null { walk_flow(ctx,s);return; }
+    let proc=ctx["procs"][name];let env={};let i=0;
+    require(size(proc["params"])==width,"conform: procedure arity");
+    for param in proc["params"] { put(env,param,["argument",i]);i=i+1; }
+    let stop=tree_steps(ctx,s,env,proc["steps"]);
+    if has(s,"error") { return; }
+    let value=["c",null];
+    if stop!=null { require(stop[0]=="return","conform: expected a procedure return");value=stop[1]; }
+    observe(s,["return",s["status"],value]);
+}
+fn pp_one(ctx,work,job) {
+    let name=job[0];let root=job[1];let width=job[2];let todo=[[]];let paths1=0;let total=0;
+    while size(todo)>0 {
+        let prefix=pop(todo);let expected=walk_state(prefix);let actual=walk_state(prefix);
+        put(expected,"invocations",[]);put(actual,"invocations",[]);
+        let params=[];let i=0;while i<width { push(params,["argument",i]);i=i+1; }
+        put(actual,"arguments",params);
+        pp_handler(ctx,expected,name,width);walk_binary(ctx,actual,root);
+        require(expected["events"]==actual["events"] && expected["taken"]==actual["taken"] &&
+            size(expected["invocations"])==size(actual["invocations"]),"conform: local procedure path differs");
+        i=0;
+        for call in expected["invocations"] {
+            pp_bind(work,call,actual["invocations"][i]);i=i+1;
+        }
+        let taken=expected["taken"];i=size(taken)-1;
+        while i>=size(prefix) { push(todo,slice(taken,0,i)+[false]);i=i-1; }
+        paths1=paths1+1;total=total+actual["steps"];
+        require(paths1+work["paths"]<=60000 && total+work["steps"]<=12000000,"conform: procedure path limit");
+    }
+    put(work,"paths",work["paths"]+paths1);put(work,"steps",work["steps"]+total);
+    return {"name":name,"entry":root,"parameters":width,"paths":paths1,"steps":total};
+}
+fn pp_compare(c,f,image1,lib,common,nums) {
+    let ctx=start_walk(c,f,image1,lib,common,nums);let handler=walk_header(ctx)["handler"];
+    let work={"names":{},"entries":{},"todo":[[null,handler,0]],"paths":0,"steps":0};
+    let summary1=[];let i=0;
+    while i<size(work["todo"]) {
+        require(i<=size(ctx["procs"]),"conform: unexpected procedure");
+        push(summary1,pp_one(ctx,work,work["todo"][i]));i=i+1;
+    }
+    require(size(work["names"])==size(ctx["procs"]),"conform: unvisited procedure");
+    return {"paths":work["paths"],"steps":work["steps"],"procedures":summary1};
+}

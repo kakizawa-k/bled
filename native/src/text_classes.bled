@@ -1,0 +1,22 @@
+// Adapted from anomalyco/blood f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly, MIT. See licenses/Blood-MIT.txt.
+// apps/bwc/count.blood:160-168. Use explicit inclusive intervals for
+// wrapped subtractions. The caller supplies a decoded Unicode scalar.
+fn uc_word_space(cp) {
+    if cp<5760 { return cp==32 || (cp>=9 && cp<=13) || cp==160; }
+    if cp>8288 { return cp==12288; }
+    return cp==5760 || (cp>=8192 && cp<=8202) || (cp>=8232 && cp<=8233) ||
+        cp==8239 || cp==8287 || cp==8288;
+}
+// pkg/ui/tokens/bidi.blood:204-206
+fn uc_isolate(cp) { return cp>=8294 && cp<=8297; }
+// pkg/ui/tokens/text.blood:59-76 and 81-83. A review hint only. In
+// particular, joiners also appear in ordinary prose and emoji.
+fn uc_hidden(cp) {
+    return cp<=31 || cp==127 || (cp>=128 && cp<=159) || cp==173 || cp==1564 ||
+        cp==6158 || (cp>=8203 && cp<=8207) || cp==8232 || cp==8233 ||
+        (cp>=8234 && cp<=8238) || (cp>=8288 && cp<=8292) || uc_isolate(cp) ||
+        (cp>=8298 && cp<=8303) || cp==65279 || (cp>=65529 && cp<=65531) ||
+        (cp>=917504 && cp<=917631);
+}
+fn uc_filler(cp) { return cp==12644 || cp==65440; }

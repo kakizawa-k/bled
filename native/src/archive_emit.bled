@@ -1,0 +1,94 @@
+// Arrange the members deterministically. Reissue both Microsoft indices,
+// or the one GNU index, with the newly assigned member offsets.
+fn ar_pad(s,n) {
+    require(size(s)<=n && n<=16,"archive: field overflow");
+    return s+slice("                ",0,n-size(s));
+}
+fn ar_entry(name,data) {
+    let header=ar_pad(name,16)+ar_pad("0",12)+ar_pad("0",6)+ar_pad("0",6)+ar_pad("644",8)+ar_pad(text(size(data)),10)+unhex("600a");
+    return header+data+if size(data)%2==0 { "" } else { "\n" };
+}
+fn ar_generate(index,offsets,linux1) {
+    let n=size(index["names"]);let count=size(offsets);
+    let map=index["symbols"];let first=buffer(0);let names=buffer(0);
+    append(first,be32(n));
+    for name in index["names"] {
+        append(first,be32(offsets[map[name]]));append(names,name+"\0");
+    }
+    append(first,bytes(names));
+    let result=ar_entry("/",bytes(first));
+    if !linux1 {
+        let second=buffer(0);let labels=buffer(0);
+        append(second,pack(count,4));
+        for at in offsets { append(second,pack(at,4)); }
+        append(second,pack(n,4));
+        for name in sorted(index["names"]) {
+            append(second,pack(map[name]+1,2));append(labels,name+"\0");
+        }
+        append(second,bytes(labels));result=result+ar_entry("/",bytes(second));
+    }
+    return result;
+}
+fn ar_publish(raw,linux1) {
+    let input=ar_members(raw,linux1);let index=ar_index(input);
+    return ar_assemble(input,index,linux1);
+}
+fn ar_assemble(input,index,linux1) {
+    let items=[];let offsets=[];let originals=[];let pos=0;let words1=size(input["objects"])==2;
+    for data in input["objects"] {
+        let adapter=pos==index["adapter"];
+        let canonical=ar_object(data,linux1,adapter);
+        let label=if adapter { "entry" } else { "bled-words" };
+        let ext=if linux1 { ".o/" } else { ".obj/" };
+        push(items,ar_entry(label+ext,canonical));push(offsets,0);push(originals,canonical);pos=pos+1;
+    }
+    ar_definitions(originals,index,linux1);
+    let end=8+size(ar_generate(index,offsets,linux1));let i=0;let start=end;
+    for part in items { put(offsets,i,end);i=i+1;end=end+size(part); }
+    let out="!<arch>\n"+ar_generate(index,offsets,linux1);
+    require(size(out)==start,"archive: index length");
+    out=out+join(items,"");
+    require(size(out)==end && size(out)<=16777216,"archive: output length");
+    let actual=ar_members(out,linux1);
+    require(actual["objects"]==originals && ar_index(actual)==index,"archive: symbol binding changed");
+    return [out,{"format":"bled.archive/1","members":size(items),"words":words1,
+        "exports":size(index["names"]),"bytes":size(out),"approved":false}];
+}
+// Only the adapter from a matching trusted release survives this rebuild.
+// Compile the value implementation from checked Bled sources and require
+// its exact external API before reusing the existing archive index.
+fn ar_rebuild(raw,linux1,src) {
+    let input=ar_members(raw,linux1);let index=ar_index(input);
+    require(size(input["objects"])==2,"archive: expected the two-member Bled word library");
+    let original=ar_assemble(input,index,linux1);
+    require(original[0]==raw,"archive: expected a release library, run runtime archive first");
+    let unit=wx_source_unit(src,linux1);let generated=unit[1];
+    let symbols=index["symbols"];let provider=index["adapter"];let words1=1-provider;let n=0;
+    for name in keys(symbols) { if symbols[name]==words1 { n=n+1; } }
+    require(n==size(generated["exports"]),"archive: different export count");
+    for symbol in generated["exports"] {
+        require(get(symbols,symbol[0],-1)==words1,"archive: mismatched word symbol");
+    }
+    for name in generated["imports"] {
+        require(get(symbols,name,-1)==provider,"archive: missing binding");
+    }
+    put(input["objects"],words1,unit[0]);
+    let result=ar_assemble(input,index,linux1);let after=ar_members(result[0],linux1);
+    require(after["objects"][provider]==input["objects"][provider] && after["objects"][words1]==unit[0],
+        "archive: rebuild changed a member");
+    return result;
+}
+fn ar_command(args) {
+    let rebuild=args[1]=="rebuild";
+    require(size(args)==(if rebuild { 7 } else { 6 }) && has(["win64","linux64"],args[2]) && has(["--out","--compare"],args[-2]),
+        "runtime archive TARGET INPUT | runtime rebuild TARGET LIBRARY VALUES_DIR --out NEW_LIBRARY | --compare LIBRARY");
+    let linux1=args[2]=="linux64";let dest=scan_local(args[-1]);let compare=args[-2]=="--compare";
+    require(back(dest,if linux1 { ".a" } else { ".lib" }) && (compare || !exists(dest)),"archive: target extension or output already exists");
+    let data=sv_path(args[3],16777216);
+    let res=if rebuild { ar_rebuild(data,linux1,args[4]) } else { ar_publish(data,linux1) };
+    require(ar_publish(res[0],linux1)==res,"archive: not stable");
+    if !compare { write(dest,res[0]); }
+    require(sv_path(dest,16777216)==res[0],"archive: different library");
+    let report=res[1];put(report,"target",args[2]);put(report,"compared",compare);put(report,"matched",true);
+    put(report,"rebuilt",rebuild);put(report,"changed",data!=res[0]);print(dump(report));return 0;
+}

@@ -1,0 +1,249 @@
+// Bled flow statements. Role decisions are generated from the contract and
+// cached before any user-controlled steps can modify their context.
+fn collect_db(c,x,keys1) {
+    if kind(x)=="list" {
+        if size(x)>1 && kind(x[0])=="str" && db_kind(x[0]) && kind(x[1])=="str" {
+            let k=expr_key(c,x[0],x[1]);
+            if !has(keys1,k) { push(keys1,k); }
+        }
+        for v in x { collect_db(c,v,keys1); }
+    } else if kind(x)=="map" && !has(x,"op") {
+        for k in keys(x) { collect_db(c,x[k],keys1); }
+    }
+}
+fn step_calls(c,s) {
+    let called=[];
+    for k in keys(s) { collect_db(c,s[k],called); }
+    return called;
+}
+fn error_message(e,ref) {
+    if front(ref,"c.") { return e["common"]["texts"][slice(ref,2,size(ref))]["s"]; }
+    return e["c"]["texts"][ref]["s"];
+}
+fn app_error(e,branch,msg,detail) {
+    imm(e,branch["status"]);string_arg(e,branch["code"]);string_arg(e,msg);
+    lcall(e,"v_lit");ex(e,detail);lcall(e,"app_err");simple(e,"drop");
+    imm(e,e["none"]);simple(e,"pret");
+}
+fn deny_text(e,roles) {
+    let dn=e["common"]["gate_kinds"]["role"]["deny"][0];
+    let parts=[];
+    for role in sorted(roles) {
+        let delimiter="'";
+        if has(role,"'") && !has(role,"\"") { delimiter="\""; }
+        let clean=replace(replace(role,"\\","\\\\"),delimiter,"\\"+delimiter);
+        push(parts,delimiter+clean+delimiter);
+    }
+    let msg=replace(error_message(e,dn["text"]),"{0}","["+join(parts,", ")+"]");
+    return msg;
+}
+fn deny(e,roles) {
+    let dn=e["common"]["gate_kinds"]["role"]["deny"][0];
+    app_error(e,dn,deny_text(e,roles),["c",null]);
+}
+fn check_roles(e,roles) {
+    let js=[];
+    for r in roles { load(e,slot(e,"\0role:"+r));push(js,op(e,"jnz",null)); }
+    deny(e,roles);bind_all(e,js);
+}
+fn gate_step(e,s) {
+    let g=e["gates"][s["gate"]];
+    let index=at_index(e["authz"]["gates"],s["gate"]);
+    require(g["kind"]=="role" && index>=0,"invalid role gate");
+    load(e,slot(e,"\0authz"));imm(e,index);lcall(e,"cell_true");
+    let allow=op(e,"jnz",null);
+    deny(e,g["roles"]);bind(e,allow);
+}
+fn range_object(e,v) {
+    if v==null { return e["none"]; }
+    return allocate(e,pack(3,4)+zeros(4)+pack(u32(v),4)+zeros(4));
+}
+fn in_step(e,s) {
+    require(has(e["fields"],s["field"]),"unknown input field "+s["field"]);
+    let f=e["fields"][s["field"]];
+    let kindq={"str":0,"int":1,"float":2,"bool":3};
+    let ptr=allocate(e,zeros(48));
+    imm(e,ptr);
+    if f["in"]=="path" {
+        let index=at_index(e["params"],f["name"]);
+        require(index>=0,"unknown path parameter "+f["name"]);
+        imm(e,index);lcall(e,"req_path");
+    } else {
+        string_arg(e,f["name"]);
+        if f["in"]=="header" { lcall(e,"req_header"); }
+        else { require(f["in"]=="query","unsupported input source");imm(e,0);lcall(e,"req_query"); }
+    }
+    op(e,"st32",0);
+    let layout=[literal(e,s["field"]),size(s["field"]),kindq[f["type"]],flag(f["required"]||f["in"]=="path"),0,e["none"]];
+    for k in ["min","max","min_len","max_len"] { push(layout,range_object(e,get(f,k,null))); }
+    push(layout,e["none"]);
+    let offset=4;
+    for word in layout { imm(e,ptr);imm(e,word);op(e,"st32",offset);offset=offset+4; }
+    imm(e,ptr);lcall(e,"param_conv");store(e,user_slot(e,s["to"]));
+}
+fn validation_error(e,n,typ) { string_arg(e,"body."+n);string_arg(e,typ);lcall(e,"verr_add"); }
+fn field_range(e,loc1,n,f) {
+    let v=slot(e,"\0v_"+n);
+    load(e,loc1);string_arg(e,n);imm(e,0);lcall(e,"v_getattr_d");store(e,v);
+    let ends=[];
+    load(e,v);push(ends,op(e,"jz",null));
+    load(e,v);lcall(e,"v_is_none");push(ends,op(e,"jnz",null));
+    if get(f,"min",null)!=null || get(f,"max",null)!=null {
+        require(f["type"]=="int","body bounds require int");
+        load(e,v);imm(e,3);lcall(e,"v_isinstance");
+        let next=op(e,"jz",null);
+        for spec in [["min","v_lt","greater_than_equal"],["max","v_gt","less_than_equal"]] {
+            let val=get(f,spec[0],null);
+            if val==null { continue; }
+            require(kind(val)=="int","invalid body bound");
+            load(e,v);ex_constant(e,val);lcall(e,spec[1]);
+            let skip=op(e,"jz",null);
+            validation_error(e,n,spec[2]);push(ends,op(e,"jmp",null));bind(e,skip);
+        }
+        bind(e,next);
+    }
+    if get(f,"min_len",null)!=null || get(f,"max_len",null)!=null {
+        for spec in [[5,"string_too_short","string_too_long"],[6,"too_short","too_long"]] {
+            load(e,v);imm(e,spec[0]);lcall(e,"v_isinstance");
+            let next=op(e,"jz",null);
+            for key in ["min_len","max_len"] {
+                if get(f,key,null)==null { continue; }
+                if key=="min_len" { load(e,v);lcall(e,"v_leni");imm(e,f[key]); }
+                else { imm(e,f[key]);load(e,v);lcall(e,"v_leni"); }
+                simple(e,"ltu");
+                let skip=op(e,"jz",null);
+                validation_error(e,n,spec[1+flag(key=="max_len")]);
+                push(ends,op(e,"jmp",null));bind(e,skip);
+            }
+            push(ends,op(e,"jmp",null));bind(e,next);
+        }
+    }
+    if get(f,"enum",null)!=null {
+        let items=[];
+        for val in f["enum"] { push(items,["c",val]); }
+        let t=ex_list(e,items,[]);
+        load(e,v);load(e,t);lcall(e,"v_in");
+        let skip=op(e,"jnz",null);
+        validation_error(e,n,"literal_error");bind(e,skip);
+    }
+    bind_all(e,ends);
+}
+fn body_step(e,s) {
+    let loc1=user_slot(e,s["to"]);
+    imm(e,flag(e["c"]["input"]["body"]["required"]));lcall(e,"body_pre");store(e,loc1);
+    load(e,loc1);lcall(e,"body_is_dict");
+    let after=op(e,"jz",null);
+    let tags={"any":0,"str":1,"int":2,"float":3,"bool":4,"list":5,"object":6};
+    if s["fields"]!=null {
+        for n in s["fields"] {
+            let f=e["fields"]["body."+n];
+            require(get(f,"pattern",null)==null,"unsupported body pattern");
+            load(e,loc1);string_arg(e,"body."+n);string_arg(e,n);
+            imm(e,tags[f["type"]]);imm(e,flag(f["nullable"]));imm(e,flag(f["required"]));lcall(e,"bchk");
+            for k in ["min","max","min_len","max_len","enum"] {
+                if get(f,k,null)!=null { field_range(e,loc1,n,f);break; }
+            }
+        }
+    }
+    bind(e,after);
+}
+fn for_step(e,s) {
+    let iter=slot(e,"\0it"+text(e["temps"]));
+    let i=slot(e,"\0i"+text(e["temps"]));
+    put(e,"temps",e["temps"]+1);
+    put(e,"iter",s["in"][0]=="meth" && s["in"][1]=="items");
+    ex(e,s["in"]);put(e,"iter",false);lcall(e,"v_iter");store(e,iter);imm(e,0);store(e,i);
+    let top=pc(e);
+    load(e,i);load(e,iter);lcall(e,"v_list_len");simple(e,"ltu");
+    let stop=op(e,"jz",null);
+    load(e,iter);load(e,i);lcall(e,"v_list_get");
+    if kind(s["to"])=="list" {
+        let el=temp(e);store(e,el);let j=0;
+        for n in s["to"] {
+            load(e,el);ex_constant(e,j);lcall(e,"v_getitem");store(e,user_slot(e,n));j=j+1;
+        }
+    } else { store(e,user_slot(e,s["to"])); }
+    let context={"continue":[],"break":[]};
+    push(e["loops"],context);
+    steps(e,s["do"],false);
+    pop(e["loops"]);
+    bind_all(e,context["continue"]);
+    load(e,i);imm(e,1);simple(e,"add");store(e,i);op(e,"jmp",top);
+    bind(e,stop);bind_all(e,context["break"]);
+}
+fn falls_through(e,start) {
+    let code=e["code"];
+    if size(code)==0 || code[-1][0]!=42 { return true; }
+    let here=pc(e);
+    let j=start;
+    while j<size(code) {
+        if code[j][0]<=3 && code[j][1]==here { return true; }
+        j=j+1;
+    }
+    return false;
+}
+fn if_step(e,s) {
+    let c=s["cond"];
+    let jump="jz";
+    if c[0]=="not" && !has(["cmp","not","and","or","c","isinst","role"],c[1][0]) {
+        ex(e,c[1]);lcall(e,"v_truthy");jump="jnz";
+    } else if c[0]=="cmp" && c[1]=="notin" {
+        ex(e,c[2]);ex(e,c[3]);lcall(e,"v_in");jump="jnz";
+    } else { condition(e,c); }
+    let j=op(e,jump,null);
+    steps(e,s["then"],false);
+    let after=null;
+    if size(s["else"])>0 && falls_through(e,j+1) { after=op(e,"jmp",null); }
+    bind(e,j);steps(e,s["else"],false);
+    if after!=null { bind(e,after); }
+}
+fn step(e,s,top) {
+    let k=s["op"];
+    let calls=step_calls(e["c"],s);
+    let guarded={};
+    for name in calls {
+        if has(e["roles"],name) {
+            require(e["proc"]==null,"role-bound call in procedure");
+            check_roles(e,e["roles"][name]);put(guarded,name,true);
+        }
+    }
+    put(e,"guarded",guarded);
+    if k=="in" || k=="body" { put(e,"dirty",true); }
+    else if k=="check" { if top { put(e,"dirty",false); } }
+    else if e["dirty"] && size(calls)>0 { fail("input must be checked before database calls"); }
+    if k=="set" { ex(e,s["v"]);store(e,user_slot(e,s["to"])); }
+    else if k=="do" { ex(e,s["v"]);simple(e,"drop"); }
+    else if k=="setitem" { ex(e,s["on"]);ex(e,s["key"]);ex(e,s["v"]);lcall(e,"v_setitem"); }
+    else if k=="authz" {
+        let n=s["expr"];
+        require(!has(e["roles"],n),"role-bound authz");
+        put(e,"authz",s);put(e["db"],n,true);
+        imm(e,e["numbers"][n]);lcall(e,"v_list");lcall(e,"x_run");store(e,slot(e,"\0authz"));
+    } else if k=="gate" { gate_step(e,s); }
+    else if k=="in" { in_step(e,s); }
+    else if k=="body" { body_step(e,s); }
+    else if k=="check" { lcall(e,"verr_flush"); }
+    else if k=="if" { if_step(e,s); }
+    else if k=="for" { for_step(e,s); }
+    else if k=="break" || k=="continue" {
+        require(size(e["loops"])>0,k+" outside loop");
+        push(e["loops"][-1][k],op(e,"jmp",null));
+    } else if k=="fail" {
+        let br=e["branches"][s["branch"]];
+        app_error(e,br,error_message(e,br["text"]),s["det"]);
+    } else if k=="end" {
+        require(e["proc"]==null,"end inside procedure");
+        let ok=[];
+        for br in e["c"]["branches"] {
+            if br["by"]=="ok" && has(br,"status") { push(ok,br["status"]); }
+        }
+        if size(ok)>0 && sorted(ok)[0]!=200 {
+            imm(e,e["L"]);imm(e,sorted(ok)[0]);op(e,"st32",20);
+        }
+        ex(e,s["v"]);simple(e,"pret");
+    } else if k=="return" {
+        require(e["proc"]!=null,"return outside procedure");
+        ex(e,get(s,"v",["c",null]));simple(e,"pret");
+    } else { fail("unsupported step "+k); }
+}
+fn steps(e,seq,top) { for s in seq { step(e,s,top); } }

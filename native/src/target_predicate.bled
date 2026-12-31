@@ -1,0 +1,347 @@
+// Bounded target writers, ported from Bled bled/ingest at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Bled source. No external language engine or build-time code generator needed.
+
+// predicate_alloy.py, line 8
+fn xt_predicate_alloy_emit(plan, target) {
+    if (!has(["alloy"], target) || !has(["predicate"], plan[0]) || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((0 <= n && n <= 2147483647)) || !has([">", ">="], op)) {
+        return null;
+    }
+    return join(["pred matches[amount: Int] { amount ", text(op), " ", text(n), " }\n"], "");
+}
+
+// predicate_build.py, line 8
+fn xt_predicate_build_bash(operator, threshold) {
+    return join(["#!/usr/bin/env bash\nif [[ $# -ne 1 || ! $1 =~ ^[0-9]{1,10}$ ]]; then exit 2; fi\namount=$((10#$1))\nif (( amount > ",
+        text(2147483647), " )); then exit 2; fi\nif (( amount ", text(operator), " ", text(threshold),
+        " )); then\n  printf '%s\\n' true\nelse\n  printf '%s\\n' false\nfi\n"], "");
+}
+
+// predicate_build.py, line 20
+fn xt_predicate_build_cmake(operator, threshold) {
+    let comparison = (if operator == ">=" { "GREATER_EQUAL" } else { "GREATER" });
+    return join(["cmake_minimum_required(VERSION 3.12)\nif(NOT DEFINED amount OR NOT \"${amount}\" MATCHES \"^[0-9]+$\")\n  message(FATAL_ERROR \"Expected -Damount=<decimal int32>\")\nendif()\nstring(LENGTH \"${amount}\" amount_digits)\nif(amount_digits GREATER 10 OR amount GREATER ",
+        text(2147483647),
+        ")\n  message(FATAL_ERROR \"Amount exceeds the nonnegative int32 domain\")\nendif()\nif(amount ",
+        text(comparison), " ", text(threshold),
+        ")\n  message(STATUS \"BLED_BOOLEAN=true\")\nelse()\n  message(STATUS \"BLED_BOOLEAN=false\")\nendif()\n"], "");
+}
+
+// predicate_build.py, line 37
+fn xt_predicate_build_latex(operator, threshold) {
+    let parts1 = (if operator == ">=" { ["<", "false", "true"] } else { [">", "true", "false"] });
+    let comparison = parts1[0];
+    let yes = parts1[1];
+    let no = parts1[2];
+    return join(["\\documentclass{article}\n\\newcount\\BledValue\n\\input{amount.tex}\n\\BledValue=\\BledAmount\\relax\n\\begin{document}\n\\ifnum\\BledValue<0\\relax\n  \\PackageError{bled-observation}{Expected a nonnegative integer}{}\n\\fi\n\\ifnum\\BledValue",
+        text(comparison), text(threshold), "\\relax\n  \\typeout{BLED_BOOLEAN=", text(yes),
+        "}\n\\else\n  \\typeout{BLED_BOOLEAN=", text(no), "}\n\\fi\n\\end{document}\n"], "");
+}
+
+// predicate_build.py, line 57
+fn xt_predicate_build_emit(plan, target) {
+    // Emit the source comparison for a nonnegative int32 caller input.
+    if (plan[0] != "predicate" || !has(["bash", "cmake", "latex"], target) ||
+        sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let op = plan[1]["op"];
+    let n = plan[1]["n"];
+    if (!has([">", ">="], op) || kind(n) != "int" || !((0 <= n && n <= 2147483647))) {
+        return null;
+    }
+    return (if target == "bash" { xt_predicate_build_bash(op, n) } else { (if target == "cmake" { xt_predicate_build_cmake(op, n) } else { xt_predicate_build_latex(op, n) }) });
+}
+
+// predicate_cobol_nix.py, line 8
+fn xt_predicate_cobol_nix_emit(plan, target) {
+    // Emit one stdin-driven COBOL program or typed Nix predicate.
+    if (!has(["cobol", "nix"], target) || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let operator = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold <= 2147483647))) {
+        return null;
+    }
+    if target == "nix" {
+        return join(["amount:\n  if builtins.isInt amount && amount >= 0 && amount <= ", text(2147483647),
+            " then\n    amount ", text(operator), " ", text(threshold),
+            "\n  else throw \"expected a nonnegative int32\"\n"], "");
+    }
+    return join(["identification division.\nprogram-id. bled-predicate.\ndata division.\nworking-storage section.\n01 raw-value pic x(64).\n01 input-length binary-long.\n01 candidate pic 9(10) comp-5.\n01 amount binary-long signed.\nprocedure division.\n    accept raw-value\n    compute input-length = function length(function trim(raw-value trailing))\n    if input-length < 1 or input-length > 10\n        move 2 to return-code\n        goback\n    end-if\n    if raw-value(1:input-length) is not numeric\n        move 2 to return-code\n        goback\n    end-if\n    compute candidate = function numval(raw-value(1:input-length))\n    if candidate > ",
+        text(2147483647),
+        "\n        move 2 to return-code\n        goback\n    end-if\n    move candidate to amount\n    if amount ",
+        text(operator), " ", text(threshold),
+        "\n        display \"1\"\n    else\n        display \"0\"\n    end-if\n    goback.\n"], "");
+}
+
+// predicate_css.py, line 8
+fn xt_predicate_css_emit(plan, target) {
+    if (!has(["css"], target) || !has(["predicate", "bounded-predicate"], plan[0]) ||
+        sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    let parts1 = (if plan[0] == "bounded-predicate" { [-(16), 15] } else { [0, 2147483647] });
+    let low = parts1[0];
+    let high = parts1[1];
+    if (kind(n) != "int" || !((low <= n && n <= high)) || !has([">", ">="], op)) {
+        return null;
+    }
+    let offset = (if op == ">=" { 1 } else { 0 });
+    return join(["@property --matches {\n  syntax: '<integer>';\n  inherits: false;\n  initial-value: -1;\n}\n.amount {\n  --matches: clamp(0, var(--amount) - ",
+        text(n), " + ", text(offset), ", 1);\n  opacity: var(--matches);\n}\n"], "");
+}
+
+// predicate_database.py, line 8
+fn xt_predicate_database_emit(plan, target) {
+    // Emit a comparison for a nonnegative int32 amount.
+    if (plan[0] != "predicate" || !has(["plsql", "cypher", "plpgsql"], target)) {
+        return null;
+    }
+    if sorted(keys(plan[1])) != ["n", "op"] {
+        return null;
+    }
+    let operator = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold <= 2147483647))) {
+        return null;
+    }
+    if target == "plsql" {
+        return join(["DECLARE\n  amount PLS_INTEGER := :amount;\n  decision BOOLEAN;\nBEGIN\n  decision := amount ",
+            text(operator), " ", text(threshold),
+            ";\n  IF decision THEN\n    :matched := 1;\n  ELSIF NOT decision THEN\n    :matched := 0;\n  ELSE\n    :matched := NULL;\n  END IF;\nEND;\n/\n"], "");
+    }
+    if target == "cypher" {
+        return join(["RETURN $amount ", text(operator), " ", text(threshold), " AS matched\n"], "");
+    }
+    return join(["CREATE FUNCTION pg_temp.bled_predicate(amount integer) RETURNS boolean\nLANGUAGE plpgsql AS $bled$\nBEGIN\n  RETURN amount ",
+        text(operator), " ", text(threshold), ";\nEND;\n$bled$;\n"], "");
+}
+
+// predicate_dax.py, line 8
+fn xt_predicate_dax_emit(plan, target) {
+    // Select one Boolean per row of a model's PredicateInputs table.
+    if (target != "dax" || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let threshold = plan[1]["n"];
+    let operator = plan[1]["op"];
+    if (kind(threshold) != "int" || !((0 <= threshold && threshold <= 2147483647)) ||
+        !has([">", ">="], operator)) {
+        return null;
+    }
+    return join(["EVALUATE\nSELECTCOLUMNS(\n    'PredicateInputs',\n    \"case_index\", 'PredicateInputs'[CaseIndex],\n    \"matched\", 'PredicateInputs'[Amount] ",
+        text(operator), " ", text(threshold), "\n)\nORDER BY [case_index] ASC\n"], "");
+}
+
+// predicate_gpu.py, line 8
+fn xt_predicate_gpu_emit(plan, target) {
+    // Compare int32 inputs and write uint32 results at indices 1 through count.
+    if (plan[0] != "predicate" || !has(["opencl", "wgsl"], target)) {
+        return null;
+    }
+    if sorted(keys(plan[1])) != ["n", "op"] {
+        return null;
+    }
+    let operator = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold <= 2147483647))) {
+        return null;
+    }
+    if target == "opencl" {
+        return join(["__attribute__((reqd_work_group_size(8, 1, 1)))\n__kernel void free_fee(__global const int *amounts, __global uint *matched, uint count) {\n    size_t i = get_global_id(0);\n    if (i < count) {\n        matched[i + 1u] = amounts[i] ",
+            text(operator), " ", text(threshold), " ? 1u : 0u;\n    }\n}\n"], "");
+    }
+    return join(["@group(0) @binding(0) var<storage, read> amounts: array<i32>;\n@group(0) @binding(1) var<storage, read_write> matched: array<u32>;\n@group(0) @binding(2) var<uniform> count: u32;\n\n@compute @workgroup_size(8)\nfn main(@builtin(global_invocation_id) id: vec3<u32>) {\n    let i = id.x;\n    if (i < count) {\n        matched[i + 1u] = select(0u, 1u, amounts[i] ",
+        text(operator), " ", text(threshold), "i);\n    }\n}\n"], "");
+}
+
+// predicate_graphics.py, line 8
+fn xt_predicate_graphics_emit(plan, target) {
+    // Read a flat signed int32 varying and write the result to an unsigned red channel.
+    if (plan[0] != "predicate" || !has(["glsl", "hlsl"], target)) {
+        return null;
+    }
+    if sorted(keys(plan[1])) != ["n", "op"] {
+        return null;
+    }
+    let operator = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold <= 2147483647))) {
+        return null;
+    }
+    let decision = join(["    uint hit = amount ", text(operator), " ", text(threshold), " ? 1u : 0u;\n"], "");
+    if target == "glsl" {
+        return (("#version 450\nlayout(location = 0) flat in int amount;\nlayout(location = 0) out uvec4 matched;\nvoid main() {\n" + decision) + "    matched = uvec4(hit, 0u, 0u, 1u);\n}\n");
+    }
+    return (("uint4 main(nointerpolation int amount : TEXCOORD0) : SV_Target0 {\n" + decision) + "    return uint4(hit, 0u, 0u, 1u);\n}\n");
+}
+
+// predicate_hcl.py, line 6
+fn xt_predicate_hcl_emit(plan, target) {
+    if (target != "hcl" || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((0 <= n && n <= 2147483647)) || !has([">=", ">"], op)) {
+        return null;
+    }
+    return join(["variable \"amounts\" {\n  type = list(number)\n  nullable = false\n  validation {\n    condition = alltrue([for x in var.amounts : x >= 0 && x <= ",
+        text(2147483647),
+        " && floor(x) == x])\n    error_message = \"Amounts must be nonnegative 32-bit integers.\"\n  }\n}\n\nlocals {\n  matches = [for amount in var.amounts : amount ",
+        text(op), " ", text(n), "]\n}\n"], "");
+}
+
+// predicate_hdl.py, line 8
+fn xt_predicate_hdl_emit(plan, target) {
+    // Use a 31-bit unsigned input and a one-bit comparison result.
+    if (plan[0] != "predicate" || !has(["verilog", "systemverilog", "vhdl"], target) ||
+        sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let op = plan[1]["op"];
+    let n = plan[1]["n"];
+    if (!has([">", ">="], op) || kind(n) != "int" || !((0 <= n && n <= 2147483647))) {
+        return null;
+    }
+    if target == "vhdl" {
+        return join(["library ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\n\nentity bled_predicate is\n  port (amount : in unsigned(30 downto 0); result : out std_logic);\nend entity;\n\narchitecture comparator of bled_predicate is\nbegin\n  result <= '1' when amount ",
+            text(op), " to_unsigned(", text(n), ", 31) else '0';\nend architecture;\n"], "");
+    }
+    let dtype = (if target == "systemverilog" { "logic" } else { "wire" });
+    return join(["module bled_predicate(input ", text(dtype), " [30:0] amount, output ", text(dtype),
+        " result);\n  assign result = amount ", text(op), " 31'd", text(n), ";\nendmodule\n"], "");
+}
+
+// predicate_machine.py, line 13
+fn xt_predicate_machine_emit(plan, target) {
+    // Return LLVM assembly for one supported comparison, or None.
+    let condition = null;
+    if (!has(["arm", "riscv", "x86"], target) || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648)) || !has([">", ">="], op)) {
+        return null;
+    }
+    let inclusive = op == ">=";
+    if target == "x86" {
+        condition = (if inclusive { "ge" } else { "g" });
+        return join(["cmp eax, ", text(n), "\nset", text(condition), " al\nmovzx eax, al\n"], "");
+    }
+    if target == "arm" {
+        condition = (if inclusive { "ge" } else { "gt" });
+        return join(["movz w1, #", text((n & 65535)), "\nmovk w1, #", text((n >> 16)), ", lsl #16\ncmp w0, w1\ncset w0, ",
+            text(condition), "\n"], "");
+    }
+    let high = ((n + 2048) >> 12);
+    let low = (n - (high << 12));
+    let compare = (if inclusive { "slt a0, a0, t0\nxori a0, a0, 1\n" } else { "slt a0, t0, a0\n" });
+    return (join(["lui t0, ", text(high), "\naddi t0, t0, ", text(low), "\n"], "") + compare);
+}
+
+// predicate_queries.py, line 8
+fn xt_predicate_queries_emit(plan, target) {
+    // Emit a comparison for one nonnegative int32 input.
+    if (plan[0] != "predicate" || !has(["sql", "xpath", "awk"], target)) {
+        return null;
+    }
+    if sorted(keys(plan[1])) != ["n", "op"] {
+        return null;
+    }
+    let operator = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold <= 2147483647))) {
+        return null;
+    }
+    if target == "sql" {
+        return join(["SELECT :amount ", text(operator), " ", text(threshold), ";\n"], "");
+    }
+    if target == "xpath" {
+        return join(["$amount ", text(operator), " ", text(threshold), "\n"], "");
+    }
+    return join(["{ print (($1 + 0) ", text(operator), " ", text(threshold), " ? 1 : 0) }\n"], "");
+}
+
+// predicate_vendor_gpu.py, line 13
+fn xt_predicate_vendor_gpu_emit(plan, target) {
+    // Return one bounded comparison kernel, or None for a different profile.
+    let entry = null;
+    let uint = null;
+    if (!has(["metal", "cuda"], target) || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((0 <= n && n <= 2147483647)) || !has([">", ">="], op)) {
+        return null;
+    }
+    if target == "metal" {
+        entry = "kernel void scale(device int *words [[buffer(0)]], uint i [[thread_position_in_grid]]) {\n";
+        uint = "uint";
+    } else {
+        entry = "__global__ void scale(int *words) {\n    const unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;\n";
+        uint = "unsigned int";
+    }
+    return (entry + join(["    const ", text(uint), " count = static_cast<", text(uint),
+        ">(words[0]);\n    if (i < count) {\n        const ", text(uint),
+        " slot = i + 2u;\n        words[slot] = words[slot] ", text(op), " ", text(n),
+        " ? 1 : 0;\n    }\n}\n"], ""));
+}
+
+// predicate_windows.py, line 8
+fn xt_predicate_windows_emit(plan, target) {
+    // Emit a comparison for a nonnegative Int32 amount, or return None.
+    if (!has(["tsql", "powerquery"], target) || plan[0] != "predicate" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let n = plan[1]["n"];
+    let op = plan[1]["op"];
+    if (kind(n) != "int" || !((0 <= n && n <= 2147483647)) || !has([">", ">="], op)) {
+        return null;
+    }
+    if target == "tsql" {
+        return join(["SELECT CONVERT(bit, CASE\n    WHEN @amount ", text(op), " ", text(n),
+            " THEN 1\n    ELSE 0\nEND) AS matched;\n"], "");
+    }
+    return join(["(amount as number) as logical =>\n    if Number.IsNaN(amount) or amount < 0 or amount > ",
+        text(2147483647),
+        "\n        or Number.RoundDown(amount) <> amount then\n        error \"expected a nonnegative Int32 amount\"\n    else Int32.From(amount) ",
+        text(op), " ", text(n), "\n"], "");
+}
+
+// predicate_xml_rdf.py, line 8
+fn xt_predicate_xml_rdf_emit(plan, target) {
+    // Emit a boolean query whose caller supplies a nonnegative int32 amount.
+    if (plan[0] != "predicate" || !has(["xquery", "sparql"], target)) {
+        return null;
+    }
+    if sorted(keys(plan[1])) != ["n", "op"] {
+        return null;
+    }
+    let operator = plan[1]["op"];
+    let threshold = plan[1]["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold <= 2147483647))) {
+        return null;
+    }
+    if target == "xquery" {
+        return join(["declare variable $amount as xs:integer external;\n$amount ", text(operator), " ", text(threshold),
+            "\n"], "");
+    }
+    return join(["ASK WHERE { FILTER(?amount ", text(operator), " ", text(threshold), ") }\n"], "");
+}

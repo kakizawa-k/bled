@@ -1,0 +1,135 @@
+// A value is [static type, Bled expression]. Only values, closed operators
+// and positional local indices reach the emitted source.
+fn bs_unsigned(t) { return has(["int","u8","u64"],t); }
+fn bs_type(t) { return t=="[u8]" || t=="bool" || t=="u8" || t=="u64"; }
+fn bs_common(a,b) {
+    if a==b { return a; }
+    if a=="int" && bs_unsigned(b) { return b; }
+    if b=="int" && bs_unsigned(a) { return a; }
+    fail("mixed-type");
+}
+fn bs_narrow(ty) { if ty=="u8" { return "255"; }return "2147483647"; }
+fn bs_need(x,ty) {
+    if ty=="[u8]" && x[0]=="str" { return x[1]; }
+    require(x[0]==ty || (x[0]=="int" && bs_unsigned(ty)),"type-mismatch");
+    if x[0]=="int" && ty=="u8" { return "bx_u("+x[1]+",255)"; }
+    return x[1];
+}
+fn bs_binary(a,op,b,wrap) {
+    let ty=bs_common(a[0],b[0]);let x=bs_need(a,ty);let y=bs_need(b,ty);
+    let expr="("+x+" "+op+" "+y+")";
+    if has(["||","&&"],op) { require(ty=="bool","boolean-required");return ["bool",expr]; }
+    if op=="is" { require(ty=="Lang","language-enum");return ["bool","("+x+"=="+y+")"]; }
+    if has(["==","!="],op) { return ["bool",expr]; }
+    require(bs_unsigned(ty),"integer-required");
+    if has(["<",">","<=",">="],op) { return ["bool",expr]; }
+    if op=="/" || op=="%" { expr="("+x+op+"bx_den("+y+"))"; }
+    if op=="<<" || op==">>" {
+        let cap=if ty=="u8" { "7" } else { "30" };expr="("+x+op+"bx_u("+y+","+cap+"))";
+    }
+    require(has(["+","-","*","/","%","&","|","^","<<",">>"],op),"unsupported-operation");
+    if ty=="u8" && (op=="<<" || (wrap && has(["+","-","*"],op))) {
+        return [ty,"("+expr+" & 255)"];
+    }
+    return [ty,"bx_u("+expr+","+bs_narrow(ty)+")"];
+}
+fn bs_choice(s,d) {
+    require(d<40,"expression-depth");
+    let cond=bs_need(bs_expr(s,1,d+1),"bool");expect(s,"{");let left=bs_expr(s,1,d+1);
+    expect(s,"}");expect(s,"else");let right=null;
+    if eat(s,"if") { right=bs_choice(s,d+1); }
+    else { expect(s,"{");right=bs_expr(s,1,d+1);expect(s,"}"); }
+    let ty=bs_common(left[0],right[0]);
+    return [ty,"(if "+cond+" { "+bs_need(left,ty)+" } else { "+bs_need(right,ty)+" })"];
+}
+fn bs_invoke(s,key,d) {
+    require(has(s["ref"],key),"unknown-call");let spec=s["ref"][key];let values=[];let j=0;
+    if !eat(s,")") {
+        while true {
+            require(j<size(spec["inputs"]),"wrong-arity");
+            push(values,bs_need(bs_expr(s,1,d+1),spec["inputs"][j][1]));j=j+1;
+            if !eat(s,",") { break; }
+        }
+        expect(s,")");
+    }
+    require(j==size(spec["inputs"]),"wrong-arity");put(s["used"],text(spec["id"]),true);
+    let id=text(spec["id"]);
+    if has(spec,"table") {
+        require(j==1,"table-arity");return [spec["result"],"bx_t"+id+"("+values[0]+")"];
+    }
+    return [spec["result"],"bx_i"+id+"(budget,"+join(values,",")+")"];
+}
+fn bs_path_match(s,d) {
+    let tag=bs_need(bs_expr(s,1,d+1),"PathFlavor");expect(s,"{");
+    let cases={};
+    while !eat(s,"}") {
+        expect(s,"PathFlavor");expect(s,".");let id=bs_id(s);
+        require(has(["Posix","Windows"],id) && !has(cases,id),"path-arm");expect(s,"=>");
+        put(cases,id,bs_need(bs_expr(s,1,d+1),"bool"));expect(s,",");
+    }
+    require(size(cases)==2,"incomplete-path-switch");
+    return ["bool","(if "+tag+"==\"Posix\" { "+cases["Posix"]+" } else { "+cases["Windows"]+" })"];
+}
+fn bs_atom(s,d) {
+    require(d<40,"expression-depth");let v=take(s);
+    if front(v,"#") { return split(slice(v,1,size(v)),":"); }
+    if v=="-" {
+        let neg=take(s);require(front(neg,"#i32:"),"signed-literal");
+        return ["i32","(-"+split(neg,":")[1]+")"];
+    }
+    if front(v,"@") { return ["str","unhex("+dump(slice(v,1,size(v)))+")"]; }
+    if front(v,"$") { return ["[u8]","unhex("+dump(slice(v,1,size(v)))+")"]; }
+    if v=="true" || v=="false" { return ["bool",v]; }
+    if v=="!" { return ["bool","(!"+bs_need(bs_atom(s,d+1),"bool")+")"]; }
+    if v=="if" { return bs_choice(s,d+1); }
+    let x=null;
+    if v=="match" { return bs_path_match(s,d); }
+    if v=="." { let tag=bs_id(s);require(has(["WebScript","C","Rust"],tag),"language");
+        return ["Lang",dump(tag)];
+    }
+    if v=="PathFlavor" {
+        expect(s,".");let side=bs_id(s);require(has(["Windows","Posix"],side),"path-flavor");
+        return ["PathFlavor",dump(side)];
+    }
+    if v=="(" {
+        x=bs_expr(s,1,d+1);
+        if eat(s,",") {
+            let y=bs_expr(s,1,d+1);let ty="("+x[0]+","+y[0]+")";
+            require(has(["(bool,u64)","(u8,u8)"],ty),"pair-shape");
+            x=[ty,"["+x[1]+","+y[1]+"]"];
+        }
+        expect(s,")");
+    }
+    else {
+        require(az(byte(v,0)),"expression-start");
+        if eat(s,"(") { return bs_invoke(s,v,d); }
+        while eat(s,".") {
+            let member=bs_id(s);
+            if member=="len" {
+                let val=bs_need(bs_resolve(s,v),"[u8]");if eat(s,"(") { expect(s,")"); }
+                return ["u64","size("+val+")"];
+            }
+            v=v+"."+member;if eat(s,"(") { return bs_invoke(s,v,d); }
+        }
+        x=bs_resolve(s,v);
+    }
+    if eat(s,"[") {
+        let subject=bs_need(x,"[u8]");let first=bs_need(bs_expr(s,1,d+1),"u64");
+        if eat(s,"..") {
+            let last=bs_need(bs_expr(s,1,d+1),"u64");expect(s,"]");
+            return ["[u8]","bx_span("+subject+","+first+","+last+")"];
+        }
+        expect(s,"]");return ["u8","bx_at("+subject+","+first+")"];
+    }
+    return x;
+}
+fn bs_expr(s,minimum,d) {
+    let x=bs_atom(s,d+1);
+    while true {
+        let level=get(s["prec"],peek(s),0);
+        if level<minimum { break; }
+        let op=take(s);let rhs=bs_expr(s,level+1,d+1);
+        x=bs_binary(x,op,rhs,s["wrap"]);require(size(x[1])<8192,"expression-size");
+    }
+    return x;
+}

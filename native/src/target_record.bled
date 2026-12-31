@@ -1,0 +1,303 @@
+// Bounded target writers, ported from Bled bled/ingest at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Bled source. No external language engine or build-time code generator needed.
+
+// record_dynamic.py, line 11
+fn xt_record_dynamic_valid(kind, args) {
+    let key = null;
+    if kind == "outdated" {
+        key = get(args, "prerequisite", null);
+        return (sorted(keys(args)) == ["prerequisite"] && kind(key) == "str" && gr_good(key));
+    }
+    let n = get(args, "n", null);
+    if (kind(n) != "int" || !((0 <= n && n < 2147483648)) || !has([">", ">="], get(args, "op", null))) {
+        return false;
+    }
+    if kind == "select" {
+        return (sorted(keys(args)) == ["field", "n", "op", "projection", "table"] &&
+            ((kind(args["table"]) == "str" && gr_good(args["table"])) &&
+            (kind(args["field"]) == "str" && gr_good(args["field"])) &&
+            (kind(args["projection"]) == "str" && gr_good(args["projection"]))));
+    }
+    if kind == "awk" {
+        return (sorted(keys(args)) == ["fieldno", "n", "op", "printno"] &&
+            ((kind(args["fieldno"]) == "int" && (1 <= args["fieldno"] && args["fieldno"] <= 256)) &&
+            (kind(args["printno"]) == "int" && (1 <= args["printno"] && args["printno"] <= 256))));
+    }
+    return sorted(keys(args)) == ["n", "op"];
+}
+
+// record_dynamic.py, line 28
+fn xt_record_dynamic_ruby(kind, args) {
+    if kind == "outdated" {
+        return join(["built = x[\"build\"]\nbuilt.nil? || built < x.fetch(\"", text(args["prerequisite"]), "\")"], "");
+    }
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "echo-if" {
+        return join(["x ", text(comparison), " ? [\"free\"] : []"], "");
+    }
+    if kind == "bindings" {
+        return join(["x.uniq.filter_map do |subject, predicate, amount|\n  subject if predicate == \"urn:amount\" && amount ",
+            text(comparison), "\nend.sort"], "");
+    }
+    if kind == "awk" {
+        return join(["x.filter_map do |line|\n  fields = line.scan(/[^ \\t]+/)\n  fields.fetch(",
+            text((args["printno"] - 1)), ") if Integer(fields.fetch(", text((args["fieldno"] - 1)),
+            "), 10) ", text(comparison), "\nend"], "");
+    }
+    let rows = (if kind == "select" { join(["x.fetch(\"", text(args["table"]), "\")"], "") } else { "x" });
+    let field = (if kind == "select" { args["field"] } else { "amount" });
+    let projection = (if kind == "select" { args["projection"] } else { "id" });
+    let result = (if kind == "filter-rows" { "selected" } else { join(["selected.map { |row| row.fetch(\"", text(projection), "\") }.sort"], "") });
+    return join(["selected = ", text(rows), ".select do |row|\n  amount = row[\"", text(field),
+        "\"]\n  next false if amount.nil?\n  raise TypeError, \"expected an integer amount\" unless amount.instance_of?(Integer)\n  amount ",
+        text(comparison), "\nend\n", text(result)], "");
+}
+
+// record_dynamic.py, line 52
+fn xt_record_dynamic_php(kind, args) {
+    if kind == "outdated" {
+        return join(["$built = $x->build ?? null;\nreturn $built === null || $built < $x->{\"", text(args["prerequisite"]),
+            "\"};"], "");
+    }
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "echo-if" {
+        return join(["return $x ", text(comparison), " ? [\"free\"] : [];"], "");
+    }
+    if kind == "bindings" {
+        return join(["$triples = [];\nforeach ($x as $triple) {\n    $triples[json_encode($triple, JSON_THROW_ON_ERROR)] = $triple;\n}\n$selected = [];\nforeach ($triples as [$subject, $predicate, $amount]) {\n    if ($predicate === \"urn:amount\" && $amount ",
+            text(comparison),
+            ") {\n        $selected[] = $subject;\n    }\n}\nsort($selected, SORT_STRING);\nreturn $selected;"], "");
+    }
+    if kind == "awk" {
+        return join(["$selected = [];\nforeach ($x as $line) {\n    $fields = preg_split(\"/[ \\t]+/\", trim($line, \" \\t\"), -1, PREG_SPLIT_NO_EMPTY);\n    $field = $fields[",
+            text((args["fieldno"] - 1)),
+            "];\n    if (!preg_match(\"/^[+-]?[0-9]+$/D\", $field)) {\n        throw new InvalidArgumentException(\"expected an integer field\");\n    }\n    if ((int) $field ",
+            text(comparison), ") {\n        $selected[] = $fields[", text((args["printno"] - 1)),
+            "];\n    }\n}\nreturn $selected;"], "");
+    }
+    let rows = (if kind == "select" { join(["$x->{\"", text(args["table"]), "\"}"], "") } else { "$x" });
+    let field = (if kind == "select" { args["field"] } else { "amount" });
+    let projection = (if kind == "select" { args["projection"] } else { "id" });
+    let value = (if kind == "filter-rows" { "$row" } else { join(["$row->{\"", text(projection), "\"}"], "") });
+    let sort = (if kind == "filter-rows" { "" } else { "sort($selected, SORT_STRING);\n" });
+    return ((join(["$selected = [];\nforeach (", text(rows), " as $row) {\n    $amount = $row->{\"", text(field),
+        "\"} ?? null;\n    if ($amount === null) continue;\n    if (!is_int($amount)) throw new TypeError(\"expected an integer amount\");\n    if ($amount ",
+        text(comparison), ") {\n        $selected[] = ", text(value), ";\n    }\n}\n"], "") + sort) + "return $selected;");
+}
+
+// record_dynamic.py, line 88
+fn xt_record_dynamic_emit(plan, target) {
+    // Emit a typed PHP function or a Ruby function on native arrays and maps.
+    let body = null;
+    if (!has(["ruby", "php"], target) ||
+        !has(["select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"], plan[0]) ||
+        !(xt_record_dynamic_valid(plan[0], plan[1]))) {
+        return null;
+    }
+    let kind = plan[0];
+    if target == "ruby" {
+        body = xt_indent(xt_record_dynamic_ruby(kind, plan[1]), "  ", false, false);
+        return join(["def observe(x)\n", text(body), "\nend\n"], "");
+    }
+    body = xt_indent(xt_record_dynamic_php(kind, plan[1]), "    ", false, false);
+    let argument = get({"echo-if": "int", "select": "stdClass", "outdated": "stdClass"}, kind, "array");
+    let result = (if kind == "outdated" { "bool" } else { "array" });
+    return join(["<?php\ndeclare(strict_types=1);\n\nfunction observe(", text(argument), " $x): ", text(result), " {\n",
+        text(body), "\n}\n"], "");
+}
+
+// record_hcl.py, line 5
+fn xt_record_hcl_emit(plan, target) {
+    let expression = null;
+    let comparison = null;
+    let fields = null;
+    let rows = null;
+    let field = null;
+    let projection = null;
+    let item = null;
+    let amount = null;
+    let kind = plan[0];
+    let a = plan[1];
+    if (target != "hcl" ||
+        !has(["select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"], kind) ||
+        !(xt_record_dynamic_valid(kind, a))) {
+        return null;
+    }
+    if kind == "outdated" {
+        expression = join(["try(x.build, null) == null ? true : x.build < x[\"", text(a["prerequisite"]), "\"]"], "");
+    } else {
+        comparison = join([text(a["op"]), " ", text(a["n"])], "");
+        if kind == "echo-if" {
+            expression = join(["x ", text(comparison), " ? [\"free\"] : []"], "");
+        } else if kind == "bindings" {
+            expression = join(["sort([for triple in distinct([for t in x : jsonencode(t)]) : jsondecode(triple)[0] if jsondecode(triple)[1] == \"urn:amount\" && jsondecode(triple)[2] ",
+                text(comparison), "])"], "");
+        } else if kind == "awk" {
+            fields = "regexall(\"[^ \\t]+\", line)";
+            expression = join(["[for line in x : ", text(fields), "[", text((a["printno"] - 1)), "] if tonumber(", text(fields), "[",
+                text((a["fieldno"] - 1)), "]) ", text(comparison), "]"], "");
+        } else {
+            rows = (if kind == "select" { join(["x[\"", text(a["table"]), "\"]"], "") } else { "x" });
+            field = (if kind == "select" { a["field"] } else { "amount" });
+            projection = (if kind == "select" { a["projection"] } else { "id" });
+            item = (if kind == "filter-rows" { "row" } else { join(["row[\"", text(projection), "\"]"], "") });
+            amount = join(["row[\"", text(field), "\"]"], "");
+            expression = join(["[for row in ", text(rows), " : ", text(item), " if try(", text(amount), ", null) == null ? false : ",
+                text(amount), " ", text(comparison), "]"], "");
+            if kind != "filter-rows" {
+                expression = join(["sort(", text(expression), ")"], "");
+            }
+        }
+    }
+    return join(["variable \"inputs\" {\n  type = any\n  nullable = false\n}\n\nlocals {\n  observations = [for x in var.inputs : ",
+        text(expression), "]\n}\n"], "");
+}
+
+// record_lua.py, line 29
+fn xt_record_lua_body(kind, args) {
+    if kind == "outdated" {
+        return join(["local built = x.build\nreturn absent(built) or built < x[\"", text(args["prerequisite"]), "\"]"], "");
+    }
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "echo-if" {
+        return join(["if x ", text(comparison), " then return array({\"free\"}) end\nreturn array({})"], "");
+    }
+    if kind == "bindings" {
+        return join(["local seen, selected = {}, {}\nfor _, triple in ipairs(x) do\n    local subject, predicate, amount = triple[1], triple[2], triple[3]\n    if not seen[subject] then seen[subject] = {} end\n    local predicates = seen[subject]\n    if not predicates[predicate] then predicates[predicate] = {} end\n    local amounts = predicates[predicate]\n    if not amounts[amount] then\n        amounts[amount] = true\n        if predicate == \"urn:amount\" and amount ",
+            text(comparison),
+            " then\n            selected[#selected + 1] = subject\n        end\n    end\nend\ntable.sort(selected, byte_order)\nreturn array(selected)"], "");
+    }
+    if kind == "awk" {
+        return join(["local selected = {}\nfor _, line in ipairs(x) do\n    local fields = {}\n    for field in line:gmatch(\"[^ \\t]+\") do fields[#fields + 1] = field end\n    local sign, digits = (fields[",
+            text(args["fieldno"]),
+            "] or \"\"):match(\"^([+-]?)([0-9]+)$\")\n    if not digits then error(\"expected an integer field\") end\n    digits = digits:gsub(\"^0+\", \"\")\n    local amount = #digits > 10 and 2147483648 or tonumber(digits, 10) or 0\n    if sign == \"-\" then amount = -amount end\n    if amount ",
+            text(comparison), " then\n        selected[#selected + 1] = assert(fields[",
+            text(args["printno"]),
+            "], \"missing projection field\")\n    end\nend\nreturn array(selected)"], "");
+    }
+    let rows = (if kind == "select" { join(["x[\"", text(args["table"]), "\"]"], "") } else { "x" });
+    let field = (if kind == "select" { args["field"] } else { "amount" });
+    let projection = (if kind == "select" { args["projection"] } else { "id" });
+    let value = (if kind == "filter-rows" { "row" } else { join(["assert(row[\"", text(projection), "\"], \"missing projection\")"], "") });
+    let sort = (if kind == "filter-rows" { "" } else { "table.sort(selected, byte_order)\n" });
+    return ((join(["local selected = {}\nfor _, row in ipairs(", text(rows), ") do\n    local amount = row[\"",
+        text(field),
+        "\"]\n    if not absent(amount) then\n        assert(math.type(amount) == \"integer\", \"expected an integer amount\")\n        if amount ",
+        text(comparison), " then selected[#selected + 1] = ", text(value), " end\n    end\nend\n"], "") + sort) + "return array(selected)");
+}
+
+// record_lua.py, line 82
+fn xt_record_lua_emit(plan, target) {
+    // Return a Lua module whose callable entry receives native Lua values.
+    let kind = plan[0];
+    let args = plan[1];
+    if (!has(["lua"], target) ||
+        !has(["select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"], kind) ||
+        !(xt_record_dynamic_valid(kind, args))) {
+        return null;
+    }
+    let helpers = (if kind != "outdated" { "local function array(values) return setmetatable(values, {__name = \"bled_sequence\"}) end\n" } else { "" });
+    if has(["select", "graph-nodes", "filter-rows", "outdated"], kind) {
+        helpers = helpers + "local function absent(value)\n    local meta = type(value) == \"table\" and getmetatable(value)\n    return value == nil or (meta and meta.__name == \"bled_null\")\nend\n";
+    }
+    if has(["select", "graph-nodes", "bindings"], kind) {
+        helpers = helpers + "local function byte_order(a, b)\n    for i = 1, math.min(#a, #b) do\n        local x, y = a:byte(i), b:byte(i)\n        if x ~= y then return x < y end\n    end\n    return #a < #b\nend\n";
+    }
+    let body = xt_indent(xt_record_lua_body(kind, args), "    ", false, false);
+    return (helpers + join(["\nreturn function(x)\n", text(body), "\nend\n"], ""));
+}
+
+// record_perl.py, line 6
+fn xt_record_perl_body(kind, args) {
+    let key = null;
+    if kind == "outdated" {
+        key = args["prerequisite"];
+        return join(["my $built = $x->{\"build\"};\nreturn !defined($built) || $built < $x->{\"", text(key),
+            "\"} ? JSON::PP::true : JSON::PP::false;"], "");
+    }
+    let comparison = join([text(args["op"]), " ", text(args["n"])], "");
+    if kind == "echo-if" {
+        return join(["return $x ", text(comparison), " ? [\"free\"] : [];"], "");
+    }
+    if kind == "bindings" {
+        return join(["my %seen;\nmy @selected;\nfor my $triple (@$x) {\n    next if $seen{JSON::PP::encode_json($triple)}++;\n    my ($subject, $predicate, $amount) = @$triple;\n    push @selected, $subject if $predicate eq \"urn:amount\" && $amount ",
+            text(comparison), ";\n}\nreturn [sort @selected];"], "");
+    }
+    if kind == "awk" {
+        return join(["my @selected;\nfor my $line (@$x) {\n    my @fields = ($line =~ /[^ \\t]+/g);\n    my $amount = $fields[",
+            text((args["fieldno"] - 1)),
+            "];\n    die \"expected an integer field\" unless defined($amount) && $amount =~ /\\A[+-]?[0-9]+\\z/;\n    push @selected, $fields[",
+            text((args["printno"] - 1)), "] if $amount ", text(comparison), ";\n}\nreturn \\@selected;"], "");
+    }
+    let rows = (if kind == "select" { join(["@{$x->{\"", text(args["table"]), "\"}}"], "") } else { "@$x" });
+    let field = (if kind == "select" { args["field"] } else { "amount" });
+    let projection = (if kind == "select" { args["projection"] } else { "id" });
+    let value = (if kind == "filter-rows" { "$row" } else { join(["$row->{\"", text(projection), "\"}"], "") });
+    let result = (if kind == "filter-rows" { "\\@selected" } else { "[sort @selected]" });
+    return join(["my @selected;\nfor my $row (", text(rows), ") {\n    my $amount = $row->{\"", text(field),
+        "\"};\n    next unless defined($amount);\n    die \"expected an integer amount\" if ref($amount) || !(B::svref_2object(\\$amount)->FLAGS & B::SVf_IOK());\n    push @selected, ",
+        text(value), " if $amount ", text(comparison), ";\n}\nreturn ", text(result), ";"], "");
+}
+
+// record_perl.py, line 41
+fn xt_record_perl_emit(plan, target) {
+    // Emit an observe function on native Perl scalar, array, or hash inputs.
+    let kind = plan[0];
+    let args = plan[1];
+    if (target != "perl" ||
+        !has(["select", "graph-nodes", "bindings", "filter-rows", "echo-if", "awk", "outdated"], kind) ||
+        !(xt_record_dynamic_valid(kind, args))) {
+        return null;
+    }
+    let imports = "use strict;\nuse warnings;\n";
+    if has(["bindings", "outdated"], kind) {
+        imports = imports + "use JSON::PP ();\n";
+    }
+    if has(["select", "graph-nodes", "filter-rows"], kind) {
+        imports = imports + "use B ();\n";
+    }
+    let body = xt_indent(xt_record_perl_body(kind, args), "    ", false, false);
+    return (imports + join(["\nsub observe {\n    my ($x) = @_;\n", text(body), "\n}\n\n1;\n"], ""));
+}
+
+// record_powershell.py, line 4
+fn xt_record_powershell_emit(plan, target) {
+    // Emit a function streaming complete selected rows in input order.
+    if (target != "powershell" || plan[0] != "filter-rows" || sorted(keys(plan[1])) != ["n", "op"]) {
+        return null;
+    }
+    let operator = get({">": "-gt", ">=": "-ge"}, plan[1]["op"], null);
+    let threshold = plan[1]["n"];
+    if (operator == null || kind(threshold) != "int" || !((0 <= threshold && threshold < 2147483648))) {
+        return null;
+    }
+    return join(["function Select-BledRow([System.Text.Json.JsonElement] $Rows) {\n    foreach ($row in $Rows.EnumerateArray()) {\n        $amount = [System.Text.Json.JsonElement]::new()\n        if ($row.TryGetProperty('amount', [ref]$amount) -and\n            $amount.ValueKind -eq [System.Text.Json.JsonValueKind]::Number -and\n            $amount.GetInt64() ",
+        text(operator), " ", text(threshold), ") {\n            $row\n        }\n    }\n}\n"], "");
+}
+
+// record_sql.py, line 7
+fn xt_record_sql_emit(plan, target) {
+    // Bind UTF-8 JSON to :records and read one SQLite row per observation.
+    let kind = plan[0];
+    let args = plan[1];
+    if (target != "sql" || !has(["graph-nodes", "bindings", "filter-rows"], kind) ||
+        sorted(keys(args)) != ["n", "op"]) {
+        return null;
+    }
+    let operator = args["op"];
+    let threshold = args["n"];
+    if (!has([">", ">="], operator) || kind(threshold) != "int" ||
+        !((0 <= threshold && threshold < 2147483648))) {
+        return null;
+    }
+    if kind == "bindings" {
+        return join(["WITH triples AS (\n    SELECT DISTINCT json_extract(value, '$[0]') COLLATE BINARY AS subject,\n                    json_extract(value, '$[1]') COLLATE BINARY AS predicate,\n                    json_extract(value, '$[2]') AS amount\n    FROM json_each(:records)\n    WHERE json_type(value, '$[2]') = 'integer'\n)\nSELECT subject FROM triples\nWHERE predicate = 'urn:amount' AND amount ",
+            text(operator), " ", text(threshold), "\nORDER BY subject COLLATE BINARY;\n"], "");
+    }
+    let parts1 = (if kind == "graph-nodes" { ["id", "id COLLATE BINARY"] } else { ["original", "ordinal"] });
+    let projection = parts1[0];
+    let order = parts1[1];
+    return join(["WITH records AS (\n    SELECT key AS ordinal, value AS original,\n           json_extract(value, '$.id') AS id,\n           json_extract(value, '$.amount') AS amount\n    FROM json_each(:records)\n    WHERE json_type(value, '$.amount') = 'integer'\n)\nSELECT ",
+        text(projection), " FROM records\nWHERE amount ", text(operator), " ", text(threshold),
+        "\nORDER BY ", text(order), ";\n"], "");
+}

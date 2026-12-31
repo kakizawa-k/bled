@@ -1,0 +1,80 @@
+// Public platform checks, without process creation or live services.
+// Only images just emitted in memory by the console compiler are inspected.
+fn pf_table(table) {
+    let seen={};
+    for key in ["seal","sandbox"] {
+        for n in table[key] {
+            require(kind(n)=="int" && n>0 && n<256 && !has(seen,text(n)),"platform: duplicate or invalid exit code");
+            put(seen,text(n),true);
+        }
+    }
+    return size(seen);
+}
+fn pf_events() {
+    let exits=sv_codes("linux");let win=sv_codes("windows");
+    require(exits=={"seal":[31,33,34,35,36],"sandbox":[41,42,43,44,45,46,47]} &&
+        win=={"seal":exits["seal"],"sandbox":[]} && pf_table(exits)==12 && pf_table(win)==5,"platform: exit table");
+    let rows=[];let pid=101;
+    for n in exits["seal"]+exits["sandbox"] {
+        push(rows,{"event":"spawn","slot":0,"pid":pid});push(rows,{"event":"exit","slot":0,"pid":pid,"code":n});pid=pid+1;
+    }
+    let tests=0;
+    for os in ["windows","linux"] {
+        let iswin=os=="windows";let cpu=if iswin { "AMD64" } else { "x86_64" };
+        let config=sv_config({"platform":os,"machine":cpu,"bits":64,"tag":"x"});
+        let suffix=if iswin { ".exe" } else { "" };
+        require(config["files"]["worker"]=="bin/bled_rt_x"+suffix && config["files"]["parent"]=="bin/bled_parent_x"+suffix,
+            "platform: executable suffix");
+        let log=sv_log(sv_encode(rows,config),config);let counts=log["counts"];
+        require(log["exit_codes"]==exits["seal"]+exits["sandbox"] && counts["seal_exits"]==5 &&
+            counts["sandbox_exits"]==if iswin { 0 } else { 7 },"platform: exit classification");
+        for pair in [[cpu,32],["aarch64",64],["ARM64",64]] {
+            let bad=attempt sv_config({"platform":os,"machine":pair[0],"bits":pair[1]});
+            require(!bad["ok"],"platform: unsupported machine");tests=tests+1;
+        }
+    }
+    for value in [31,41,0,256] {
+        let changed=clone(exits);push(changed["sandbox"],value);
+        let bad=attempt pf_table(changed);require(!bad["ok"],"platform: invalid exit table accepted");tests=tests+1;
+    }
+    return {"platforms":2,"exit_records":24,"refusals":tests};
+}
+fn pf_layout_check(raw,words1) {
+    xe_validate(raw,2);
+    let code=64;let data=120;let stack=176;
+    for base1 in [code,data,stack] {
+        let flags=unpack(raw,base1+4,4);
+        require((flags&3)!=3,"platform: executable writable region");
+    }
+    require(unpack(raw,code,4)==1 && unpack(raw,data,4)==1 && unpack(raw,stack,4)==1685382481 &&
+        unpack(raw,code+4,4)==5 && unpack(raw,data+4,4)==6 && unpack(raw,stack+4,4)==6,"platform: segment kind or permissions");
+    let pos=unpack(raw,data+8,8);let size1=unpack(raw,data+32,8);let capacity=unpack(raw,data+40,8);
+    require(pos>=4096 && pos<=size(raw) && pos%4096==0 && unpack(raw,code+8,8)==0 &&
+        unpack(raw,code+16,8)==4194304 && unpack(raw,code+32,8)<=pos && unpack(raw,code+40,8)<=pos &&
+        unpack(raw,data+16,8)==4194304+pos && size1==16 && pos+size1==size(raw),"platform: segment placement");
+    require(capacity>=words1*4+256 && capacity>=size1,"platform: frame outside memory");
+}
+fn pf_elf() {
+    let checked=0;let rejected=0;
+    for expr in ["a+b","a-b","a*b","if a { b } else { a }"] {
+        let src="library 23\nexport sum 2 1\nfn sum(a,b) -> 1\n    return "+expr+";\nend\n";
+        let bundle=xa_project(src,"sum","linux64");
+        let info=bundle[0];let obj=bundle[1]["module.o"];let len=xe_object_check(obj,info["symbol"]);
+        let console=xl_console(sliceat(obj,64,len),info,1000000);
+        let layout=xe_program(console,info["words"]);let raw=layout["image"];
+        pf_layout_check(raw,info["words"]);
+        require(layout["imports"]==[] && layout["scratch"]==info["words"]*4+256 &&
+            has(raw,unhex("0f05")),"platform: Linux console layout");checked=checked+1;
+        for offset in [18,124,180] {
+            let fault=attempt pf_layout_check(dk_mutate(raw,offset),info["words"]);
+            require(!fault["ok"],"platform: modified header accepted");rejected=rejected+1;
+        }
+        let too_small=attempt pf_layout_check(raw,info["words"]+1);
+        require(!too_small["ok"],"platform: insufficient memory accepted");rejected=rejected+1;
+    }
+    return {"images":checked,"rejections":rejected,"executed":false};
+}
+fn pf_suite() {
+    let result=pf_events();put(result,"elf",pf_elf());put(result,"environment",ke_suite());
+    put(result,"exit_labels",exl_report());return result;
+}

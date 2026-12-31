@@ -1,0 +1,91 @@
+// An offline development cycle. Check the worker and port plan once, then
+// compare direct, standalone and framed fixture execution in the same process.
+// No keys, listeners, PostgreSQL instances, background jobs or PID files.
+fn dv_options(config) {
+    require(kind(config)=="map" && subset(keys(config),["workers","port","db_port","range","busy"]),"dev: unexpected configuration");
+    let workers=mr_int(get(config,"workers",1),1,64,"worker count");
+    let range=get(config,"range",[8720,8724]);require(kind(range)=="list" && size(range)==2,"dev: expected range [low,high]");
+    mr_range(range[0],range[1],100);let busy=mr_busy(get(config,"busy",[]));
+    let http=mr_int(get(config,"port",8720),range[0],range[1],"HTTP port");
+    let db=mr_int(get(config,"db_port",8723),range[0],range[1],"DB port");
+    require(http!=db,"dev: HTTP and DB ports must differ");
+    require(!has(busy,text(http)) && !has(busy,text(db)),"dev: port in use in snapshot");
+    return {"workers":workers,"http":http,"db":db,"range":range,"live":false};
+}
+fn dv_preflight(project,opts) {
+    let review=mf_project(project,mf_headers({}));
+    let fixture=mock_snapshot(project);let app=mock_restore(fixture,fingerprint(fixture));
+    require(app["bundle"]["binary"]==project["bundle"]["binary"],"dev: rebuilt bundle differs");
+    let ids={};let numbers={};
+    for e in project["entries"] {
+        let mid=text(e["image"]["mid"]);
+        require(!has(numbers,mid),"dev: duplicate operation number");
+        put(numbers,mid,e["numbers"]);put(ids,e["id"],mid);
+    }
+    let guard=gd_project(project);
+    for no in keys(guard["numbers"]) {
+        let binding=guard["numbers"][no];
+        require(numbers[ids[binding[0]]][binding[1]]==binding[2],"dev: runtime number mismatch");
+    }
+    let meta={"format":"bled-dev-trial/1","mock":true,"network":false,"approved":false,"started":false,"signed":false,
+        "plan":opts,"tables":numbers,"bundle":fingerprint(project["bundle"]["binary"]),
+        "routes":size(review["runtime_routes"]),"allowed":size(review["allow"]),"expressions":size(guard["numbers"]),
+        "operations":size(project["entries"]),"paths":review["route_probes"]};
+    return [meta,app,review["runtime_routes"]];
+}
+fn dv_replay(project,build,cases,base,fuel) {
+    require(kind(cases)=="list" && size(cases)>0 && size(cases)<=4096,"dev: expected 1..4096 public cases");
+    require(kind(base)=="map","dev: expected mock database");
+    let meta=build[0];let restored=build[1];let byname=index_by(project["entries"],"id");
+    if size(base)>0 { for item in project["entries"] { mock_env(project,item,base); } }
+    let groups=[];let next=0;let workers=meta["plan"]["workers"];while size(groups)<workers { push(groups,0); }
+    let calls=0;let instructions=0;let log=[];let wire=0;let differences=0;let forced=0;
+    for item in cases {
+        require(kind(item)=="map" && kind(get(item,"request",null))=="map","dev: expected a request object");
+        let x=merge({},item);let fixtures=merge({},base);
+        require(kind(get(item,"db",{}))=="map","dev: case db must be an object");
+        put(x,"db",merge(fixtures,get(item,"db",{})));
+        let req=x["request"];let input=request_env(req);let override=get(x,"id",null);
+        let target=attempt dispatch(build[2],input["4"],input["0"]);
+        let selected=attempt dispatch(project["bundle"]["routes"],input["4"],input["0"]);
+        require(target==selected,"dev: route tables disagree");
+        if override==null { require(target["ok"],"dev: request without a matching operation"); }
+        let out=run_case(project,req,x["db"],override,fuel,true);verify_case(project,x,out);
+        let other=run_case(restored,req,x["db"],override,fuel,true);
+        require(out==other,"dev: standalone result differs");
+        let db_result=dd_case(project,byname,x,fuel);let diff=db_result["difference"];
+        wire=wire+db_result["size"];require(wire<=8388608,"dev: total frame limit");
+        calls=calls+size(out["calls"]);instructions=instructions+out["fuel_used"];
+        if diff!=null { differences=differences+1; }
+        let direct=!target["ok"] || target["value"]!=out["id"];
+        if direct { forced=forced+1; }
+        put(groups,next,groups[next]+1);
+        push(log,{"case":size(log)+1,"slot":next+1,"id":out["id"],"explicit_route_override":direct,"stop":out["stop"],
+                  "status":get(out,"status",null),"calls":size(out["calls"]),"steps":out["fuel_used"],
+                  "framing_bytes":db_result["size"],"framing_difference":diff});
+        next=(next+1)%workers;
+    }
+    return merge(meta,{"cases":size(log),"calls":calls,"instructions":instructions,"wire_bytes":wire,
+        "forced":forced,"differences":differences,"slots":groups,"records":log});
+}
+fn dv_command(args) {
+    if size(args)>=2 && args[1]!="trial" { return dk_command(args); }
+    require(size(args)>=5 && args[1]=="trial","dev trial PROJECT --cases CASES.json [--db MOCK.json] [--config PLAN.json]");
+    let opts=cli_options(slice(args,3,size(args)),{"--cases":"one","--db":"maybe","--config":"maybe",
+        "--fuel":"maybe","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--out") || !has(opts,"--compare"),"dev: choose one result mode");
+    if has(opts,"--out") { require(!exists(opts["--out"]) && back(opts["--out"],".json"),"expected new .json"); }
+    let config={};if has(opts,"--config") { config=loadjson(opts["--config"]); }
+    let plan=dv_options(config);let db={};if has(opts,"--db") { db=loadjson(opts["--db"]); }
+    let fuel=mr_int(number(get(opts,"--fuel","30000000")),1,30000000,"fuel");
+    let project=compile_folder(args[2]);let build=dv_preflight(project,plan);
+    let trial=dv_replay(project,build,loadjson(opts["--cases"]),db,fuel);
+    let data=dump(trial)+"\n";require(size(data)<=8388608,"dev: report limit");
+    if has(opts,"--out") { write(opts["--out"],data); }
+    if has(opts,"--compare") {
+        let path=ir_first(trial,loadjson(opts["--compare"]),"$");
+        if path!=null { fail("dev: report mismatch at "+path); }
+    }
+    let out=pv_except(trial,["records","tables"]);put(out,"compared",has(opts,"--compare"));
+    print(dump(out));return flag(out["differences"]!=0);
+}

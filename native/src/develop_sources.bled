@@ -1,0 +1,90 @@
+// The source distribution has no host binaries, generated program images,
+// build scripts or foreign-language bootstrap. The reader uses the current
+// kit's file list and the caller's expected digest. It never executes a member.
+fn ssz_checked(data) {
+    let names=zip_system_source(false);
+    require(names==zip_system_source(true) && names==sorted(keys(data)),"sources: expected matching source list");
+    let total=0;
+    for name in names {
+        let ok=has(["LICENSE","NOTICE","licenses/LICENSE","licenses/NOTICE","licenses/Bled-NOTICE"],name);
+        for suffix in [".bled",".blib",".blg",".json",".md",".html",".txt"] {
+            if back(name,suffix) { ok=true; }
+        }
+        require(ok && !front(name,"bin/") && !front(name,"host/") && zip_mode("Bled-project/"+name)==33188,
+            "sources: unexpected source type "+name);
+        let text1=data[name];total=total+size(text1);
+        require(size(text1)<=8388608 && total<=33554432 && isutf8(text1) && !has(text1,zeros(1)),
+            "sources: expected text "+name);
+    }
+    zip_system_trust(data);
+    require(resource_manifest(data)[1]=="bled","sources: expected Bled-only profile");
+    require(replace(data["src/package_paths.bled"],"\r\n","\n")==
+        catalog_write(zip_common_paths(),zip_source_paths(),zip_outer_paths()),"sources: mismatched catalog");
+    return total;
+}
+fn ssz_record(data,raw,action,compare) {
+    return {"format":"bled.sources/1","profile":"project","action":action,"matched":true,"compared":compare,
+        "source_files":size(data),"source_sha256":dk_identity(data),"bytes":size(raw),"sha256":fingerprint(raw),
+        "seed_included":false,"trusted_compiler_required":true,"bled_only":true,"python_required":false,
+        "executed":false,"approved":false,"independently_verified":false};
+}
+fn ssz_read(raw,expected) {
+    require(size(raw)<=33554432 && fingerprint(raw)==expected,"sources: archive digest differs");
+    let entry=zip_read_verified(raw);
+    require(entry[0]["profile"]=="project" && entry[0]["root"]=="Bled-project","sources: expected source project");
+    return entry[1];
+}
+fn ssz_input(root) {
+    let layout=ed_layout(root);let source=dk_only(ed_capture(root,layout,null));
+    require(source[1]["bled_only"] && source[1]["source_files"]==size(source[0]),"sources: wrong source profile");
+    return source[0];
+}
+fn ssz_pack(root,file,checking) {
+    require(back(file,".zip") && pathpart(file,"kind")==if checking { "file" } else { "unknown" },
+        "sources: expected a new ZIP or existing comparison file");
+    let data=ssz_input(root);ssz_checked(data);
+    let raw=zip_build(zip_payloads("Bled-project",data));
+    require(ssz_read(raw,fingerprint(raw))==data && ssz_input(root)==data,"sources: build inputs changed");
+    if !checking { write(file,raw); }
+    require(sv_path(file,33554432)==raw,"sources: archive bytes differ");
+    return ssz_record(data,raw,"pack",checking);
+}
+fn ssz_open(file,pin,dest,checking) {
+    require(back(file,".zip") && size(pin)==64 && hex(unhex(pin))==pin,"sources: expected ZIP and SHA-256");
+    let raw=sv_path(file,33554432);
+    let data=ssz_read(raw,pin);
+    require(sv_path(file,33554432)==raw,"sources: archive changed");
+    dk_store(data,dest,checking);
+    require(ssz_input(dest)==data,"sources: extracted files differ");
+    return ssz_record(data,raw,"open",checking);
+}
+// Read twice and compile the exact bytes under the supplied digest.
+// This compiler command writes a stage-one kit without launching it.
+// The explicit from-source driver command can then run that compiler.
+fn ssz_bootstrap(args) {
+    require(size(args)==8,"dev sources bootstrap TARGET FILE.zip SHA256 --out NEW | --compare DIR");
+    let sysv=dk_mode(args[3]);let file=scan_local(args[4]);let pin=lower(args[5]);
+    require(back(file,".zip") && size(pin)==64 && hex(unhex(pin))==pin,"sources: expected ZIP and SHA-256");
+    let opts=cli_options(slice(args,6,size(args)),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let checking=has(opts,"--compare");
+    let raw=sv_path(file,33554432);let data=ssz_read(raw,pin);
+    let result=ssz_record(data,raw,"bootstrap",checking);
+    let built=dk_build_target(data,sysv,zip_system_link(data));
+    require(sv_path(file,33554432)==raw,"sources: archive changed during build");
+    dk_store(built[0],dest,checking);
+    put(result,"target",args[3]);put(result,"build",built[1]);print(dump(result));return 0;
+}
+fn ssz_command(args) {
+    if size(args)>2 && args[2]=="bootstrap" { return ssz_bootstrap(args); }
+    require(size(args)>=3 && has(["pack","open"],args[2]),"dev sources pack [--root KIT] --out NEW.zip | --compare FILE.zip | open FILE.zip SHA256 --out NEW | --compare DIR");
+    if args[2]=="pack" {
+        let opts=cli_options(slice(args,3,size(args)),{"--out":"maybe","--compare":"maybe","--root":"maybe"});
+        let check=has(opts,"--compare");
+        require(check!=has(opts,"--out"),"sources: choose exactly one destination");
+        let file=scan_local(if check { opts["--compare"] } else { opts["--out"] });
+        print(dump(ssz_pack(scan_local(get(opts,"--root",".")),file,check)));return 0;
+    }
+    require(size(args)==7,"dev sources open FILE.zip SHA256 --out NEW | --compare DIR");
+    let opts=cli_options(slice(args,5,size(args)),{"--out":"maybe","--compare":"maybe"});
+    print(dump(ssz_open(scan_local(args[3]),lower(args[4]),dk_dest(opts),has(opts,"--compare"))));return 0;
+}

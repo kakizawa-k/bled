@@ -1,0 +1,51 @@
+// Offline demo receipts contain only rebuilt public artifacts and a report.
+// No ambient directory, database, signing key or executable is selected.
+fn dm_mode(opts) {
+    let save=has(opts,"--work");let compare=has(opts,"--compare");let clean=has(opts,"--clean");
+    if !save && !compare && !clean { return ["none",""]; }
+    require(has(opts,"--no-db"),"demo: work options require --no-db");
+    require(!(compare && (save || clean)),"demo: choose --work NEW or --compare DIR");
+    if clean && !save { return ["memory",""]; }
+    let path=scan_local(if compare { opts["--compare"] } else { opts["--work"] });
+    if compare {
+        require(pathpart(path,"kind")=="directory","demo: expected saved directory");
+        return ["compare",path];
+    }
+    require(pathpart(path,"kind")=="unknown" && !exists(path) && pathpart(pathpart(path,"parent"),"kind")=="directory",
+        "demo: expected a fresh work directory");
+    return [if clean { "memory" } else { "save" },path];
+}
+fn dm_snapshot(sample) {
+    let report=sample["report"];let p=sample["project"];let name=report["example"];
+    let count=if name=="notes" { 6 } else { 14 };
+    require(has(["notes","tickets"],name) && report["matched"] && report["mock"] && !report["approved"] &&
+        report["tampered_bundle_refused"] && report["differing"]==0 && report["operations"]==count &&
+        report["cases"]==if name=="notes" { 18 } else { 56 },"demo: incomplete checks");
+    let info=manifest(p);let refs=sample["ref"]["artifacts"];sample_match_binaries(p,refs,info);
+    let data={"lib.blex":p["library"]["binary"],"bundle.bin":p["bundle"]["binary"]};
+    for entry in p["entries"] {
+        let id=bl_ident(entry["id"],"demo: ");let file=id+".blex";
+        require(!has(data,file),"demo: repeated operation");put(data,file,entry["raw"]);
+    }
+    require(sorted(keys(data))==sorted(keys(refs)) && size(refs)==count+2,"demo: incomplete artifact set");
+    let total=0;
+    for path in keys(data) {
+        total=total+size(data[path]);
+        require(total<=33554432 && fingerprint(data[path])==refs[path],"demo: artifact mismatch "+path);
+    }
+    let receipt={"format":"bled.offline-demo/1","artifacts":refs,"report":report,
+        "signed":false,"approved":false,"python_required":false,"database_started":false,"server_started":false};
+    put(data,"demo.json",dump(receipt)+"\n");return data;
+}
+fn dm_record(sample,mode) {
+    let which=mode[0];let path=mode[1];let data=dm_snapshot(sample);
+    if which=="memory" {
+        require(path=="" || (!exists(path) && pathpart(path,"kind")=="unknown"),"demo: work area changed");
+    } else {
+        require(has(["save","compare"],which) && path!="","demo: invalid work mode");
+        dk_store(data,path,which=="compare");
+    }
+    return {"format":"bled.offline-work/1","saved":which=="save","compared":which=="compare",
+        "in_memory":which=="memory","files":size(data),"receipt_sha256":fingerprint(data["demo.json"]),
+        "keys_created":false,"approved":false,"signed":false};
+}

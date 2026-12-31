@@ -1,0 +1,90 @@
+// A numbered graph has a list of row lists and a nonnegative label mask per
+// vertex. Vertex numbers start at zero. The named graph API stays unchanged.
+// Use the same iterative SCC traversal to propagate labels to dependants.
+fn numbered_graph(data,users) {
+    let labels=data["flags"];let rows=data["requires"];
+    require(kind(rows)=="list" && kind(labels)=="list" && size(rows)==size(labels),"expected numbered graph rows and flags");
+    let n=size(rows);require(n<=200000,"numbered graph vertex limit");
+    let nodes=[];let edges={};let count=0;let i=0;
+    while i<n {
+        let k=text(i);push(nodes,k);put(edges,k,[]);
+        require(kind(labels[i])=="int" && labels[i]>=0 && labels[i]<=2147483647,"invalid vertex flags "+k);
+        i=i+1;
+    }
+    i=0;
+    for row in rows {
+        require(kind(row)=="list","numbered adjacency list expected");
+        count=count+size(row);require(count<=1048576,"numbered graph edge limit");
+        let prev=-1;
+        for d in row {
+            require(kind(d)=="int" && d>prev && d<n,"expected strictly increasing valid edge numbers at "+text(i));
+            if users { push(edges[nodes[d]],nodes[i]); }else { push(edges[nodes[i]],nodes[d]); }
+            prev=d;
+        }
+        i=i+1;
+    }
+    return {"nodes":nodes,"requires":edges,"edges":count,"flags":labels};
+}
+fn numbered_components(g) {
+    let groups=graph_scc(g);
+    let ids=[];let level=[];let marks=[];let sizes=[];let cyclic=[];
+    for _node in g["nodes"] { push(ids,-1); }
+    for group in groups {
+        let id=size(level);let m=0;let hi=0;
+        let loop=size(group)>1;
+        for k in group {
+            let v=number(k);put(ids,v,id);m=m|g["flags"][v];
+        }
+        for k in group {
+            for target in g["requires"][k] {
+                let other=ids[number(target)];
+                require(other>=0 && other<=id,"dependency order failed");
+                if other==id { loop=true;continue; }
+                if level[other]+1>hi { hi=level[other]+1; }
+                m=m|marks[other];
+            }
+        }
+        if loop { push(cyclic,id); }
+        push(sizes,size(group));push(level,hi);push(marks,m);
+    }
+    return {"component":ids,"height":level,"propagated":marks,"sizes":sizes,"cycles":cyclic,"edges":g["edges"]};
+}
+fn numbered_walk(g,start,target) {
+    let rows=g["requires"];
+    require(has(rows,start) && (target==null || has(rows,target)),"unknown numbered graph vertex");
+    let previous=graph_reach(rows,[start]);let reached=[];let m=0;
+    for k in g["nodes"] {
+        if has(previous,k) {
+            let i=number(k);push(reached,i);m=m|g["flags"][i];
+        }
+    }
+    let result={"start":number(start),"count":size(reached),"flags":m};
+    if target==null { put(result,"reached",reached); }
+    else {
+        let path=[];
+        if has(previous,target) {
+            let v=target;
+            while v!=null { push(path,number(v));v=previous[v]; }
+        }
+        put(result,"path",reverse(path));
+    }
+    return result;
+}
+fn numbered_command(args) {
+    let opts=cli_options(slice(args,3,size(args)),{"--closure":"maybe","--closures":"maybe","--compare":"maybe","--causes":"maybe","--from":"maybe","--users":"maybe","--to":"maybe","--out":"maybe"});
+    if has(opts,"--closure") || has(opts,"--closures") { return closure_command(args,opts); }
+    require(!has(opts,"--compare"),"graph: --compare needs closure mode");
+    let users=has(opts,"--users");let start=get(opts,"--from",get(opts,"--users",null));
+    require(!users || !has(opts,"--from"),"choose one traversal direction");
+    require(start!=null || !has(opts,"--to"),"--to requires --from or --users");
+    let why=has(opts,"--causes");
+    require(!why || (!users && !has(opts,"--to")),"graph: --causes only supports --from and --out");
+    let graph=numbered_graph(loadjson(args[2]),users || why);
+    let result=null;
+    if why { result=numbered_causes(graph,bl_int(opts["--causes"],2147483647,"graph: "),start); }
+    else if start==null { result=numbered_components(graph); }
+    else { result=numbered_walk(graph,start,get(opts,"--to",null)); }
+    if has(opts,"--out") { write(opts["--out"],dump(result)+"\n"); }
+    else { print(dump(result)); }
+    return 0;
+}

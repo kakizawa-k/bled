@@ -1,0 +1,95 @@
+// Recipients may compare the bytes of a compiler and driver regenerated
+// with a trusted local kit. No archive or received executable is run.
+fn vrb_meta(source) {
+    let compiler=0;let system1=0;let values1=0;
+    for k in keys(source) {
+        if back(k,".bled") {
+            let p=split(k,"/");
+            if size(p)==2 && p[0]=="src" { compiler=compiler+1; }
+            if size(p)==3 && front(k,"src/system/") { system1=system1+1; }
+            if size(p)==3 && front(k,"values/src/") { values1=values1+1; }
+        }
+    }
+    require(compiler>0 && system1==3 && values1==9,"receive: source profiles");
+    let omitted=[];let assets=resource_paths();
+    for key in sorted(keys(assets)) {
+        let path=assets[key];
+        if !has(source,path) {
+            require(resource_adapter(key),"receive: missing resource "+path);push(omitted,path);
+        }
+    }
+    let info={"compiler":compiler,"system":system1,"values":values1,"inherited_templates":omitted,
+        "source_files":size(source),"source_bytes":ssz_checked(source)};
+    dk_source_profile(source,info);return info;
+}
+fn vrb_command_record(target,logid) {
+    return {"format":"bled.workflow/1","actions":53,"accepted":32,"rejected":21,"target":target,
+        "help_topics":62,"languages":2,"passed":true,"approved":false,"signed":false,"python_required":false,
+        "log_sha256":logid,"independently_verified":false};
+}
+fn vrb_probe_record(target,logid,images) {
+    return {"format":"bled.process-tests/1","target":target,"passed":true,"actions":36,
+        "status":{"0":20,"2":13,"3":3},"requests":74,"calls":194,"instructions":835243,"images":images,
+        "log_sha256":logid,"python_required":false,"approved":false,"independently_verified":false};
+}
+fn vrb_run(target,entry) {
+    require(kind(entry)=="map" && sorted(keys(entry))==["commands","executables"],"receive: process groups");
+    let cli=entry["commands"];let probes=entry["executables"];let loga=cli["log_sha256"];let logb=probes["log_sha256"];
+    let images=probes["images"];
+    require(vrs_hash(loga) && vrs_hash(logb) && kind(images)=="map" && sorted(keys(images))==["notes","tickets"] &&
+        vrs_hash(images["notes"]) && vrs_hash(images["tickets"]) && images["notes"]!=images["tickets"],
+        "receive: process digests");
+    require(cli==vrb_command_record(target,loga) && probes==vrb_probe_record(target,logb,images),
+        "receive: process totals or flags");
+    return true;
+}
+fn vrb_evidence(data,project,release,checks,tests) {
+    let runs=checks["targets"];
+    require(sorted(keys(runs))==["linux64","win64"],"receive: expected two host records");
+    for target in ["win64","linux64"] { vrb_run(target,runs[target]); }
+    let expected={"format":"bled.collected/1","targets":runs,"tests_sha256":fingerprint(data["tests.json"]),
+        "source_sha256":project["source_sha256"],"suites":tests["suites"],"release_sha256":fingerprint(data["release.json"]),
+        "rebuilt_archives":2,"rechecked_generations":2,"stored_tests_equal":true,"process_records_checked":true,
+        "python_required":false,"approved":false,"independently_verified":false};
+    require(data["collected.json"]==dump(expected)+"\n" && data["release.json"]==dump(release)+"\n",
+        "receive: unexpected release or collection fields");
+    return true;
+}
+fn vrb_generated(data,source,release) {
+    let local=dk_input(".",false);
+    require(dk_same_inputs(source,local[0]),"receive: trusted local inputs differ");
+    let linked=zip_system_link(local[0]);let binaries={};
+    for target in ["win64","linux64"] {
+        let sysv=dk_mode(target);let entry=release["targets"][target];let name=entry["archive"];
+        let generated=dk_kit(local[0],sysv,true,linked);
+        let zip=dk_archive_target(generated,sysv,true);
+        require(zip[0]==data[name] && merge(zip[1],{"archive":name})==entry,
+            "receive: regenerated program or archive differs "+target);
+        put(binaries,target,{"compiler":entry["sha256"],"driver":entry["driver_sha256"],"archive":entry["archive_sha256"]});
+    }
+    dk_same_inputs(source,dk_input(".",false)[0]);
+    return {"regenerated":4,"compared_archives":2,"same_local_sources":true,"sha256":binaries,
+        "executed_received_files":false,"approved":false,"original_process_logs_read":false};
+}
+fn vrb_controls() {
+    let target="win64";let cli=vrb_command_record(target,fingerprint("commands"));
+    let probes=vrb_probe_record(target,fingerprint("probes"),{"notes":fingerprint("n"),"tickets":fingerprint("t")});
+    let input={"commands":cli,"executables":probes};vrb_run(target,input);
+    let controls=0;
+    for item in [
+        ["commands","accepted",31],["commands","target","linux64"],["commands","approved",true],
+        ["commands","independently_verified",true],["commands","log_sha256","bad"],["commands","languages",1],
+        ["commands","actions",52],["commands","rejected",20],["commands","help_topics",61],
+        ["executables","passed",false],["executables","requests",73],["executables","calls",193],
+        ["executables","instructions",835242],["executables","status",{"0":36}],
+        ["executables","log_sha256",""],["executables","python_required",true],
+        ["executables","images",{"notes":fingerprint("n"),"tickets":fingerprint("n")}],
+        ["executables","approved",true],["executables","actions",35],["executables","added",1]
+    ] {
+        let altered=clone(input);put(altered[item[0]],item[1],item[2]);
+        let result=attempt vrb_run(target,altered);
+        require(!result["ok"] && front(result["error"],"receive:"),"receive: process control "+item[1]);
+        controls=controls+1;
+    }
+    require(controls==20 && vrb_run(target,input),"receive: control count");return controls;
+}

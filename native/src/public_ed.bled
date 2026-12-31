@@ -1,0 +1,136 @@
+// Read-only port of the public verification path in Bled
+// seal/ed25519_ref.py (08be9c29), following RFC 8032 sections 5.1.3 and 5.1.7.
+// No secret input, signing, key generation or approval. The routines here have
+// data-dependent timing and are exclusively for public signature checks.
+// Integers use 15 little-endian base-2^17 digits. Products stay below 2^44.
+fn pe_zero() { return [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]; }
+fn pe_one() { return [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0]; }
+fn pe_modulus() { return [131053,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071]; }
+fn pe_order() { return [119789,77434,39110,51970,96717,62743,97255,41,0,0,0,0,0,0,16384]; }
+fn pe_d() { return [96419,68012,54130,93885,7562,27146,114729,77824,96744,15547,78288,118385,46847,92017,83981]; }
+fn pe_i() { return [41136,107783,100041,71837,65095,13673,68704,85598,130007,19614,54080,123237,64541,74754,44556]; }
+fn pe_base() {
+    return [[120090,18322,101208,22826,23163,66729,45853,47314,120540,71934,10552,32728,55013,112286,34212],
+        [26200,78643,104857,52428,26214,78643,104857,52428,26214,78643,104857,52428,26214,78643,104857],pe_one(),
+        [122275,119515,107180,44475,70959,954,115326,64065,44003,83762,113299,52396,96439,63614,106013]];
+}
+fn pe_ge(x,y) {
+    let i=15;
+    while i>0 { i=i-1;if x[i]!=y[i] { return x[i]>y[i]; } }
+    return true;
+}
+fn pe_subtract(x,y) {
+    let out=[];let i=0;let borrow=0;
+    while i<15 {
+        let value=x[i]-y[i]-borrow;borrow=if value<0 { 1 } else { 0 };
+        push(out,value&131071);i=i+1;
+    }
+    require(borrow==0,"invalid public integer");return out;
+}
+fn pe_reduce(x) {
+    let carry=1;
+    while carry>0 {
+        let i=0;carry=0;
+        while i<15 {
+            let v=x[i]+carry;put(x,i,v&131071);carry=v>>17;i=i+1;
+        }
+        if carry>0 { put(x,0,x[0]+19*carry); }
+    }
+    if x[14]==131071 {
+        let p=pe_modulus();if pe_ge(x,p) { return pe_subtract(x,p); }
+    }
+    return x;
+}
+fn pe_add(x,y) {
+    let out=[];let i=0;
+    while i<15 { push(out,x[i]+y[i]);i=i+1; }
+    return pe_reduce(out);
+}
+fn pe_sub(x,y) {
+    let out=[x[0]+262106-y[0]];let i=1;
+    while i<15 { push(out,x[i]+262142-y[i]);i=i+1; }
+    return pe_reduce(out);
+}
+fn pe_product(x,y) {
+    let out=pe_zero();let i=0;
+    while i<15 {
+        let a=x[i];let j=0;let k=i;
+        while k<15 { put(out,k,out[k]+a*y[j]);j=j+1;k=k+1; }
+        k=0;a=a*19;
+        while j<15 { put(out,k,out[k]+a*y[j]);j=j+1;k=k+1; }
+        i=i+1;
+    }
+    return pe_reduce(out);
+}
+fn pe_power(x,e) {
+    let r=pe_one();let i=255;
+    while i>0 {
+        i=i-1;r=pe_product(r,r);
+        if ((e[i/17]>>(i%17))&1)!=0 { r=pe_product(r,x); }
+    }
+    return r;
+}
+fn pe_point(p,q,d2) {
+    let a=pe_product(pe_sub(p[1],p[0]),pe_sub(q[1],q[0]));
+    let b=pe_product(pe_add(p[1],p[0]),pe_add(q[1],q[0]));
+    let c=pe_product(d2,pe_product(p[3],q[3]));
+    let d=pe_product(p[2],q[2]);d=pe_add(d,d);
+    let e=pe_sub(b,a);let f=pe_sub(d,c);let g=pe_add(d,c);let h=pe_add(b,a);
+    return [pe_product(e,f),pe_product(g,h),pe_product(f,g),pe_product(e,h)];
+}
+fn pe_times(s,p,d2) {
+    let q=[pe_zero(),pe_one(),pe_one(),pe_zero()];let i=0;
+    while i<253 {
+        if ((s[i/17]>>(i%17))&1)!=0 { q=pe_point(q,p,d2); }
+        p=pe_point(p,p,d2);i=i+1;
+    }
+    return q;
+}
+fn pe_equal(p,q) {
+    return pe_product(p[0],q[2])==pe_product(q[0],p[2]) && pe_product(p[1],q[2])==pe_product(q[1],p[2]);
+}
+fn pe_digits(raw) {
+    require(size(raw)==32,"expected 32 public bytes");
+    let xs=[];let acc=0;let width=0;let j=0;
+    while j<32 {
+        acc=acc|(byte(raw,j)<<width);width=width+8;
+        if width>=17 { push(xs,acc&131071);acc=acc>>17;width=width-17; }
+        j=j+1;
+    }
+    return [xs,acc];
+}
+fn pe_decode(raw) {
+    let input=pe_digits(raw);let y=input[0];let sign=input[1];let one=pe_one();
+    require(!pe_ge(y,pe_modulus()),"invalid public encoding");
+    let yy=pe_product(y,y);let u=pe_sub(yy,one);let v=pe_add(pe_product(pe_d(),yy),one);
+    let xx=pe_product(u,pe_power(v,[131051,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071]));
+    let x=pe_power(xx,[131070,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,131071,16383]);
+    if pe_product(x,x)!=xx { x=pe_product(x,pe_i()); }
+    require(pe_product(pe_product(x,x),v)==u,"invalid public point");
+    if (x[0]&1)!=sign { x=pe_sub(pe_zero(),x); }
+    require((x[0]&1)==sign,"invalid public sign");
+    return [x,y,one,pe_product(x,y)];
+}
+fn pe_challenge(hash) {
+    let order=pe_order();let result=pe_zero();let i=512;
+    while i>0 {
+        i=i-1;let carry=(byte(hash,i/8)>>(i%8))&1;let j=0;
+        while j<15 {
+            let v=2*result[j]+carry;put(result,j,v&131071);carry=v>>17;j=j+1;
+        }
+        if pe_ge(result,order) { result=pe_subtract(result,order); }
+    }
+    return result;
+}
+fn pe_verify(key,msg,sig) {
+    if size(key)!=32 || size(sig)!=64 || size(msg)>1048576 { return false; }
+    let encoded=slice(sig,0,32);let s=pe_digits(slice(sig,32,64));
+    if s[1]!=0 || pe_ge(s[0],pe_order()) { return false; }
+    let a=attempt pe_decode(key);if !a["ok"] { return false; }
+    let r=attempt pe_decode(encoded);if !r["ok"] { return false; }
+    let d2=pe_add(pe_d(),pe_d());let unit=[pe_zero(),pe_one(),pe_one(),pe_zero()];
+    if pe_equal(a["value"],unit) || !pe_equal(pe_times(pe_order(),a["value"],d2),unit) { return false; }
+    let h=pe_challenge(ph_hash(encoded+key+msg));
+    let lhs=pe_times(s[0],pe_base(),d2);let rhs=pe_point(r["value"],pe_times(h,a["value"],d2),d2);
+    return pe_equal(lhs,rhs);
+}

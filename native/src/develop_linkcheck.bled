@@ -1,0 +1,158 @@
+// Compare two representations of the same checked tool. Both x64 targets
+// are supported on either host. A supplied image is always treated as data.
+fn lck_frames(raw,native,sysv,sections,sys,unit,object,plan,word,start,end1) {
+    if sysv {
+        require(native["unwind_records"]==0 && size(object["pdata"])==0,"link-check: ELF frame table");
+        return 0;
+    }
+    let base=native["entry"];let off=native["sections"][3]["file_offset"];let pos=off;
+    for spec in [[sys,16,"system_unwind"],[unit,word,"value_unwind"]] {
+        let rows=spec[0]["pdata"];let i=0;
+        while i<size(rows) {
+            let v=base+spec[1];
+            nv_expect(raw,pos,4,[v+unpack(rows,i,4),v+unpack(rows,i+4,4),sections[spec[2]]+unpack(rows,i+8,4)]);
+            i=i+12;pos=pos+12;
+        }
+    }
+    let records=object["pdata"];let uw=unpack(raw,240,4)-8;
+    nv_expect(raw,pos,4,[base+start,base+end1,uw]);pos=pos+12;
+    nv_expect(records,0,4,[128,182,0]);let k=12;
+    for row in plan["frames"] {
+        nv_expect(records,k,4,[row[0],row[0]+row[2],0]);k=k+12;
+        nv_expect(raw,pos,4,[base+row[1],base+row[1]+row[2]+row[3],uw]);pos=pos+12;
+    }
+    require(size(records)==k && pos-off==12*native["unwind_records"],"link-check: unwind coverage");
+    return (pos-off)/12;
+}
+fn lck_entry(ctx,sysv,start,word,loc,sections,len,object) {
+    let src=ctx["src"];let code=ctx["text"];let im=ctx["image"];let n=size(im["pool"]);let k=0;
+    for key in dx_abi() {
+        let label="BledV1"+key;
+        require(matchat(src,k,unhex("e900000000")) && object["imports"][k/5]==label &&
+            object["refs"][k/5]==[k+1,label,0],"link-check: application stub");k=k+5;
+    }
+    require(k==115 && size(object["imports"])==23 && size(object["refs"])==24 &&
+        object["refs"][23]==[if sysv { 141 } else { 135 },".rodata",0],"link-check: object relocations");
+    nv_zero(src,k,128);
+    let pos=start;
+    if sysv {
+        let pre=unhex("4989d18b3424488d5424084889e04883ec104889042431ed31c94531c0488d3d08000000ff15");
+        require(matchat(code,pos,pre) && lck_rel(code,pos+36,6)==sections["api"]["__libc_start_main"] &&
+            unpack(code,pos+42,2)==2831,"link-check: process entry");pos=pos+44;
+    }
+    let head=ctx["pro"]+unhex(if sysv { "4189f84989f1488d3d" } else { "488d0d" });
+    let setup=ctx["arg2"]+pack(len,4)+ctx["arg3"]+pack(n,4)+unhex(if sysv { "b901000000" } else { "41b901000000" });
+    let addr=sections["pool"]-pos-size(head)-4;
+    require(matchat(src,128,head+zeros(4)+setup) && matchat(code,pos,head+pack(addr,4)+setup),"link-check: entry constants");
+    let obj=128+size(head)+4+size(setup);pos=pos+obj-128;
+    pos=lck_bound(code,pos,16+loc[0]["os_open"][0]);
+    let save=unhex(if sysv { "48890424" } else { "4889442420" });
+    require(matchat(code,pos,save),"link-check: save handle");pos=pos+size(save);
+    pos=lck_bound(code,pos,word+loc[1]["@init"][0]);
+    let restore=unhex(if sysv { "488b3c24" } else { "488b4c2420" })+ctx["arg2"]+pack(n,4)+ctx["arg3"]+pack(1,4);
+    require(matchat(code,pos,restore),"link-check: restore handle");pos=pos+size(restore);
+    lck_pair(src,code,obj,pos,0,ctx["public"]);lck_args(src,code,obj+6,pos+6,unhex("85c07805"));
+    let main1=ctx["frames"][im["entry"]];
+    lck_jump(src,obj+10,main1[0]);lck_jump(code,pos+10,main1[1]);
+    lck_pair(src,code,obj+15,pos+15,1,ctx["public"]);pos=pos+21;
+    require(matchat(code,pos,unhex(if sysv { "4889c7" } else { "4889c1" })),"link-check: exit argument");
+    pos=lck_bound(code,pos+3,16+loc[0]["os_close"][0]);
+    lck_args(src,code,obj+21,pos,ctx["ret"]);
+    require(obj+26==ctx["frames"][0][0] && pos+5==ctx["frames"][0][1],"link-check: entry frame");
+}
+fn lck_context(code,src,sysv,im,word,loc,plan,selected) {
+    let pub=[];let hidden={};
+    for key in dx_abi() { push(pub,word+loc[1]["api_"+key][0]); }
+    for key in selected { put(hidden,key,word+loc[1]["vb_"+key][0]); }
+    return {"src":src,"text":code,"image":im,"frames":plan["frames"],"public":pub,"private":hidden,"installed":{},
+        "pro":unhex(if sysv { "4883ec08" } else { "4883ec28" }),"ret":unhex(if sysv { "4883c408c3" } else { "4883c428c3" }),
+        "arg1":unhex(if sysv { "bf" } else { "b9" }),"arg2":unhex(if sysv { "be" } else { "ba" }),
+        "arg3":unhex(if sysv { "ba" } else { "41b8" }),"jmp":unhex("e9"),"jne":unhex("0f85")};
+}
+fn lck_inspect(data,raw) {
+    let sysv=data["sysv"];let link=data["link"];let sys=data["system"];let unit=data["unit"];
+    let im=link["image"];let pool=link["pool"];let object=data["object"];let src=object["text"];
+    let native=nv_report(raw);require(native["target"]==data["target"],"link-check: target differs");
+    let section=native["sections"][if sysv { 9 } else { 2 }];
+    let code=nv_at(raw,section["file_offset"],section["bytes"]);
+    let loc=data["locations"];let word=nv_align(16+size(sys["text"]),16);let start=nv_align(word+size(unit["text"]),16);
+    let old=if sysv { 186 } else { 182 };let entry=start+(if sysv { 141 } else { 96 });
+    let sections=lck_sections(raw,native,sysv,pool,sys,unit);
+    lck_modules(code,sections,loc,sys,unit,word,start);
+    let selected=data["selected"];let plan=lck_plan(im,sysv,old,entry,selected);
+    require(plan["object_end"]==size(src) && plan["image_end"]==size(code) && object["exports"]==[["main",128,old-128]],
+        "link-check: code size");
+    require(plan["calls"]==object["direct_calls"] && plan["calls"]==data["meta"]["direct_calls"],"link-check: call count");
+    let frames=lck_frames(raw,native,sysv,sections,sys,unit,object,plan,word,start,entry);
+    let ctx=lck_context(code,src,sysv,im,word,loc,plan,selected);
+    lck_entry(ctx,sysv,start,word,loc,sections,size(pool),object);
+    for f in im["functions"] { lck_body(ctx,f,plan["frames"][f["index"]]); }
+    require(sorted(keys(ctx["installed"]))==selected,"link-check: private call coverage");
+    require(raw==data["expected"],"link-check: rebuilt image differs");
+    return {"format":"bled.link-check/1","target":native["target"],"subject":data["subject"],"sha256":native["sha256"],
+        "bytes":size(raw),"object_text_sha256":fingerprint(src),"code_bytes":size(code),"unwind_records":frames,
+        "functions":size(im["functions"]),"instructions":im["instructions"],"branches":plan["branches"],
+        "word_functions":unit["functions"],"system_functions":sys["functions"],"direct_calls":plan["calls"],
+        "integrated":ctx["installed"],"matched":true,"approved":false,"python_required":false,
+        "executed_generated_program":false,"independently_verified":false};
+}
+fn lck_prepare(root,sysv,subject) {
+    let source=if exists(root+"/native/src/core.bled") { root+"/native" } else { root };
+    let words1=wx_stage(source+"/values/src");let unit=sy_words(words1[0],words1[1],sysv);let sys=sy_generate(sysv);
+    let loc=lck_locations(sysv,sys,unit,words1[0]);let link=null;let mode="tool";let ops=0;
+    if subject=="compiler" {
+        link=zip_system_link(dk_input(root,source!=root)[0]);
+    } else if has(["notes","tickets"],subject) {
+        let project=sample_open(root,subject)["project"];ops=size(project["entries"]);mode="mock";
+        link=sy_link_program(mock_program(project)[1]);
+    } else {
+        let args=[source+"/src/core.bled"];
+        if subject=="digits" { push(args,source+"/src/json.bled"); }
+        let file=if subject=="files" { "system" } else { subject };
+        push(args,source+"/tests/"+file+".bled");link=sy_link_program(native_inputs(args));
+    }
+    let output=sy_finish(link,mode,ops,sysv,unit,sys);
+    let object=xo_unit(link["image"],link["pool"],sysv);
+    let keys1=fp_select(link["program"],unit);let selected=[];
+    for name in sorted(keys(keys1)) { if has(link["image"]["names"],name) { push(selected,name); } }
+    require(output[1]["byte_functions"]==selected,"link-check: selection differs");
+    return {"subject":subject,"target":if sysv { "linux64" } else { "win64" },"sysv":sysv,"link":link,"unit":unit,
+        "system":sys,"locations":loc,"selected":selected,"object":object,"meta":output[1],"expected":output[0][zip_exec_name(sysv)]};
+}
+fn lck_faults(data,raw,good) {
+    let sysv=data["sysv"];let native=nv_report(raw);let section=native["sections"][if sysv { 9 } else { 2 }];
+    let addr=section["file_offset"];let code=nv_at(raw,addr,section["bytes"]);let entry=lck_rel(code,0,5);
+    let start=entry+(if sysv { 141 } else { 96 });let first=start+(if sysv { 19 } else { 20 });
+    let cases=[[1,"module relocation"],[18,"module relocation"],[entry,"entry"],[start+5,"operand bytes"],
+        [first+2,"call binding"],[first+10,"error edge"]];
+    for key in keys(good["integrated"]) {
+        let at=good["integrated"][key]["entry"];
+        for p in [[0,"call binding"],[2,"call binding"],[6,"fallback edge"],[8,"fallback edge"],[10,"fallback edge"],
+            [14,"call binding"],[16,"call binding"],[20,"private epilogue"],[24,"private epilogue"]] {
+            push(cases,[at+p[0],p[1]]);
+        }
+    }
+    for row in cases {
+        let result=attempt lck_inspect(data,dk_mutate(raw,addr+row[0]));
+        require(!result["ok"] && has(result["error"],row[1]),"link-check: missed damaged "+row[1]+" at "+text(row[0]));
+    }
+    require(lck_inspect(data,raw)==good,"link-check: unmodified input differs");return size(cases);
+}
+fn lck_command(args) {
+    require(size(args)>=4 && has(["compiler","notes","tickets","language","decimal","digits","files"],args[3]),
+        "dev link-check win64|linux64 compiler|notes|tickets|language|decimal|digits|files");
+    let sysv=dk_mode(args[2]);
+    let opts=cli_options(slice(args,4,size(args)),{"--root":"maybe","--image":"maybe","--object":"maybe",
+        "--faults":"flag","--out":"maybe","--compare":"maybe"});
+    require(!has(opts,"--faults") || args[3]!="compiler","link-check: run fault cases with a sample");
+    require(!has(opts,"--out") || !has(opts,"--compare"),"link-check: choose one output");
+    let root=scan_local(get(opts,"--root","."));let data=lck_prepare(root,sysv,args[3]);let raw=data["expected"];
+    if has(opts,"--image") { raw=sv_path(scan_local(opts["--image"]),33554432); }
+    if has(opts,"--object") {
+        let object=data["object"];let external=sv_path(scan_local(opts["--object"]),33554432);
+        require(external==(if sysv { xo_elf(object) } else { xo_coff(object) }),"link-check: external object differs");
+    }
+    let report=lck_inspect(data,raw);
+    if has(opts,"--faults") { put(report,"refusals",lck_faults(data,raw,report)); }
+    stable_report(report,opts);return 0;
+}

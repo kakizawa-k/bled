@@ -1,0 +1,158 @@
+// End-to-end compiler comparisons for a local tool and a fee change.
+// The native driver embeds this list. Data supplied to --verify cannot
+// request another process, command, executable or argument.
+fn pjt_fixture(phase) {
+    let config={"format":"bled.tool-project/1","sources":["fee.bled","main.bled"],"tests":["threshold.bled"]};
+    let fee=ht_fee();let checks=ht_checks();
+    if phase!="base" { fee=replace(fee,">=7000",">=8000"); }
+    if phase=="fixed" {
+        checks=replace(replace(replace(checks,"6999","7999"),"7000","8000"),"7001","8001");
+    }
+    return {"bled.json":dump(config)+"\n","src/fee.bled":fee,"src/main.bled":ht_main(),"tests/threshold.bled":checks};
+}
+fn pjt_files() {
+    let data={};
+    for key in ["broken","fixed"] {
+        let source=pjt_fixture(key);for name in keys(source) { put(data,key+"/"+name,source[name]); }
+    }
+    put(data,"bad.json","{\"x\":1,\"x\":2}");
+    put(data,"files.json","{\"in\":{\"hex\":\"00ff\"}}");
+    return data;
+}
+fn pjt_plan() {
+    let cases=[];
+    for row in [
+        [0,"new","new @/base --tool-project"],
+        [2,"expected a new folder","new @/base --tool-project"],
+        [0,"suite","test @/base --tool --out @/tests.json"],
+        [0,"suite","test @/base --tool --compare @/tests.json"],
+        [2,"unknown option","test @/base --tool --skip-tests"],
+        [0,"below","run @/base --tool -- 6999"],
+        [0,"save","run @/base --tool --out @/run.json -- 7000"],
+        [0,"compare","run @/base --tool --compare @/run.json -- 7000"],
+        [0,"over","run @/base --tool --files @/inputs/files.json -- 7001"],
+        [2,"report differs","run @/base --tool --compare @/run.json -- 7001"],
+        [2,"report differs","run @/base --tool --compare @/run.json --files @/inputs/files.json -- 7000"],
+        [2,"report differs","run @/base --tool --fuel 12345 --compare @/run.json -- 7000"],
+        [2,"expected a new .json","run @/base --tool --out @/base/src/reject.json"],
+        [2,"expected a new .json","run @/base --tool --out @/run.json"],
+        [2,"fuel","run @/base --tool --fuel 1"],
+        [2,"nonnegative","run @/base --tool -- -1"],
+        [2,"duplicate","run @/base --tool --files @/inputs/bad.json"],
+        [0,"release","build @/base --tool --out @/dist"],
+        [0,"release","build @/base --tool --compare @/dist"],
+        [2,"expected a new folder","build @/base --tool --out @/dist"],
+        [2,"destination inside source","build @/base --tool --out @/base/tests/forbidden"],
+        [2,"unknown option","build @/base --tool --skip-tests --out @/skip"],
+        [0,"win64","package check @/dist/win64.zip"],
+        [0,"linux64","package check @/dist/linux64.zip"],
+        [1,"broken-test","test @/inputs/broken --tool"],
+        [1,"blocked-run","run @/inputs/broken --tool -- -1"],
+        [1,"blocked-build","build @/inputs/broken --tool --out @/forbidden"],
+        [0,"fixed-test","test @/inputs/fixed --tool"],
+        [0,"fixed-run","run @/inputs/fixed --tool -- 7000"],
+        [0,"fixed-build","build @/inputs/fixed --tool --out @/updated"],
+        [0,"fixed-build","build @/inputs/fixed --tool --compare @/updated"],
+        [2,"report differs","run @/inputs/fixed --tool --compare @/run.json -- 7000"],
+        [2,"byte mismatch","build @/inputs/fixed --tool --compare @/dist"]
+    ] { push(cases,["compiler",words(row[2]),row[0],"project",row[1]]); }
+    return cases;
+}
+fn pjt_expected(path) {
+    let records={};let prior=null;let dirs=["inputs","logs","base","dist","updated","tests.json","run.json",
+        "plan.json","apps","damaged","base-win64","base-linux64","fixed-win64","fixed-linux64"];
+    require(files(path)==sorted(dirs),"projects: missing or extra output");
+    dk_store(pjt_files(),path+"/inputs",true);
+    for phase in ["base","broken","fixed"] {
+        let files1=pjt_fixture(phase);let plan=ptx_input(phase);
+        let good=phase!="broken";let suite=plan["report"];
+        require(suite["tests_passed"]==good && suite["executed"]==2 && suite["counts"]["failed"]==if good { 0 } else { 1 },
+            "projects: fee fault was not isolated");
+        let doc=ptx_report(plan);
+        put(records,if phase=="base" { "suite" } else { phase+"-test" },dump(doc)+"\n");
+        put(doc,"mode","build");
+        if phase=="broken" {
+            let block=tpr_eval(plan,["-1"],{},1000000);
+            require(!block["passed"] && !block["executed_main"] && block["result"]==null,"projects: failed suite ran");
+            put(records,"blocked-run",dump(block)+"\n");put(records,"blocked-build",dump(doc)+"\n");continue;
+        }
+        let base=phase=="base";let dest=path+(if base { "/dist" } else { "/updated" });
+        let products=tp_outputs(plan,doc);dk_store(products,dest,true);
+        put(records,if base { "release" } else { "fixed-build" },products["build.json"]);
+        let mid=tpr_eval(plan,["7000"],{},1000000);
+        require(mid["passed"] && mid["result"]["stdout"]==if base { "0\n" } else { "500\n" },"projects: fee behavior");
+        if base {
+            dk_store(files1,path+"/base",true);prior=products;
+            put(records,"new",dump({"format":"bled.tool-starter-project/1","files":sorted(keys(files1)),
+                "tests":suite["counts"],"executed_main":false,"approved":false})+"\n");
+            require(sv_path(path+"/tests.json",65536)==records["suite"],"projects: saved tests differ");
+            for target in ["win64","linux64"] {
+                let receipt=zip_validate(products[target+".zip"]);
+                require(receipt["profile"]=="executable" && receipt["files"]==6 && !receipt["executed"] &&
+                    !receipt["extracted"] && receipt["bytes"]==size(products[target+".zip"]),"projects: archive profile");
+                put(receipt,"checked",true);put(records,target,dump(receipt)+"\n");
+            }
+            let saved=dump(mid)+"\n";require(sv_path(path+"/run.json",65536)==saved,"projects: saved run differs");
+            for op in ["save","compare"] {
+                put(records,op,dump({"passed":true,"executed_main":true,"virtual":true,"compared":op=="compare",
+                    "bytes":size(saved),"sha256":fingerprint(saved)})+"\n");
+            }
+            let low=tpr_eval(plan,["6999"],{},1000000);
+            let high=tpr_eval(plan,["7001"],{"in":{"hex":"00ff"}},1000000);
+            require(low["result"]["stdout"]=="500\n" && high["result"]["stdout"]=="0\n","projects: fee boundary");
+            put(records,"below",dump(low)+"\n");put(records,"over",dump(high)+"\n");
+        } else {
+            put(records,"fixed-run",dump(mid)+"\n");
+            for name in keys(prior) { require(prior[name]!=products[name],"projects: unchanged output "+name); }
+        }
+    }
+    return records;
+}
+fn pjt_verify(path,target,plan) {
+    let records=pjt_expected(path);let staged=ptx_stage(path,target,false,records);
+    put(records,"stage",dump(staged)+"\n");let native1=[];
+    let logs=[];let items=[];let counts=[0,0,0];let at=0;let checked={};
+    for row in plan {
+        let name=text(at);let stem=path+"/logs/"+name;let code=row[2];let key=row[4];
+        for suffix in [".out",".err",".rc"] { push(logs,name+suffix); }
+        let out=sv_path(stem+".out",65536);let err=sv_path(stem+".err",65536);
+        require(sv_path(stem+".rc",1)==text(code),"projects: exit differs "+name);
+        if row[3]=="application" {
+            if code==2 { require(out=="" && has(err,key),"project apps: native refusal "+name); }
+            else { require(code==0 && out==key && err=="","project apps: amount differs "+name); }
+            push(native1,[row[0],row[1],code,out,err]);
+        } else if code==2 {
+            require(size(out)==0 && has(err,key),"projects: expected rejection "+name+" "+key);
+        } else {
+            require(size(err)==0 && out==records[key],"projects: result differs "+name+" "+key);
+            put(checked,key,true);
+        }
+        push(items,[name,code,fingerprint(out),fingerprint(err)]);
+        put(counts,code,counts[code]+1);at=at+1;
+    }
+    require(files(path+"/logs")==sorted(logs) && sorted(keys(checked))==sorted(keys(records)) &&
+        at==66 && size(native1)==26 && counts==[40,3,23],"projects: incomplete evidence");
+    return {"format":"bled.project-checks/2","native_runs":size(native1),"native_outputs":fingerprint(dump(native1)),
+        "programs":staged["binaries"],"target":target,"actions":at,"successes":counts[0],
+        "failed_tests":counts[1],"refused":counts[2],"archives":4,"result_sha256":fingerprint(dump(records)),
+        "log_sha256":fingerprint(dump(items)),"approved":false,"independently_verified":false,
+        "unapproved_output_absent":true,"passed":true,"python_required":false};
+}
+fn pjt_command(args) {
+    if size(args)==5 && args[2]=="compare" {
+        print(dump(ptx_pair(scan_local(args[3]),scan_local(args[4]))));return 0;
+    }
+    require(size(args)==5 && has(["--out","--verify","--stage"],args[3]),"dev projects TARGET --out NEW | --verify DIR");
+    let target=args[2];dk_mode(target);let path=scan_local(args[4]);let plan=ptx_plan(target);
+    if args[3]=="--stage" {
+        require(pathpart(path,"name")=="apps","project apps: expected apps folder");
+        print(dump(ptx_stage(pathpart(path,"parent"),target,true,{})));return 0;
+    }
+    if args[3]=="--out" {
+        require(pathpart(path,"kind")=="unknown" && !exists(path),"projects: expected a new directory");
+        mkdir(path);dk_store(pjt_files(),path+"/inputs",false);mkdir(path+"/logs");ptx_prepare(path,target,plan);
+        print(dump({"target":target,"prepared":true,"executed":false,"actions":size(plan)}));return 0;
+    }
+    require(pathpart(path,"kind")=="directory","projects: expected a run directory");
+    print(dump(pjt_verify(path,target,plan)));return 0;
+}

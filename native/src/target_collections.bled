@@ -1,0 +1,130 @@
+// Bounded target writers, ported from Bled bled/ingest at 08be9c297ddbb8506c470a961e3717ee51219378.
+// Bled source. No external language engine or build-time code generator needed.
+
+// banking_profiles.py, line 41
+fn xt_banking_profiles_emit(kind, args, target) {
+    let n = null;
+    let currency = null;
+    if kind == "posting-round" {
+        n = args["rate"];
+        if target == "abap" {
+            return join(["IF amount_cents < 0.\n  posted_cents = ( ( 0 - amount_cents ) * ", text(n),
+                " + 50 ) DIV 100.\n  posted_cents = 0 - posted_cents.\nELSE.\n  posted_cents = ( amount_cents * ",
+                text(n), " + 50 ) DIV 100.\nENDIF.\n"], "");
+        }
+        if target == "sql" {
+            return join(["SELECT CASE WHEN :amount < 0 THEN - ((-:amount * ", text(n),
+                " + 50) / 100)\n            ELSE (:amount * ", text(n), " + 50) / 100 END;\n"], "");
+        }
+    } else {
+        currency = args["currency"];
+        if target == "cobol" {
+            return join(["MOVE 0 TO total-cents\nPERFORM VARYING idx FROM 1 BY 1 UNTIL idx > entry-count\n  IF entry-currency(idx) = \"",
+                text(currency), "\"\n    ADD entry-cents(idx) TO total-cents\n  END-IF\nEND-PERFORM.\n"], "");
+        }
+        if target == "sql" {
+            return join(["SELECT coalesce(sum(json_extract(value, '$[1]')), 0) FROM json_each(:postings)\nWHERE json_extract(value, '$[0]') = '",
+                text(currency), "';\n"], "");
+        }
+    }
+    return null;
+}
+
+// collection_profiles.py, line 124
+fn xt_collection_profiles_emit(kind, args, target) {
+    let h = null;
+    let key = null;
+    let body = null;
+    let factor = null;
+    if has(["currency-total", "posting-round"], kind) {
+        return xt_banking_profiles_emit(kind, args, target);
+    }
+    if has(["decode-u16", "register-field", "ring-next"], kind) {
+        return xt_embedded_profiles_emit(kind, args, target);
+    }
+    if has(["grid-curvature", "sample-quantile"], kind) {
+        return xt_science_profiles_emit(kind, args["n"], target);
+    }
+    if kind == "visible-row" {
+        h = args["n"];
+        if target == "sql" {
+            return join(["SELECT max(0, :offset) / ", text(h), ";\n"], "");
+        }
+        if target == "xpath" {
+            return join(["floor(sum(/scroll/@offset[. > 0]) div ", text(h), ")"], "");
+        }
+        return null;
+    }
+    if kind == "query-values" {
+        key = args["key"];
+        if target == "sql" {
+            return join(["SELECT json_extract(value, '$[1]') FROM json_each(:entries)\nWHERE json_extract(value, '$[0]') = '",
+                text(key), "' ORDER BY key;\n"], "");
+        }
+        if target == "xslt" {
+            body = join(["<xsl:template match=\"/\"><items><xsl:for-each select=\"/entries/pair[key='", text(key),
+                "']\"><item><xsl:value-of select=\"value\"/></item></xsl:for-each></items></xsl:template>"], "");
+        } else {
+            return null;
+        }
+    } else {
+        factor = args["n"];
+        if target == "sql" {
+            return join(["WITH RECURSIVE fold(pos, acc) AS (\n  VALUES(0, 0) UNION ALL\n  SELECT pos + 1, (acc * ", text(factor),
+                " + json_extract(:digits, '$[' || pos || ']')) % 97\n  FROM fold WHERE pos < json_array_length(:digits)\n)\nSELECT acc FROM fold ORDER BY pos DESC LIMIT 1;\n"], "");
+        }
+        if target != "xslt" {
+            return null;
+        }
+        body = join(["<xsl:template match=\"/\"><result><xsl:call-template name=\"fold\"><xsl:with-param name=\"digits\" select=\"/digits/digit\"/></xsl:call-template></result></xsl:template><xsl:template name=\"fold\"><xsl:param name=\"digits\"/><xsl:param name=\"acc\" select=\"0\"/><xsl:choose><xsl:when test=\"$digits\"><xsl:call-template name=\"fold\"><xsl:with-param name=\"digits\" select=\"$digits[position() > 1]\"/><xsl:with-param name=\"acc\" select=\"($acc * ",
+            text(factor),
+            " + number($digits[1])) mod 97\"/></xsl:call-template></xsl:when><xsl:otherwise><xsl:value-of select=\"$acc\"/></xsl:otherwise></xsl:choose></xsl:template>"], "");
+    }
+    return (("<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\">" + body) + "</xsl:stylesheet>");
+}
+
+// embedded_profiles.py, line 35
+fn xt_embedded_profiles_emit(kind, args, target) {
+    let shift = null;
+    let mask = null;
+    if !has(["x86", "arm", "riscv"], target) {
+        return null;
+    }
+    if kind == "register-field" {
+        shift = args["shift"];
+        return {"x86": join(["shr eax, ", text(shift), "\nand eax, 31\n"], ""), "arm": join(["ubfx w0, w0, #", text(shift), ", #5\n"], ""), "riscv": join(["srli a0, a0, ", text(shift), "\nandi a0, a0, 31\n"], "")}[target];
+    }
+    if kind == "ring-next" {
+        mask = args["mask"];
+        return {"x86": join(["add eax, 1\nand eax, ", text(mask), "\n"], ""), "arm": join(["add w0, w0, #1\nand w0, w0, #", text(mask), "\n"], ""), "riscv": join(["addi a0, a0, 1\nandi a0, a0, ", text(mask), "\n"], "")}[target];
+    }
+    let parts1 = (if args["order"] == "little" { [0, 1] } else { [1, 0] });
+    let low = parts1[0];
+    let high = parts1[1];
+    return {"x86": join(["movzx edx, byte ptr [eax + ", text(high), "]\nmovzx eax, byte ptr [eax + ", text(low),
+        "]\nshl edx, 8\nor eax, edx\n"], ""), "arm": join(["ldrb w1, [x0, #", text(high), "]\nldrb w0, [x0, #", text(low), "]\norr w0, w0, w1, lsl #8\n"], ""), "riscv": join(["lbu t0, ", text(high), "(a0)\nlbu a0, ", text(low), "(a0)\nslli t0, t0, 8\nor a0, a0, t0\n"], "")}[target];
+}
+
+// science_profiles.py, line 27
+fn xt_science_profiles_emit(kind, operand, target) {
+    if target == "sql" {
+        if kind == "sample-quantile" {
+            return join(["WITH ranked AS (\n  SELECT CAST(value AS REAL) AS v, row_number() OVER (ORDER BY value) - 1 AS i\n  FROM json_each(:samples) WHERE type <> 'null'\n), rank100(h) AS (\n  SELECT (count(*) - 1) * ",
+                text(operand),
+                " FROM ranked\n), bounds(lo, hi) AS (\n  SELECT max(CASE WHEN i = h / 100 THEN v END),\n         max(CASE WHEN i = (h + 99) / 100 THEN v END) FROM ranked CROSS JOIN rank100\n)\nSELECT lo + (hi - lo) * (h % 100) / 100.0 FROM bounds CROSS JOIN rank100;\n"], "");
+        }
+        return join(["WITH neighbors AS (\n  SELECT key AS i, value AS v, lag(value) OVER w AS l, lead(value) OVER w AS r\n  FROM json_each(:samples) WINDOW w AS (ORDER BY key)\n)\nSELECT ((r - v) - (v - l)) / (",
+            text(operand), ".0 * ", text(operand),
+            ") FROM neighbors\nWHERE l IS NOT NULL AND r IS NOT NULL ORDER BY i;\n"], "");
+    }
+    if target == "awk" {
+        if kind == "sample-quantile" {
+            return join(["$0 != \"NA\" { values[++n] = $0 + 0 }\nEND {\n  if (!n) { print \"NA\"; exit }\n  asort(values, ordered, \"@val_num_asc\")\n  h = (n - 1) * ",
+                text(operand),
+                "\n  lo = int(h / 100) + 1\n  hi = (lo < n ? lo + 1 : lo)\n  printf \"%.17g\\n\", ordered[lo] + (ordered[hi] - ordered[lo]) * (h % 100) / 100\n}\n"], "");
+        }
+        return join(["{\n  x = $0 + 0\n  if (NR >= 3) printf \"%.17g\\n\", ((x - middle) - (middle - left)) / (",
+            text(operand), " * ", text(operand), ")\n  left = middle\n  middle = x\n}\n"], "");
+    }
+    return null;
+}

@@ -1,0 +1,264 @@
+// A local scenario for the fourteen public tickets handlers. The guest sees
+// HTTP bytes and scripted DB results. Stage changes separately, then check
+// the guest's calls, response and audit before committing them.
+// No credentials, database, sockets, signing or external delivery.
+fn tsm_start() {
+    return {"users":{"u1":["t1","requester"],"u2":["t1","agent"],"u3":["t1","admin"],
+            "u4":["t2","requester"],"u5":["t2","agent"],"u6":["t1","requester"],"u7":["t1","member"]},
+        "rows":{"7":{"tenant":"t2","owner":"u4","title":"other","status":"open","assignee":"",
+            "messages":[{"author":"u4","body":"private fixture"}]}},"events":[]};
+}
+fn tsm_target(op) {
+    let routes={"01":["GET","/my/tickets"],"02":["GET","/tickets"],
+        "03":["POST","/tickets?priority=2&title=printer"],"04":["GET","/my/tickets/5"],
+        "05":["POST","/tickets/5/assign?assignee=u2"],"06":["POST","/tickets/5/start"],
+        "07":["POST","/tickets/5/close"],"08":["POST","/tickets/5/reopen"],
+        "09":["POST","/tickets/5/replies"],"0a":["GET","/my/tickets/5/replies"],
+        "0b":["DELETE","/tickets/5"],"0c":["GET","/stats/tickets"],
+        "0d":["GET","/tickets/5"],"0e":["GET","/tickets/5/replies"]};
+    let request={"method":routes[op][0],"path":routes[op][1]};
+    if op=="03" { put(request,"body",{"text":"hello"}); }
+    if op=="09" { put(request,"body",{"text":"paper jam"}); }
+    return request;
+}
+fn tsm_gate(plan,role) {
+    let op=plan["operation"];
+    if has(words("01 03 04 09 0a"),op) { return true; }
+    let allow=role=="admin" || (role=="agent" && !has(["08","0b"],op));
+    nss_plan_call(plan,"authz_facts",if allow { "true" } else { "false" },[]);
+    if !allow {
+        let req=plan["request"];let target=split(req["path"],"?")[0];
+        push(plan["expect"],["audit_perm",[req["method"],target,"127.0.0.1","E_PERMISSION_DENIED","req-00000001","1"]]);
+        put(plan,"status",403);
+    }
+    return allow;
+}
+fn tsm_visible(row,tenant,user,own) {
+    return row!=null && row["tenant"]==tenant && (!own || row["owner"]==user);
+}
+fn tsm_read(plan,rows,name) {
+    let op=plan["operation"];let tenant=plan["tenant"];let user=plan["user"];
+    let items=[];let counts={};let fields=[tenant];
+    let one=has(["04","0d"],op);let replies=has(["0a","0e"],op);
+    if one || replies { push(fields,"5"); }
+    for id in keys(rows) {
+        let row=rows[id];
+        if (!one && !replies || id=="5") && tsm_visible(row,tenant,user,has(["01","04","0a"],op)) {
+            if replies { items=clone(row["messages"]); }
+            else if op=="0c" {
+                let st=row["status"];put(counts,st,get(counts,st,0)+1);
+            } else {
+                let item={"id":id,"title":row["title"],"status":row["status"]};
+                if op!="01" { put(item,"assignee",row["assignee"]); }
+                push(items,item);
+            }
+        }
+    }
+    for key in keys(counts) { push(items,{"status":key,"n":text(counts[key])}); }
+    nss_plan_call(plan,name,dump(items),fields);
+    if one && !size(items) { put(plan,"status",404); }
+    else { put(plan,"body",{"items":items}); }
+    return plan;
+}
+fn tsm_audit(plan,name,verb,target,extra) {
+    let detail="{\"rowcount\":1"+extra+"}";
+    nss_plan_call(plan,name,"1",["tickets",verb,"success","ticket",target,detail,"req-00000001","127.0.0.1"]);
+    put(plan,"body",{"rowcount":1});
+    push(plan["staged"]["events"],[plan["tenant"],plan["user"],verb,target,json(detail,"tickets audit")]);
+    return plan;
+}
+fn tsm_write(plan,rows) {
+    let op=plan["operation"];let tenant=plan["tenant"];let user=plan["user"];let key=[tenant,"5"];
+    if op=="03" {
+        require(!has(rows,"5"),"tickets session: duplicate id");
+        nss_plan_call(plan,"insert_ticket","1",[tenant,"2","printer",user]);
+        nss_plan_call(plan,"insert_first_message","1",[tenant,"hello"]);
+        put(rows,"5",{"tenant":tenant,"owner":user,"title":"printer","status":"open","assignee":"",
+            "messages":[{"author":user,"body":"hello"}]});
+        return tsm_audit(plan,"audit_ticket_create","create","printer",",\"messages\":1");
+    }
+    let row=get(rows,"5",null);let visible=tsm_visible(row,tenant,user,op=="09");
+    if op=="05" {
+        nss_plan_call(plan,"set_assignee",if visible { "1" } else { "0" },key+["u2"]);
+        if !visible { put(plan,"status",404);return plan; }
+        put(row,"assignee","u2");return tsm_audit(plan,"audit_ticket_assign","assign","5","");
+    }
+    let found=if visible { [{"status":row["status"]}] } else { [] };
+    nss_plan_call(plan,"get_status",dump(found),key);
+    if !visible { put(plan,"status",404);return plan; }
+    let current=row["status"];
+    if op=="09" {
+        if current=="closed" { put(plan,"status",409);return plan; }
+        nss_plan_call(plan,"insert_reply","1",key+["paper jam",user]);nss_plan_call(plan,"touch_ticket","1",key);
+        push(row["messages"],{"author":user,"body":"paper jam"});
+        return tsm_audit(plan,"audit_ticket_reply","reply","5",",\"touched\":1");
+    }
+    if op=="0b" {
+        if current!="closed" { put(plan,"status",409);return plan; }
+        let count=text(size(row["messages"]));
+        nss_plan_call(plan,"delete_messages",count,key);nss_plan_call(plan,"delete_ticket","1",key);
+        let keep={};for id in keys(rows) { if id!="5" { put(keep,id,rows[id]); } }
+        put(plan["staged"],"rows",keep);
+        return tsm_audit(plan,"audit_ticket_delete","delete","5",",\"messages\":"+count);
+    }
+    let steps={"06":["start","open","in_progress"],"07":["close","in_progress","closed"],"08":["reopen",null,"open"]};
+    let step=steps[op];
+    if current==step[2] { put(plan,"body",{"rowcount":0});return plan; }
+    if step[1]!=null && current!=step[1] { put(plan,"status",409);return plan; }
+    nss_plan_call(plan,"set_"+step[0],"1",key);put(row,"status",step[2]);
+    return tsm_audit(plan,"audit_"+step[0],step[0],"5","");
+}
+fn tsm_plan(state,user,op) {
+    let member=state["users"][user];let tenant=member[0];let role=member[1];
+    let db={"ctx":{"cols":["",user,tenant,dump([role])]}};
+    let plan={"operation":op,"user":user,"tenant":tenant,"request":tsm_target(op),
+        "db":db,"expect":[["ctx",[]]],"status":200,"staged":clone(state)};
+    if op=="03" && role=="member" {
+        push(plan["expect"],["audit_perm",["POST","/tickets","127.0.0.1","E_PERMISSION_DENIED","req-00000001","1"]]);
+        put(plan,"status",403);return plan;
+    }
+    if !tsm_gate(plan,role) { return plan; }
+    let names={"01":"list_mine","02":"list_all","04":"get_ticket","0a":"list_replies",
+        "0c":"count_by_status","0d":"get_ticket_desk","0e":"list_replies_desk"};
+    if has(names,op) { return tsm_read(plan,state["rows"],names[op]); }
+    return tsm_write(plan,plan["staged"]["rows"]);
+}
+fn tsm_calls(project,plan) {
+    let entry=index_by(project["entries"],"id")["op_0000000c"+plan["operation"]];
+    let ids=merge({"ctx":10,"audit_perm":12},entry["numbers"]);let calls=[];
+    for step in plan["expect"] {
+        let fields=[];for part in step[1] { push(fields,hex(part)); }
+        push(calls,[ids[step[0]],fields]);
+    }
+    return calls;
+}
+fn tsm_commit(project,state,plan,raw,trial) {
+    let id="op_0000000c"+plan["operation"];let status=plan["status"];let meta=trial[0];let guest=trial[2];
+    require(meta["request_ok"] && meta["close"] && !meta["network"] && meta["mock"] && meta["id"]==id &&
+        meta["status"]==status && meta["stop"]==0 && meta["request_bytes"]==size(raw) && raw==hw_encode(plan["request"]),
+        "tickets session: request "+dump(meta)+" "+text(size(raw)));
+    require(guest["id"]==id && guest["stop"]==0 && guest["status"]==status,"tickets session: result");
+    require(guest["calls"]==tsm_calls(project,plan) && meta["db_calls"]==size(guest["calls"]),
+        "tickets session: calls "+plan["operation"]+" "+text(size(guest["calls"])));
+    let body=json(guest["body"],"tickets session: body");let next=plan["staged"];
+    if status==200 {
+        require(body==plan["body"],"tickets session: unexpected body");
+        if get(body,"rowcount",0)==0 { require(state==next,"tickets session: changed read"); }
+        else {
+            require(size(next["events"])==size(state["events"])+1 && size(guest["calls"][-1][1])==8 &&
+                json(unhex(guest["calls"][-1][1][5]),"audit detail")==next["events"][-1][4],"tickets session: audit");
+        }
+    } else {
+        let codes={"403":"E_PERMISSION_DENIED","404":"E_NOT_FOUND","409":"E_CONFLICT"};
+        require(body["error"]["code"]==codes[text(status)] && state==next,"tickets session: refused operation");
+    }
+    let reasons={"200":"OK","403":"Client Error","404":"Not Found","409":"Client Error"};
+    let response="HTTP/1.1 "+text(status)+" "+reasons[text(status)]+"\r\nContent-Type: application/json\r\n"+
+        "Content-Length: "+text(size(guest["body"]))+"\r\nConnection: close\r\n\r\n"+guest["body"];
+    require(trial[1]==response && meta["response_bytes"]==size(response),"tickets session: wire");
+    require(next["rows"]["7"]==tsm_start()["rows"]["7"],"tickets session: second tenant changed");
+    return clone(next);
+}
+fn tsm_check(project,state,user,op,status,records) {
+    let before=dump(state);let plan=tsm_plan(state,user,op);
+    require(plan["status"]==status,"tickets session: scenario "+op);
+    let raw=hw_encode(plan["request"]);let trial=hw_apply(project,hw_single(raw),plan["db"],30000000,true);
+    let result=attempt tsm_commit(project,state,plan,raw,trial);
+    require(result["ok"],"tickets session: "+user+"/"+op+" "+get(result,"error",""));
+    let next=result["value"];
+    require(before==dump(state),"tickets session: changed input");
+    push(records,{"user":user,"operation":op,"status":status,"calls":size(trial[2]["calls"]),
+        "request_sha256":fingerprint(raw),"response_sha256":fingerprint(trial[1]),
+        "calls_sha256":fingerprint(dump(trial[2]["calls"])),"audits":size(next["events"])});
+    return next;
+}
+fn tsm_refusals(project) {
+    let state=tsm_start();let before=dump(state);let plan=tsm_plan(state,"u1","03");let raw=hw_encode(plan["request"]);
+    let trial=hw_apply(project,hw_single(raw),plan["db"],30000000,true);
+    let ok=tsm_commit(project,state,plan,raw,trial);let count=0;
+    let defects={"tenant":"calls","owner":"calls","message":"calls","audit":"calls","missing":"calls","order":"calls",
+        "status":"result","stop":"result","operation":"result","body":"unexpected body","wire":"wire","path":"request"};
+    for key in keys(defects) {
+        let changed=clone(trial);let guest=changed[2];let calls=guest["calls"];let request=raw;
+        if key=="tenant" { put(calls[1][1],0,hex("t2")); }
+        if key=="owner" { put(calls[1][1],3,hex("u6")); }
+        if key=="message" { put(calls[2][1],1,hex("different")); }
+        if key=="audit" { put(calls[3][1],5,hex("{\"rowcount\":1}")); }
+        if key=="missing" { pop(calls); }
+        if key=="order" { put(guest,"calls",[calls[0],calls[2],calls[1],calls[3]]); }
+        if key=="status" { put(guest,"status",500); }
+        if key=="stop" { put(guest,"stop",102); }
+        if key=="operation" { put(guest,"id","op_0000000c02"); }
+        if key=="body" { put(guest,"body","{\"rowcount\":0}"); }
+        if key=="wire" { put(changed,1,trial[1]+"!"); }
+        if key=="path" { request=hw_encode(tsm_target("02")); }
+        let test=attempt tsm_commit(project,state,plan,request,changed);
+        require(!test["ok"] && has(test["error"],"tickets session: "+defects[key]) && dump(state)==before,
+            "tickets session: control "+key);count=count+1;
+    }
+    require(tsm_commit(project,state,plan,raw,trial)==ok && dump(state)==before,"tickets session: clean retry");
+    let view=tsm_plan(ok,"u1","01");let wire=hw_encode(view["request"]);
+    let observed=hw_apply(project,hw_single(wire),view["db"],30000000,true);
+    require(tsm_commit(project,ok,view,wire,observed)==ok,"tickets session: clean list");
+    let other=tsm_plan(ok,"u4","01");let swapped=hw_apply(project,hw_single(wire),other["db"],30000000,true);
+    put(swapped[2],"calls",clone(observed[2]["calls"]));
+    let wrong=attempt tsm_commit(project,ok,view,wire,swapped);
+    require(!wrong["ok"] && has(wrong["error"],"unexpected body"),"tickets session: visible tenant");
+    let denied=tsm_plan(ok,"u1","02");let req=hw_encode(denied["request"]);
+    let failure=hw_apply(project,hw_single(req),denied["db"],30000000,true);
+    require(tsm_commit(project,ok,denied,req,failure)==ok,"tickets session: clean refusal");
+    put(denied,"staged",state);let altered=attempt tsm_commit(project,ok,denied,req,failure);
+    require(!altered["ok"] && has(altered["error"],"refused operation"),"tickets session: rollback");
+    return count+2;
+}
+fn tsm_tests(root,checked) {
+    let project=dk_fixture(checked,sample_path(root,"tickets")["source"]);
+    let start=tsm_start();let state=start;let records=[];let covered={};let calls=0;let refused=0;
+    let steps=[
+        ["u1","01",200],["u1","03",200],["u1","01",200],["u1","04",200],["u6","01",200],
+        ["u6","04",404],["u6","09",404],["u1","02",403],["u1","05",403],["u2","02",200],
+        ["u2","05",200],["u2","0d",200],["u2","07",409],["u3","0b",409],["u2","06",200],
+        ["u2","06",200],["u1","09",200],["u1","0a",200],["u2","0e",200],["u2","0c",200],
+        ["u4","01",200],["u4","04",404],["u4","0a",200],["u5","0d",404],["u5","05",404],
+        ["u5","0e",200],["u5","0c",200],["u2","07",200],["u2","07",200],["u2","06",409],
+        ["u1","09",409],["u2","08",403],["u3","08",200],["u3","08",200],["u2","06",200],
+        ["u2","07",200],["u2","0b",403],["u3","0b",200],["u3","0b",404],["u1","04",404],
+        ["u2","0c",200],["u4","01",200],["u7","03",403]];
+    for step in steps {
+        state=tsm_check(project,state,step[0],step[1],step[2],records);
+        calls=calls+records[-1]["calls"];
+        if step[2]==200 { put(covered,step[1],true); } else { refused=refused+1; }
+        if size(records)==12 {
+            let row=state["rows"]["5"];
+            require(row["owner"]=="u1" && row["assignee"]=="u2" && row["status"]=="open",
+                "tickets session: assignment");
+        }
+        if size(records)==20 {
+            let row=state["rows"]["5"];
+            require(row["status"]=="in_progress" && row["messages"]==[
+                {"author":"u1","body":"hello"},{"author":"u1","body":"paper jam"}],"tickets session: replies");
+        }
+        if size(records)==34 { require(state["rows"]["5"]["status"]=="open","tickets session: reopen"); }
+    }
+    let verbs=[];for event in state["events"] { push(verbs,event[2]); }
+    require(size(covered)==14 && state["rows"]==start["rows"] && start==tsm_start() &&
+        verbs==words("create assign start reply close reopen start close delete") &&
+        state["events"][-1]==["t1","u3","delete","5",{"rowcount":1,"messages":2}],"tickets session: final state");
+    let controls=tsm_refusals(project);require(controls==14,"tickets session: controls");
+    return {"format":"bled.tickets-session/1","operations":size(covered),"requests":size(records),"records":records,
+        "calls":calls,"controls":controls,"changes":size(verbs),"refusals":refused,"unchanged_initial":true,
+        "tenants":2,"mock":true,"http_bytes":true,"network":false,"database_connected":false,"sql_executed":false,
+        "python_required":false,"approved":false,"independently_verified":false};
+}
+fn tsm_command(args) {
+    let opts=cli_options(slice(args,2,size(args)),{"--root":"maybe","--out":"maybe","--compare":"maybe"});
+    let result=tsm_tests(scan_local(get(opts,"--root",".")),null);
+    stable_report(result,opts);return 0;
+}
+fn tsm_limit(plan) {
+    let row=get(plan,"test_demo.py#test_tickets_http",[]);
+    require(size(row)==4 && row[0]=="partial" && row[1]=="development" &&
+        has(row[2],"tickets-session") && has(row[3],"No live HTTP or database"),
+        "coverage: offline tickets session must stay partial");
+    return true;
+}

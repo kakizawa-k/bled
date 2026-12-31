@@ -1,0 +1,68 @@
+// Read all matrix cells back. Check every superscript as well as the
+// underlying status. Prose outside the numbered tables is out of scope.
+fn tb_columns(line,n) {
+    require(front(line,"| ") && back(line," |") && size(line)>=5,"table: expected a Markdown table row");
+    let cols=split(slice(line,2,size(line)-2)," | ");
+    require(size(cols)==n,"table: unexpected column count");
+    return cols;
+}
+fn tb_read(s,jp,source) {
+    require(isutf8(source) && !has(source,chr(0)) && size(source)<=1048576,"table: expected UTF-8 within 1 MiB");
+    let lines=split(replace(source,"\r\n","\n"),"\n");let marker="| "+tb_key(jp)+" |";
+    let at=0;let group=0;let seen={};let cells={};let names=s["titles"];
+    for id in s["ids"] { put(cells,id,{}); }
+    while at<size(lines) {
+        let line=lines[at];at=at+1;
+        if !front(line,marker) { continue; }
+        require(group<13 && at>=3 && lines[at-3]==tb_heading(jp,group) && lines[at-2]=="" &&
+            at+82<size(lines),"table: duplicate, truncated or unexpected group");
+        let targets=s["groups"][group];let n=size(targets)+1;
+        let labels=tb_columns(line,n);let divider=tb_columns(lines[at],n);at=at+1;
+        require(labels[0]==tb_key(jp) && divider[0]=="---","table: invalid first column");
+        let i=1;
+        for t in targets {
+            require(labels[i]==names[t] && divider[i]=="---","table: wrong target "+t);
+            i=i+1;
+        }
+        for a in s["ids"] {
+            let row=tb_columns(lines[at],n);at=at+1;
+            require(row[0]==names[a],"table: wrong input "+a);
+            i=1;
+            for b in targets {
+                let mark=row[i];let key=a+"/"+b;
+                require(!has(seen,key),"table: repeated cell "+key);
+                require(mark==s["marks"][a][b],"table: changed cell "+key);
+                let status=if has(["✓","✓+","✓²","✓³","✓⁴","✓⁵","✓⁶"],mark) { "✓" } else { mark };
+                require(has(["✓","–","S","T","B"],status),"table: unknown mark");
+                put(seen,key,true);put(cells[a],b,status);i=i+1;
+            }
+        }
+        require(at==size(lines) || !front(lines[at],"|"),"table: unexpected extra row");
+        group=group+1;
+    }
+    require(group==13 && size(seen)==6724 && fingerprint(dump(cells))==s["sha256"],"table: missing directions");
+    return size(seen);
+}
+fn tb_command(args) {
+    require(size(args)>=3,"measure table TESTS --lang ja|en --out NEW.md | --check FILE.md | --compare FILE.md");
+    let opts=cli_options(slice(args,3,size(args)),{"--lang":"maybe","--out":"maybe","--check":"maybe","--compare":"maybe","--receipts":"maybe"});
+    let lang=get(opts,"--lang","en");require(lang=="en" || lang=="ja","table: expected ja or en");
+    let actions=[];for k in ["--out","--check","--compare"] { if has(opts,k) { push(actions,k); } }
+    require(size(actions)==1,"table: choose one output, table check or complete comparison");
+    let mode=actions[0];let path=scan_local(opts[mode]);let create=mode=="--out";
+    if create {
+        require(back(path,".md") && !exists(path) && pathpart(path,"kind")=="unknown","table: new .md file required");
+    }
+    let root=scan_local(args[2]);let s=tb_grid(root,opts);let jp=lang=="ja";
+    let expected=tb_render(s,jp);let n=tb_read(s,jp,expected);
+    if create { write(path,expected); }
+    let actual=sv_path(path,1048576);let matched=actual==expected;
+    require(mode=="--check" || matched,"table: whole document differs");
+    require(tb_read(s,jp,actual)==n,"table: different totals");
+    let report={"format":"bled.direction-table/1","language":lang,"created":create,"tables":13,
+        "directions":n,"marks":s["by_mark"],"counts":s["counts"],"matrix_sha256":s["sha256"],
+        "file_sha256":fingerprint(actual),"bytes":size(actual),"table_match":true,"whole_document_match":matched,
+        "conditional":s["conditional"],"receipt_count":s["receipts"],"executed":false,
+        "approved":false,"independently_verified":false};
+    print(dump(report));return 0;
+}

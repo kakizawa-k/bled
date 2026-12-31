@@ -1,0 +1,107 @@
+// Portions adapted from anomalyco/blood at f3debcfbd7e3a89b7097d254384a85dd083634ef.
+// Copyright (c) 2026 Anomaly. MIT, see licenses/Blood-MIT.txt.
+// pkg/ratelimit/math.blood:37-46,428-488 and pkg/ratelimit/types.blood:35-65.
+// Millisecond variant with checked signed arithmetic. No clocks, network,
+// reservations, implicit defaults, thread sharing or live reconfiguration.
+// The balance is stored as debt in units of (1/num) milliseconds.
+fn rb_gcd(first,second) {
+    let a=first;let b=second;
+    while b!=0 { let rem=a%b;a=b;b=rem; }
+    return a;
+}
+fn rb_number(x,maximum) {
+    require(kind(x)=="int" && x>=0 && x<=maximum,"rate: expected a bounded nonnegative integer");
+    return x;
+}
+fn rb_policy(spec) {
+    require(kind(spec)=="map","rate: expected an object");
+    if has(spec,"unlimited") {
+        require(size(spec)==1 && kind(spec["unlimited"])=="bool" && spec["unlimited"],"rate: sole unlimited flag must be true");
+        return [0,0,0];
+    }
+    require(size(spec)==3 && has(spec,"tokens") && has(spec,"period_ms") && has(spec,"burst"),"rate: expected tokens, period_ms and burst");
+    let count=rb_number(spec["tokens"],1000000);
+    let period=rb_number(spec["period_ms"],86400000);
+    let burst=rb_number(spec["burst"],1000000);
+    require(period>0,"rate: period_ms must be positive");
+    let scale=rb_gcd(count,period);
+    return [count/scale,period/scale,burst];
+}
+fn rb_state() { return [0,0]; }
+fn rb_ceil(n,d) { if n==0 { return 0; }return 1+(n-1)/d; }
+fn rb_check(rate,bucket,now,weight) {
+    let num=rate[0];let den=rate[1];let burst=rate[2];
+    if den==0 || weight==0 { return ["allowed",0]; }
+    if weight>burst { return ["exceeds_burst",null]; }
+    // Products of period and burst are at most 86,400,000,000,000.
+    // Never multiply a large time difference until it is bounded by debt.
+    let debt=bucket[0];let elapsed=0;
+    if now>bucket[1] { elapsed=now-bucket[1]; }
+    if num>0 {
+        if elapsed>debt/num { debt=0; }
+        else { debt=debt-elapsed*num; }
+    }
+    let room=(burst-weight)*den;
+    if debt<=room {
+        put(bucket,0,debt+weight*den);
+        if now>bucket[1] { put(bucket,1,now); }
+        return ["allowed",0];
+    }
+    // Rejected events do not consume or update the last accepted instant.
+    if num==0 { return ["exceeds_burst",null]; }
+    return ["denied",rb_ceil(debt-room,num)];
+}
+fn rb_trial(plan) {
+    require(kind(plan)=="map" && size(plan)==2 && has(plan,"rate") && has(plan,"requests"),
+        "rate: expected rate and requests");
+    let rate=rb_policy(plan["rate"]);let items=plan["requests"];
+    require(kind(items)=="list" && size(items)>0 && size(items)<=4096,"rate: expected 1..4096 requests");
+    let states={};let results=[];let counts={"allowed":0,"exceeds_burst":0,"denied":0};
+    for item in items {
+        require(kind(item)=="map" && has(item,"at") && subset(keys(item),["at","key","weight"]),"rate: expected at, optional key and weight");
+        let at=item["at"];require(kind(at)=="int" && at>=0,"rate: nonnegative milliseconds");
+        let k=rb_number(get(item,"key",0),255);let id=text(k);
+        let n=rb_number(get(item,"weight",1),1000000);
+        if !has(states,id) { put(states,id,rb_state()); }
+        let bucket=states[id];let base=if at>bucket[1] { at } else { bucket[1] };
+        let r=rb_check(rate,bucket,at,n);
+        put(counts,r[0],counts[r[0]]+1);
+        push(results,{"at":at,"key":k,"weight":n,"decision":r[0],"base_ms":base,"retry_after_ms":r[1]});
+    }
+    return {"format":"bled.rate/1","keys":size(states),"counts":counts,"requests":size(items),
+        "results":results,"mock":true,"network":false,"approved":false};
+}
+fn rb_command(path,args) {
+    let opt=cli_options(args,{"--out":"maybe","--compare":"maybe"});
+    let report=rb_trial(loadjson(path));
+    if has(opt,"--out") || has(opt,"--compare") {
+        return hw_save({"mock":true,"network":false,"approved":false,"counts":report["counts"]},dump(report)+"\n",opt);
+    }
+    print(dump(report));return 0;
+}
+
+// This reply belongs only to the synthetic event loop. No body or request
+// identifier is echoed. The gate neither executes BLEX nor calls a fixture.
+// RFC 6585 section 4 and RFC 9110 section 10.2.3.
+fn rb_reply(frame,decision) {
+    let wait=decision[1];let body="request rate exceeded\n";
+    let wire="HTTP/1.1 429 Too Many Requests\r\nCache-Control: no-store\r\n";
+    if wait!=null { wire=wire+"Retry-After: "+text(rb_ceil(wait,1000))+"\r\n"; }
+    wire=wire+"Content-Type: text/plain; charset=utf-8\r\nContent-Length: "+text(size(body))+"\r\n";
+    let mode=if frame["close"] { "close" } else { "keep-alive" };
+    wire=wire+"Connection: "+mode+"\r\n\r\n";
+    if frame["request"]["method"]!="HEAD" { wire=wire+body; }
+    return [{"status":429,"close":frame["close"],"response_bytes":size(wire),"request_bytes":frame["bytes"],
+        "id":null,"request_ok":true,"stop":0,"db_calls":0,"fuel_used":0,"mock":true,"network":false,
+        "approved":false,"rate":decision[0],"retry_after_ms":wait},wire,null];
+}
+fn rb_execute(sim,f) {
+    if f["status"]==0 && sim["policy"]!=null {
+        let r=rb_check(sim["policy"],sim["bucket"],sim["now"],1);
+        if r[0]!="allowed" {
+            put(sim,"limited",sim["limited"]+1);return rb_reply(f,r);
+        }
+        put(sim,"allowed",sim["allowed"]+1);
+    }
+    return hw_execute(sim["project"],f,sim["db"],sim["fuel"]);
+}

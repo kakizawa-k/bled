@@ -1,0 +1,67 @@
+// Compare a supplied offline export at the database boundary. Field names and
+// expression projection follow bled/guard/install.py at the fixed revision.
+// This code only handles files. Do not interpret a match as proof of origin.
+fn gd_fields() { return words("kind req rr req_eq req_any mx binds akinds ac emit aud sac keep_a keep_c max_rows idem roles"); }
+fn gd_body(data) {
+    let sql=gd_gate_fn(data["roles"]);let start=find(sql,"$$",0);
+    return slice(sql,start+2,find(sql,"$$",start+2));
+}
+fn gd_catalog(data) {
+    let numbers=[];let rows=[];let exprs=[];
+    for key in keys(data["rows"]) { push(numbers,number(key)); }
+    for n in sorted(numbers) {
+        let key=text(n);let e=data["exprs"][key];let row=clone(data["rows"][key]);
+        require(sorted(keys(row))==sorted(gd_fields()),"guard catalog field list differs from the projected row");
+        put(row,"query_no",n);push(rows,row);
+        push(exprs,{"no":n,"kind":e["kind"],"sql":e["sql"]});
+    }
+    return {"format":"bled-guard-catalog/1","fields":gd_fields(),"rows":rows,"expressions":exprs,"gate_body":gd_body(data)};
+}
+fn gd_map(items,rows) {
+    require(kind(items)=="list" && size(items)<=65536,"expected an array of at most 65536 catalog entries");
+    let out={};
+    for item in items {
+        require(kind(item)=="map","expected a catalog record");
+        let n=get(item,"no",get(item,"query_no",null));
+        require(kind(n)=="int" && n>=1000 && n<=2147483647,"invalid catalog statement number");
+        require(get(item,"query_no",n)==n && !has(out,text(n)),"contradictory or duplicate catalog statement number");
+        let fields=pv_except(item,["no","query_no"]);
+        if !rows { require(sorted(keys(fields))==["kind","sql"],"expected kind and sql in catalog expressions"); }
+        put(out,text(n),fields);
+    }
+    return out;
+}
+fn gd_mark(tally,part,no,field) {
+    put(tally,"differences",tally["differences"]+1);
+    if size(tally["examples"])<32 { push(tally["examples"],{"table":part,"no":no,"field":field}); }
+}
+fn gd_compare_table(tally,data,catalog,part,fields) {
+    let rows=part=="rows";let want=if rows { data["rows"] } else { data["exprs"] };
+    let have=gd_map(catalog[part],rows);
+    for key in sorted(unique(keys(want)+keys(have))) {
+        let n=number(key);
+        if !has(have,key) { gd_mark(tally,part,n,"missing"); }
+        else if !has(want,key) { gd_mark(tally,part,n,"extra"); }
+        else {
+            let expected=want[key];let actual=have[key];
+            for field in fields {
+                if !has(actual,field) || ir_first(expected[field],actual[field],"$")!=null {
+                    gd_mark(tally,part,n,field);
+                }
+            }
+            for field in keys(actual) { if !has(fields,field) { gd_mark(tally,part,n,"unknown field"); } }
+        }
+    }
+}
+fn gd_drift(data,catalog) {
+    require(kind(catalog)=="map" && sorted(keys(catalog))==words("expressions fields format gate_body rows") &&
+            catalog["format"]=="bled-guard-catalog/1","invalid guard catalog");
+    require(kind(catalog["fields"])=="list" && kind(catalog["gate_body"])=="str","invalid guard catalog fields or gate");
+    for field in catalog["fields"] { require(kind(field)=="str","invalid guard column name"); }
+    let tally={"approved":false,"applied":false,"differences":0,"examples":[]};
+    if sorted(catalog["fields"])!=sorted(gd_fields()) { gd_mark(tally,"rows",null,"columns"); }
+    gd_compare_table(tally,data,catalog,"rows",gd_fields());
+    gd_compare_table(tally,data,catalog,"expressions",["kind","sql"]);
+    if catalog["gate_body"]!=gd_body(data) { gd_mark(tally,"gates",null,"body"); }
+    put(tally,"matches",tally["differences"]==0);return tally;
+}
