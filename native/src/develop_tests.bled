@@ -387,7 +387,41 @@ fn tks_spans() {
     }
     let body="fn main(args) { let m=[4,7]; if false { return; } return m[1]+2*5-9/3; }";
     require(tv_eval(ti_load(dk_image(body)),[],{},100)["exit"]==14,"tokens: precedence");
-    return {"comments":comments,"names":names,"quoted":quoted,"controls":controls,"bounds":6,"precedence":true};
+    let lead=tks_leads();let symbols="{}[]();:+-*/%&|^~=!<>,";
+    let doubles=["&&","||","<<",">>","<=",">=","==","!="];
+    let j=0;let pairs=0;let joined=0;let single=0;
+    require(size(lead)==256,"tokens: class table length");
+    while j<256 {
+        let letter=pack(j,1);let expect1=0;
+        if j<128 {
+            expect1=63;
+            if az(j) { expect1=65; }
+            else if digit(j) { expect1=48; }
+            else if space(j) { expect1=if j==13 || j==10 {78}else{83}; }
+            else if j==34 { expect1=81; }
+            else if j==47 { expect1=47; }
+            else if has("&|<>=!",letter) { expect1=61; }
+            else if has(symbols,letter) { expect1=46;single=single+1; }
+        }
+        require(byte(lead,j)==expect1,"tokens: lead class");j=j+1;
+    }
+    let u=0;
+    while u<size(symbols) {
+        let k=0;
+        while k<size(symbols) {
+            let left=symbols[u];let right=symbols[k];let pair=left+right;
+            let want=[left,right];let offsets=[0,1];
+            if pair=="//" { want=[];offsets=[]; }
+            if has(doubles,pair) { want=[pair];offsets=[0];joined=joined+1; }
+            let starts=[];let data=tool_tokens("f",pair,starts);
+            require(data["tokens"]==want && starts==offsets,"tokens: symbol pair");
+            pairs=pairs+1;k=k+1;
+        }
+        u=u+1;
+    }
+    require(j==256 && pairs==484 && joined==8 && single==15,"tokens: class coverage");
+    return {"comments":comments,"names":names,"quoted":quoted,"controls":controls,"bounds":6,"precedence":true,
+        "lead_bytes":j,"single_symbols":single,"symbol_pairs":pairs,"paired":joined};
 }
 fn tks_checks() {
     let base="12345678";while size(base)<4096 { base=base+base; }
@@ -651,6 +685,64 @@ fn ve_self() {
     }
     return {"equal":equal,"different":different,"octets":observed,"ascii":ascii};
 }
+// Check representation boundaries independently of the generated word
+// addition and subtraction. The exact sum or difference always fits i64.
+fn qki_self() {
+    let marks=[
+        "let sum=a+(b^3);",
+        "if ((sum^a)&(sum^b))>=0 { return sum; }",
+        "let diff=a-(b^3);",
+        "if ((a^b)&(a^diff))>=0 { return diff; }",
+        "if c==60 { return 1+(a<b); }",
+        "if c==62 { return 1+(a>b); }",
+        "if c==61 { return 1+(a==b); }",
+        "if c==33 { return 1+(a!=b); }",
+        "if c==1 { return 1+(a<=b); }",
+        "if c==2 { return 1+(a>=b); }",
+        "if c==38 { return a&b; }",
+        "if c==124 { return a|b; }",
+        "if c==94 { return (a^b)|3; }",
+        "if c==37 && b!=3 { return ((a^3)%(b^3))|3; }",
+        "if c==47 && b!=3 { return v_int((a^3)/(b^3)); }",
+        "if c==42 && ((a|b)>>32)==0 { return ((a^3)*(b>>2))|3; }",
+        "return v_int(vn_checked(v_number(a),v_number(b),c));",
+        "if result==1 || result==2 { return result==1; }",
+        "if (result&3)==3 { return result==3; }",
+        "let stop= !v_truth(result);v_drop(result);return stop;",
+        "let dest=base+tail-2;let prior=sys_get(stack,dest);",
+        "sys_put(stack,dest,result);",
+        "if prior && (prior&3)==0 { v_drop(prior); }",
+        "sys_set(7,remaining-3);",
+        "else if (a&b&3)==3 { result=vx_integer(a,b,op&255); }",
+        "sys_set(7,remaining-4);"
+    ];
+    let code=vp_source();let refused=0;
+    for mark in marks {
+        let at=find(code,mark,0);
+        require(at>=0 && find(code,mark,at+1)<0,"pair: missing or repeated integer guard");
+        let altered=dk_mutate(code,at);
+        require(find(altered,mark,0)<0,"pair: changed guard accepted");
+        refused=refused+1;
+    }
+    let lo= -2305843009213693952;let hi=2305843009213693951;
+    let mask=4611686018427387903;
+    let xs=[lo,lo+1,-1,0,1,hi-1,hi];let checked=0;let boxed=0;
+    for x in xs {
+        for y in xs {
+            for minus in [false,true] {
+                let full=if minus { x-y } else { x+y };
+                let wrapped=((full+lo)&mask)+lo;
+                let overflow=if minus { ((x^y)&(x^wrapped))<0 } else { ((wrapped^x)&(wrapped^y))<0 };
+                require(overflow==(full<lo || full>hi) && overflow==(wrapped!=full),
+                    "pair: tagged overflow guard");
+                if overflow { boxed=boxed+1; }
+                checked=checked+1;
+            }
+        }
+    }
+    return {"sites":size(marks),"refused":refused,"checked":checked,"boxed":boxed};
+}
+
 fn vy_self() {
     let known=primitives();let src=asset("word_primitives");
     let registered=vy_table(src,known);let i=0;let wrong=0;let changed=0;
@@ -819,6 +911,532 @@ fn md_self() {
     }
     return {"wrapped":wrapped,"sets":count,"reinserted":held,"removed":entries,"misses":absent};
 }
+// Compare every byte position with the arithmetic digit decoder used
+// by pattern escapes. Check the precise location after a valid prefix.
+fn hx_self() {
+    let i=0;let accepted=0;let invalid=0;let odd=0;
+    while i<256 {
+        let code=hex_value(i);let x=pack(i,1);
+        for first in [true,false] {
+            let pair=if first {x+"0"} else {"0"+x};
+            let r=attempt unhex("a0"+pair+"ff");
+            if code<16 {
+                let expected=if first {16*code} else {code};
+                require(r=={"ok":true,"value":pack(160,1)+pack(expected,1)+pack(255,1)},"hex: known digit");
+                accepted=accepted+1;
+            } else {
+                let pos=if first {"2"} else {"3"};
+                require(r=={"ok":false,"error":"invalid hexadecimal digit at byte "+pos},"hex: bad position");
+                invalid=invalid+1;
+            }
+        }
+        i=i+1;
+    }
+    for sample in ["z","0!1","abc",zeros(13)] {
+        require(attempt unhex(sample)=={"ok":false,"error":"odd hexadecimal length"},"hex: length order");
+        odd=odd+1;
+    }
+    require(unhex("")=="" && attempt unhex("00gg")=={"ok":false,"error":"invalid hexadecimal digit at byte 2"},
+        "hex: empty or two invalid digits");
+    return {"bytes":i,"accepted":accepted,"invalid":invalid,"odd":odd};
+}
+// Height and operand counts are little-endian, including for dead code.
+// Leave guard bytes on both sides of the cell under test.
+fn btv_join_self() {
+    let visits=0;let repeats=0;let conflicts=0;let sizes=0;let invalid=0;
+    for depth in [0,1,253,254,255,256,257,510,511,512,8191,8192] {
+        let cells=buffer(6);put(cells,1,73);put(cells,4,195);
+        require(ti_visit(cells,3,1,depth) && unpack(cells,2,2)==depth+1,"compiler: first visit");
+        visits=visits+1;
+        require(!ti_visit(cells,3,1,depth),"compiler: revisit");repeats=repeats+1;
+        let other=attempt ti_visit(cells,3,1,(depth+1)%8193);
+        require(!other["ok"] && other["error"]=="BTO1 conflicting stack depths" &&
+            unpack(cells,2,2)==depth+1 && byte(cells,1)==73 && byte(cells,4)==195,"compiler: conflicting visit");
+        conflicts=conflicts+1;
+    }
+    for count in [0,1,2,253,254,255,256,257,4095,4096] {
+        let im=btv_load([[0,0],[11,0],[4,count],[5,count-count%2],[16,0]]);
+        let f=im["functions"][0];let need=f["needs"];
+        require(f["live"]==2 && f["stack"]==1 && size(need)==10 && unpack(need,0,2)==0 &&
+            unpack(need,2,2)==1 && unpack(need,4,2)==count && unpack(need,6,2)==count-count%2 &&
+            unpack(need,8,2)==1,"compiler: need width");
+        sizes=sizes+1;
+    }
+    for pair in [[4,4097],[5,4095],[5,4098],[16,1],[17,0],[18,0],[19,1],[6,1]] {
+        let failed=attempt btv_load([[0,0],[11,0],pair]);require(!failed["ok"],"compiler: dead operand");invalid=invalid+1;
+    }
+    let marked=0;
+    for depth in [0,1,253,254,255,256,257,510,511,512,8191,8192] {
+        let cells=buffer(6);put(cells,1,73);put(cells,4,195);put(cells,3,128);
+        require(ti_visit(cells,3,1,depth) && unpack(cells,2,2)==depth+1 &&
+            !ti_visit(cells,3,1,depth) && byte(cells,1)==73 && byte(cells,4)==195,"compiler: pending join");
+        marked=marked+1;
+    }
+    let p=[0,2];let q=[11,0];let joins=0;let errors=0;
+    for pair in [
+        [[p,[13,2],p,q],4,1],[[p,[13,4],p,q,p,q,[12,2]],6,1],
+        [[p,[13,3],[12,3],p,q],5,1],[[[12,1],[12,2],[12,3],[12,3]],4,0],
+        [[[12,2],[12,0],p,[13,1],p,q],6,1]] {
+        let im=btv_load(pair[0]);let fn1=im["functions"][0];
+        require(fn1["live"]==pair[1] && fn1["stack"]==pair[2] && ti_link(im)==ti_encode(im),"compiler: shared target");
+        joins=joins+1;
+    }
+    for pair in [
+        [[[12,2],q,p,[12,0]],"conflicting stack depths"],
+        [[p,[13,4],p,[12,4],p,q],"conflicting stack depths"],
+        [[p,[13,1],q],"conflicting stack depths"],
+        [[p,[13,2],p],"control flow falls off function"],
+        [[p,q,[12,0],[12,4]],"branch target"]] {
+        let bad=attempt btv_load(pair[0]);
+        require(!bad["ok"] && bad["error"]=="BTO1 "+pair[1],"compiler: shared target error");
+        errors=errors+1;
+    }
+    return {"marked":marked,"joins":joins,"errors":errors,"visits":visits,"repeats":repeats,"conflicts":conflicts,"counts":sizes,"invalid":invalid};
+}
+// Decode the operand independently and exercise failure propagation
+// through both normal and attempted calls at their last fuel boundary.
+fn btr_self() {
+    let widths=0;let success=0;let refused=0;let limits=0;let caught=0;
+    for op in [0,1,7,10,12,19] {
+        for value in [0,1,255,256,65535,65536,16777216,2147483648,4294967295] {
+            let bytes1="x"+pack(op,1)+pack(value,4);
+            let word=unpack(bytes1,1,5);
+            require((word&255)==op && word>>8==value,"compiler: five-byte decode");
+            widths=widths+1;
+        }
+    }
+    let sub="fn f(x) { if x==0 { fail(\"closed\"); } return x+3; }";
+    for item in [["return f(2);",5],["let a=attempt f(0);if !a[\"ok\"] { return 9; }return 0;",9],
+            ["return f(0);",null]] {
+        let im=ti_load(dk_image(sub+"fn main(args) { "+item[0]+" }"));
+        let row=vmw_compare(im,1000);let steps=row["effects"]["steps"];
+        let r=row["result"];require(r["ok"] && steps>1,"compiler: execution");
+        if item[1]==null {
+            require(!r["value"]["ok"] && r["value"]["error"]=="closed","compiler: child rejection");
+            refused=refused+1;
+        } else {
+            require(r["value"]["ok"] && r["value"]["value"]==item[1],"compiler: child return");
+            success=success+1;if item[1]==9 { caught=caught+1; }
+        }
+        vmw_same(row,vmw_compare(im,steps));
+        let short1=vmw_compare(im,steps-1);
+        require(!short1["result"]["ok"] && short1["effects"]["steps"]==steps-1 &&
+            has(short1["result"]["error"],"fuel exhausted"),"compiler: last cut");
+        limits=limits+1;
+    }
+    return {"widths":widths,"success":success,"refused":refused,"limits":limits,"caught":caught};
+}
+// Validate the proof and every generated record against the loop site.
+// These fixtures create and inspect BTO1 without executing it.
+fn tcr_fixture(body,before,step,inside,extra) {
+    let source="fn valid(x){require(kind(x)==\"int\" && x>=0 && x<=4294967295,\"amount\");return x;}"+
+        "fn positive(x,d){let a=valid(x)-valid(d);return if a>0 {a}else{0};}"+
+        "fn unit(x){if valid(x)>=19 { return 0; } return 6;}"+
+        "fn offer(x,d){return unit(positive(x,d));}"+
+        "fn total(a,b,i,n,t,v){let s=0;"+inside+"while i<n {"+body+"i=i+1;}return s;}"+extra+
+        "fn main(args){let a=buffer(1024);let b=buffer(1024);let j=0;let s=0;"+
+        before+"while j<3 {"+step+"j=j+1;}print(s);return s;}";
+    return ti_load(dk_image(source));
+}
+fn tcr_self() {
+    let lookup=tcr_leaf(false);let write=tcr_leaf(true);
+    let reserve=unhex("660f7ec989d029c883e0f8");
+    let window=unhex("89d1c1e90439c8");
+    let range_pos=find(lookup,window,0);let reset=find(lookup,reserve,0);
+    let again=find(write,unhex("c5f96ed9488b4010f9c3"),0);
+    let end=find(write,unhex("4803481889d083e0f8c5f87766480f6eea29c2f8c3"),0);
+    require(range_pos>0 && reset>range_pos && again>0 && end>again && size(lookup)+size(write)<=512 &&
+        matchat(lookup,reset+size(reserve),unhex("c5f96ed866480f7ed0f8c3")) &&
+        matchat(lookup,range_pos+size(window),unhex("66480f7ec90f87")) &&
+        find(lookup,unhex("c5f87766480f6eea29c2f9c3"),0)>0 &&
+        find(write,unhex("c5f87766480f6eea29c2f8c3"),0)>0 &&
+        matchat(write,0,unhex("488338000f85")) && lck_rel(write,4,6)==end &&
+        find(lookup,unhex("89510485c0c5f96ed8"),0)>range_pos &&
+        find(lookup,unhex("8b410429d048c1e00466480f6ec989d1c1e90483e1f8"),0)>range_pos &&
+        find(lookup,unhex("4839c8480f47c189d1c1e90739c80f42c166480f7ec9e9"),0)<reset &&
+        find(lookup,unhex("4839c8480f47c189d1c1e90739c80f42c166480f7ec9e9"),0)>range_pos &&
+        matchat(write,10,unhex("48894818c5f9d618895004")) && lck_rel(write,again-6,6)==again+10,
+        "prefix: bounded suffix");
+
+    let x="unpack(a,i*4,4)";let y="unpack(b,i*4,4)";
+    let body="if "+x+"-"+y+"<t {s=s+v;}";let call="s=total(a,b,0,255-j,5,j);";
+    let valid=0;let checked=0;let refused=0;let cells=0;
+    let fits=0;let falls=0;let plains=0;
+    for text1 in [body,"if "+x+"!=t {s=s-v;}","s=s+unit("+x+");","s=s-offer("+y+","+x+");",
+        body+"i=i+1;}i=0;while i<n {if "+x+">=t {s=s+v;}"] {
+        let im=tcr_fixture(text1,"",call,"","");let f=im["functions"][4];
+        let table=tcr_plan(im);let group=table["4"];let plans=al_find(im,f,{});
+        require(size(table)==1 && size(group)==size(plans) && size(plans)>=1,"prefix: count");
+        valid=valid+1;let used={};
+        for id in sorted(keys(plans)) {
+            let p=plans[id];let offset=group[text(p["start"])];
+            require(offset==2816+32*size(used) && !has(used,text(offset)),"prefix: overlap");
+            put(used,text(offset),true);cells=cells+1;
+            for linux in [false,true] {
+                let loops={"state":4096,"get":8192,"length":8208,"span":8224,
+                    "vector":true,"word_prefixes":table,"prefix_lookup":12288,"prefix_save":12544};
+                let d={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),"loop_count":0,"loop_bytes":0};
+                require(al_emit(d,f,p) && sc_use_vector(d) && d["reductions"]["word_prefixes"]==1 &&
+                    d["loop_bytes"]==size(d["code"])+sc_guard_cost(linux) && size(d["code"])<=1024,
+                    "prefix: bounded loop");
+                let raw=bytes(d["code"]);let a=find(raw,unhex("488d0d"),0);
+                let save=find(raw,unhex("488d05"),a);let pos=4096+offset;
+                require(a>0 && save>a && lck_rel(raw,a,7)+65536==pos &&
+                    byte(raw,a+7)==232 && lck_rel(raw,a+7,5)+65536==12288 &&
+                    matchat(raw,a+12,unhex("0f82")) && lck_rel(raw,a+12,6)==save+18 &&
+                    lck_rel(raw,save,7)+65536==pos && byte(raw,save+7)==232 &&
+                    lck_rel(raw,save+7,5)+65536==12544 && matchat(raw,save+12,unhex("0f82")) &&
+                    lck_rel(raw,save+12,6)==a+18 && matchat(raw,a+18,unhex("48c1f802")) &&
+                    matchat(raw,save+18,unhex("0f84")) &&
+                    matchat(raw,save-4,unhex("c5f96ed8")) && find(raw,unhex("c5f97ed889c1"),a)>a,
+                    "prefix: record identity");checked=checked+1;
+                // Charge the architecture-specific guard against the shared budget.
+                let left=523264-d["loop_bytes"];
+                let exact={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),
+                    "loop_count":0,"loop_bytes":left};
+                require(al_emit(exact,f,p) && sc_use_vector(exact) && exact["loop_bytes"]==523264 &&
+                    bytes(exact["code"])==raw && exact["reductions"]["word_prefixes"]==1,
+                    "prefix: exact budget");
+                fits=fits+1;
+                let plain=cx_shallow(loops);put(plain,"word_prefixes",{});
+                let tight={"sysv":linux,"start":65536,"loops":loops,"code":buffer(0),
+                    "loop_count":0,"loop_bytes":left+1};
+                let reference={"sysv":linux,"start":65536,"loops":plain,"code":buffer(0),
+                    "loop_count":0,"loop_bytes":left+1};
+                let generated=al_emit(tight,f,p);let ordinary=al_emit(reference,f,p);
+                require(generated==ordinary && tight["loop_bytes"]==reference["loop_bytes"] &&
+                    tight["loop_bytes"]<=523264 && bytes(tight["code"])==bytes(reference["code"]) &&
+                    !has(get(tight,"reductions",{}),"word_prefixes"),"prefix: short budget");
+                falls=falls+1;
+                let nosimd=cx_shallow(loops);put(nosimd,"vector",false);
+                let scalar={"sysv":linux,"start":65536,"loops":nosimd,"code":buffer(0),
+                    "loop_count":0,"loop_bytes":0};
+                require(al_emit(scalar,f,p) && !sc_use_vector(scalar) &&
+                    !has(scalar["reductions"],"word_prefixes") && scalar["loop_bytes"]==size(scalar["code"]) &&
+                    scalar["loop_bytes"]>0 && scalar["loop_bytes"]<=1024,"prefix: vector disabled");
+                plains=plains+1;
+            }
+        }
+    }
+    for row in [
+        [call,call,"",""],["",call+call,"",""],["",call+"a=b;","",""],["",call+"b=a;","",""],
+        ["","put(a,2,3);"+call,"",""],["",call,"a=b;",""],["",call,"b=a;",""],
+        ["",call,"put(a,1,2);",""],["",call,"","fn other(z){return main(z);}"],
+        ["",call,"","fn other(a,b){return total(a,b,0,10,4,2);}"],
+        ["","s=total(a+b,b,0,255-j,5,j);","",""],["",call,"","fn other(p){return read(p);}"]
+    ] {
+        let im=tcr_fixture(body,row[0],row[1],row[2],row[3]);
+        let attempt1=attempt tcr_plan(im);require(!attempt1["ok"],"prefix: ineligible call");refused=refused+1;
+    }
+    return {"accepted":valid,"cells":cells,"verified":checked,"refused":refused,
+        "exact_budget":fits,"fallback_budget":falls,"no_vector":plains};
+}
+// Build the same program with unused constants and callees before and
+// after the live entries. Include an unreachable call after the return.
+fn blc_image(bits) {
+    let pool=[null,false,true];let fns=[];
+    let id=unhex("01000000000b00000000");
+    if (bits&1)!=0 { push(pool,444); }
+    if (bits&2)!=0 {
+        push(fns,{"symbol":size(pool),"argc":1,"locals":1,"size":2,"code":id});
+        push(pool,"before_link");
+    }
+    let name=size(pool);
+    for item in ["forward_value","main",7,"+","-","size"] { push(pool,item); }
+    let next=size(fns);push(fns,{"symbol":name,"argc":1,"locals":1,"size":2,"code":id});
+    let entry=size(fns);let code=buffer(0);
+    let ops=[[0,name+2],[19,next],[3,0],[0,name+2],[8,name+4],[3,0],
+             [1,0],[10,name+5],[0,name+2],[7,name+3],[9,next],[11,0],[19,next]];
+    for row in ops { append(code,pack(row[0],1)+pack(row[1],4)); }
+    push(fns,{"symbol":name+1,"argc":1,"locals":1,"size":size(ops),"code":bytes(code)});
+    if (bits&4)!=0 { push(pool,-77); }
+    if (bits&8)!=0 {
+        push(fns,{"symbol":size(pool),"argc":1,"locals":1,"size":2,"code":id});
+        push(pool,"after_link");
+    }
+    return ti_encode({"pool":pool,"functions":fns,"entry":entry});
+}
+fn blc_checks() {
+    let roles=tl_operand_roles();let op=0;let marked=0;
+    while op<256 {
+        let want=0;
+        if has([0,7,8,10],op) { want=1; }
+        if has([9,19],op) { want=2; }
+        require(byte(roles,op)==want,"link: operand role");
+        if want!=0 { marked=marked+1; }
+        op=op+1;
+    }
+    let expected=blc_image(0);let base=ti_load(expected);let bits=0;let runs=0;
+    while bits<16 {
+        let im=ti_load(blc_image(bits));let raw=ti_link(im);let linked=ti_load(raw);
+        require(raw==expected && ti_link(linked)==raw &&
+            ti_reach(im,"main")==ti_reach(base,"main"),"link: remapping or closure");
+        for args in [[],["one","two"]] {
+            let before=tv_eval(im,args,{},200);let after=tv_eval(linked,args,{},200);
+            require(before==after && after["exit"]==7+size(args),"link: output or fuel");
+            runs=runs+1;
+        }
+        bits=bits+1;
+    }
+    return {"bytes":op,"roles":marked,"images":bits,"runs":runs};
+}
+// Compare full execution with every prefix of a load, operand, arithmetic
+// and store. The copy that follows must observe the updated local.
+fn vm_operand_self() {
+    let lib={"ins":[],"data":"","roots":[]};
+    let p={"region":64,"L":0,"data":"","ins":[],"stmts":{}};
+    let op=12;let cases=0;let cuts=0;let branches=0;let faults=0;
+    while op<=24 {
+        let a=4294967294;let b=3;let want=vm_alu(op,a,b);
+        for right in [[6,b],[10,1]] {
+            put(p,"ins",[[6,a],[11,0],[6,b],[11,1],[10,0],right,[op,0],[11,0],[10,0],[11,2],
+                [6,0],[10,2],[29,0],[6,200],[6,0],[6,4],[4,0]]);
+            let whole=vm_run(p,lib,{},{},17,true);
+            let value=if has(whole,"body_hex") { unhex(whole["body_hex"]) } else { whole["body"] };
+            require(whole["stop"]==0 && whole["fuel_used"]==17 && value==pack(want,4),"VM: arithmetic result");
+            for cut in [4,5,6,7,8,9,10] {
+                let cursor={};let x=vm_advance(p,lib,{},{},cut,true,cursor);
+                let saved=cursor["state"];let parts=[[],[a],[a,b],[want],[],[want],[]];
+                require(x["stop"]==101 && x["fuel_used"]==cut && saved["ip"]==cut &&
+                    saved["stack"]==parts[cut-4] && saved["locals"][0]==(if cut<8 {a}else{want}) &&
+                    saved["locals"][2]==(if cut<10 {0}else{want}),"VM: arithmetic prefix");
+                let last=vm_advance(p,lib,{},{},17-cut,true,cursor);
+                require(last["fuel_used"]==17-cut && !has(cursor,"state"),"VM: arithmetic budget");
+                put(last,"fuel_used",17);require(last==whole,"VM: arithmetic resume");cuts=cuts+1;
+            }
+            cases=cases+1;
+        }
+        op=op+1;
+    }
+    for test in [4,5] {
+        for jump in [2,3] {
+            put(p,"ins",[[6,5],[11,0],[10,0],[6,test],[23,0],[jump,8],[6,201],[1,9],[6,203],[6,0],[6,0],[4,0]]);
+            let taken=(test==5)==(jump==3);let cursor={};
+            let first=vm_advance(p,lib,{},{},6,false,cursor);let state=cursor["state"];
+            require(first["stop"]==101 && state["stack"]==[] && state["ip"]==(if taken {8}else{6}),"VM: branch location");
+            let last=vm_advance(p,lib,{},{},6,false,cursor);
+            require(last["stop"]==0 && last["fuel_used"]==(if taken {4}else{5}) &&
+                last["status"]==(if taken {203}else{201}),"VM: branch result");branches=branches+1;
+        }
+    }
+    for operator in [15,16] {
+        for right in [[10,1],[6,0]] {
+            put(p,"ins",[[6,7],[11,0],[10,0],right,[operator,0],[11,0]]);
+            let cursor={};let answer=vm_advance(p,lib,{},{},5,true,cursor);
+            require(answer["stop"]==106 && answer["fuel_used"]==5 && !has(cursor,"state"),"VM: division stop");
+            faults=faults+1;
+        }
+    }
+    return {"cases":cases,"cuts":cuts,"branches":branches,"faults":faults};
+}
+// Read a local as the right operand, the value to store, a memory
+// address, or a branch condition. Check suspension before resuming.
+fn vm_consumer_self() {
+    let lib={"ins":[],"data":pack(0,4),"roots":[]};
+    let p={"region":32,"L":4,"data":"","ins":[],"stmts":{}};
+    let math=0;let memory=0;let branches=0;let faults=0;
+    let code=12;
+    while code<=24 {
+        let a=4294967294;let b=3;let want=vm_alu(code,a,b);
+        put(p,"ins",[[6,b],[11,0],[6,4],[6,a],[10,0],[code,0],[29,0],
+            [10,0],[7,0],[6,200],[6,4],[6,4],[4,0]]);
+        let whole=vm_run(p,lib,{},{},13,true);
+        let body=if has(whole,"body_hex") { unhex(whole["body_hex"]) } else { whole["body"] };
+        require(whole["stop"]==0 && whole["fuel_used"]==13 && body==pack(want,4),"VM: right operand");
+        for cut in [4,5,6,7,8,9] {
+            let cursor={};let first=vm_advance(p,lib,{},{},cut,true,cursor);
+            let saved=cursor["state"];let stacks=[[4,a],[4,a,b],[4,want],[],[b],[]];
+            require(first["stop"]==101 && first["fuel_used"]==cut && saved["ip"]==cut &&
+                saved["stack"]==stacks[cut-4] && saved["locals"][0]==b,"VM: consumer prefix");
+            let last=vm_advance(p,lib,{},{},13-cut,true,cursor);
+            require(last["fuel_used"]==13-cut && !has(cursor,"state"),"VM: consumer budget");
+            put(last,"fuel_used",13);require(last==whole,"VM: consumer resume");
+        }
+        math=math+1;code=code+1;
+    }
+    for width in [1,4] {
+        let pos=32-width;let op=if width==1 {26}else{27};let n=2271560481;
+        let expect=if width==1 {33}else{n};
+        put(p,"ins",[[6,n],[11,0],[6,pos-1],[11,1],[6,pos-1],[10,0],[op+2,1],
+            [6,4],[10,1],[op,1],[29,0],[6,200],[6,4],[6,4],[4,0]]);
+        let whole=vm_run(p,lib,{},{},15,true);
+        let body=if has(whole,"body_hex") { unhex(whole["body_hex"]) } else { whole["body"] };
+        require(whole["stop"]==0 && whole["fuel_used"]==15 && body==pack(expect,4),"VM: consumer memory");
+        for cut in [5,6,7,8,9,10] {
+            let cursor={};let head=vm_advance(p,lib,{},{},cut,true,cursor);let saved=cursor["state"];
+            let stacks=[[pos-1],[pos-1,n],[],[4],[4,pos-1],[4,expect]];
+            require(head["stop"]==101 && head["fuel_used"]==cut && saved["ip"]==cut &&
+                saved["stack"]==stacks[cut-5],"VM: memory prefix");
+            let last=vm_advance(p,lib,{},{},15-cut,true,cursor);
+            require(last["fuel_used"]==15-cut && !has(cursor,"state"),"VM: memory budget");
+            put(last,"fuel_used",15);require(last==whole,"VM: memory resume");
+            memory=memory+1;
+        }
+        for pair in [[3,111],[pos+1,102]] {
+            put(p,"ins",[[6,n],[11,0],[6,pair[0]],[10,0],[op+2,0]]);
+            let q=vm_run(p,lib,{},{},5,true);
+            require(q["stop"]==pair[1] && q["fuel_used"]==5,"VM: local store failure");faults=faults+1;
+        }
+        put(p,"ins",[[6,pos],[11,0],[10,0],[op,1]]);
+        let z=vm_run(p,lib,{},{},4,true);
+        require(z["stop"]==102 && z["fuel_used"]==4,"VM: local read failure");faults=faults+1;
+    }
+    for value in [0,1] {
+        for jump in [2,3] {
+            put(p,"ins",[[6,value],[11,0],[10,0],[jump,6],[6,201],[1,7],[6,203],[6,4],[6,0],[4,0]]);
+            let take=(value==0)==(jump==2);let cursor={};
+            let head=vm_advance(p,lib,{},{},4,true,cursor);
+            require(head["stop"]==101 && cursor["state"]["stack"]==[] &&
+                cursor["state"]["ip"]==(if take {6}else{4}),"VM: branch consumer");
+            let result=vm_advance(p,lib,{},{},6,true,cursor);
+            require(result["stop"]==0 && result["status"]==(if take {203}else{201}) &&
+                result["fuel_used"]==(if take {4}else{5}),"VM: resumed branch");branches=branches+1;
+        }
+    }
+    for op in [15,16] {
+        put(p,"ins",[[6,7],[10,0],[op,0]]);
+        let q=vm_run(p,lib,{},{},3,true);
+        require(q["stop"]==106 && q["fuel_used"]==3,"VM: local divisor");faults=faults+1;
+    }
+    return {"math":math,"memory":memory,"branches":branches,"faults":faults};
+}
+// Decode the emitted call sites against the verified BTO1 instructions.
+// The fixture has no speculative reductions and is never executed.
+fn dxt_calls(code,mark,seq,iat,base) {
+    let cursor=0;let aborts=[];let enter=0;let sites=0;
+    for name in seq {
+        let at=find(code,mark,cursor);
+        require(at>=0 && slice(code,at+2,at+6)==pack(iat[name]-(base+at+6),4),"emit test: import mismatch");
+        cursor=at+6;sites=sites+1;
+        if name=="Abort" {
+            require(enter==cursor && size(aborts)>0,"emit test: failed entry");
+            for dest in aborts { require(dest==at,"emit test: abort target"); }
+            enter=0;aborts=[];
+        } else if !has(["startup","Begin","End","Return"],name) {
+            require(slice(code,cursor,cursor+4)==unhex("85c00f88"),"emit test: missing failure edge");
+            let dest=cursor+8+unpack(code,cursor+4,4);
+            if name=="Enter" { enter=dest; } else { push(aborts,dest); }
+        }
+    }
+    require(find(code,mark,cursor)<0 && enter==0 && size(aborts)==0,"emit test: extra import");
+    return sites;
+}
+fn dxt_vectors() {
+    let src="fn advance(x) { if x==0 { return -1; } return x+1; }\n"+
+        "fn main(args) { let a=[0,1];let e={\"x\":1};let n=0;"+
+        "for x in a { if (x>0 && n<4) || !false { n=advance(x); } }"+
+        "let r=attempt advance(n);size(args);return n+e[\"x\"]; }\n";
+    let im=ti_load(dk_image(src));
+    let modes=words("Const Load Store Drop Array Map At Binary Unary Tick Host Return Tick False And Or Bool Snapshot Next Tick");
+    let seen={};let body=[];
+    for f in im["functions"] {
+        push(body,"Enter");let i=0;
+        while i<f["size"] {
+            let op=byte(f["code"],5*i);put(seen,text(op),true);
+            push(body,modes[op]);if op==19 { push(body,"Attempt"); }i=i+1;
+        }
+        push(body,"Abort");
+    }
+    let names=dx_abi();push(names,"startup");
+    let layouts=0;let above=0;let below=0;let refused=0;
+    for unix in [false,true] {
+        for object in [false,true] {
+            let mark=if object { unhex("90e8") }else{ unhex("ff15") };
+            let seq=if unix && !object { ["startup"] }else{ [] };
+            push(seq,"Begin");push(seq,"End");for name in body { push(seq,name); }
+            for origin in [512,262144] {
+                let iat={};let pos=origin;
+                for name in names { put(iat,name,pos);pos=pos+8; }
+                let ro={"iat":iat,"pool":2048,"sysv":unix,"object":object,"unwind":1024};
+                let code=dx_emit(im,ro,4096,64)["code"];
+                require(dxt_calls(code,mark,seq,iat,4096)==size(seq),"emit test: site count");
+                if origin<4096 { below=below+1; }else{ above=above+1; }
+                put(iat,"Load",iat["Load"]+1);
+                let bad=attempt dxt_calls(code,mark,seq,iat,4096);
+                require(!bad["ok"] && find(bad["error"],"emit test: import mismatch",0)>=0,"emit test: change not detected");
+                refused=refused+1;
+            }
+            layouts=layouts+1;
+        }
+    }
+    return {"opcodes":size(seen),"layouts":layouts,"above":above,"below":below,"refused":refused};
+}
+
+// Check straight-line instructions before and after the return, plus
+// error priority when a second problem is present. Never execute the code.
+fn btv_linear_self() {
+    let p=[0,3];let end1=[11,0];let read1=[1,0];let write1=[2,0];let drop=[3,0];
+    let live=0;let valid=0;
+    for count in [1,2,31,64] {
+        let seq=[];let i=0;
+        while i<count {
+            push(seq,p);push(seq,drop);push(seq,read1);push(seq,write1);
+            i=i+1;
+        }
+        push(seq,read1);push(seq,end1);push(seq,write1);push(seq,[12,0]);
+        let image=btv_load(seq);let unit=image["functions"][0];let h=image["hist"];
+        require(unit["live"]==count*4+2 && unit["stack"]==1 && h[0]==count &&
+            h[1]==count+1 && h[2]==count+1 && h[3]==count && h[11]==1 && h[12]==1 &&
+            unpack(unit["needs"],count*8+4,2)==1,"compiler: linear validation");
+        valid=valid+1;live=live+unit["live"];
+    }
+    let bad=[[[0,4],"constant index"],[[0,4294967295],"constant index"],
+        [[1,1],"local index"],[[1,4294967295],"local index"],
+        [[2,1],"local index"],[[2,4294967295],"local index"],
+        [[3,1],"reserved operand"],[[3,4294967295],"reserved operand"],
+        [[20,0],"unknown opcode"],[[255,0],"unknown opcode"],[[12,3],"branch target"]];
+    let refused=0;
+    for item in bad {
+        let result=attempt btv_load([p,end1,item[0]]);
+        require(!result["ok"] && result["error"]=="BTO1 "+item[1],"compiler: linear dead code");
+        refused=refused+1;
+    }
+    let priority=0;
+    for pair in [[[drop,[2,1]],"local index"],[[end1,[0,4]],"constant index"],
+        [[[3,2],[12,3]],"reserved operand"],[[drop],"operand stack underflow"],
+        [[read1,drop],"control flow falls off function"],[[read1,[14,2],end1],"conflicting stack depths"]] {
+        let result=attempt btv_load(pair[0]);
+        require(!result["ok"] && result["error"]=="BTO1 "+pair[1],"compiler: linear error priority");
+        priority=priority+1;
+    }
+    return {"valid":valid,"reachable":live,"dead":refused,"priority":priority};
+}
+// Exercise the exact instruction at which a budget expires. The call
+// in nested invokes the same function once with a false argument.
+fn btv_debit_self() {
+    let assign=btv_load([[0,2],[2,0],[1,0],[11,0]]);
+    let nested=btv_load([[1,0],[13,5],[0,1],[9,0],[11,0],[0,2],[11,0]]);
+    let success=0;let refused=0;let entered=0;let trials=0;
+    for single in [false,true] {
+        for used in [0,9999990] {
+            for row in [[assign,false,4,true],[nested,false,4,false],[nested,true,9,false]] {
+                let im=row[0];let unit=im["functions"][0];let needed=row[2];let left=0;
+                while left<=needed+1 {
+                    let state=[row[1]];let cap=used+left;
+                    let env={"steps":used,"fuel":cap,"hosts":{},"peak":0,"single_step":single};
+                    let result=attempt tv_call(im,unit,state,env,1);
+                    let depth=if row[1] && left>=4 { 2 } else { 1 };
+                    let charged=if left<needed { left } else { needed };
+                    let want_state=if row[3] && left>=2 { true } else { row[1] };
+                    require(env["fuel"]==cap && env["steps"]==used+charged &&
+                        env["peak"]==depth && env["hosts"]=={} && state==[want_state],"compiler: debit state");
+                    if depth==2 { entered=entered+1; }
+                    if left<needed {
+                        require(!result["ok"] && result["error"]=="BTO1 evaluation fuel exhausted",
+                            "compiler: debit rejection");
+                        refused=refused+1;
+                    } else {
+                        require(result["ok"] && result["value"]=={"ok":true,"value":true},
+                            "compiler: debit result");
+                        success=success+1;
+                    }
+                    left=left+1;trials=trials+1;
+                }
+            }
+        }
+    }
+    return {"trials":trials,"completed":success,"refused":refused,"entered":entered};
+}
 fn dk_compiler() {
     let expr="fn fee(n) { if n<7000 { return 500; } return 0; }\n";
     let src=expr+"fn unused(n) { return n*3; }\nfn main(args) { return fee(number(args[0])); }\n";
@@ -840,7 +1458,7 @@ fn dk_compiler() {
     let fuel=attempt tv_eval(im,["6999"],{},1);require(!fuel["ok"],"dev: execution limit ignored");
     return {"original":size(im["functions"]),"linked":size(ready["functions"]),"outputs":9,"refusals":4,
         "sha256":fingerprint(linked),"signed":dk_signed(),"materials":dks_materials(),"value_keys":wxk_test(),"integer_pairs":sip_test(),"word_text":htv_text(),"references":htv_owners(),"tokens":tks_checks(),
-        "spans":tks_spans(),"offsets":cmp_vectors(),"flow":btv_vectors()};
+        "spans":tks_spans(),"offsets":cmp_vectors(),"flow":btv_vectors(),"debit":btv_debit_self(),"linear":btv_linear_self(),"imports":dxt_vectors(),"link_roles":blc_checks(),"word_blocks":tcr_self()};
 }
 fn dk_suite_run(src) {
     let state=tool_inputs(null);put(state,"lint",true);
@@ -977,10 +1595,12 @@ fn dk_one(name,root,checked) {
 fn dk_trial_value(name,root,checked) {
     if name=="health" { return health_check(); }
     if name=="compiler" {
-        let checks=dk_compiler();let releases=[];put(checks,"runtime_objects",bo_probe(releases));put(checks,"arrays",al_self());put(checks,"reductions",br_self());put(checks,"writes",wr_self());put(checks,"histograms",mc_self());put(checks,"lookups",mk_self());put(checks,"division",cd_self());put(checks,"walks",ac_self());put(checks,"packed",pk_self());put(checks,"buffer",pk_buffer_self());put(checks,"freeze",fr_self());put(checks,"entry",fd_self());put(checks,"scans",sc_self());put(checks,"columns",dl_self());put(checks,"prefix",dr_self());put(checks,"straight",sx_self());put(checks,"bounded",zg_self());put(checks,"affine",zj_self());put(checks,"quotient",zk_self());put(checks,"residue",zm_self());put(checks,"validated",zn_self());put(checks,"scanned",zp_self());put(checks,"words",zq_self());put(checks,"word_totals",zy_self());put(checks,"list_totals",zz_self());put(checks,"net_totals",nsu_self());put(checks,"net_ranges",rfs_self());put(checks,"private_columns",pcw_self());put(checks,"word_guards",wg_self());
-    put(checks,"value_pairs",ve_self());put(checks,"initialization",vy_self());put(checks,"handles",vz_self());put(checks,"hosts",vzh_self());put(checks,"map_remove",md_self());put(checks,"writes32",zr_self());put(checks,"file_read",zu_self());put(checks,"emitter",zv_self());put(checks,"vm_frames",vm_frame_self());put(checks,"ranks",rnk_self());put(checks,"bytecode",dk_bytecode());put(checks,"nested",nc_self());put(checks,"residues",mp_self());put(checks,"release",wd_self(releases));put(checks,"stream",lr_self(releases));
+        let checks=dk_compiler();let releases=[];put(checks,"runtime_objects",bo_probe(releases));put(checks,"arrays",al_self());put(checks,"scalar",sl_self());put(checks,"saved",bp_self());put(checks,"alternating",aw_self());put(checks,"condition_totals",bc_self());put(checks,"converse_order",dor_self());put(checks,"invariant_amounts",mi_self());put(checks,"series",wx_self());put(checks,"reductions",br_self());put(checks,"writes",wr_self());put(checks,"histograms",mc_self());put(checks,"lookups",mk_self());put(checks,"division",cd_self());put(checks,"walks",ac_self());put(checks,"cycles",cwa_self());put(checks,"packed",pk_self());put(checks,"buffer",pk_buffer_self());put(checks,"freeze",fr_self());put(checks,"entry",fd_self());put(checks,"variants",nq_self());put(checks,"filtered",ifs_self());put(checks,"scans",sc_self());put(checks,"columns",dl_self());put(checks,"prefix",dr_self());put(checks,"straight",sx_self());put(checks,"bounded",zg_self());put(checks,"affine",zj_self());put(checks,"quotient",zk_self());put(checks,"residue",zm_self());put(checks,"validated",zn_self());put(checks,"scanned",zp_self());put(checks,"words",zq_self());put(checks,"word_totals",zy_self());put(checks,"list_totals",zz_self());put(checks,"net_totals",nsu_self());put(checks,"net_ranges",rfs_self());put(checks,"private_columns",pcw_self());
+        put(checks,"private_scans",pcf_self());put(checks,"narrow_scans",ph_self());put(checks,"word_guards",wg_self());
+    put(checks,"literal_region",lp_self(releases));
+    put(checks,"hex_input",hx_self());put(checks,"value_pairs",ve_self());put(checks,"initialization",vy_self());put(checks,"handles",vz_self());put(checks,"hosts",vzh_self());put(checks,"map_remove",md_self());put(checks,"writes32",zr_self());put(checks,"file_read",zu_self());put(checks,"emitter",zv_self());put(checks,"vm_frames",vm_frame_self());put(checks,"vm_operands",vm_operand_self());put(checks,"vm_consume",vm_consumer_self());put(checks,"ranks",rnk_self());put(checks,"bytecode",dk_bytecode());put(checks,"wordread",btr_self());put(checks,"widths",btv_join_self());put(checks,"nested",nc_self());put(checks,"residues",mp_self());put(checks,"text_prefix",uta_self(releases));put(checks,"release",wd_self(releases));put(checks,"stream",lr_self(releases));
         if checked!=null && has(checked,"release_program") { put(checked,"tested_targets",releases); }
-        put(checks,"native_loops",il_self());put(checks,"selectors",ic_self());put(checks,"expressions",ix_self());put(checks,"choices",iq_self());put(checks,"choice_calls",iq_calls());put(checks,"access",sy_access_self());put(checks,"pairs",vp_self());put(checks,"window",vmw_tests());put(checks,"intervals",vmi_tests());put(checks,"calls",vml_tests());put(checks,"receipts",vmw_fees());return checks;
+        put(checks,"native_loops",il_self());put(checks,"selectors",ic_self());put(checks,"expressions",ix_self());put(checks,"weighted",iw_self());put(checks,"paired_periods",ip_self());put(checks,"choices",iq_self());put(checks,"choice_calls",iq_calls());put(checks,"access",sy_access_self());put(checks,"pairs",vp_self());put(checks,"word_pairs",qki_self());put(checks,"window",vmw_tests());put(checks,"intervals",vmi_tests());put(checks,"net_interval",vmn_tests());put(checks,"arg_stack",vma_tests());put(checks,"arg_stream",vmh_tests());put(checks,"calls",vml_tests());put(checks,"receipts",vmw_fees());return checks;
     }
     if name=="tests" { let checks=dk_suite_test();put(checks,"comparison_logs",cvl_self());
         put(checks,"public_inputs",pvt_inputs(root));let pf=pfq_self();put(checks,"preflight",pf);
@@ -1027,7 +1647,9 @@ fn dk_run(root,only) {
 }
 fn dpq_run(root,only,checked) {
     let results={};let failed=[];let count=0;let suites=dk_names();
-    require(only=="" || has(suites,only),"dev: unknown suite "+only+spelling_hint(only,suites));
+    if only!="" && !has(suites,only) {
+        fail("dev: unknown suite "+only+spelling_hint(only,suites));
+    }
     for name in suites {
         if size(only) && name!=only { continue; }
         require(!has(results,name),"dev: duplicate suite");

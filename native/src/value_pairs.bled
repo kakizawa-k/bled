@@ -165,6 +165,7 @@ fn vy_literals(stage,texts) {
         find(raw,"v_drop(table);",end)>end,"startup: literal table");
     let patched=slice(raw,0,start)+"let minlen="+text(low)+";let maxlen="+text(high)+";\n    "+slice(raw,end,size(raw));
     patched=replace(patched,"vh_bind(table,x);","vx_bind(x,n);");
+    if sy_padded_ready() { patched=lp_values(patched); }
     vy_patch(stage,"vt_constants",replace(patched,"v_drop(table);",""));
 }
 // Backward shift deletion for the reviewed open-addressed dictionary.
@@ -217,24 +218,38 @@ fn md_erase(stage) {
     ],"\n");
     return vy_patch(stage,"vm_del",code);
 }
-// Private, complete u32 columns have no exposed list identity.
+// Private, complete u16 and u32 columns have no exposed list identity.
 // Only the checked compiler can select this representation. Keep the
 // ordinary offset and integer behavior on a slow or interrupted scan.
 fn pcw_access(stage,src) {
-    let sig="    return vd_literal(\"cannot index value\");";
+    // Preserve map lookup and the lazy byte cache verbatim. The tag
+    // already proves the length header exists. Keep the original error
+    // order on scalars and non-integer keys, and share every heap item.
+    let start=find(src,"    let n=v_size(x);let i=v_number(k);",0);
+    let tail=find(src,"    if t==4 {",0);
+    require(start>0 && tail>start && has(stage["names"],"vn_read4"),"private column: index method");
     let reader=join([
-        "    if t==8 {",
-        "        let pos=i*4;",
-        "        return v_int(v_byte(x,pos)|(v_byte(x,pos+1)<<8)|(v_byte(x,pos+2)<<16)|(v_byte(x,pos+3)<<24));",
+        "    if t<4 { return v_size(x); }",
+        "    let n=sys_get(x>>2,2);",
+        "    let i=if (k&3)==3 && k>0 { k>>2 } else { v_number(k) };",
+        "    if t==8 { return v_int(vn_read4(x,4*v_offset(i,n/4,0),n)); }",
+        "    if t==9 {",
+        "        let off=2*v_offset(i,n/2,0);",
+        "        return v_int(v_byte(x,off)|(v_byte(x,off+1)<<8));",
+        "    }",
+        "    if i<0 || i>=n {",
+        "        if optional && t==5 && (i>=n || i< -n) { return v_share(otherwise); }",
+        "        i=v_offset(i,n,0);",
+        "    }",
+        "    if t==5 {",
+        "        let value=v_item(x,i);if value&3 { return value; }",
+        "        return v_share(value);",
         "    }"
     ],"\n");
-    let old="    let n=v_size(x);let i=v_number(k);";
-    require(has(src,old) && has(src,sig),"private column: index method");
-    src=replace(src,old,"    let n=v_size(x);let i=v_number(k);if t==8 { n=n/4; }");
-    vy_patch(stage,"v_at",replace(src,sig,reader+"\n"+sig));
+    vy_patch(stage,"v_at",slice(src,0,start)+reader+"\n"+slice(src,tail,size(src)));
     put(stage,"private_u32",true);return true;
 }
-fn vp_enable(stage,texts) {
+fn vp_exact(texts) {
     let names=words("calls decimal errors files maps numbers primitives storage strings");
     if size(texts)!=size(names) { return false; }
     let raw=buffer(0);
@@ -242,7 +257,16 @@ fn vp_enable(stage,texts) {
         if !has(texts,name) { return false; }
         let src=texts[name];append(raw,pack(size(src),4));append(raw,src);
     }
-    if hex(sha256(bytes(raw)))!="f394e250f6f20c04c747759a3403c050d9fa9b359a58f765482682c20f3d8ac5" { return false; }
+    return hex(sha256(bytes(raw)))=="f394e250f6f20c04c747759a3403c050d9fa9b359a58f765482682c20f3d8ac5";
+}
+// State word 127 carries a byte count only across a literal copy. The
+// source has five bytes of framing per string. Its runtime block needs
+// 32 header bytes, a trailing zero and up to seven bytes of alignment.
+fn lp_values(src) {
+    return lp_apply(src,lp_edits(true));
+}
+fn vp_enable(stage,texts) {
+    if !vp_exact(texts) { return false; }
     if has(stage["names"],"vf_read") && sy_padded_ready() { vp_padded_read(stage); }
     if has(stage["names"],"vt_constants") { vy_octets(stage,texts);vy_literals(stage,texts); }
     if has(stage["names"],"vm_del") { md_erase(stage); }
@@ -396,7 +420,85 @@ fn vp_counters() {
         "    }",
         "    return 0;",
         "}",
+        "// Closed integer translations and periodic table reads. The compiler",
+        "// verifies all local indices and aliases; this guard checks the frame,",
+        "// value kinds, bounds, arithmetic and remaining instructions again.",
+        "fn vx_series(locals1,series,refs,mode) {",
+        "    let depth=sys_state(1);if depth<=0 { return 0; }",
+        "    let t=sys_state(2);let top=sys_state(3);let frames=sys_state(4);",
+        "    let base=sys_get(frames,3*depth-2);",
+        "    if sys_get(frames,3*depth-1)!=top || base<0 || base>=top ||",
+        "        top+3>(sys_len(t)>>3) || top+3>4194304 { return 0; }",
+        "    let ci=base+(locals1&65535);let cx=base+((locals1>>16)&65535);",
+        "    let cy=base+((locals1>>32)&65535);let cs=base+((locals1>>48)&65535);",
+        "    if ci>=top || cx>=top || cy>=top || cs>=top { return 0; }",
+        "    if sys_get(t,cx) || sys_get(t,cy) { return 0; }",
+        "    let i=sys_get(t,ci);let sum=sys_get(t,cs);",
+        "    let stop=vx_ref(t,base,top,series&65535,0);",
+        "    if (i&sum&stop&3)!=3 { return 0; }",
+        "    i=v_number(i);sum=v_number(sum);stop=v_number(stop);",
+        "    if i<0 || i>=stop || stop>16777216 || sum< -1152921504606846976 ||",
+        "        sum>1152921504606846976 { return 0; }",
+        "    let arg=vx_ref(t,base,top,(series>>16)&65535,0);",
+        "    let n=stop-i;let cost=(mode&255)*n;let remaining=sys_state(7);",
+        "    if remaining<cost { return 0; }",
+        "    let x=0;let y=0;let last=stop-1;",
+        "    if mode&4096 {",
+        "        if (mode&255)!=21 || v_tag(arg)!=2 { return 0; }",
+        "        let wide=v_number(arg);let inc=1;",
+        "        if mode&256 { inc= -1;if wide<vn_min()+last { return 0; } }",
+        "        else { if wide>vn_max()-last { return 0; } }",
+        "        let tail=wide+last*inc;",
+        "        if vx_fits(tail)!=vx_fits(wide+i*inc) { return 0; }",
+        "        let r=n*(i+last)/2;",
+        "        if mode&512 { r= -r; }",
+        "        if mode&1024 { sum=sum-r; }else{ sum=sum+r; }",
+        "        // All translated values have one representation, no aliases",
+        "        // and at most two of them can be live together. Preserve the",
+        "        // live peak and alternation of the two reusable handle slots.",
+        "        let prev=0;",
+        "        if n>=2 && !vx_fits(tail) {",
+        "            let other=0;",
+        "            if n&1 { other=v_int(tail-2*inc); }",
+        "            prev=v_int(tail-inc);v_drop(other);",
+        "        }",
+        "        x=v_int(tail);v_drop(prev);",
+        "        y=v_int(if mode&512 { -last }else{ last });",
+        "    } else {",
+        "        if !(mode&8192) || (mode&255)!=25 || v_tag(arg)!=5 { return 0; }",
+        "        let step=vx_ref(t,base,top,(series>>32)&65535,0);",
+        "        let key=vx_ref(t,base,top,(series>>48)&65535,0);",
+        "        let a=vx_ref(t,base,top,refs&65535,0);",
+        "        let b=vx_ref(t,base,top,(refs>>16)&65535,0);",
+        "        if (step&a&b&3)!=3 || v_tag(key)!=4 || v_size(key)>4096 { return 0; }",
+        "        let period=v_number(step);a=v_number(a);b=v_number(b);",
+        "        if !(mode&256) {",
+        "            if period<0 || period>4095 || (period&(period+1))!=0 { return 0; }",
+        "            period=period+1;",
+        "        }",
+        "        if period<1 || period>4096 || n<period || v_size(arg)<period ||",
+        "            a< -16777216 || a>16777216 || b< -16777216 || b>16777216 { return 0; }",
+        "        if mode&512 { a= -a; }",
+        "        if mode&1024 { b= -b; }",
+        "        let cycles=n/period;let extra=n%period;let index=i%period;",
+        "        let j=0;let hits=0;let item=0;",
+        "        while j<period {",
+        "            item=v_item(arg,index);",
+        "            if v_tag(item)!=4 || v_size(item)>4096 { return 0; }",
+        "            let yes=v_eq(item,key,0);if mode&2048 { yes=!yes; }",
+        "            if yes { hits=hits+cycles+(j<extra); }",
+        "            index=index+1;if index==period { index=0; }",
+        "            j=j+1;",
+        "        }",
+        "        cost=cost+hits;if remaining<cost { return 0; }",
+        "        sum=sum+hits*a+(n-hits)*b;",
+        "        x=v_int(last%period);y=v_share(v_item(arg,last%period));",
+        "    }",
+        "    sys_put(t,cx,x);sys_put(t,cy,y);sys_put(t,ci,v_int(stop));sys_put(t,cs,v_int(sum));",
+        "    sys_set(7,remaining-cost);return 0;",
+        "}",
         "fn vx_histogram(locals1,series,refs,mode) {",
+        "    if mode&12288 { return vx_series(locals1,series,refs,mode); }",
         "    if mode&1024 { return vx_lookup(locals1,series,refs,mode); }",
         "    let depth=sys_state(1);if depth<=0 { return 0; }",
         "    let t=sys_state(2);let top=sys_state(3);let frames=sys_state(4);",
@@ -489,13 +591,33 @@ fn vp_source() {
         "    if tail==1 { return api_False(); }",
         "    return api_Store(tail-2);",
         "}",
+        "// Both operands have the immediate integer tag. Operations with",
+        "// a result outside that representation must still produce a boxed",
+        "// integer when the full-width value fits. Recompute from a and b.",
         "fn vx_integer(a,b,c) {",
-        "    if c==60 { return v_bool(a<b); }",
-        "    if c==62 { return v_bool(a>b); }",
-        "    if c==61 { return v_bool(a==b); }",
-        "    if c==33 { return v_bool(a!=b); }",
-        "    if c==1 { return v_bool(a<=b); }",
-        "    if c==2 { return v_bool(a>=b); }",
+        "    if c==43 {",
+        "        let sum=a+(b^3);",
+        "        if ((sum^a)&(sum^b))>=0 { return sum; }",
+        "    }",
+        "    if c==45 {",
+        "        let diff=a-(b^3);",
+        "        if ((a^b)&(a^diff))>=0 { return diff; }",
+        "    }",
+        "    if c==60 { return 1+(a<b); }",
+        "    if c==62 { return 1+(a>b); }",
+        "    if c==61 { return 1+(a==b); }",
+        "    if c==33 { return 1+(a!=b); }",
+        "    if c==1 { return 1+(a<=b); }",
+        "    if c==2 { return 1+(a>=b); }",
+        "    if c==38 { return a&b; }",
+        "    if c==124 { return a|b; }",
+        "    if c==94 { return (a^b)|3; }",
+        "    // Both scaled values are multiples of four. A nonzero divisor",
+        "    // cannot be -1. Only the quotient may need a heap integer.",
+        "    if c==37 && b!=3 { return ((a^3)%(b^3))|3; }",
+        "    if c==47 && b!=3 { return v_int((a^3)/(b^3)); }",
+        "    // Two nonnegative 30-bit factors have a product below 2^60.",
+        "    if c==42 && ((a|b)>>32)==0 { return ((a^3)*(b>>2))|3; }",
         "    return v_int(vn_checked(v_number(a),v_number(b),c));",
         "}",
         "fn vx_pair(x,y,op,tail) {",
@@ -525,8 +647,17 @@ fn vp_source() {
         "    else { result=vo_binary(sys_get(literals,op>>8),a,b); }",
         "    if !tail { return vt_push(result); }",
         "    sys_set(7,remaining-4);",
-        "    if tail==1 { let stop= !v_truth(result);v_drop(result);return stop; }",
-        "    return vt_set(base+tail-2,result);",
+        "    if tail==1 {",
+        "        if result==1 || result==2 { return result==1; }",
+        "        if (result&3)==3 { return result==3; }",
+        "        let stop= !v_truth(result);v_drop(result);return stop;",
+        "    }",
+        "    // The result is already owned. Read the previous owner before",
+        "    // publishing the replacement, including when both handles alias.",
+        "    let dest=base+tail-2;let prior=sys_get(stack,dest);",
+        "    sys_put(stack,dest,result);",
+        "    if prior && (prior&3)==0 { v_drop(prior); }",
+        "    return 0;",
         "}"
     ],"\n")+"\n";
 }

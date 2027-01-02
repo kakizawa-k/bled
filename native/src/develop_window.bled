@@ -1,15 +1,15 @@
 // Exercise the decision in tv_call as well as the independent,
 // instruction-by-instruction interpreter. "intervals" is a private
 // counter. It is never part of a virtual program's public result.
-fn vmi_run(im,cap,depth,one) {
+fn vmi_run(im,cap,depth,one,args) {
     let env=tv_environment({},cap);put(env,"assertions",0);put(env,"intervals",0);
     if one { put(env,"single_step",true); }
-    let f=im["functions"][im["entry"]];let locals=[[]];
+    let f=im["functions"][im["entry"]];let locals=[args];
     let result=attempt tv_call(im,f,locals,env,depth);
     return [env["intervals"],[result,tv_output(env,0),env["assertions"],locals]];
 }
 fn vmi_compare(im,cap,depth,uses) {
-    let ref=vmi_run(im,cap,depth,true);let row=vmi_run(im,cap,depth,false);
+    let ref=vmi_run(im,cap,depth,true,[]);let row=vmi_run(im,cap,depth,false,[]);
     require(ref[0]==0 && row[0]==uses,"interval: path "+text(uses)+" actual "+text(row[0]));
     vmw_same(ref[1],row[1]);return row[1];
 }
@@ -93,6 +93,215 @@ fn vmi_tests() {
         caps=caps+1;
     }
     return {"selected":pass,"fallback":fallback,"depth":2,"limits":caps,"bounds":limits,"prefix":vmi_prefix(),"steps":steps,"digest":fingerprint(dump(entries))};
+}
+
+
+// Compare the same checked inputs without relying on the scan's
+// arithmetic, metering or selection decisions.
+fn vmn_image(words,op,order,upper,change) {
+    let x=if order==1 { "b" }else{ "a" };let y=if order==2 { "a" }else{ if order==1 { "a" }else{ "b" } };
+    if words { x="unpack("+x+",i*4,4)";y="unpack("+y+",i*4,4)"; }
+    else { x=x+"[i]";y=y+"[i]"; }
+    let check="fn amount(n) { require(kind(n)==\"int\" && n>=0 && n<="+text(upper)+",\"range\");return n; }";
+    let net="fn delta(x,y) { let z=amount(x)-amount(y);"+change+"return if z>0 { z }else{ 0 }; }";
+    let main1="fn main(args) { let a=args[0];let b=args[1];let s=args[2];let i=args[3];let n=args[4];"+
+        "while i<n { s=s"+op+"delta("+x+","+y+");i=i+1; } return s; }";
+    return ti_load(dk_image(check+net+main1));
+}
+fn vmn_compare(im,args,cap,depth,expected) {
+    let ref=vmi_run(im,cap,depth,true,args);let got=vmi_run(im,cap,depth,false,args);
+    require(ref[0]==0 && got[0]==expected,"net interval: selected "+text(got[0])+" vs "+text(expected));
+    vmw_same(ref[1],got[1]);return got[1];
+}
+// The argument stack is private. Check its visible effects and the live
+// locals at each fuel boundary, including aliases of mutable values.
+fn vma_probe(im,cap,mode) {
+    let env=tv_environment({},cap);put(env,"assertions",0);put(env,"direct_args",0);put(env,"window_args",0);
+    if mode==0 { put(env,"single_step",true); }
+    if mode==2 { put(env,"leaf_windows",0); }
+    let f=im["functions"][im["entry"]];let locals=[[]];
+    let r=attempt tv_call(im,f,locals,env,1);
+    let values=[];
+    for v in locals { push(values,if kind(v)=="buffer" { bytes(v) }else{v}); }
+    return [env["direct_args"],[r,tv_output(env,0),env["assertions"],values],env["window_args"]];
+}
+fn vma_same(im,cap,mode) {
+    let ref=vma_probe(im,cap,0);let row=vma_probe(im,cap,mode);
+    require(ref[0]==0 && ref[2]==0 && (mode==1 || row[0]==0 && row[2]==0),"arguments: trace");
+    vmw_same(ref[1],row[1]);return row;
+}
+// Compare the last 24 instruction boundaries of a hot loop. These
+// include a completed host call with no fuel for its following pop.
+fn vmh_tests() {
+    let prefix="fn main(args) { let i=0;let xs=[];let alias=xs;let b=buffer(1);while i<6 { i=i+1; ";
+    let suffix=" }return [xs,bytes(b),i]; }";
+    let tested=0;let limits=0;let calls=0;let refused=0;let errors=0;let dropped=0;
+    for item in [
+        ["push(alias,i);",0],
+        ["append(b,pack(i,1));",0],
+        ["push(alias,size(xs));",0],
+        ["print(text(i));warn(text(i));",0],
+        ["push(alias,i);if i==6 { fail(\"cut\"); }",1],
+        ["push(alias,i);require(i<6,\"cut\");",1],
+        ["push(alias,i);if i==6 { read(\"missing\"); }",2],
+        ["write(\"f\"+text(i%5),\"ok\");",3],
+        ["push(xs,i);copybytes(b,0,\"q\",0,1);",0],
+        ["push(xs,i);if i==6 { let t=memory_info();require(t==null,\"info\"); }",0],
+        ["let y=pack(i,1);push(alias,unpack(y,0,1));",0]
+    ] {
+        let im=ti_load(dk_image(prefix+item[0]+suffix));
+        let row=vma_same(im,100000,1);let out=row[1][0];let state=row[1][1];
+        require(row[2]>0,"arguments: no window "+text(tested));
+        let traced=vma_same(im,100000,2);vmw_same(row[1],traced[1]);
+        if item[1]==0 {
+            require(out["ok"] && out["value"]["ok"] && out["value"]["value"][2]==6,
+                "arguments: result");
+        } else if item[1]==1 {
+            require(out["ok"] && !out["value"]["ok"] && out["value"]["error"]=="cut",
+                "arguments: refusal");refused=refused+1;
+        } else {
+            let why=if item[1]==2 { "virtual input unavailable" }else{ "virtual output already exists" };
+            require(!out["ok"] && has(out["error"],why),"arguments: host error");errors=errors+1;
+        }
+        let stop=state["steps"];let cap=stop-24;let seen=false;
+        while cap<=stop+1 {
+            let partial=vma_same(im,cap,1);let r=partial[1][0];let obs=partial[1][1];
+            if cap<stop {
+                require(!r["ok"] && has(r["error"],"fuel exhausted") && obs["steps"]==cap,
+                    "arguments: stop point");
+                if tested==0 && !seen && get(obs["hosts"],"push",0)==6 {
+                    require(partial[2]>0 && size(partial[1][3][2])==6,"arguments: last mutation");
+                    seen=true;dropped=dropped+1;
+                }
+            } else { vmw_same(row,partial); }
+            limits=limits+1;cap=cap+1;
+        }
+        calls=calls+row[2];tested=tested+1;
+    }
+    require(dropped==1,"arguments: no stop before discard");
+    return {"programs":tested,"limits":limits,"calls":calls,"errors":errors,"refused":refused,"discard":dropped};
+}
+
+fn vma_tests() {
+    let cases=[
+        ["fn main(args) { return [memory_info(),size(primitives())>0]; }",1,0,[null,true]],
+        ["fn main(args) { let a=[];let b=a;push(a,7);push(b,5);put(b,0,3);let v=pop(a);return [size(b),b[0],v]; }",5,0,[1,3,5]],
+        ["fn main(args) { let a={};let b=a;put(a,\"x\",2);put(b,\"y\",5);return [get(a,\"y\",0),get(b,\"z\",9),a]; }",4,0,[5,9,{"x":2,"y":5}]],
+        ["fn main(args) { let b=buffer(0);let a=b;append(a,pack(1027,4));let s=bytes(b);return unpack(s,0,4); }",5,0,1027],
+        ["fn main(args) { let a=buffer(4);let b=a;copybytes(a,0,\"Abcd\",0,4);append(b,\"ef\");let s=bytes(a);return [s,countbyte(s,0,6,101),spanbytes(s,0,zeros(65)+\"x\"+zeros(190),true)]; }",5,0,["Abcdef",1,1]],
+        ["fn main(args) { mkdir(\"dir\");write(\"dir/out\",\"seen\");print(read(\"dir/out\"));return [exists(\"dir/out\"),pathpart(\"dir/out\",\"length\")]; }",6,0,[true,4]],
+        ["fn main(args) { let a=[];push(a,1);warn(\"stop\");fail(\"requested\");return 0; }",2,1,"requested"],
+        ["fn main(args) { require(kind(1)==\"str\",\"different\");return 0; }",1,1,"different"],
+        ["fn change(a) { push(a,13);return pop(a); }fn main(args) { let xs=[4];return change(xs)+size(xs); }",3,0,14],
+        ["fn main(args) { return read(\"missing\"); }",0,2,"virtual input unavailable"],
+        ["fn main(args) { let v=[12,4];let q=0;while q<93 { push(v,q);q=q+1; }return [size(v),v[94]]; }",94,0,[95,92]],
+        ["fn main(args) { let i=0;let m={};while i<7 { put(m,text(i),i);i=i+1; }return get(m,\"6\",0); }",15,0,6]
+    ];
+    let calls=0;let rejected=0;let fails=0;let steps=0;let traces=0;let finals=0;let index=0;let streams=0;
+    for item in cases {
+        let im=ti_load(dk_image(item[0]));let row=vma_same(im,100000,1);let actual=row[1][0];
+        require(row[0]==item[1],"arguments: calls "+text(index)+" got "+text(row[0]));
+        if item[2]==0 {
+            require(actual["ok"] && actual["value"]["ok"] && actual["value"]["value"]==item[3],
+                "arguments: value "+text(index));finals=finals+1;
+        } else if item[2]==1 {
+            require(actual["ok"] && !actual["value"]["ok"] && actual["value"]["error"]==item[3],
+                "arguments: rejection");rejected=rejected+1;
+        } else {
+            require(!actual["ok"] && has(actual["error"],item[3]),"arguments: virtual error");fails=fails+1;
+        }
+        require((row[2]>0)==(index>=10) && row[2]<=row[0],"arguments: batched calls "+text(index));
+        streams=streams+row[2];calls=calls+row[0];let trace=vma_same(im,100000,2);
+        vmw_same(trace[1],row[1]);traces=traces+1;
+        let n=row[1][1]["steps"];let f=1;
+        while f<n {
+            if n<=128 || f<=5 || f>=n-5 {
+                let trial=vma_same(im,f,1);let r=trial[1][0];
+                require(!r["ok"] && has(r["error"],"fuel exhausted") && trial[1][1]["steps"]==f,
+                    "arguments: fuel");steps=steps+1;
+            }
+            f=f+1;
+        }
+        for limit in [n,n+1] {
+            let trial=vma_same(im,limit,1);vmw_same(row,trial);steps=steps+1;
+        }
+        index=index+1;
+    }
+    return {"calls":calls,"window":streams,"rejected":rejected,"errors":fails,"values":finals,"trace":traces,"limits":steps};
+}
+
+fn vmn_tests() {
+    let a=[];let b=[];let ab=buffer(0);let bb=buffer(0);let i=0;
+    let high=4294967295;let chosen=0;let fuel=0;let errors=0;let depths=0;let skip=0;let hosts=0;
+    while i<267 {
+        let x=if i%7==0 { high }else{ i*3 };let y=if i%5==0 { 0 }else{ i*4 };
+        push(a,x);push(b,y);append(ab,pack(x,4));append(bb,pack(y,4));i=i+1;
+    }
+    for words in [false,true] {
+        let data=if words { [bytes(ab),bytes(bb),37,3,263] }else{ [a,b,37,3,263] };
+        for order in [0,1,2] {
+            for op in ["+","-"] {
+                let im=vmn_image(words,op,order,high,"");
+                let row=vmn_compare(im,data,100000,1,1);let effects=row[1];let used=effects["hosts"];
+                require(row[0]["ok"] && row[0]["value"]["ok"] && effects["depth"]==3 &&
+                    row[2]==0 && row[3][4]==263,"net interval: success and locals");
+                require(used["kind"]==520 && used["require"]==520 &&
+                    get(used,"unpack",0)==(if words { 520 }else{ 0 }),"net interval: operations");
+                chosen=chosen+1;hosts=hosts+1;
+                if order==0 && op=="+" {
+                    let steps=effects["steps"];
+                    for d in [ -82, -3, -2, -1,0,1] {
+                        let r=vmn_compare(im,data,steps+d,1,if d< -2 { 0 }else{ 1 });
+                        require(r[1]["steps"]==steps+small(0,d),"net interval: fuel accounting");
+                        if d<0 { require(!r[0]["ok"] && has(r[0]["error"],"fuel exhausted"),"net interval: stop"); }
+                        else { require(r[0]["ok"] && r[0]["value"]["ok"],"net interval: exact fuel"); }
+                        fuel=fuel+1;
+                    }
+                    for dp in [190,191,192] {
+                        let r=vmn_compare(im,data,100000,dp,if dp==190 { 1 }else{ 0 });
+                        require(r[1]["depth"]==192 && (if dp==190 { r[0]["ok"] }else{
+                            !r[0]["ok"] && has(r[0]["error"],"depth limit") }),"net interval: depth");
+                        depths=depths+1;
+                    }
+                    for pair in [[2,1152921504606846977],[4,262],[4,7]] {
+                        let args=slice(data,0,5);put(args,pair[0],pair[1]);
+                        let r=vmn_compare(im,args,100000,1,0);require(r[0]["ok"] && r[0]["value"]["ok"],"net interval: fallback");skip=skip+1;
+                    }
+                    for key in [0,1] {
+                        let args=slice(data,0,5);put(args,key,slice(data[key],0,if words { 1051 }else{ 262 }));
+                        // A native indexing fault terminates the process.
+                        // Inspect the last speculative point here. The
+                        // ordinary diagnostic is checked in a child.
+                        let f=im["functions"][im["entry"]];let code=f["code"];let back1=0;
+                        while back1<f["size"] && byte(code,back1*5)!=12 { back1=back1+1; }
+                        let from=unpack(code,back1*5+1,4);
+                        let slots=[args,args[0],args[1],37,7,263];
+                        let before=slice(slots,0,size(slots));let stack=[];
+                        require(tw_try(im,f,slots,stack,from,back1,100000,1)==null &&
+                            slots==before && size(stack)==0,"net interval: truncated");errors=errors+1;
+                    }
+                    let changed=vmn_image(words,"+",0,high,"if x==24 { print(\"seen\"); }");
+                    let r=vmn_compare(changed,data,100000,1,0);
+                    require(r[0]["ok"] && r[0]["value"]["ok"],"net interval: visible operation");skip=skip+1;
+                }
+            }
+        }
+    }
+    let im=vmn_image(false,"+",0,high,"");
+    for key in [0,1] {
+        for v in [null,false,"1", -1,4294967296] {
+            let args=[slice(a,0,267),slice(b,0,267),0,3,263];put(args[key],262,v);
+            let r=vmn_compare(im,args,100000,1,0);
+            require(r[0]["ok"] && !r[0]["value"]["ok"] && r[3][4]==262,"net interval: invalid amount");
+            errors=errors+1;
+        }
+    }
+    let bounded=vmn_image(false,"+",0,1023,"");
+    let r=vmn_compare(bounded,[b,b,0,0,260],100000,1,0);
+    require(r[0]["ok"] && !r[0]["value"]["ok"],"net interval: reduced bound");errors=errors+1;
+    let ok=vmn_compare(vmn_image(false,"+",0,2047,""),[b,b,0,0,260],100000,1,1);
+    require(ok[0]["ok"] && ok[0]["value"]["value"]==0,"net interval: bounded success");chosen=chosen+1;
+    return {"selected":chosen,"fallback":skip,"depth":depths,"limits":fuel,"errors":errors,"hosts":hosts};
 }
 
 // Exercise one checked image through both dispatch paths. An environment

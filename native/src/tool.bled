@@ -45,6 +45,16 @@ fn src8_error(file,data) {
     fail(file+" invalid UTF-8");
 }
 fn tokenize(file,src) { return tool_tokens(file,src,null); }
+// Byte classes, in four rows of 32 ASCII values. Non-ASCII lead bytes
+// are never tokens here. Strings and comments use their own scanners.
+// A name, 0 digit, . single symbol, = possible pair, / slash,
+// S horizontal space, N newline, Q quote, ? invalid.
+fn tks_leads() {
+    return "?????????SN??N??????????????????"+
+        "S=Q??.=?......?/0000000000..===?"+
+        "?AAAAAAAAAAAAAAAAAAAAAAAAAA.?..A"+
+        "?AAAAAAAAAAAAAAAAAAAAAAAAAA.=..?"+zeros(128);
+}
 fn tool_tokens(file,src,spans) {
     if !isutf8(src) { src8_error(file,src); }
     let tokens = [];
@@ -60,28 +70,34 @@ fn tool_tokens(file,src,spans) {
     let lineset=zeros(10)+"x"+zeros(2)+"x"+zeros(242);
     let blanks=zeros(9)+"x"+zeros(22)+"x"+zeros(223);
     let stops="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"+zeros(2)+"x"+zeros(57)+"x"+zeros(163);
+    let leads=tks_leads();
     let i = 0;
     let line = 1;
     let n = size(src);
     if src8_bom(src,0) { i = 3; }
     while i < n {
         let p = i;
-        let c = byte(src,i);
-        i = i + 1;
-        if c<=32 && space(c) {
-            // Match src8_error without changing raw token offsets.
-            if c == 13 {
-                if i < n && byte(src,i)==10 { i=i+1; }
-                line=line+1;
-            } else if c == 10 { line = line + 1; }
-            if i<n && byte(src,i)<=32 { i=spanbytes(src,i,blanks,true); }
-            continue;
-        }
-        if c == 47 && i < n && byte(src,i) == 47 {
-            i=spanbytes(src,i+1,lineset,false);
-            continue;
-        }
-        if c == 34 {
+        let tag=byte(leads,byte(src,i));i=i+1;
+        if tag==65 {
+            i=spanbytes(src,i,letters,true);
+            require(i-p<192,"tool identifier too long");
+            push(tokens,slice(src,p,i));
+        } else if tag==46 {
+            push(tokens,slice(src,p,i));
+        } else if tag==83 {
+            i=spanbytes(src,i,blanks,true);continue;
+        } else if tag==61 {
+            if i<n && has(pairs,slice(src,p,i+1)) { i=i+1; }
+            push(tokens,slice(src,p,i));
+        } else if tag==48 {
+            i=spanbytes(src,i,digits,true);push(tokens,slice(src,p,i));
+        } else if tag==78 {
+            if byte(src,p)==13 && i<n && byte(src,i)==10 { i=i+1; }
+            line=line+1;i=spanbytes(src,i,blanks,true);continue;
+        } else if tag==47 {
+            if i<n && byte(src,i)==47 { i=spanbytes(src,i+1,lineset,false);continue; }
+            push(tokens,slice(src,p,i));
+        } else if tag==81 {
             // A token retains the opening quote. Copy ordinary bytes in
             // runs and allocate a decode buffer only after an escape.
             let start=p;let buf=null;
@@ -104,17 +120,7 @@ fn tool_tokens(file,src,spans) {
             require(size(token)<=3500,"tool string exceeds 3499 bytes");
             i=i+1;push(tokens,token);
         } else {
-            if byte(digits,c)!=0 {
-                i=spanbytes(src,i,digits,true);
-            } else if byte(letters,c)!=0 {
-                i=spanbytes(src,i,letters,true);
-                require(i - p < 192,"tool identifier too long");
-            } else if i < n && has(pairs,slice(src,p,i+1)) {
-                i = i + 1;
-            } else if !has("{}[]();:+-*/%&|^~=!<>,",src[p]) {
-                fail(file + ":" + text(line) + " unexpected byte " + text(c));
-            }
-            push(tokens,slice(src,p,i));
+            fail(file + ":" + text(line) + " unexpected byte " + text(byte(src,p)));
         }
         if spans!=null { push(spans,p); }
         push(lines,line);

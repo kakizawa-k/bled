@@ -57,6 +57,11 @@ fn selftest() {
 fn usage() {
     return [
         "Bled native compiler 0.1.0 / BLEX 3 / local research edition",
+        "  bledc desk win64|linux64 --out NEW_DIR | --compare PRISTINE_DIR",
+        "  bledc diagnose tool FILE.bled | ticket INPUT.json [--lang en|ja]",
+        "  bledc diagnose examples --out NEW_DIR | check",
+        "  bledc guard workshop win64|linux64 --out NEW_DIR",
+        "  bledc guard workshop-check win64|linux64 DIR --out NEW.json | --compare FILE.json",
         "  bledc demo --no-db --example notes",
         "  bledc new shop.bled --run",
         "  bledc doctor",
@@ -289,6 +294,12 @@ fn main(args) {
     if size(args)==3 && has(["--help","-h"],args[2]) && has(hp_names(),op1+" "+args[1]) {
         return hp_command(["help","previous",op1,args[1]]);
     }
+    if op1=="diagnose" {
+        if args==["diagnose","check"] { print(dump(diag_self()));return 0; }
+        if get(args,1,"")=="examples" { return diag_examples(args); }
+        return diag_command(args);
+    }
+    if op1=="desk" { return ds_command(args); }
     if op1=="doctor" { return doctor_command(args); }
     if op1=="explain" && get(args,1,"")=="figures" { return fgh_command(args); }
     if op1=="explain" { return cli_explain(args); }
@@ -376,5 +387,5 @@ fn main(args) {
         print(dump(summary(verify_image(read(args[1]),library()))));return 0;
     }
     if has(["compile","compare","check"],op1) { return project_command(args); }
-    fail("unknown command "+op1+spelling_hint(op1,words("contract flow emit chain build compile compare check tool build-tool bto lint native direct package standalone program object eval lib inspect wasm run replay figures graph impact paths scan conform http seal runtime dev devdb manifest guard measure names text pattern sample new source operation test ir view decompile grammar ingest observe translate lower licenses selftest help doctor explain demo")));
+    fail("unknown command "+op1+spelling_hint(op1,words("contract flow emit chain build compile compare check tool build-tool bto lint native direct package standalone program object eval lib inspect wasm run replay figures graph impact paths scan conform http seal runtime dev devdb manifest guard measure names text pattern sample new source operation test ir view decompile grammar ingest observe translate lower licenses selftest help doctor explain demo desk diagnose")));
 }

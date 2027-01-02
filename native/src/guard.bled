@@ -65,6 +65,7 @@ fn az_security_command(args) {
     dk_store(artifacts,dir1,compare);print(dump(merge(suite[0],{"compared":compare})));return 0;
 }
 fn gd_command(args) {
+    if has(["workshop","workshop-check"],get(args,1,"")) { return gw_command(args); }
     if get(args,1,"")=="pg-trial" { return pm_command(args); }
     if has(["pg-replay-inputs","pg-replay-check"],get(args,1,"")) { return pmv_command(args); }
     if has(["evidence-build","evidence-check"],get(args,1,"")) { return gem_command(args); }

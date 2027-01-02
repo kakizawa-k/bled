@@ -57,9 +57,12 @@ fn hex_value(c) {
 }
 fn unhex(s) {
     require(size(s)%2==0,"odd hexadecimal length");
+    // Indexed by an unsigned byte. Values 48..63 represent 0..15,
+    // and 64 marks every other byte. Both input positions are checked.
+    let digits="@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@0123456789@@@@@@@:;<=>?@@@@@@@@@@@@@@@@@@@@@@@@@@:;<=>?@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@";
     let out=buffer(size(s)/2);let i=0;
     while i<size(s) {
-        let hi=hex_value(byte(s,i));let lo=hex_value(byte(s,i+1));
+        let hi=byte(digits,byte(s,i))-48;let lo=byte(digits,byte(s,i+1))-48;
         if (hi|lo)>=16 {
             if hi<16 { i=i+1; }
             fail("invalid hexadecimal digit at byte "+text(i));

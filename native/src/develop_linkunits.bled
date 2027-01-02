@@ -101,6 +101,25 @@ fn lck_modules(code,sections,locations,sys,unit,word,start) {
                 "link-check: lookup read");
             lck_patch(values,at,16+locations[0]["os_span"][0]-word);continue;
         }
+        if ref[1]==".ascii-span" {
+            // Check the slot layout, both length bounds, read mode,
+            // scan, pointer lifetime and stores independently of uta_emit.
+            let fnrange=locations[1]["vs_count"];let at=ref[0];
+            let sysv=size(unit["pdata"])==0;
+            let pre=if sysv {
+                unhex("488b4424584883e8204883f8100f828a000000483d000000020f877e0000004889442428488b7c2448be200000004889c231c9e800000000")
+            } else {
+                unhex("488b4424584883e8204883f8100f828b000000483d000000020f877f0000004889442428488b4c2448ba200000004989c04531c9e800000000")
+            };
+            let body=unhex("8b54242831c983fa100f822a000000f30f6f040866440fd7c04585c00f850b00000083c11083ea10e9d9ffffff"+
+                "450fbcc04401c1e91c00000085d20f8414000000f60408800f850a000000ffc1ffca0f85ecffffff31c048894c24604883c12048894c2450");
+            let first=at+4-size(pre);
+            require(size(ref)==3 && ref[2]==0 && first>=fnrange[0]+7 &&
+                at+4+size(body)<=fnrange[0]+fnrange[1]-8 && matchat(unit["text"],first,pre) &&
+                matchat(unit["text"],at+4,body) && locations[0]["os_span"][0]==sys["frame_span"],
+                "link-check: text read");
+            lck_patch(values,at,16+locations[0]["os_span"][0]-word);continue;
+        }
         if ref[1]==".drop-span" {
             let at=ref[0];let drop=locations[1]["v_drop"];
             require(size(ref)==4 && size(ref[3])==3 && at>drop[0] && at+4<drop[0]+drop[1] && ref[2]==0 &&

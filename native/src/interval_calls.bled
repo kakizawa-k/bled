@@ -2,6 +2,79 @@
 // a leaf function. Match the whole verified callee, never its name. A
 // successful iteration commits its locals and exact instruction budget
 // together. A failed guard returns to the ordinary outer header.
+// The callee is a complete chain of integer equalities. Each true arm
+// contains one interval and jumps to the same final load and return.
+// Verify the final arm too. No entry is chosen from the function name.
+fn nq_read(im,id) {
+    let f=im["functions"][id];let argc=f["argc"];let n=f["size"];let tail=n-4;
+    require(argc>=3 && argc<=8 && f["locals"]==argc && n>=71 && n<=512 &&
+        !has(get(im,"byte_ops",{}),f["name"]),"selected loop: frame");
+    let code=il_read(im,f,0,n-1);let sum=code[tail][1];
+    require(code[tail][0]==1 && slice(code,tail+1,n)==[[11,0],[0,null],[11,0]],
+        "selected loop: return");
+    let mode= -1;let pc=0;let arms=[];let shared=null;let two=null;let done=false;
+    while !done {
+        require(pc+19<=tail && size(arms)<=16,"selected loop: extent");
+        let first=pc;let back=tail-1;let label=null;
+        done=code[pc+3]==[13,tail];
+        if !done {
+            let a=code[pc];let b=code[pc+1];let no=code[pc+3];
+            require((a[0]==0 && b[0]==1 || a[0]==1 && b[0]==0) &&
+                code[pc+2]==[7,"=="] && no[0]==13 && no[1]>=pc+24 && no[1]<tail,
+                "selected loop: test");
+            let slot=if a[0]==1 { a[1] }else{ b[1] };
+            label=if a[0]==0 { a[1] }else{ b[1] };
+            require((mode<0 || mode==slot) && slot>=0 && slot<argc && kind(label)=="int" &&
+                label>= -536870911 && label<=536870911,"selected loop: selector");
+            mode=slot;first=pc+4;pc=no[1];back=pc-2;
+            require(code[pc-1]==[12,tail],"selected loop: exit");
+        }
+        require(back-first==18 || back-first==23,"selected loop: size");
+        let q=il_plan(im,f,first,back);
+        require(q["step"]==1 && q["test"]=="<" && q["sum"]==sum && q["condition"]!=null &&
+            q["mod"]!=null && q["base"]==15 && q["then"]!=null && il_interval(q) &&
+            !has(q,"choice") && !has(q,"math") && !has(q,"callee") && !has(q,"choice_temp") &&
+            !has(q,"offset") && !has(q,"output") && !has(q,"arm_jump"),"selected loop: body");
+        let one=[q["index"],q["limit"],q["mod"],q["threshold"],q["then"][1]];
+        if shared==null { shared=one; }
+        require(shared==one,"selected loop: operands");
+        let op=q["condition"];let mask=0;
+        if has([">",">=","!="],op) { mask=1; }
+        if has(["<=",">"],op) { mask=mask+2; }
+        if has(["==","!="],op) { mask=mask+4; }
+        if q["then"][0]=="-" { mask=mask+16; }
+        if q["else"]!=null {
+            if two==null { two=q["else"][1]; }
+            require(q["else"][1]==two,"selected loop: other term");
+            mask=mask+8;
+            if q["else"][0]=="-" { mask=mask+32; }
+        }
+        // On a miss the next comparison runs. A hit pays for one
+        // extra comparison and the jump over all remaining arms.
+        let fixed=6+4*size(arms)+if done { 0 }else{ 5 };
+        push(arms,[label,mask,fixed]);
+    }
+    require(size(arms)>=3,"selected loop: too few arms");
+    return {"argc":argc,"selector":mode,"cases":arms,"total":sum,"shared":shared,"other":two};
+}
+fn nq_bind(p,leaf,base,args) {
+    let mode=args[leaf["selector"]];let common=leaf["shared"];
+    require(size(mode)==1 && mode[0][0]==1 && mode[0][1]!=p["index"] &&
+        !has(p["regs"],text(mode[0][1])),"selected loop: stable selector");
+    let idx=common[0];let first=nc_pos([1,idx],base,args);
+    let q={"source":idx,"index":if first[0]==0 {base+idx}else{first[1]},
+        "limit":nc_pos(common[1],base,args),"mod":nc_pos(common[2],base,args),
+        "threshold":nc_pos(common[3],base,args),"then":["+",nc_pos(common[4],base,args)],
+        "else":null,"initial":nc_pos([1,leaf["total"]],base,args)};
+    if leaf["other"]!=null { put(q,"else",["+",nc_pos(leaf["other"],base,args)]); }
+    require(q["limit"]!=q["initial"],"selected loop: stored arguments");
+    put(p,"inner",q);put(p,"cases",leaf["cases"]);put(p,"mode",mode[0][1]);
+    put(p,"control",base+p["scratch"]);put(p,"scratch",p["scratch"]+1);
+    // The callee needs no local initialization. The selected variant
+    // carries all charges inside the callee, including the false header.
+    put(p,"cost",p["cost"]-8);
+    return p;
+}
 fn nc_leaf(im,id) {
     let f=im["functions"][id];let argc=f["argc"];let n=f["size"];
     require(argc>=1 && argc<=6 && (f["locals"]==argc+1 || f["locals"]==argc+2) && n>=19 && n<=30 &&
@@ -61,7 +134,9 @@ fn nc_plan(im,f,pc,end1,call) {
         seq[2]==[7,"<"] && seq[3]==[13,end1+1] && seq[n-4]==seq[0] && seq[n-3]==[0,1] &&
         seq[n-2]==[7,"+"] && seq[n-1]==[2,seq[0][1]] && seq[n]==[12,pc] &&
         seq[k][0]==9 && seq[k+1][0]==2,"nested: outer loop");
-    let leaf=nc_leaf(im,seq[k][1]);let argc=leaf["argc"];let base=f["locals"];
+    let called=im["functions"][seq[k][1]];
+    let leaf=if called["size"]>=71 { nq_read(im,seq[k][1]) }else{ nc_leaf(im,seq[k][1]) };
+    let argc=leaf["argc"];let base=f["locals"];
     let p={"start":pc,"end":end1,"index":seq[0][1],"slots":{},"sum": -1,"callee":seq[k][1],
         "list": -1,"writes":[],"regs":{},"fresh":{},"branch":false,"targets":[],"body":[],
         "reserve":argc+4,"scratch":argc,"nested":true,"cost":n+1+8};
@@ -78,6 +153,7 @@ fn nc_plan(im,f,pc,end1,call) {
     if seq[1][0]==1 {
         require(seq[0]!=seq[1] && !has(p["regs"],text(seq[1][1])),"nested: mutable bound");
     }
+    if has(leaf,"selector") { return nq_bind(p,leaf,base,args); }
     let index=leaf["index"];put(leaf,"source",index);
     let first=nc_pos([1,index],base,args);
     put(leaf,"index",if first[0]==0 { base+index } else { first[1] });
@@ -206,7 +282,7 @@ fn nc_args(d,f,p,slow) {
             nc_slot(code,"4989",0,bound[1]);
         }
     } else { il_op(code,bound,"48c7c0","498b83"); }
-    append(code,unhex("66490f6ee8"));
+    if !has(p,"cases") { append(code,unhex("66490f6ee8")); }
 }
 // Caller locals remain live in XMM0..3 up to the return from the
 // speculative call. Reuse them even if they are also the first index.
@@ -308,10 +384,145 @@ fn nc_advance(d) {
         append(code,unhex("ffc03d")+pack(pair[0],4)+unhex("0f44c2"));nc_slot(code,"4989",0,pair[1]);
     }
 }
+// A one-instruction local argument is read from its original slot.
+// No argument evaluation writes its would-be temporary. It is safe to
+// use that slot for a tracked remainder. Keep the full space check.
+fn nq_reuse(p,cycles,base) {
+    let i=0;
+    for key in sorted(keys(cycles)) {
+        while i<size(p["args"]) {
+            let arg=p["args"][i];i=i+1;
+            if size(arg)==1 && arg[0][0]==1 {
+                put(cycles,key,[cycles[key][0],base+i-1]);break;
+            }
+        }
+    }
+}
+// Pack a dense range with a final default cell. Unsigned selection
+// after translation also routes all smaller values to that cell.
+fn nq_table(p) {
+    let a=p["cases"];let lo=a[0][0];let hi=lo;let n=size(a)-1;
+    let i=1;
+    while i<n {
+        if a[i][0]<lo { lo=a[i][0]; }
+        if a[i][0]>hi { hi=a[i][0]; }
+        i=i+1;
+    }
+    let width=hi-lo+1;
+    if width>48 || width*2+40>=11*n+5 { return null; }
+    let table=buffer(0);let j=0;
+    while j<=width {
+        i=0;
+        while i<n && a[i][0]!=lo+j { i=i+1; }
+        let pair=a[i];let count=p["cost"]+pair[2];
+        require(count>=0 && count<256 && pair[1]>=0 && pair[1]<64,"selected loop: range");
+        append(table,pack(count*256+pair[1],2));j=j+1;
+    }
+    let offset=if lo==0 { zeros(0) }else{ unhex("482d")+pack(lo,4) };
+    return unhex("48c1f802")+offset+unhex("4883f8")+pack(width,1)+
+        unhex("b9")+pack(width,4)+unhex("480f47c1488d0d060000000fb70c41eb")+pack(size(table),1)+bytes(table);
+}
+// Put the instructions common to the caller and selected callee in
+// the high byte. The low byte records the relation and the two signs.
+// The immutable selector is read once. Preserve duplicate and sparse
+// labels by constructing the tests in reverse and prepending each test.
+fn nq_choose(d,p) {
+    let code=d["code"];let cases=p["cases"];let i=size(cases)-1;let block="";
+    nc_slot(code,"498b",0,p["mode"]);
+    let dense=nq_table(p);
+    if dense!=null { append(code,dense);nc_slot(code,"4989",1,p["control"]);return null; }
+    while i>=0 {
+        let a=cases[i];let fixed=p["cost"]+a[2];
+        require(fixed>=0 && fixed<256 && a[1]>=0 && a[1]<64,"selected loop: charge");
+        let load1=unhex("b9")+pack(fixed*256+a[1],4);
+        if a[0]==null { block=load1; }
+        else {
+            let k=a[0]*4+3;
+            let check=if k>= -128 && k<128 { unhex("4883f8")+pack(k,1) }else{ unhex("483d")+pack(k,4) };
+            let skip=if size(block)<128 { unhex("74")+pack(size(block),1) }else{ unhex("0f84")+pack(size(block),4) };
+            block=load1+check+skip+block;
+        }
+        i=i-1;
+    }
+    append(code,block);nc_slot(code,"4989",1,p["control"]);
+}
+// Use a short displacement only for a proven in-frame location.
+fn nq_load(code,ref) {
+    if ref[0]==0 { il_op(code,ref,"48c7c0","498b83"); }
+    else { nc_slot(code,"498b",0,ref[1]); }
+}
+// The same division pair supplies quotient difference R8D and the two
+// residues ECX and EDX for every relation. For t in [0,m] a strict
+// prefix contains q*t+min(t,r) hits. Equality uses q+[t<r] in [0,m)
+// and zero hits for any other threshold. All results fit in 32 bits.
+fn nq_hits(code,p) {
+    let div=unhex("31d241f7f1");
+    // ECX still holds the checked first index. DIV only consumes
+    // EDX:EAX and the divisor. Move ECX before replacing it with
+    // the first division's residue. Both endpoints fit in 32 bits.
+    append(code,div+unhex("4189c089c889d1")+div+unhex("4129c0"));
+    nq_load(code,p["inner"]["threshold"]);
+    append(code,unhex("48c1f802f644240402740348ffc0"));
+    let lt=unhex("4885c0790231c04c39c8490f4fc1440fafc039c10f47c839c20f47d04101c84129d0");
+    let eq=unhex("4c39c872054531c0eb0c39c84183d00039d04183d800");
+    append(code,unhex("f64424040475")+pack(size(lt)+2,1)+lt+unhex("eb")+pack(size(eq),1)+eq);
+}
+// The fuel check and adjacent arithmetic checks can all return by
+// the same slow edge. The displacement is verified before emission.
+fn nq_fail(code,at) {
+    let back=at-size(code)-2;
+    require(back>= -128 && back<0,"selected loop: slow edge");
+    append(code,unhex("70")+pack(back,1));
+}
+// The unused call slot contains the full count and the low byte of the
+// descriptor. It is dead before evaluating any subsequent expression.
+// Do not publish the budget or any local until the iteration succeeds.
+fn nq_reduce(d,p,slow) {
+    let code=d["code"];let q=p["inner"];
+    if get(d,"carry",-1)>=0 { append(code,unhex("4c89c9")); }
+    else { nc_first(code,p,1); }
+    append(code,unhex("4839c8"));il_jump(d,"0f8e",slow);
+    il_op(code,q["mod"],"49c7c1","4d8b8b");
+    append(code,unhex("4889c24c09ca4809ca48c1ea22"));il_jump(d,"0f85",slow);
+    append(code,unhex("49c1e902"));il_jump(d,"0f84",slow);
+    append(code,unhex("48c1e80248c1e9024189c04129c844890424"));
+    nc_slot(code,"418b",2,p["control"]);
+    append(code,unhex("88542404c1ea084929d2496bd00f4929d2"));
+    nq_hits(code,p);
+    // Swap hits and misses for the complementary relation. The base
+    // charge is 15 per iteration. With an else both assignments cost
+    // four and each true arm pays one jump. Otherwise only hits pay four.
+    append(code,unhex("8b14244c29c2f64424040174034987d0"+
+        "31c9f64424040874054c89c1eb0231d24a8d0c81488d0c914929ca"));
+    append(code,unhex("7905"));let exit1=size(code);il_jump(d,"e9",slow);
+    // Negating a count bounded by UINT32_MAX always fits in 64 bits.
+    // Multiplication, on the other hand, must check signed overflow.
+    nq_load(code,q["then"][1]);
+    append(code,unhex("f644240410740349f7d84883e0fc4c0fafc0"));nq_fail(code,exit1);
+    if q["else"]!=null {
+        nq_load(code,q["else"][1]);
+        append(code,unhex("f644240420740348f7da4883e0fc480fafd0"));nq_fail(code,exit1);
+    }
+    // All partial sums are enclosed by the four corners of the box of
+    // possible hit and miss counts. Test both edges and the final sum.
+    nq_load(code,q["initial"]);
+    append(code,unhex("4889c14c01c0"));nq_fail(code,exit1);
+    append(code,unhex("4801d1"));nq_fail(code,exit1);
+    append(code,unhex("4801d0"));nq_fail(code,exit1);
+    append(code,unhex("4989c14983e1fc66480f6ec0"));nc_slot(code,"4d8b",0,p["index"]);
+}
 fn nc_emit(d,f,p) {
     let cycles=nc_cycles(p,f["locals"]+p["scratch"]);
     let copy=cx_shallow(p);
     if size(cycles)>0 { put(copy,"cycles",cycles);put(copy,"scratch",p["scratch"]+size(cycles)); }
+    if has(p,"cases") {
+        nq_reuse(p,cycles,f["locals"]);
+        // Use the same size limits as other nested integer loops.
+        if size(cycles)>0 && copy["scratch"]<=copy["reserve"] &&
+            nc_path(d,f,copy,2,false) { return true; }
+        if nc_path(d,f,p,2,false) || nc_path(d,f,p,1,false) { return true; }
+        return nc_path(d,f,p,0,false);
+    }
     let single=nc_invariant(copy,f);
     if single!=null {
         let extra=cx_shallow(copy);put(extra,"single",single);put(extra,"scratch",copy["scratch"]+2);
@@ -359,13 +570,28 @@ fn nc_variant(d,f,p,mul) {
     if p["inner"]["mod"]!=null && nc_path(d,f,p,mul,true) { return true; }
     return nc_path(d,f,p,mul,false);
 }
+// Each row is a pure integer expression with one destination. Move
+// the next starting index past a second row only if neither consumes
+// the other's result. No slot or fuel is committed on a failed guard.
+fn nr_updates(p) {
+    let a=p["body"];
+    if size(a)!=2 || !has(p,"cases") { return a; }
+    let first=p["inner"]["index"];
+    let last=a[1][3];
+    if a[0][3]!=first || first==last || first==p["writes"][0] || last==p["writes"][0] { return a; }
+    for x in a[0][1] { if x==[1,last] { return a; } }
+    for x in a[1][1] { if x==[1,first] { return a; } }
+    return [a[1],a[0]];
+}
 fn nc_path(d,f,p,mul,short1) {
     let code=buffer(0);let slow=[];
     let w={"loops":d["loops"],"code":code,"start":d["start"]+size(d["code"]),"sysv":d["sysv"]};
-    let alternate=if has(["==","!="],p["inner"]["condition"]) { "residue_equal" }else{ "short_interval" };
+    let selected=has(p,"cases");
+    let alternate=if !selected && has(["==","!="],p["inner"]["condition"]) { "residue_equal" }else{ "short_interval" };
     if short1 {put(w,alternate,true);}
     il_frame(w,f,p,slow);
     append(code,unhex("4989c8"));
+    if selected { nq_choose(w,p); }
     if has(p,"cycles") { put(w,"cycles",p["cycles"]);nc_seed(w,slow); }
     if has(p,"single") { nc_cache(w,p); }
     let r=0;
@@ -377,17 +603,21 @@ fn nc_path(d,f,p,mul,short1) {
     }
     // R9 is free during pure argument evaluation. When the last
     // store supplies the next first index, retain its tagged value.
-    let first=p["inner"]["index"];let carry=size(p["body"])>0 && p["body"][-1][3]==first;
+    let updates=nr_updates(p);
+    let first=p["inner"]["index"];let carry=size(updates)>0 && updates[-1][3]==first;
     if carry { nc_slot(code,"4d8b",1,first);put(w,"carry",first); }
     let head=size(code);
-    il_op(code,p["limit"],"4981f8","4d3b83");il_jump(w,"0f8d",slow);
-    append(code,unhex("4983ea")+pack(p["cost"],1));il_jump(w,"0f88",slow);
+    if selected && p["limit"][0]==1 { nc_slot(code,"4d3b",0,p["limit"][1]); }
+    else { il_op(code,p["limit"],"4981f8","4d3b83"); }
+    il_jump(w,"0f8d",slow);
+    if !selected { append(code,unhex("4983ea")+pack(p["cost"],1));il_jump(w,"0f88",slow); }
     put(w,"multiply_divisor",mul==2);nc_args(w,f,p,slow);
-    nc_reduce(w,p,slow);put(w,"multiply_divisor",mul>0);
+    if selected { nq_reduce(w,p,slow); }else{ nc_reduce(w,p,slow); }
+    put(w,"multiply_divisor",mul>0);
     // After the reduction R9 holds the scaled result (four times
     // the returned integer) until the first overwrite of that local.
     put(w,"carry",-1);put(w,"product",p["writes"][0]);
-    for row in p["body"] {
+    for row in updates {
         nc_calc(w,p,row[1],slow);
         if row[3]==w["product"] { put(w,"product",-1); }
         let at=p["regs"][text(row[3])];
@@ -407,6 +637,7 @@ fn nc_path(d,f,p,mul,short1) {
     append(d["code"],bytes(code));
     put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+size(code));
     let stats=get(d,"reductions",{});put(stats,"nested",get(stats,"nested",0)+1);
+    if selected { put(stats,"selected_intervals",get(stats,"selected_intervals",0)+1); }
     if short1 {put(stats,alternate,get(stats,alternate,0)+1);}
     put(d,"reductions",stats);
     return true;
@@ -532,6 +763,153 @@ fn iq_calls() {
         require(nc_sample(body,tail)==null,"choice call: unsafe");skipped=skipped+1;
     }
     return {"selected":eligible,"generated":generated,"saved":saved,"two":dual,"rejected":skipped,"costs":costs};
+}
+// Decode the actual multiplication. In the strict-less path the
+// destination is the quotient difference, not the clamped threshold.
+fn nq_multiply(b) {
+    let at=find(b,unhex("490f4fc1"),0);
+    require(at>=0 && at+8<=size(b),"selected loop: missing clamp");
+    let rex=byte(b,at+4);let pair=byte(b,at+7);
+    let dest=((pair/8)&7)+((rex&4)*2);let src=(pair&7)+((rex&1)*8);
+    require(slice(b,at+5,at+7)==unhex("0faf") && pair>=192 && (rex&250)==64 &&
+        dest==8 && src==0,"selected loop: multiplication registers");
+    return at+4;
+}
+fn nq_registers(b) {
+    let p=nq_multiply(b);
+    for control in [64,65,69,76] {
+        let bad=slice(b,0,p)+pack(control,1)+slice(b,p+1,size(b));
+        let tested=attempt nq_multiply(bad);
+        require(!tested["ok"] && has(tested["error"],"multiplication registers"),
+            "selected loop: accepted register change");
+    }
+    return 4;
+}
+// Exercise the planner with real BTO1 from the front end. Include
+// both a hole in a dense range and a repeated label with a different
+// body. The first match, not the last one, must supply the charges.
+fn nq_sample(arms,mode,update,ret) {
+    let src="fn part(w,i,n,m,t,a,b,s){";
+    for pair in arms {
+        if pair[0]!="" { src=src+"if "+pair[0]; }
+        src=src+"{while i<n {"+pair[1]+"i=i+1;}}";
+        if pair[0]!="" { src=src+"else "; }
+    }
+    let im=ti_load(dk_image(src+"return "+ret+";}fn main(args){"+
+        "let w=4;let i=1;let n=19;let m=3;let t=1;let a=7;let b=2;let s=0;"+
+        "let j=0;let r=10;let z=0;let v=null;"+
+        "while j<r {v=part("+mode+",i,n,m+j%3,t+j%4,a,b,s);"+update+"j=j+1;}return z;}"));
+    for f in im["functions"] {
+        if f["name"]=="main" {
+            let all=al_find(im,f,il_find(im,f));
+            for key in keys(all) {
+                if has(all[key],"cases") { return [f,all[key]]; }
+            }
+            return null;
+        }
+    }
+    fail("selected loop: missing entry");
+}
+// Check the decoded operand moves on both sides of the divisions.
+fn nr_sites(b,carry) {
+    let u=unhex("31d241f7f14189c089c889d131d241f7f14129c0");
+    let at=find(b,u,0);
+    require(at>=0 && find(b,u,at+1)<0,"index reuse: division");
+    let hits=[at+4,at+7,at+9,at+11,at+16,at+19];
+    let begin=find(b,unhex("4c89c94839c8"),0);
+    require((begin>=0)==carry,"index reuse: start");
+    if carry {
+        // The same MOV also supplies the scaled result. Check the
+        // operands following each of the two copies independently.
+        let result=find(b,unhex("4989c14983e1fc66480f6ec0"),at+size(u));
+        let saved=find(b,unhex("4989c131d2"),at+size(u));
+        if saved<0 { saved=find(b,unhex("4989c14983c004"),at+size(u)); }
+        require(begin<at && result>=0 && saved>result+12,"index reuse: end");
+        push(hits,begin+2);push(hits,result+2);push(hits,saved+2);
+    }
+    return hits;
+}
+fn nr_trials(arms) {
+    let n=0;let placements=0;let flipped=0;
+    let update="i=(i+v%11+9)%103;";let total="z=z+v;";
+    for pair in [[update+total,true,true],[total+update,false,true],
+        [update+"z=z+i;",false,false],["i=i+z;"+total,false,false],
+        [update+"i=i+1;",false,true],[update+"v=v+2;",false,false],
+        [total,false,false],["i=i+z;z=z+i;",false,false]] {
+        let sample=nq_sample(arms,"w",pair[0],"s");
+        require(sample!=null,"index reuse: missing sample");
+        let f=sample[0];let p=sample[1];let body=p["body"];let chosen=nr_updates(p);
+        if pair[1] { require(chosen==[body[1],body[0]],"index reuse: missed reorder"); }
+        else { require(chosen==body,"index reuse: dependence"); }
+        n=n+1;
+        for linux in [true,false] {
+            let d=nc_trial(linux);
+            require(nc_emit(d,f,p) && d["loop_bytes"]<=1024 && d["reductions"]["selected_intervals"]==1,
+                "index reuse: generation");
+            let b=bytes(d["code"]);let sites=nr_sites(b,pair[2]);
+            for k in sites {
+                let bad=slice(b,0,k)+pack(byte(b,k)^1,1)+slice(b,k+1,size(b));
+                let seen=attempt nr_sites(bad,pair[2]);
+                require(!seen["ok"] && has(seen["error"],"index reuse:"),"index reuse: mutation");
+                flipped=flipped+1;
+            }
+            placements=placements+1;
+        }
+    }
+    require(n==8 && placements==16 && flipped==114,"index reuse: coverage");
+    return [n,placements,flipped];
+}
+fn nq_self() {
+    let a="if i%m<t {s=s+a;}";let b="if i%m<=t {s=s-a;}else{s=s+b;}";
+    let c="if i%m!=t {s=s+a;}else{s=s-b;}";
+    let x=["w==2",a];let y=["4==w",b];let other=["",c];let tail="z=z+v;";
+    let small=[x,y,other];let wide=[x,y,["w==2",c],["w==5",b],["w==6",a],other];
+    let selected=0;let emitted=0;let charged=0;let rejected=0;let cells=0;let slots=0;let changes=0;
+    for arms in [small,wide,[x,["w==4096",b],other],[x,["w==2",b],["",a]]] {
+        let entry=nq_sample(arms,"w",tail,"s");
+        require(entry!=null,"selected loop: missed");let f=entry[0];let p=entry[1];
+        selected=selected+1;
+        require(p["cost"]==31 && p["cases"][0]==[2,0,11] &&
+            p["cases"][1][1]==26 && p["cases"][1][2]==15 &&
+            p["cases"][-1][2]==6+4*(size(arms)-1),"selected loop: counts");
+        charged=charged+1;
+        let mapped=nq_table(p);
+        if arms==wide {
+            let keys1=[[0,11],[45,26],[26,15],[26,23],[0,27],[45,26]];
+            for pair in keys1 {
+                let at=size(mapped)-12+cells*2;
+                require(unpack(mapped,at,2)==pair[0]+256*(31+pair[1]),"selected loop: cell");
+                cells=cells+1;
+            }
+        } else { require(mapped==null,"selected loop: sparse"); }
+        let base=f["locals"];let cycles=nc_cycles(p,base+p["scratch"]);
+        nq_reuse(p,cycles,base);
+        require(cycles=={"3":[3,base],"4":[4,base+1]} && p["control"]==base+8 &&
+            p["reserve"]==12 && p["scratch"]==9,"selected loop: slots");
+        slots=slots+1;
+        for linux in [false,true] {
+            let d=nc_trial(linux);
+            require(nc_emit(d,f,p) && d["loop_count"]==1 && d["loop_bytes"]==size(d["code"]) &&
+                size(d["code"])<=1024 && d["reductions"]["selected_intervals"]==1,
+                "selected loop: output");
+            changes=changes+nq_registers(bytes(d["code"]));emitted=emitted+1;
+        }
+    }
+    for entry in [[[x,other],"w",tail,"s"],[small,"w+1",tail,"s"],
+        [small,"w","w=w+v;","s"],[small,"j",tail,"s"],[small,"w",tail,"b"],
+        [[x,["w!=4",b],other],"w",tail,"s"],[[x,["t==4",b],other],"w",tail,"s"],
+        [[x,y,["","if i%m<t {s=s+i;}"]],"w",tail,"s"],
+        [[x,y,["","if i%m<t {s=s+b;}"]],"w",tail,"s"],
+        [[x,y,["","if i%m<a {s=s+a;}"]],"w",tail,"s"],
+        [[x,y,["","if i%a<t {s=s+a;}"]],"w",tail,"s"],
+        [[x,y,["","if i%m<t {s=s+a;}else{s=s-a;}"]],"w",tail,"s"]] {
+        require(nq_sample(entry[0],entry[1],entry[2],entry[3])==null,"selected loop: unexpected plan");
+        rejected=rejected+1;
+    }
+    let reuse=nr_trials(small);
+    return {"selected":selected,"emitted":emitted,"charged":charged,
+        "changes":changes,"cells":cells,"slots":slots,"rejected":rejected,
+        "orders":reuse[0],"placements":reuse[1],"reused_edits":reuse[2]};
 }
 fn nc_self() {
     let cases=[["s=s+u;",9]];

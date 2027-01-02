@@ -1,5 +1,21 @@
 # Bled native compiler
 
+## Open a local ticket desk
+
+Extract the Linux developer kit. Run these commands from the directory containing `bin`. You need the system SQLite library and a browser. Python is unnecessary.
+
+~~~sh
+chmod +x bin/bledc bin/bled-dev
+./bin/bled-dev run desk linux64 --out Desk
+cd Desk
+chmod +x bled-desk
+./bled-desk
+~~~
+
+Open [the local desk](http://127.0.0.1:8787/) and choose **EN**. Stop with Ctrl+C. Run only the last command from the same directory to reopen saved tickets. Use synthetic data on a private machine. There is no authentication.
+
+[Windows instructions, persistence and diagnostics](docs/desk.md) · [SQL and AI defense workshop](docs/desk.md#proof)
+
 ## Start with Bled-dev
 
 If `bin` contains both `bled-dev` and `bledc`, this directory supports local development, builds, tests and releases in Bled. On Linux, start here.
@@ -15,7 +31,7 @@ Use `.\bin\bled-dev.exe` and `--os win64` on Windows. The new service runs on mo
 
 [Build from a source ZIP and run tests](docs/development.md) · [Time and memory limits](docs/runner.md)
 
-`Bled-project.zip` contains only source and supporting text. Start with a trusted, compatible Bled kit. The local checks do not include production signing or live database connections.
+`Bled-project.zip` contains only source and supporting text. Start with a trusted, compatible Bled kit. Standard checks exclude production signing and external databases. Desk and the defense workshop use local SQLite.
 
 ## References and other distributions
 

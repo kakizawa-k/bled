@@ -74,7 +74,7 @@ fn pcw_space(d,f,p,slow) {
     // room for tagged values and stop just before the failing push.
     // Only complete requests are published as private columns.
     append(code,unhex("483d00001000760cb800001000ba00008000eb0c"));
-    append(code,unhex("488d50034883e2fc48c1e202"));
+    append(code,unhex("488d50034883e2fc48c1e2")+pack(if p["width"]==2 { 1 }else{ 2 },1));
     append(code,unhex("486bc8")+pack(p["cost"],1)+unhex("4939ca"));il_jump(d,"0f82",slow);
     nc_slot(code,"4939",2,f["locals"]);
     il_jump(d,"0f83",fits1);
@@ -141,10 +141,11 @@ fn pk_emit(d,f,p,plan,slow) {
         // Only the capped prefix has R8 != limit. Expand in reverse
         // within the verified 8 MiB span. Each load precedes its store.
         append(code,unhex("b900001000"));let expand=size(code);
-        append(code,unhex("418b44891c488d048503000000498944c918ffc975"));
+        append(code,unhex(if width==2 { "410fb744491e" } else { "418b44891c" }));
+        append(code,unhex("488d048503000000498944c918ffc975"));
         append(code,pack(255-(size(code)-expand),1));
         append(code,unhex("b800001000"));il_jump(d,"e9",publish);
-        il_patch(d,complete);append(code,unhex("49c70108000000"));
+        il_patch(d,complete);append(code,unhex("49c701")+pack(if width==2 {9}else{8},4));
     }
     append(code,unhex("498b83")+scratch+unhex("486bc0")+pack(width,1));il_patch(d,publish);
     append(code,unhex("490141104d8983")+pack(8*p["index"],4));
@@ -248,6 +249,11 @@ fn zr_store(code,plan) {
         append(code,unhex(if r { "660f6fd9660ffbdd" } else { "660f6fd8660ffbda" }));
         if width==8 {
             append(code,unhex(if r { "f30f7f5a10" } else { "f30f7f1a" }));
+        } else if has(plan,"compact_half") {
+            // The low 16 bits are exact. Sign-extend them in each dword
+            // before PACKSSDW, so all 16-bit patterns survive saturation.
+            if !r { append(code,unhex("660f70d388")); }
+            else { append(code,unhex("660f70db88660f6cd3660f72f210660f72e210660f6bd2660fd612")); }
         } else if width==4 {
             append(code,unhex(if r { "660f70db88660f6cd3f30f7f12" } else { "660f70d388" }));
         } else {

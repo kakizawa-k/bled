@@ -1,5 +1,6 @@
 // Console programs import from the kernel and optionally the shell. The development
-// driver and the isolated database test each get one private DLL. The
+// driver and DB test each get one private DLL. Only the fixed local desk
+// image has both SQLite and a listening socket. The
 // import tables, unwind data and literals are read-only after loading.
 // One non-executable writable page holds the private runtime state.
 fn sy_pe_readonly(blob,imports) {
@@ -11,8 +12,12 @@ fn sy_pe_layout(blob,imports) {
     let compact=imports==oa_imports();
     let reserve= !compact && imports[-1][1]!="CommandLineToArgvW";
     let libs=["KERNEL32.dll","SHELL32.dll"];let shell=count-1;
+    let socket_start=count;
     if reserve {
-        if imports==gdb_imports(false) {
+        if imports==ds_imports(false) {
+            shell=size(sy_os_table(false))-1;socket_start=size(gdb_imports(false));
+            push(libs,"winsqlite3.dll");push(libs,"WS2_32.dll");
+        } else if imports==gdb_imports(false) {
             shell=size(sy_os_table(false))-1;push(libs,"winsqlite3.dll");
         } else {
             require(imports==kr_imports(false),"compile: expected private driver imports");
@@ -28,13 +33,13 @@ fn sy_pe_layout(blob,imports) {
     names=xp_pad(names,2);let offsets={};let table="";let i=0;let index=0;
     for spec in imports {
         let id=spec[1];
-        if i==0 || i==shell || i==shell+1 {
+        if i==0 || i==shell || i==shell+1 || i==socket_start {
             desc=desc+fits(lut+size(table),4)+zeros(8)+xp_pair(libraries[index],iat+size(table));
             index=index+1;
         }
         put(offsets,id,iat+size(table));table=table+fits(dll+size(names),4)+zeros(4);
         names=names+xp_pad(zeros(2)+id+"\0",2);
-        i=i+1;if i==shell || i==shell+1 || i==count { table=table+zeros(8); }
+        i=i+1;if i==shell || i==shell+1 || i==socket_start || i==count { table=table+zeros(8); }
     }
     require(index==size(libs) && size(desc)==20*index && size(table)==size1,"compile: Windows import table");
     let head=xp_pad(desc+zeros(start-size(desc))+table+table+names,8);
@@ -48,6 +53,9 @@ fn sy_pe(im,pool,unit,system1) {
     let ro=null;
     if get(system1,"kernel_only",false) {
         require(!system1["driver"] && !system1["dbtest"] && system1["imports"]==oa_imports(),"compile: Windows tool imports");
+        ro=sy_pe_layout(consts["bytes"],system1["imports"]);
+    } else if get(system1,"dbtest",false)=="desk" {
+        require(!system1["driver"] && system1["imports"]==ds_imports(false),"desk: unexpected imports");
         ro=sy_pe_layout(consts["bytes"],system1["imports"]);
     } else if get(system1,"dbtest",false) {
         require(!system1["driver"] && system1["imports"]==gdb_imports(false),"dev: expected database test imports");
@@ -64,6 +72,7 @@ fn sy_pe(im,pool,unit,system1) {
     if has(built["reductions"],"list_rank") || has(built["reductions"],"column_rank") { extra=extra+1; }
     // Separate entries for the list and packed-column leaf routines.
     if has(built["reductions"],"net_ranges") { extra=extra+2; }
+    if has(built["reductions"],"word_prefixes") { extra=extra+2; }
     if sc_use_vector(built) {
         // UWOP_PUSH_NONVOL RBX. Only vector-enabled applications
         // have the two additional procedure records. Keep the probe

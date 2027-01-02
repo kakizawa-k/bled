@@ -32,6 +32,11 @@ fn cli_say(lang,en,ja) { if lang=="ja" { return ja; }return en; }
 fn cli_help_ja() {
     return [
         "Bled 専用コンパイラ 0.1.0   BLEX 3   研究版",
+        "  bledc desk win64|linux64 --out 新規             実SQLiteに保存するブラウザー用チケット窓口",
+        "  bledc diagnose tool ファイル.bled | ticket 入力.json --lang ja   位置と修正例を表示",
+        "  bledc diagnose examples --out 新規 | check   修正前後の見本生成・診断の検査",
+        "  bledc guard workshop win64|linux64 --out 新規   隔離した防御試験一式を生成",
+        "  bledc guard workshop-check win64|linux64 試験先 --out 新規.json   実行記録を再照合",
         "  bledc demo --no-db --example notes        見本を動かす",
         "  bledc new shop.bled --run                 サービスを作成して試す",
         "  bledc doctor --lang ja                    動作を検査する",
@@ -259,7 +264,9 @@ fn cli_rule_rows(code,lang) {
             push(rows,{"code":k,"what":entry[0],"fix":entry[1],"source":rules[k]["source"]});
         }
     }
-    require(size(rows)>0,cli_say(lang,"unknown rule ","未知の規則 ")+code+spelling_hint(code,keys(rules)));
+    if size(rows)==0 {
+        fail(cli_say(lang,"unknown rule ","未知の規則 ")+code+spelling_hint(code,keys(rules)));
+    }
     return rows;
 }
 fn cli_explain(args) {

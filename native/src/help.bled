@@ -35,7 +35,7 @@ fn hc_catalogue(lang) {
             "example":"bledc "+item[3],"exit_codes":hc_exits(key,lang)});
         push(order,key);
     }
-    require(size(order)==62 && order==sorted(order),"help: expected a sorted catalogue");
+    require(size(order)==64 && order==sorted(order),"help: expected a sorted catalogue");
     return {"format":"bled.help/1","language":lang,"count":size(order),"topics":out};
 }
 fn hc_syntax(topic,lines,example) {
@@ -53,7 +53,9 @@ fn hc_syntax(topic,lines,example) {
 }
 fn hc_single(topic,catalogue,lines) {
     let topics=catalogue["topics"];
-    require(has(topics,topic),"help: unknown command "+topic+spelling_hint(topic,keys(topics)));
+    if !has(topics,topic) {
+        fail("help: unknown command "+topic+spelling_hint(topic,keys(topics)));
+    }
     let item=clone(topics[topic]);
     put(item,"language",catalogue["language"]);put(item,"format","bled.help-topic/1");
     put(item,"usage",hc_syntax(topic,lines,item["example"]));return item;

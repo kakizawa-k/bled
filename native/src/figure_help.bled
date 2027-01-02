@@ -43,7 +43,9 @@ fn fgh_command(args) {
     let opts=cli_options(slice(args,i,size(args)),{"--lang":"maybe","--json":"flag"});
     let lang=cli_language(opts);let rows=fgh_rows(lang);let list1=[];
     if code!="" {
-        require(has(rows,code),"figures: unknown rule"+spelling_hint(code,keys(rows)));
+        if !has(rows,code) {
+            fail("figures: unknown rule"+spelling_hint(code,keys(rows)));
+        }
         push(list1,rows[code]);
     } else { for name in sorted(keys(rows)) { push(list1,rows[name]); } }
     if has(opts,"--json") { print(dump(if code!="" { list1[0] } else { list1 })); }

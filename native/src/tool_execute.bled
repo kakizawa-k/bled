@@ -1,20 +1,36 @@
 // BTO1 reference evaluator. Only the value-level primitives below are passed
 // through. Files, messages, and path queries have a separate in-memory model.
-fn tv_builtin(env,op,args) {
+// When direct is nonzero the verified arguments are still on the
+// operand stack. Pop them in reverse order, preserving references.
+fn tv_builtin(env,op,args,direct) {
     if op=="primitives" { return primitives(); }
     if op=="memory_info" { return null; } // Virtual evaluations have no host readings.
-    let a=args[0];let b=get(args,1,null);let c=get(args,2,null);
+    let a=null;let b=null;let c=null;
+    if direct>0 {
+        if direct==3 { c=pop(args); }
+        if direct>=2 { b=pop(args); }
+        a=pop(args);
+    } else {
+        a=args[0];b=get(args,1,null);c=get(args,2,null);
+        // Only the ordinary argument list can contain four or five values.
+        if op=="copybytes" { return copybytes(a,b,c,args[3],args[4]); }
+        if op=="spanbytes" { return spanbytes(a,b,c,args[3]); }
+        if op=="countbyte" { return countbyte(a,b,c,args[3]); }
+    }
     if op=="size" { return size(a); }
     if op=="kind" { return kind(a); }
     if op=="text" { return text(a); }
+    if op=="push" { return push(a,b); }
+    if op=="put" { return put(a,b,c); }
+    if op=="get" { return get(a,b,c); }
+    if op=="pack" { return pack(a,b); }
+    if op=="append" { return append(a,b); }
+    if op=="unpack" { return unpack(a,b,c); }
     if op=="number" { return number(a); }
     if op=="decimal" { return decimal(a); }
     if op=="base" { return base(a,b); }
     if op=="has" { return has(a,b); }
-    if op=="get" { return get(a,b,c); }
-    if op=="put" { return put(a,b,c); }
     if op=="keys" { return keys(a); }
-    if op=="push" { return push(a,b); }
     if op=="pop" { return pop(a); }
     if op=="slice" { return slice(a,b,c); }
     if op=="find" { return find(a,b,c); }
@@ -26,18 +42,12 @@ fn tv_builtin(env,op,args) {
     if op=="utf8" { return utf8(a); }
     if op=="isutf8" { return isutf8(a); }
     if op=="zeros" { return zeros(a); }
-    if op=="pack" { return pack(a,b); }
-    if op=="unpack" { return unpack(a,b,c); }
     if op=="buffer" { return buffer(a); }
     if op=="bytes" { return bytes(a); }
-    if op=="copybytes" { return copybytes(a,b,c,args[3],args[4]); }
     if op=="fill" { return fill(a,b,c); }
     if op=="chars" { return chars(a); }
     if op=="del" { return del(a,b); }
     if op=="floatbytes" { return floatbytes(a); }
-    if op=="spanbytes" { return spanbytes(a,b,c,args[3]); }
-    if op=="countbyte" { return countbyte(a,b,c,args[3]); }
-    if op=="append" { return append(a,b); }
     if op=="sliceat" { return sliceat(a,b,c); }
     return tv_io(env,op,a,b);
 }
@@ -249,10 +259,46 @@ fn tw_result(im,f,slots,from,last,left,depth) {
     }
     return [p["index"],end1,p["sum"],sum,temp,value,cost,frames,validators];
 }
+// An exact net-amount loop has two reads, two identical amount
+// validators and one clamp. nsu_plan also checks the increment, store,
+// exit, call targets and immutable bound. Only the slots and the
+// counters below change on success. On failure resume the original
+// iteration with untouched slots, stack, fuel and virtual effects.
+fn tw_net(p,slots,first,end1,left,depth) {
+    let q=p["checked_scan"];let count=end1-first;
+    let total=slots[p["sum"]];let cost=count*q["base"]+4;
+    if count>10000000 || depth+2>192 || cost>left || kind(total)!="int" ||
+        total< -1152921504606846976 || total>1152921504606846976 { return null; }
+    let a=slots[p["list"]];let b=slots[p["second"]];let words=has(q,"words");
+    let n=0;let extra=0;let reads=0;let i=first;
+    // Each positive term is at most 2^32-1. Thus every intermediate
+    // magnitude is bounded by 2^60 + 10^7 * (2^32-1) < 2^61.
+    if words {
+        if kind(a)!="str" || kind(b)!="str" || size(a)<4*end1 || size(b)<4*end1 { return null; }
+        reads=2*count;
+        while i<end1 {
+            let pos=i*4;let d=unpack(a,pos,4)-unpack(b,pos,4);
+            if d>0 { n=n+d;extra=extra+1; }
+            i=i+1;
+        }
+    } else {
+        if kind(a)!="list" || kind(b)!="list" || size(a)<end1 || size(b)<end1 { return null; }
+        let high=( -1-q["mask"])/4;
+        while i<end1 {
+            let x=a[i];let y=b[i];
+            if kind(x)!="int" || kind(y)!="int" || x<0 || y<0 || x>high || y>high { return null; }
+            if x>y { n=n+(x-y);extra=extra+1; }
+            i=i+1;
+        }
+    }
+    cost=cost+extra;if cost>left { return null; }
+    let result=if q["subtract"] { total-n } else { total+n };
+    return [p["index"],end1,p["sum"],result, -1,null,cost,2,2*count,reads];
+}
 // Do not plan small loops or enter through a nonempty stack. With
 // tracing enabled the ordinary window boundaries remain observable.
 fn tw_try(im,f,slots,stack,from,last,left,depth) {
-    if size(stack)!=0 || last-from<8 || last-from>23 { return null; }
+    if size(stack)!=0 || last-from<8 || last-from>24 { return null; }
     let b=f["code"];let pos=5*from;
     if byte(b,pos)!=1 || byte(b,pos+10)!=7 || byte(b,pos+15)!=13 { return null; }
     let op=byte(b,pos+5);let k=unpack(b,pos+6,4);let limit=null;
@@ -261,6 +307,12 @@ fn tw_try(im,f,slots,stack,from,last,left,depth) {
     let first=slots[unpack(b,pos+1,4)];
     if kind(first)!="int" || kind(limit)!="int" || first<0 || limit>2147483647 ||
         first>=limit || limit-first<256 { return null; }
+    let n=last-from;
+    if (n==18 || n==24) && byte(b,pos+5*(n-7))==9 {
+        let plan=attempt nsu_plan(im,f,from,last);
+        if plan["ok"] { return tw_net(plan["value"],slots,first,limit,left,depth); }
+    }
+    if n==24 { return null; }
     return tw_result(im,f,slots,from,last,left,depth);
 }
 fn tv_call(im,f,locals,env,depth) {
@@ -268,25 +320,36 @@ fn tv_call(im,f,locals,env,depth) {
     while size(locals)<f["locals"] { push(locals,null); }
     let code=f["code"];let pool=im["pool"];let needs=f["needs"];let host=env["hosts"];
     let stack=[];let pc=0;let loops=0;let grouped=!get(env,"single_step",false);let leaves=null;
+    let fast_args=grouped && !has(env,"leaf_windows");
+    let count_args=fast_args && has(env,"direct_args");
+    // The verified program cannot modify the host's fuel limit. Child
+    // calls and grouped instructions do update the shared step count.
+    let fuel_limit=env["fuel"];
     while true {
-        require(env["steps"]<env["fuel"],"BTO1 evaluation fuel exhausted");put(env,"steps",env["steps"]+1);
-        let op=byte(code,pc*5);let x=unpack(code,pc*5+1,4);pc=pc+1;
+        let used=env["steps"];
+        if used>=fuel_limit { fail("BTO1 evaluation fuel exhausted"); }
+        put(env,"steps",used+1);
+        // One little-endian opcode byte and four operand bytes. Even
+        // the largest encoded operand fits in this unsigned 40-bit word.
+        let word=unpack(code,pc*5,5);let op=word&255;let x=word>>8;pc=pc+1;
         if op==0 { push(stack,pool[x]); }
         else if op==1 { push(stack,locals[x]); }
         else if op==2 { put(locals,x,pop(stack)); }
-        else if op==3 { pop(stack); }
-        else if op==4 { push(stack,tv_take(stack,x)); }
-        else if op==5 {
-            let entries=tv_take(stack,x);let table={};let i=0;
-            while i<x {
-                require(!has(table,entries[i]),"BTO1 duplicate key");put(table,entries[i],entries[i+1]);i=i+2;
-            }
-            push(stack,table);
-        } else if op==6 {
-            let key=pop(stack);let holder=pop(stack);push(stack,holder[key]);
-        } else if op==7 {
-            let right=pop(stack);let left=pop(stack);push(stack,tv_binary(pool[x],left,right));
-        } else if op==8 { push(stack,tv_unary(pool[x],pop(stack))); }
+        else if op<9 {
+            if op==3 { pop(stack); }
+            else if op==4 { push(stack,tv_take(stack,x)); }
+            else if op==5 {
+                let entries=tv_take(stack,x);let table={};let i=0;
+                while i<x {
+                    require(!has(table,entries[i]),"BTO1 duplicate key");put(table,entries[i],entries[i+1]);i=i+2;
+                }
+                push(stack,table);
+            } else if op==6 {
+                let key=pop(stack);let holder=pop(stack);push(stack,holder[key]);
+            } else if op==7 {
+                let right=pop(stack);let left=pop(stack);push(stack,tv_binary(pool[x],left,right));
+            } else if op==8 { push(stack,tv_unary(pool[x],pop(stack))); }
+        }
         else if op==9 || op==19 {
             let child=im["functions"][x];let callargs=tv_take(stack,child["argc"]);
             if op==9 && loops>=3 && depth<192 {
@@ -303,14 +366,20 @@ fn tv_call(im,f,locals,env,depth) {
                 push(stack,result["value"]);
             }
         } else if op==10 {
-            let prim=pool[x];let inputs=tv_take(stack,unpack(needs,(pc-1)*2,2));
+            let prim=pool[x];let argc=unpack(needs,(pc-1)*2,2);
+            let direct=fast_args && argc>0 && argc<=3 && size(stack)>=argc &&
+                prim!="fail" && prim!="require";
+            let inputs=if direct { stack }else{ tv_take(stack,argc) };
             put(host,prim,get(host,prim,0)+1);
             if prim=="fail" { return tv_rejection(inputs[0]); }
             if prim=="require" {
                 if !inputs[0] { return tv_rejection(inputs[1]); }
                 if depth==1 && has(env,"assertions") { put(env,"assertions",env["assertions"]+1); }
                 push(stack,null);
-            } else { push(stack,tv_builtin(env,prim,inputs)); }
+            } else {
+                push(stack,tv_builtin(env,prim,inputs,if direct { argc }else{ 0 }));
+                if direct && count_args { put(env,"direct_args",env["direct_args"]+1); }
+            }
         } else if op==11 { return {"ok":true,"value":pop(stack)}; }
         else if op==12 {
             if x<pc && grouped {
@@ -333,11 +402,13 @@ fn tv_call(im,f,locals,env,depth) {
                                 put(host,"kind",get(host,"kind",0)+out[8]);
                                 put(host,"require",get(host,"require",0)+out[8]);
                             }
+                            if size(out)>9 && out[9]>0 { put(host,"unpack",get(host,"unpack",0)+out[9]); }
                             if has(env,"intervals") { put(env,"intervals",env["intervals"]+1); }
                             continue;
                         }
                     }
                     pc=x;
+                    let resumed=false;let length1=f["size"];
                     while left>0 {
                         let state=tv_window(code,pool,locals,stack,pc,left,leaves);
                         let done=state%8192;pc=state/16384;
@@ -347,7 +418,36 @@ fn tv_call(im,f,locals,env,depth) {
                         }
                         if done>0 { put(env,"steps",env["steps"]+done);left=left-done; }
                         if done<4096 {
-                            if done<5 { loops=-32; }
+                            // A primitive may separate two integer sequences. Use the
+                            // same call and virtual host as the ordinary interpreter.
+                            // Charge each call before it executes. A discarded result
+                            // has its own instruction and independent fuel boundary.
+                            let before=left;
+                            while fast_args && left>0 && pc<length1 && byte(code,pc*5)==10 {
+                                let count=unpack(needs,pc*2,2);
+                                if count<1 || count>3 || count>size(stack) { break; }
+                                let name=pool[unpack(code,pc*5+1,4)];
+                                if name=="fail" || name=="require" { break; }
+                                pc=pc+1;left=left-1;put(env,"steps",env["steps"]+1);
+                                put(host,name,get(host,name,0)+1);
+                                if left>0 && pc<length1 && byte(code,pc*5)==3 {
+                                    tv_builtin(env,name,stack,count);
+                                    pc=pc+1;left=left-1;put(env,"steps",env["steps"]+1);
+                                } else {
+                                    push(stack,tv_builtin(env,name,stack,count));
+                                }
+                                if count_args {
+                                    put(env,"direct_args",env["direct_args"]+1);
+                                    if has(env,"window_args") { put(env,"window_args",env["window_args"]+1); }
+                                }
+                            }
+                            // A short suffix after a productive call is not a
+                            // reason to suppress grouping on future iterations.
+                            if left<before {
+                                resumed=true;
+                                if left==0 || pc>=length1 || byte(code,pc*5)!=10 { continue; }
+                            }
+                            if done<5 && !resumed { loops=-32; }
                             break;
                         }
                     }

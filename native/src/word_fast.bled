@@ -275,6 +275,61 @@ fn ws_target(raw,ref,base) {
     return base+128+8*slot;
 }
 
+// Only the pinned string implementation has these locals. Retain the
+// checked byte decoder, starting at the first non-ASCII byte. No change
+// to callers, validity rules, error order or character count.
+fn uta_shape(f) {
+    if f["name"]!="vs_count" || f["arity"]!=1 || f["slots"]!=8 { return false; }
+    let b=f["body"];
+    return size(b)==6 && b[0]==["let",1,["call","v_string",[["var",0]]]] &&
+        b[1]==["let",2,["value",32]] &&
+        b[2]==["let",3,["op","+",["value",32],["host","sys_get",[["var",1],["value",2]]]]] &&
+        b[3]==["let",4,["value",0]] && b[4][0]=="while" &&
+        b[4][1]==["op","<",["var",2],["var",3]] && b[5]==["return",["var",4]];
+}
+fn uta_prefix(s) {
+    if !get(s,"ascii_prefix",false) || !get(s,"fixed_state",false) || s["outgoing"]!=64 ||
+        s["slots"]!=8 { return false; }
+    uta_emit(s);return true;
+}
+fn uta_args(linux) {
+    // Input: validated block handle as argument 1 and payload length in
+    // RAX. Read n bytes after the header. The last argument is read-only.
+    return unhex(if linux { "be200000004889c231c9e8" } else { "ba200000004989c04531c9e8" });
+}
+fn uta_body() {
+    // RAX denotes a checked read-only span, ECX counts consumed ASCII,
+    // EDX holds the remaining byte count, initially at most 32 MiB.
+    let code=buffer(0);append(code,unhex("8b54242831c9"));
+    let word=size(code);append(code,unhex("83fa10"));let tail=wx_branch(code,"0f82");
+    append(code,unhex("f30f6f040866440fd7c04585c0"));
+    let bit=wx_branch(code,"0f85");
+    append(code,unhex("83c11083ea10"));dx_fix(code,wx_branch(code,"e9"),word);
+    wx_label(code,bit);append(code,unhex("450fbcc04401c1"));let done=wx_branch(code,"e9");
+    wx_label(code,tail);append(code,unhex("85d2"));let empty=wx_branch(code,"0f84");
+    let scalar=size(code);append(code,unhex("f6040880"));let stop=wx_branch(code,"0f85");
+    append(code,unhex("ffc1ffca"));dx_fix(code,wx_branch(code,"0f85"),scalar);
+    wx_label(code,stop);wx_label(code,empty);wx_label(code,done);append(code,unhex("31c0"));
+    return bytes(code);
+}
+fn uta_emit(s) {
+    let code=s["code"];let skip=[];
+    wx_local(s,"488b8424",3);wx_part(s,unhex("4883e8204883f810"));push(skip,wx_branch(code,"0f82"));
+    wx_part(s,unhex("483d00000002"));push(skip,wx_branch(code,"0f87"));
+    wx_part(s,unhex("4889442428"));wf_arg(s,0,["var",1]);wx_part(s,uta_args(s["sysv"]));
+    push(s["refs"],[size(code),".ascii-span",0]);wx_part(s,zeros(4)+uta_body());
+    wx_local(s,"48898c24",4);wx_part(s,unhex("4883c120"));wx_local(s,"48898c24",2);wf_patch(s,skip);
+}
+fn uta_span(unit,ref,linux) {
+    require(get(unit,"pair_entry",-1)>=0 && size(ref)==3 && ref[1]==".ascii-span" &&
+        ref[2]==0 && kind(ref[0])=="int","compile: text metadata");
+    let expected=wx_state(linux);put(expected,"high",0);uta_emit(expected);
+    let start=ref[0]-expected["refs"][0][0];let raw=bytes(expected["code"]);
+    require(start>=0 && start<=size(unit["text"])-size(raw) && matchat(unit["text"],start,raw),
+        "compile: invalid text span");
+    return true;
+}
+
 // Only the pinned, embedded v_drop can use this read-only prefix scan.
 // A nonzero bit shared by all eight tags proves no child is a heap
 // reference. A nil or mixed group can conservatively stop the scan.

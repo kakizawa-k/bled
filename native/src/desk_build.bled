@@ -1,0 +1,73 @@
+// Generate one fixed, reviewed service. The five contract snapshots are
+// exported for inspection. Their SQL is never passed to SQLite.
+fn ds_contracts(files1) {
+    let all=tg_operations();let ids=[];let rules=ds_transitions();
+    let expected={"02":["GET","/tickets"],"03":["POST","/tickets"]};
+    for key in keys(rules) { put(expected,key,["POST","/tickets/{id}/"+rules[key][0]]); }
+    for key in ["02","03","06","07","08"] {
+        let k=number(slice(key,1,2));let def=tg_build(all[k-1])["contract"];
+        let id=def["id"];let entry=def["trigger"];
+        require(id=="op_0000000c"+key && [entry["method"],entry["path"]]==expected[key],"desk: contract path "+key);
+        if key=="03" {
+            let fields=def["input"]["fields"];
+            require(fields[0]["name"]=="priority" && fields[0]["min"]==1 && fields[0]["max"]==3 &&
+                fields[1]["name"]=="title" && fields[1]["min_len"]==1 && fields[1]["max_len"]==100 &&
+                fields[2]["name"]=="text" && def["input"]["body"]["max_bytes"]==4096,"desk: ticket fields");
+        } else {
+            require(def["gates"][1]["roles"]==if key=="08" { ["admin"] } else { ["agent","admin"] },"desk: contract roles");
+        }
+        put(files1,"contracts/"+id+".contract.json",dump(def)+"\n");push(ids,id);
+    }
+    return ids;
+}
+fn ds_pages() {
+    let raw=asset("desk_html");
+    require(size(raw)<=131072 && isutf8(raw),"desk: page limit");
+    let css=ge_section(raw,"<style>","</style>");let js=ge_section(raw,"<script>","</script>");
+    let html=replace(raw,css+"</style>","<link rel=\"stylesheet\" href=\"/desk.css\">");
+    html=replace(html,js+"</script>","<script src=\"/desk.js\" defer></script>");
+    return [html,slice(css,7,size(css)),slice(js,8,size(js))];
+}
+fn ds_program() {
+    let inputs=tool_inputs(null);
+    for name in ["rt_core","rt_json","rt_values_basic","rt_desk"] {
+        tool_add(inputs,name+".bled",asset(name),{});
+    }
+    let wire=ge_section(asset("rt_http"),"fn hw_ows(","fn hw_response(");
+    tool_add(inputs,"desk-http.bled",wire,{});
+    let pages=[];
+    for page in ds_pages() {
+        let parts=[];let i=0;
+        while i<size(page) {
+            let end=utf8_floor(page,i+2048);
+            require(end>i,"desk: text split");push(parts,slice(page,i,end));i=end;
+        }
+        push(pages,"join("+dump(parts)+",\"\")");
+    }
+    let app="fn main(args) { return ds_run(args,["+join(pages,",")+"]); }\n";
+    tool_add(inputs,"desk-main.bled",app,{});return tool_finish(inputs);
+}
+fn ds_build(sysv) {
+    let sys=sy_private(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),false,"desk");
+    let product=sy_assemble(ds_program(),"desk",5,sysv,sy_values(sysv,null),sys);
+    let files1=product[0];let info=product[1];let src=zip_exec_name(sysv);
+    let app=if sysv { "bled-desk" } else { "bled-desk.exe" };let raw=files1[src];
+    del(files1,src);put(files1,app,raw);
+    put(info,"program",app);put(info,"sha256",fingerprint(raw));put(info,"contracts",ds_contracts(files1));
+    put(info,"url","http://127.0.0.1:8787/");put(info,"database","tickets.sqlite");
+    put(info,"tenant",1);put(info,"actor",3);put(info,"role","admin");put(info,"synthetic",true);
+    put(info,"authenticated",false);put(info,"max_tickets",128);put(info,"max_connections",4096);
+    put(info,"executed",false);put(info,"approved",false);put(info,"python_required",false);
+    put(files1,"project.json",dump(info)+"\n");
+    put(files1,"START.md","# Bled Desk\n\n"+if sysv { "Run in this directory / このフォルダーで実行\n\n"+
+        "    chmod +x bled-desk\n    ./bled-desk check\n    ./bled-desk\n" } else {
+        "Run in this directory / このフォルダーで実行\n\n    .\\bled-desk.exe check\n    .\\bled-desk.exe\n" }+
+        "\nOpen http://127.0.0.1:8787/   Ctrl+C to stop / 終了\n\nSynthetic data only / 架空データ専用\n");
+    return product;
+}
+fn ds_command(args) {
+    require(size(args)==4,"desk win64|linux64 --out NEW_DIR | --compare PRISTINE_DIR");
+    let sysv=dk_mode(args[1]);let opts=cli_options(slice(args,2,4),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let built=ds_build(sysv);dk_store(built[0],dest,has(opts,"--compare"));
+    print(dump(built[1]));return 0;
+}

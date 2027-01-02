@@ -1257,7 +1257,10 @@ fn ix_prefix(d,endpoint,retry) {
     // Four times sum(k % m) for 0 <= k < x. The complete periods
     // contribute 2*(x-r)*(m-1), and the tail adds 2*r*(r-1).
     let code=d["code"];il_op(code,endpoint,"48c7c0","498b83");
-    append(code,unhex("48c1f8024889c131d249f7f14829d1498d41ff480fafc1"));il_jump(d,"0f80",retry);
+    append(code,unhex("48c1f802"));ix_prefix_value(d,retry);
+}
+fn ix_prefix_value(d,retry) {
+    let code=d["code"];append(code,unhex("4889c131d249f7f14829d1498d41ff480fafc1"));il_jump(d,"0f80",retry);
     append(code,unhex("488d4aff480fafca"));il_jump(d,"0f80",retry);
     append(code,unhex("4801c8"));il_jump(d,"0f80",retry);
     append(code,unhex("4801c0"));il_jump(d,"0f80",retry);
@@ -1293,10 +1296,149 @@ fn il_modulo(code) {
     // divided by -1 hardware trap is impossible. Zero was checked at entry.
     append(code,unhex("4889c848c1f802489949f7f9488d149503000000"));
 }
+// Total the values of the qualifying counter, not just their number.
+// The ordinary planner has already rejected unstable operands and
+// unsafe control flow. Keep the exact statement shape as a second guard.
+fn ifs_plan(p) {
+    if p["step"]!=1 || p["test"]!="<" || p["sum"]<0 || p["condition"]==null ||
+       p["threshold"]==null || p["then"]==null || get(p,"arm_jump",1)!=1 ||
+       has(p,"choice") || has(p,"choice_temp") || has(p,"callee") ||
+       has(p,"math") || has(p,"output") || has(p,"upper") { return false; }
+    let base=if p["mod"]==null { 13 }else{ 15 };
+    let span=base+if p["else"]==null { 3 }else{ 8 };
+    let index=[1,p["index"]];
+    return p["base"]==base && p["end"]-p["start"]==span &&
+        (p["then"][1]==index || (p["else"]!=null && p["else"][1]==index));
+}
+// Return C(z) in RAX and twice S(z) in RCX, both oriented from zero
+// to the exclusive endpoint z. Reversing a negative prefix replaces
+// i by -j with 1 <= j <= -z. The added zero has no weight, but its
+// count has to be removed. For a strict cut, -r<t is r>=1-t.
+fn ifs_prefix(d,p,retry) {
+    let code=d["code"];let cmp=p["condition"];
+    append(code,unhex("48c1f8024863d04839c2"));il_jump(d,"0f85",retry);
+    il_op(code,p["threshold"],"48c7c1","498b8b");
+    append(code,unhex("48c1f902"));
+    if cmp=="<=" || cmp==">" { append(code,unhex("48ffc1")); }
+    if cmp=="==" || cmp=="!=" {
+        // For one residue t in [0,m), q whole periods contribute
+        // q*((q-1)*m+2*t), the tail contributes 2*(q*m+t) if present.
+        append(code,unhex("66480f6ed866480f6ee14885c0790948f7d848ffc048f7d94c39c9733131d24989c0"+
+            "49f7f14929d04839d10f92c20fb6d24801c94c01c14e8d04014c29c9480fafc84c0f"+
+            "afc24c01c14801d0eb0431c031c966480f7eda4885d2791066490f7ee048f7d84983"+
+            "f8014883d000"));
+    } else {
+        // x=q*m+r, width w=clamp(t,0,m), tail h=min(w,r).
+        // 2*S=q*w*((q-1)*m+w-1)+h*(2*q*m+h-1). On the negative
+        // side complement this sum in z*(z-1). A signed 32-bit
+        // endpoint keeps each prefix strictly below 2^63.
+        append(code,unhex("66480f6ed866480f6ee14885c0790c48f7d848ffc048f7d948ffc131d24885c9480f"+
+            "48ca4c39c9490f4fc94989c049f7f14929d0480fafc14839ca480f47d14c01c14c29"+
+            "c948ffc9480fafc84e8d4442ff4c0fafc24c01c14801d066480f7eda4885d2791e66"+
+            "490f7ee04801d04d85c07f0348ffc84c8d42ff490fafd04829ca4889d1"));
+    }
+}
+// Intersect [first,bound) with a strict cut, or with the singleton t.
+// Both inputs are immediate tagged integers. A signed 32-bit endpoint
+// leaves enough room for 2*sum, including the largest negative endpoint.
+// The threshold is untagged before adding one and never needs narrowing.
+fn ifs_direct(d,p,bound,retry) {
+    let code=d["code"];let cmp=p["condition"];
+    il_op(code,bound,"48c7c0","498b83");
+    append(code,unhex("48c1f9024863d14839ca"));il_jump(d,"0f85",retry);
+    append(code,unhex("48c1f8024863d04839c2"));il_jump(d,"0f85",retry);
+    append(code,unhex("66480f6ed8"));
+    il_op(code,p["threshold"],"49c7c1","4d8b8b");
+    append(code,unhex("49c1f902"));
+    if cmp=="==" || cmp=="!=" {
+        // Unsigned (t-first) < (bound-first). A value below first
+        // wraps above every possible count. The mask selects 2*t.
+        append(code,unhex("4829c84c89ca4829ca4839c24819c04b8d0c094821c148f7d8"));
+    } else {
+        if cmp=="<=" || cmp==">" { append(code,unhex("49ffc1")); }
+        // end=max(first,min(t,bound)). Twice the sum from first to
+        // end-1 is (end-first)*(first+end-1), also for an empty cut.
+        append(code,unhex("4c39c8490f4fc14839c8480f4cc1488d5408ff4829c8480fafd04889d1"));
+    }
+    append(code,unhex("66490f7ed1"));
+}
+// Select an arm at compile time. Its run-time count is RAX or R9,
+// twice its index sum is RCX or R8. A price must fit signed 32 bits.
+fn ifs_arm(d,p,arm,second,retry) {
+    let code=d["code"];
+    if arm[1]==[1,p["index"]] {
+        append(code,unhex(if second { "4d01c0" }else{ "4801c9" }));
+    } else {
+        il_op(code,arm[1],"48c7c2","498b93");
+        append(code,unhex(if second { "48c1fa024c63c24939d0" }else{ "48c1fa024863ca4839d1" }));
+        il_jump(d,"0f85",retry);
+        append(code,unhex(if second { "4d0fafc149c1e002" }else{ "480fafc848c1e102" }));
+    }
+}
+fn ifs_apply(d,arm,second,retry) {
+    let positive=arm[0]=="+";
+    let op=if second {
+        if positive { "4c01c0" }else{ "4c29c0" }
+    }else{ if positive { "4801c8" }else{ "4829c8" } };
+    append(d["code"],unhex(op));il_jump(d,"0f80",retry);
+}
+fn ifs_reduce(d,p,done) {
+    let code=d["code"];let retry=[];let cmp=p["condition"];let no=p["else"];
+    let flip=cmp==">" || cmp==">=" || cmp=="!=";
+    let first=[1,p["index"]];let sum=[1,p["sum"]];let bound=p["limit"];
+    // Original values and budget remain in the frame until the shared
+    // exit. At most 2^28-1 signed 32-bit terms can change the original
+    // sum by less than 2^59 in any prefix, including opposite signs.
+    il_op(code,bound,"48c7c0","498b83");
+    append(code,unhex("4829c8"));il_jump(d,"0f80",retry);il_jump(d,"0f8e",retry);
+    append(code,unhex("48c1f802483dffffff0f"));il_jump(d,"0f87",retry);
+    let cost=p["base"]+if no==null { 0 }else{ 4 };
+    append(code,unhex("66480f6ed0486bc0")+pack(cost,1)+unhex("4929c2"));il_jump(d,"0f88",retry);
+    // Doubling the tagged initial accumulator checks -2^60 <= s < 2^60.
+    append(code,unhex("4d01c0"));il_jump(d,"0f80",retry);
+    if p["mod"]==null {
+        ifs_direct(d,p,bound,retry);
+    } else {
+        il_op(code,p["mod"],"49c7c1","4d8b8b");
+        append(code,unhex("49c1f9024c89c848f7d84c0f4fc84d85c9"));il_jump(d,"0f84",retry);
+        // XMM1 starts at -1. Twice the oriented sum from zero is
+        // always nonnegative: for z<0, negate the sum of negative
+        // indices. Its maximum is 2^31*(2^31+1). This includes zero
+        // without making it a sentinel. Only the first pass returns.
+        append(code,unhex("660f76c94889c8"));let again=size(code);let last=[];
+        ifs_prefix(d,p,retry);
+        append(code,unhex("66480f7eca4885d2"));il_jump(d,"0f89",last);
+        append(code,unhex("66480f6ec066480f6ec9"));
+        il_op(code,bound,"48c7c0","498b83");
+        il_rel(d,"e9",again+d["start"]);il_patch(d,last);
+        append(code,unhex("66480f7ec24829d066480f7eca4829d166490f7ed1"));
+    }
+    if flip || no!=null {
+        il_op(code,first,"49c7c0","4d8b83");
+        append(code,unhex("49c1f80266480f7eda4d8d4410ff4d0fafc14929c14929c8"));
+    }
+    if no==null {
+        append(code,unhex(if flip { "49c1e1024d29ca" }else{ "48c1e0024929c2" }));
+    } else {
+        append(code,unhex(if flip { "4d29ca" }else{ "4929c2" }));
+    }
+    // The common exit charges the final four instructions.
+    append(code,unhex("4983fa04"));il_jump(d,"0f8c",retry);
+    ifs_arm(d,p,p["then"],flip,retry);
+    if no!=null { ifs_arm(d,p,no,!flip,retry); }
+    il_op(code,sum,"48c7c0","498b83");
+    ifs_apply(d,p["then"],flip,retry);
+    if no!=null { ifs_apply(d,no,!flip,retry); }
+    append(code,unhex("4989c0"));il_op(code,bound,"48c7c1","498b8b");
+    il_jump(d,"e9",done);il_patch(d,retry);
+    il_state(d,"4c8b15",7);
+    il_op(code,first,"48c7c1","498b8b");il_op(code,sum,"49c7c0","4d8b83");
+}
 fn il_count(d,plan,slow,links) {
     let code=d["code"];let flush=[];let done=[];let skip=[];let after=[];
     let test=plan["condition"];let m=plan["mod"];let carry=false;
     let base=plan["base"];let yes=plan["then"];let no=plan["else"];
+    if get(d,"filtered",false) { ifs_reduce(d,plan,done); }
     if m!=null {
         il_op(code,m,"49c7c1","4d8b8b");append(code,unhex("49c1f902"));
         il_jump(d,"0f84",slow);
@@ -1462,9 +1604,99 @@ fn iq_last(d,plan) {
     il_op(code,plan["then"][1],"48c7c0","498b83");
     il_patch(d,other);append(code,unhex("498983")+pack(8*plan["choice_temp"],4));
 }
+// C(t) = 4*sum(x(j), 0 <= j < t) for t >= 0. For t < 0 use C(1-t):
+// x is an odd function, x(0)=0 and the negative endpoint is included.
+// Thus C(end)-C(start) is the signed total even across zero. All
+// coordinates here are untagged. 1-t and |period| fit in signed i64.
+fn iw_prefix(d,periodic,retry) {
+    let code=d["code"];
+    append(code,unhex("48c1f802ba010000004829c24885c0480f48c2"));
+    if periodic { ix_prefix_value(d,retry);return; }
+    append(code,unhex("488d48ff480fafc1"));il_jump(d,"0f80",retry);
+    append(code,unhex("4801c0"));il_jump(d,"0f80",retry);
+}
+// R8 = signed total times four, R9 = upper bound on four times the
+// sum of absolute values. Prove the inner operation before the outer
+// operation. In particular a zero rate must not hide an invalid input.
+fn iw_shift(d,w,retry) {
+    let code=d["code"];il_op(code,w["bias"],"48c7c0","498b83");
+    append(code,unhex("66480f7ec14883e0fc480fafc8"));il_jump(d,"0f80",retry);
+    append(code,unhex("4889c848f7d8"));il_jump(d,"0f80",retry);
+    append(code,unhex("480f48c14901c1"));il_jump(d,"0f80",retry);
+    append(code,unhex(if w["subtract"] { "4929c8" }else{ "4901c8" }));
+}
+fn iw_scale(d,w,retry) {
+    let code=d["code"];il_op(code,w["scale"],"48c7c0","498b83");
+    append(code,unhex("48c1f8024889c148f7d9480f48c84c0fafc9"));il_jump(d,"0f80",retry);
+    append(code,unhex("4c0fafc0"));
+}
+fn iw_total(d,plan,retry) {
+    let code=d["code"];let w=plan["weighted"];let plus=plan["then"][0]=="+";
+    let begin=[1,plan["index"]];let period=w["cycle"];
+    if w["bias"]!=null { append(code,unhex("66490f6ec0")); }
+    if period!=null {
+        il_op(code,period,"49c7c1","4d8b8b");
+        append(code,unhex("49c1f9024d85c9"));il_jump(d,"0f84",retry);
+        append(code,unhex("4c89c848f7d84c0f49c8"));
+    }
+    // Use one copy of the prefix calculation. First R8 = -1, then
+    // R8 = C(end), which is nonnegative by the checked operations.
+    append(code,unhex("4983c8ff"));il_op(code,plan["limit"],"48c7c0","498b83");
+    let calculate=size(code);let done=[];
+    iw_prefix(d,period!=null,retry);append(code,unhex("4d85c0"));il_jump(d,"0f89",done);
+    append(code,unhex("4989c0"));il_op(code,begin,"48c7c0","498b83");
+    il_rel(d,"e9",calculate+d["start"]);il_patch(d,done);
+    // The absolute sum is |C(end)-C(start)| on one side of zero
+    // and C(end)+C(start) across zero. If the bound cannot fit,
+    // revert to the ordinary loop without storing any partial result.
+    append(code,unhex("4989c14d01c1"));il_jump(d,"0f80",retry);
+    append(code,unhex("4929c04c89c248f7da490f48d0"));
+    il_op(code,plan["limit"],"48c7c0","498b83");
+    append(code,unhex("493383")+pack(8*plan["index"],4)+unhex("4c0f49ca"));
+    if w["shift_first"] { iw_shift(d,w,retry); }
+    if w["scale"]!=null { iw_scale(d,w,retry); }
+    if w["bias"]!=null && !w["shift_first"] { iw_shift(d,w,retry); }
+    // Every prefix lies in [initial-bound,initial+bound].
+    let read=unhex("498b83")+pack(8*plan["sum"],4);
+    append(code,read+unhex("4c01c8"));il_jump(d,"0f80",retry);
+    append(code,read+unhex("4c29c8"));il_jump(d,"0f80",retry);
+    append(code,read+unhex(if plus { "4c01c0" }else{ "4c29c0" })+unhex("4989c0"));
+}
+// RCX = tagged counter, R8 = number of terms already budgeted.
+// For nonnegative indices both remainders have the same value
+// for either sign of the divisor. Both moduli are at most 2^61.
+fn ip_total(d,plan,retry) {
+    let code=d["code"];let periods=plan["paired_periods"];let plus=plan["then"][0]=="+";
+    append(code,unhex("4885c9"));il_jump(d,"0f88",retry);
+    il_op(code,periods[0],"49c7c1","4d8b8b");
+    append(code,unhex("49c1f902"));il_jump(d,"0f84",retry);
+    append(code,unhex("4c89ca48f7da4c0f49ca"));
+    il_op(code,periods[1],"48c7c0","498b83");
+    append(code,unhex("48c1f802"));il_jump(d,"0f84",retry);
+    append(code,unhex("4889c248f7da480f49c2"));
+
+    // Prove count*(p-1)*(q-1) fits the positive tagged range.
+    // Each product is nonnegative, and every prefix is monotone.
+    append(code,unhex("498d51ff488d48ff480fafd1"));il_jump(d,"0f80",retry);
+    append(code,unhex("490fafd0"));il_jump(d,"0f80",retry);
+    append(code,unhex("48c1ea3d"));il_jump(d,"0f85",retry);
+    append(code,unhex("498b8b")+pack(8*plan["index"],4)+unhex("48c1f902"));
+
+    // No calls or exits while R10/R11 hold the two positive periods.
+    // Save the remaining budget and local base in volatile registers.
+    append(code,unhex("66490f6ec266490f6ecb4d89ca4989c3"));
+    append(code,unhex("4889c831d249f7f24889c84889d131d249f7f34531c9"));
+    let head=size(code);
+    // R9 += RCX * RDX. Advance and wrap both counters independently.
+    append(code,unhex("4889c8480fafc24901c131c048ffc14c39d1480f44c8"));
+    append(code,unhex("48ffc24c39da480f44d049ffc8"));il_rel(d,"0f85",head+d["start"]);
+    append(code,unhex("66490f7ec266490f7ecb49c1e102"));
+    append(code,unhex("4d8b83")+pack(8*plan["sum"],4));
+    append(code,unhex(if plus { "4d01c8" }else{ "4d29c8" }));il_jump(d,"0f80",retry);
+}
 fn il_range(d,plan,links) {
     let yes=plan["then"];let test=plan["condition"];let bound=plan["limit"];
-    if !il_interval(plan) { return; }
+    if !il_interval(plan) && !has(plan,"weighted") && !has(plan,"paired_periods") { return; }
     let series=yes!=null && yes[1]==[1,plan["index"]];
     let code=d["code"];let retry=[];
     // r8=count. The runtime's remaining budget is at most 3e9, so
@@ -1483,7 +1715,9 @@ fn il_range(d,plan,links) {
         il_matches(d,part,retry);append(code,unhex("4c8b0424"));
     }
     if test!=null { il_matches(d,plan,retry); }
-    if has(plan,"residue") { ix_residue(d,plan,retry); }
+    if has(plan,"paired_periods") { ip_total(d,plan,retry); }
+    else if has(plan,"weighted") { iw_total(d,plan,retry); }
+    else if has(plan,"residue") { ix_residue(d,plan,retry); }
     else if plan["else"]!=null { il_both(d,plan,retry); }
     else if yes!=null {
         if series {
@@ -1530,7 +1764,27 @@ fn zn_guard(d,plan,slow) {
         append(code,unhex("4839d0"));il_jump(d,"0f83",slow);
     }
 }
+// Build the optional reduction and all its ordinary exits at their final
+// addresses in a private buffer. The caller sees no code or links unless
+// the complete region fits the existing limit. Never absorb a diagnostic.
+fn ifs_trial(d,f,plan,links,room) {
+    let code=d["code"];let at=size(code);let pending=[];let slow=[];
+    let work=merge(merge({},d),{"code":buffer(0),"start":d["start"]+at,"filtered":true});
+    il_frame(work,f,plan,slow);
+    il_count(work,plan,slow,pending);
+    il_patch(work,slow);
+    let n=size(work["code"]);
+    if n>room || n>1024 { return false; }
+    require(n>0 && size(pending)==1 && pending[0][0]>=0 && pending[0][0]+4<=n &&
+        pending[0][1]==plan["end"]+1,"filtered sum: pending exit");
+    append(code,bytes(work["code"]));
+    push(links,[at+pending[0][0],pending[0][1]]);
+    put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+n);
+    return true;
+}
 fn il_emit(d,f,plan,links) {
+    if has(plan,"tag_group") && ifs_plan(plan) && !il_interval(plan) &&
+        !has(plan,"weighted") && !has(plan,"paired_periods") && ifs_trial(d,f,plan,links,1024) { return; }
     let code=d["code"];let slow=[];let start=size(code);
     il_frame(d,f,plan,slow);
     if has(plan,"choice_temp") { iq_guard(d,plan,slow); }
@@ -1539,6 +1793,6 @@ fn il_emit(d,f,plan,links) {
     if !has(plan,"choice_temp") && !has(plan,"upper") { il_count(d,plan,slow,links); }
     il_patch(d,slow);
     let amount=size(code)-start;
-    require(amount<=1024,"loops: code size");
+    require(amount<=1024,"loops: code size "+text(amount));
     put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+amount);
 }

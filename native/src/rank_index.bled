@@ -649,6 +649,120 @@ fn rfs_body(im,f,start,local) {
     }
     return [call,written];
 }
+// A valid entry covers a bounded prefix of the same immutable input.
+// RDX holds the checked length until the last vector is complete.
+// Each final return preserves that length in XMM5 and leaves the tail
+// count in EDX. STC and CLC preserve the zero flag set by SUB.
+// R10 and R11 are the budget and frame.
+// XMM3 carries a multiple of eight into the existing comparison loop.
+// The high 32 bits of the length slot hold the last validated N.
+// No caller address is written to the record.
+fn tcr_leaf(save) {
+    let code=buffer(0);let d={"code":code};
+    if save {
+        // RAX points at the record. RCX holds the two partial counts.
+        // A nonempty record means the just-completed scan was a suffix.
+        let suffix=[];let complete=[];
+        append(code,unhex("48833800"));il_jump(d,"0f85",suffix);
+        append(code,unhex("48894818c5f9d618895004"));
+        // Publish the length after the counts. The first block is at
+        // least 64 entries and is never republished on a suffix.
+        append(code,unhex("66480f6ec189d183e1f82b08"));il_jump(d,"0f84",complete);
+        // Re-enter at threshold validation. Leave both column cursors
+        // at the end of the prefix. This transition happens only once.
+        append(code,unhex("c5f96ed9488b4010f9c3"));
+        il_patch(d,complete);
+        append(code,unhex("66480f7ec1c5f97ed8c5f87766480f6eea29c2f8c3"));
+        il_patch(d,suffix);
+        // Both sums fit in their 32-bit lanes by the original extent.
+        append(code,unhex("4803481889d083e0f8c5f87766480f6eea29c2f8c3"));
+        return bytes(code);
+    }
+    let miss=[];let ready=[];let shrink=[];let reserve=[];
+    append(code,unhex("66480f6ed0483b4110"));il_jump(d,"0f85",miss);
+    append(code,unhex("66480f7ed8483b4108"));il_jump(d,"0f85",miss);
+    // Never advance either cursor past the checked end. A zero length
+    // cannot match this window because the original length is >= 64.
+    append(code,unhex("89d02b01"));il_jump(d,"0f82",shrink);
+    append(code,unhex("83e0f866480f6ec989d1c1e90439c866480f7ec9"));
+    il_jump(d,"0f87",miss);
+    // The two LEAs preserve the zero flag. Skip the vector loop only
+    // if fewer than eight entries remain.
+    append(code,unhex("89510485c0c5f96ed88b014d8d0c814d8d0480"));
+    il_jump(d,"0f84",ready);
+    append(code,unhex("66480f7ed0f8c3"));
+    il_patch(d,ready);
+    append(code,unhex("488b4918c5f87766480f6eea29c2f9c3"));
+    il_patch(d,shrink);
+    // The prior checked length is at least the prefix, larger than N.
+    // Multiply the unsigned decrease in a 64-bit register. Clamp to
+    // floor8(N / 16) before restoring the lower bound floor(N / 128).
+    append(code,unhex("8b410429d048c1e00466480f6ec989d1c1e90483e1f8"));
+    append(code,unhex("4839c8480f47c189d1c1e90739c80f42c166480f7ec9"));
+    il_jump(d,"e9",reserve);
+    il_patch(d,miss);
+    append(code,unhex("89d0c1e807"));
+    il_patch(d,reserve);
+    // Invalidate both lengths before changing the key. Never store a
+    // new length or expose a count on the scalar fallback path.
+    append(code,unhex("660f6ec848c70100000000660fd6590866480f7ed048894110"));
+    append(code,unhex("660f7ec989d029c883e0f8c5f96ed866480f7ed0f8c3"));
+    return bytes(code);
+}// Reuse only counts from an unchanged byte range. The unique final
+// caller passes each column directly from a stable slot. The only
+// effects still reachable there read, check or print values.
+fn tcr_plan(im) {
+    let fs=im["functions"];let entry=im["entry"];let main1=fs[entry];
+    require(size(fs)>=2 && size(fs)<=128 && im["instructions"]<=4096 &&
+        size(get(im,"byte_ops",{}))==0,"prefix: program bounds");
+    let code=main1["code"];let begin= -1;let last= -1;let i=0;
+    while i<main1["size"] {
+        if byte(code,5*i)==12 {
+            let target=unpack(code,5*i+1,4);
+            if target<i { begin=target;last=i; }
+        }
+        i=i+1;
+    }
+    require(begin>=0 && last-begin<=256,"prefix: final loop");
+    let phase=rfs_body(im,main1,begin,true);let call=phase[0];
+    require(call>begin && call<last,"prefix: missing call");
+    let id=unpack(code,5*call+1,4);let f=fs[id];let argc=f["argc"];
+    require(id!=entry && argc>=1 && argc<=12 && f["size"]<=512,"prefix: callee");
+    let args=rfs_arguments(main1,begin,call,argc);let writes={};
+    for g in fs {
+        let body=g["code"];let k=0;
+        while k<g["size"] {
+            let op=byte(body,5*k);let arg=unpack(body,5*k+1,4);
+            if op==9 || op==19 {
+                require(arg!=entry && (arg!=id || (op==9 && g["index"]==entry && k==call)),
+                    "prefix: alternative caller");
+            }
+            if g["index"]!=entry {
+                require(op<=16 && (op!=10 || has(["unpack","kind","require"],im["pool"][arg])),
+                    "prefix: effect");
+                if g["index"]==id && op==2 { put(writes,text(arg),true); }
+            }
+            k=k+1;
+        }
+    }
+    let plans=al_find(im,f,{});let offsets={};
+    for key in sorted(keys(plans)) {
+        let p=plans[key];let q=get(p,"checked_scan",{});
+        if has(q,"words") && has(q,"threshold") && q["tmp"]== -1 && !has(q,"compact_half") {
+            let columns=[p["list"]];if q["pair"] { push(columns,p["second"]); }
+            for arg in columns {
+                let slot=get(args,text(arg),-1);
+                require(arg<argc && slot>=0 && !has(writes,text(arg)) &&
+                    !has(phase[1],text(slot)),"prefix: unstable column");
+            }
+            // Shared state is exclusive with ranks and net ranges.
+            require(size(offsets)<24,"prefix: storage limit");
+            put(offsets,text(p["start"]),2816+32*size(offsets));
+        }
+    }
+    require(size(offsets)>0,"prefix: no checked word comparisons");
+    let result={};put(result,text(id),offsets);return result;
+}
 fn rfs_plan(im) {
     let fs=im["functions"];let entry=im["entry"];let main1=fs[entry];let n=main1["size"];
     require(size(fs)>=2 && size(fs)<=128 && im["instructions"]<=4096 &&
@@ -739,6 +853,122 @@ fn pcw_writer(m,plans,edges,slot,begin) {
         "private column: list reference count");
     return start;
 }
+// Keep a single width across all arguments of the one-shot reader.
+// The recurrence is restricted to a nonnegative initial term below the
+// modulus. pk_emit checks that restriction before writing any values.
+fn ph_width(plans,writers) {
+    for key in keys(writers) {
+        let series=pk_plan(plans[key]);
+        if series["mask"]>65536 &&
+           (!has(series,"project") || series["project"][0]>65536) { return 4; }
+    }
+    return 2;
+}
+// A column built by one checked writer and passed to a single reader
+// can retain an unsigned private representation for one reduction.
+// Each eligible load must feed an ordinary indexed read. No entry into
+// that expression, alias of a column, or use as a value is permitted.
+fn pcf_load(f,edges,columns,uses,p,slot,offset) {
+    require(slot>=0 && slot<f["argc"],"private scan: parameter");
+    let i=p["start"]+offset;let body=f["code"];
+    require(byte(body,i*5)==1 && unpack(body,i*5+1,4)==slot &&
+        byte(body,i*5+5)==1 && unpack(body,i*5+6,4)==p["index"] &&
+        byte(body,i*5+10)==6 && unpack(body,i*5+11,4)==0 &&
+        !has(edges,text(i)) && !has(edges,text(i+1)) && !has(edges,text(i+2)),
+        "private scan: indexed access");
+    put(columns,text(slot),slot);put(uses,text(i),true);
+}
+fn pcf_reader(im,f) {
+    let edges=vp_targets(f);let columns={};let uses={};let scans={};let calls={};
+    let plans=al_find(im,f,il_find(im,f));
+    for key in keys(plans) {
+        let p=plans[key];let q=get(p,"checked_scan",{});let direct=has(p,"dual");
+        if direct {
+            q=p["dual"];
+            if q["combine"]!="-" || q["last"]>=0 || !has(["<",">="],q["op"]) { continue; }
+            // The two comparisons use the same cost as the original
+            // signed difference. In particular no clamp is charged.
+            q=cx_shallow(q);put(q,"pair",true);
+            pcf_load(f,edges,columns,uses,p,p["list"],4);
+            pcf_load(f,edges,columns,uses,p,p["second"],7);
+        } else {
+            if get(q,"combine","")!="validated" || has(q,"words") ||
+                get(q,"mask",0)!= -17179869181 || !has(q,"charged") { continue; }
+            // zp_plan has already validated the exact callees, including
+            // each amount check. A u32 writer proves that same domain.
+            pcf_load(f,edges,columns,uses,p,p["list"],5);
+            if q["pair"] { pcf_load(f,edges,columns,uses,p,p["second"],8); }
+            put(calls,text(p["end"]-7),true);
+            q=cx_shallow(q);
+        }
+        require(size(scans)<24,"private scan: reduction count");
+        put(q,"private_u32",true);put(q,"words",true);put(scans,key,q);
+    }
+    require(size(columns)>0 && size(columns)<=4,"private scan: columns");
+    let body=f["code"];let i=0;
+    while i<f["size"] {
+        let op=byte(body,5*i);let x=unpack(body,5*i+1,4);
+        if op==1 && has(columns,text(x)) { require(has(uses,text(i)),"private scan: other use"); }
+        if op==2 { require(!has(columns,text(x)),"private scan: overwritten parameter"); }
+        if op==9 { require(has(calls,text(i)),"private scan: other call"); }
+        require(op!=10 && op<=16,"private scan: effect");
+        i=i+1;
+    }
+    return [columns,scans];
+}
+fn pcf_plan(im) {
+    let fs=im["functions"];let entry=im["entry"];let m=fs[entry];
+    require(size(fs)>=2 && size(fs)<=128 && im["instructions"]<=4096 &&
+        size(get(im,"byte_ops",{}))==0,"private scan: program bounds");
+    let code=m["code"];let call= -1;let id= -1;let i=0;
+    while i<m["size"] {
+        let op=byte(code,5*i);
+        if op==9 {
+            require(call<0,"private scan: more than one call");
+            call=i;id=unpack(code,5*i+1,4);
+        }
+        require(op<=16,"private scan: caller effect");
+        i=i+1;
+    }
+    require(call>=0 && id!=entry,"private scan: missing call");
+    let f=fs[id];let n=f["argc"];let first=call-n;
+    require(n>0 && n<=12 && f["size"]<=512 && first>0,"private scan: call shape");
+    let args=rfs_arguments(m,first,call,n);
+    // The single site is outside the construction loops. No second
+    // invocation may supply another layout or a different caller.
+    for g in fs {
+        let body=g["code"];i=0;
+        while i<g["size"] {
+            let op=byte(body,i*5);let x=unpack(body,i*5+1,4);
+            if op==9 || op==19 {
+                require(x!=entry && (x!=id || (g["index"]==entry && i==call && op==9)),
+                    "private scan: alternate call");
+            }
+            if g["index"]==entry && op>=12 && op<=15 && i>=first {
+                require(x>call && x>i,"private scan: repeated call");
+            }
+            i=i+1;
+        }
+    }
+    let reader=pcf_reader(im,f);let cols=reader[0];let writers={};
+    let plans=al_find(im,m,il_find(im,m));let edges=vp_targets(m);
+    for arg in keys(cols) {
+        require(has(args,arg),"private scan: direct column argument");
+        let slot=args[arg];
+        for other in keys(args) {
+            require(other==arg || args[other]!=slot,"private scan: aliased argument");
+        }
+        let at=pcw_writer(m,plans,edges,slot,first);
+        put(writers,text(at),slot);
+    }
+    require(size(writers)==size(cols),"private scan: distinct producers");
+    let width=ph_width(plans,writers);
+    if width==2 {
+        for key in keys(reader[1]) { put(reader[1][key],"compact_half",true); }
+    }
+    return {"main":entry,"reader":id,"writers":writers,"reads":reader[1],"private_width":width,"one_shot":true};
+}
+
 // Only used after rfs_plan proved a unique ordinary call, a stable
 // phase and pure, checked subtraction. Verify all argument uses again:
 // a column cannot be inspected as an object, returned, or modified.
@@ -835,6 +1065,150 @@ fn pcw_ready(cols,stats) {
     return get(stats,"private_writers",0)==size(cols["writers"]) &&
         get(stats,"private_reads",0)==size(cols["reads"]);
 }
+fn pcf_sample(edits) {
+    let src="fn check(n){require(kind(n)==\"int\" && n>=0 && n<=4294967295,\"bad\");return n;}"+
+        "fn sub(x,y){let z=check(x)-check(y);return if z>0 {z}else{0};}"+
+        "fn fixed(x){if check(x)>=39 {return 0;}return 5;}"+
+        "fn both(x,y){return fixed(sub(x,y));}"+
+        "fn rate(x,k,u){if check(x)<k {return u;}return 0;}"+
+        "fn use(m,a,b,n,t,u){let s=0;let i=0;"+
+        "if m==0 {while i<n {s=s+fixed(a[i]);i=i+1;}}"+
+        "else if m==1 {while i<n {s=s+rate(a[i],t,u);i=i+1;}}"+
+        "else if m==2 {while i<n {s=s+both(a[i],b[i]);i=i+1;}}"+
+        "else {while i<n {if a[i]-b[i]<t {s=s+u;}i=i+1;}}return s;}"+
+        "fn main(args){let n=number(args[0]);let a=[];let b=[];let i=0;let x=71;let y=51;"+
+        "while i<n { x=x*313%2147483647;push(a,x%101);i=i+1; }i=0;"+
+        "while i<n { y=y*37%2147483647;push(b,y%63);i=i+1; }"+
+        "let m=2;let t=7;let u=9;return use(m,a,b,n,t,u);}";
+    for pair in edits {
+        require(has(src,pair[0]),"private scan: test change");src=replace(src,pair[0],pair[1]);
+    }
+    return ti_load(dk_image(src));
+}
+fn pcf_fixture(linux,cols,vector,used) {
+    return {"start":65536,"code":buffer(0),"sysv":linux,"loop_count":0,"loop_bytes":used,
+        "jmp":unhex("e900000000"),"loops":{"state":4096,"get":8192,"length":8208,
+        "span":8224,"resize":8240,"private_u32":cols,"vector":vector}};
+}
+fn ph_self() {
+    let small=0;let wide=0;let emitted=0;let checked=0;let access=0;let retained=0;
+    for row in [
+        [[],2],
+        [[["x%101","x%65536"],["y%63","y%65535"]],2],
+        [[["x%101","x%32769"],["y%63","y%1"]],2],
+        [[["x%101","x"],["x*313%2147483647","x*313%65535"]],2],
+        [[["y%63","y%65537"]],4],
+        [[["x%101","x%65537"]],4],
+        [[["x%101","x"]],4],
+        [[["y%63","y"]],4]
+    ] {
+        let im=pcf_sample(row[0]);let cols=pcf_plan(im);let narrow=row[1]==2;
+        let main1=im["functions"][cols["main"]];let f=im["functions"][cols["reader"]];
+        let writers=al_find(im,main1,il_find(im,main1));let reads=al_find(im,f,il_find(im,f));
+        require(cols["private_width"]==row[1] && size(cols["writers"])==2 && size(cols["reads"])==4,
+            "narrow: uniform columns");
+        if narrow { small=small+1; } else { wide=wide+1; }
+        for linux in [false,true] {
+            let d=pcf_fixture(linux,cols,true,0);
+            let tag=unhex(if narrow {"49c70109000000"}else{"49c70108000000"});
+            let stride=unhex(if narrow {"488d50034883e2fc48c1e201"}else{"488d50034883e2fc48c1e202"});
+            let expand=unhex(if narrow {"410fb744491e"}else{"418b44891c"});
+            for key in keys(cols["writers"]) {
+                let old=size(d["code"]);
+                require(wr_emit(d,main1,writers[key]),"narrow: writer");
+                let buf=bytes(d["code"]);let at=find(buf,stride,old);let back=find(buf,expand,old);
+                require(at>=old && back>at && find(buf,tag,back)>back && size(buf)-old<=1024,
+                    "narrow: writer capacity and expansion");
+                emitted=emitted+1;
+            }
+            for key in keys(cols["reads"]) {
+                let old=size(d["code"]);let q=cols["reads"][key];
+                require(has(q,"compact_half")==narrow && al_emit(d,f,reads[key]),"narrow: reader");
+                let buf=bytes(d["code"]);let limit=unhex(if narrow {"4881fa00002000"}else{"4881fa00004000"});
+                let guard=find(buf,limit,old);let tail=find(buf,unhex(if narrow {"410fb701"}else{"418b01"}),old);
+                require(guard>=old && tail>guard && size(buf)-old<=1024,"narrow: read capacity");checked=checked+1;
+                if narrow {
+                    let lo=find(buf,unhex("c4c27d3301"),old);let hi=find(buf,unhex("c4c27d3308"),old);
+                    require(lo>guard && lo<tail && ((hi>lo && hi<tail)==q["pair"]) &&
+                        find(buf,unhex("4983c10248ffca"),tail)>tail,"narrow: vector and tail");
+                    access=access+1;
+                } else {
+                    require(find(buf,unhex("c4c27d3301"),old)<0,"narrow: keep full-width load");
+                    retained=retained+1;
+                }
+            }
+            let stats=d["reductions"];
+            require(pcw_ready(cols,stats) && get(stats,"u16_writers",0)==(if narrow {2}else{0}) &&
+                get(stats,"u16_reads",0)==(if narrow {4}else{0}),"narrow: complete layout");
+        }
+    }
+    return {"narrow":small,"wide":wide,"writers":emitted,"reads":checked,"vectors":access,"ordinary":retained};
+}
+
+fn pcf_self() {
+    let selected=0;let saved=0;let reads=0;let excluded=0;let no_room=0;let plain=0;let guards=0;
+    for edit in [[],[["s+fixed","s-fixed"],["both(a[i],b[i])","both(b[i],a[i])"]],
+        [["a[i]-b[i]<t","b[i]-a[i]>=t"],["s=s+u;","s=s-u;"]],
+        [["s=s+u;}i","s=s+u;}else{s=s-1;}i"],["push(a,x%101)","push(a,x)"]]] {
+        let im=pcf_sample(edit);let cols=pcf_plan(im);
+        require(size(cols["writers"])==2 && size(cols["reads"])==4 &&
+            !pcw_ready(cols,{"private_writers":2,"private_reads":3}) &&
+            !pcw_ready(cols,{"private_writers":1,"private_reads":4}),"private scan: all sites");
+        let m=im["functions"][cols["main"]];let f=im["functions"][cols["reader"]];
+        let writers=al_find(im,m,il_find(im,m));let plans=al_find(im,f,il_find(im,f));selected=selected+1;
+        for linux in [false,true] {
+            let d=pcf_fixture(linux,cols,true,0);
+            for key in keys(cols["writers"]) {
+                require(wr_emit(d,m,writers[key]),"private scan: store");saved=saved+1;
+            }
+            for key in keys(cols["reads"]) {
+                let at=size(d["code"]);let p=plans[key];let q=cols["reads"][key];
+                require(al_emit(d,f,p),"private scan: load");
+                let raw=slice(bytes(d["code"]),at,size(d["code"]));
+                let short1=cols["private_width"]==2;
+                let tag=unhex(if short1 {"48833809"}else{"48833808"});
+                let pos=find(raw,tag,0);
+                let lim=find(raw,unhex(if short1 {"4881fa00002000"}else{"4881fa00004000"}),0);
+                let cost=find(raw,unhex("486bca")+pack(q["base"],1)+unhex("4929ca0f82"),0);
+                require(size(raw)<=1024 && pos>=0 && lim>pos && cost>lim &&
+                    (find(raw,tag,pos+4)>=0)==q["pair"],"private scan: span and cost");
+                guards=guards+1;reads=reads+1;
+                let short=pcf_fixture(linux,cols,true,523264);
+                require(!al_emit(short,f,p) && !size(short["code"]) && !short["loop_count"],
+                    "private scan: capacity");no_room=no_room+1;
+                let slow=pcf_fixture(linux,cols,false,0);
+                require(al_emit(slow,f,p) && !has(slow["reductions"],"private_reads") &&
+                    !pcw_ready(cols,slow["reductions"]),"private scan: scalar");plain=plain+1;
+            }
+            require(pcw_ready(cols,d["reductions"]),"private scan: incomplete code");
+        }
+    }
+    for edit in [
+        ["let a=[]","let a=[0]"],["let b=[]","let b=[1]"],
+        ["let m=2","let z=a;let m=2"],["let m=2","print(b);let m=2"],
+        ["let m=2","put(a,0,0);let m=2"],["let m=2","push(b,4);let m=2"],
+        ["let m=2","a=b;let m=2"],["let m=2","a=[];let m=2"],
+        ["let m=2","for v in b {print(v);}let m=2"],
+        ["push(a,x%101)","push(a,i)"],["push(b,y%63)","push(b,y%0)"],
+        ["x*313","x*0"],["use(m,a,b,n,t,u);","use(m,a,a,n,t,u);"],
+        ["return use","let other=use(m,a,b,n,t,u);return use"],
+        ["return use","while m<6 {use(m,a,b,n,t,u);m=m+1;}return use"],
+        ["return s;}fn main","return a;}fn main"],["let s=0;","b=a;let s=0;"],
+        ["let s=0;","let z=b;let s=0;"],["let s=0;","print(a);let s=0;"],
+        ["fixed(a[i])","fixed(a[0])"],["rate(a[i],t,u)","rate(a[i+1],t,u)"],
+        ["a[i]-b[i]<t","a[i]+b[i]<t"],["a[i]-b[i]<t","a[i]-b[i]==t"],
+        ["4294967295","65535"],["check(x)>=39","check(x)>=0"]
+    ] {
+        let probe=pcf_sample([edit]);let result=attempt pcf_plan(probe);
+        require(!result["ok"],"private scan: accepted "+text(excluded));excluded=excluded+1;
+    }
+    let im=pcf_sample([]);put(im,"byte_ops",{"check":0});let alt=attempt pcf_plan(im);
+    put(im,"byte_ops",{});put(im,"instructions",4097);let long=attempt pcf_plan(im);
+    require(!alt["ok"] && !long["ok"],"private scan: bounds");excluded=excluded+2;
+    return {"selected":selected,"writes":saved,"reads":reads,"excluded":excluded,
+        "bounded":no_room,"ordinary":plain,"guards":guards};
+}
+
 fn pcw_self() {
     let chosen=0;let stored=0;let readers=0;let denied=0;let ordinary=0;let bounded=0;let all=0;
     for edit in [

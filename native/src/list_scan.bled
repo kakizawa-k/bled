@@ -260,12 +260,18 @@ fn dl_guard(d,f,p,plan,slow,once) {
     // For a byte column (end & ~3) is exactly four times the
     // untagged end. Compare in bytes before dividing by four. This
     // rejects negative ends and avoids overflowing the offset product.
-    let words=has(plan,"words");
-    append(code,unhex(if words { "4883e2fc483b5010" } else { "48c1fa02483b5010" }));il_jump(d,"0f87",slow);
+    let words=has(plan,"words");let half=has(plan,"compact_half");
+    // Shift the tag-free limit as an unsigned value. Negative limits
+    // still exceed every byte length admitted by the span check.
+    if half { append(code,unhex("4883e2fc48d1ea483b5010")); }
+    else { append(code,unhex(if words { "4883e2fc483b5010" } else { "48c1fa02483b5010" })); }
+    il_jump(d,"0f87",slow);
     append(code,unhex("493b5110"));il_jump(d,"0f87",slow);
-    if words { append(code,unhex("48c1ea02")); }
+    if half { append(code,unhex("48d1ea")); }
+    else if words { append(code,unhex("48c1ea02")); }
     append(code,unhex("4829ca"));il_jump(d,"0f8e",slow);
-    append(code,unhex(if words { "4d8d4489204c8d4c8820" } else { "4d8d44c9204c8d4cc820" }));
+    if half { append(code,unhex("4d8d4449204c8d4c4820")); }
+    else { append(code,unhex(if words { "4d8d4489204c8d4c8820" } else { "4d8d44c9204c8d4cc820" })); }
     append(code,unhex("486bca")+pack(plan["base"],1)+unhex("4929ca"));
     il_jump(d,"0f82",slow);
 }
@@ -396,11 +402,15 @@ fn zp_guard(d,f,p,q,slow) {
     il_frame(d,f,p,slow);al_guard(d,p,slow);
     append(code,unhex("4c89c048c1f802"));il_jump(d,"0f88",slow);
     il_op(code,p["limit"],"48c7c2","498b93");
-    let words=has(q,"words");
-    append(code,unhex(if words { "4883e2fc493b5110" } else { "48c1fa02493b5110" }));il_jump(d,"0f87",slow);
-    if words { append(code,unhex("48c1ea02")); }
+    let words=has(q,"words");let half=has(q,"compact_half");
+    if half { append(code,unhex("4883e2fc48d1ea493b5110")); }
+    else { append(code,unhex(if words { "4883e2fc493b5110" } else { "48c1fa02493b5110" })); }
+    il_jump(d,"0f87",slow);
+    if half { append(code,unhex("48d1ea")); }
+    else if words { append(code,unhex("48c1ea02")); }
     append(code,unhex("4829c2"));il_jump(d,"0f8e",slow);
-    append(code,unhex(if words { "4d8d4c8120" } else { "4d8d4cc120" }));
+    if half { append(code,unhex("4d8d4c4120")); }
+    else { append(code,unhex(if words { "4d8d4c8120" } else { "4d8d4cc120" })); }
     append(code,unhex("486bca")+pack(q["base"],1)+unhex("4929ca"));il_jump(d,"0f82",slow);
 }
 // dl_guard advances R9 through the first column, R8 through the second.
@@ -436,12 +446,29 @@ fn zp_vector(d,q,slow,tail,finish) {
 // the vector length to get the extra clamp jumps and the hits for '<'.
 // Counts cannot exceed the span limit of 2^23 words. The scalar path
 // accepts all signed thresholds and handles any remaining 0..7 words.
+// Full byte extents are checked before either call. The packed
+// positive-difference count participates in the original charge.
+fn tcr_lookup(d,q,base,ready) {
+    let code=d["code"];
+    nc_slot(code,"66490f6e",3,d["prefix_index"]);sc_load(code,q["threshold"]);
+    il_rel(d,"488d0d",base);il_rel(d,"e8",d["loops"]["prefix_lookup"]);
+    il_jump(d,"0f82",ready);
+}
+fn tcr_save(d,base,resume) {
+    append(d["code"],unhex("c5f96ed8"));
+    il_rel(d,"488d05",base);il_rel(d,"e8",d["loops"]["prefix_save"]);
+    let code=d["code"];
+    append(code,unhex("0f82")+zeros(4));dx_fix(code,size(code)-4,resume);
+}
 fn zq_vector(d,q,tail,finish) {
     let code=d["code"];let scalar=[];let op=q["op"];let eq=op=="==" || op=="!=";
-    append(code,unhex("4883fa08"));il_jump(d,"0f82",scalar);
+    let base=get(d,"word_prefix",-1);let ready=[];
+    append(code,unhex(if base>=0 { "4883fa40" } else { "4883fa08" }));il_jump(d,"0f82",scalar);
     il_rel(d,"8b05",d["loops"]["state"]+4088);
     append(code,unhex("83f801"));il_jump(d,"0f85",scalar);
-    sc_load(code,q["threshold"]);
+    if base>=0 { tcr_lookup(d,q,base,ready); }
+    else { sc_load(code,q["threshold"]); }
+    let resume=size(code);
     append(code,unhex("48c1f802"));
     let clamp=q["pair"] && has(q,"charged");let signed_pair=q["pair"] && !clamp;
     let checked=[];
@@ -455,19 +482,30 @@ fn zq_vector(d,q,tail,finish) {
         il_patch(d,positive);
     }
     append(code,unhex("89c14839c1"));il_jump(d,"0f85",scalar);il_patch(d,checked);
-    append(code,unhex("c5f96ed0c4e27d58d2c5ddefe4c5d5efed89d183e1f8"));
+    // YMM3 is free after the aligned count is transferred to EAX.
+    // Preserve EAX until the comparison count has been complemented.
+    append(code,unhex("c5f96ed0c4e27d58d2c5ddefe4c5d5efed"));
+    append(code,unhex(if base>=0 { "c5f97ed889c1" } else { "89d183e1f8" }));
     let head=size(code);
     if q["pair"] {
         // For a strictly positive cut, x-y >= cut iff max(x,y)-y >= cut.
         // MAX before subtraction prevents u32 wraparound. A checked clamp
         // still charges on x>y, tracked separately by max(x,y)==y.
-        append(code,unhex("c4c17e6f01c4c17e6f08c4e27d3fc1"));
+        if has(q,"compact_half") { append(code,unhex("c4c27d3301c4c27d3308c4e27d3fc1")); }
+        else { append(code,unhex("c4c17e6f01c4c17e6f08c4e27d3fc1")); }
         if clamp { append(code,unhex("c5fd76d9c5ddfae3")); }
-        append(code,unhex("c5fdfac1c4e27d3bc2c5fd76c24983c020"));
+        append(code,unhex("c5fdfac1c4e27d3bc2c5fd76c24983c0")+pack(if has(q,"compact_half") {16}else{32},1));
+    } else if has(q,"compact_half") {
+        // An unaligned 16-byte load extends exactly eight unsigned
+        // halfwords. The comparison and both counters stay 32 bits wide.
+        append(code,unhex("c4c27d3301"));
+        if eq { append(code,unhex("c5ed76c0")); }
+        else if op=="<" || op==">=" { append(code,unhex("c4e26d3bc0c5fd76c2")); }
+        else { append(code,unhex("c4e26d3fc0c5fd76c2")); }
     } else if eq { append(code,unhex("c4c16d7601")); }
     else if op=="<" || op==">=" { append(code,unhex("c4c26d3b01c5fd76c2")); }
     else { append(code,unhex("c4c26d3f01c5fd76c2")); }
-    append(code,unhex("c5d5fae84983c12083e9080f85")+zeros(4));dx_fix(code,size(code)-4,head);
+    append(code,unhex("c5d5fae84983c1")+pack(if has(q,"compact_half") {16}else{32},1)+unhex("83e9080f85")+zeros(4));dx_fix(code,size(code)-4,head);
     append(code,unhex("c4e37d39e801c5d1fee8"));
     if clamp { append(code,unhex("c4e37d39e001c5d9fee0")); }
     append(code,unhex("c4e25102ecc4e25102ed"));
@@ -478,10 +516,14 @@ fn zq_vector(d,q,tail,finish) {
         let normal=[];append(code,unhex("480fbaf23f"));il_jump(d,"0f83",normal);
         append(code,unhex("4d87c8"));il_jump(d,"e9",counted);il_patch(d,normal);
     }
-    if !eq { append(code,unhex("89d083e0f8c5f96ec0c5f970c000c5f9faed")); }
+    if !eq { append(code,unhex(if base>=0 { "c5f96ec0c5f970c000c5f9faed" }
+        else { "89d083e0f8c5f96ec0c5f970c000c5f9faed" })); }
     il_patch(d,counted);
     append(code,unhex(if clamp { "c4e1f97ee9" } else { "c5f97ee9" }));
-    append(code,unhex("c5f87766480f6eea83e207"));il_jump(d,"0f84",finish);
+    if base>=0 {
+        tcr_save(d,base,resume);il_patch(d,ready);
+    } else { append(code,unhex("c5f87766480f6eea83e207")); }
+    il_jump(d,"0f84",finish);
     il_jump(d,"e9",tail);il_patch(d,scalar);
 }
 // RDX is the complete length before vector processing. Save it in XMM5
@@ -492,13 +534,13 @@ fn zp_scalar(d,q,slow,tail,finish) {
     let code=d["code"];let op=q["op"];
     append(code,unhex("66480f6eea31c9"));il_patch(d,tail);
     append(code,unhex("66490f6ee2"));
-    let words=has(q,"words");let head=size(code);
+    let words=has(q,"words");let head=size(code);let half=has(q,"compact_half");
     if words {
-        append(code,unhex("418b01"));
+        append(code,unhex(if half {"410fb701"}else{"418b01"}));
         if q["pair"] {
-            append(code,unhex("458b104c29d0"));
+            append(code,unhex(if half {"450fb7104c29d0"}else{"458b104c29d0"}));
             if has(q,"charged") { append(code,unhex("410f9fc2450fb6d249c1e2204c01d1")); }
-            append(code,unhex("4983c004"));
+            append(code,unhex(if half {"4983c002"}else{"4983c004"}));
         }
         append(code,unhex("488d048503000000"));
     } else {
@@ -512,7 +554,8 @@ fn zp_scalar(d,q,slow,tail,finish) {
     }
     il_op(code,q["threshold"],"483d","493b83");
     let condition=if op=="==" || op=="!=" { "94" }else{if op=="<" || op==">=" { "9c" }else{ "9f" }};
-    append(code,unhex("0f"+condition+"c00fb6c04801c14983c1")+pack(if words { 4 } else { 8 },1)+unhex("48ffca0f85")+zeros(4));dx_fix(code,size(code)-4,head);
+    let stride=if half {2}else{if words {4}else{8}};
+    append(code,unhex("0f"+condition+"c00fb6c04801c14983c1")+pack(stride,1)+unhex("48ffca0f85")+zeros(4));dx_fix(code,size(code)-4,head);
     append(code,unhex("66490f7ee2"));il_patch(d,finish);
     append(code,unhex("66480f7eea"));
     if q["pair"] && has(q,"charged") {
@@ -701,6 +744,12 @@ fn nsu_total(d,p,q,vector,slow) {
     if record>=0 { rfs_save(d,p,words,record); }
 }
 fn zp_build(d,f,p,vector) {
+    if vector && has(p["checked_scan"],"words") && has(p["checked_scan"],"threshold") &&
+        has(d["loops"],"word_prefixes") {
+        let table=get(d["loops"]["word_prefixes"],text(f["index"]),{});
+        let cell=get(table,text(p["start"]),-1);
+        if cell>=0 && zp_variant(d,f,p,vector,cell) { return true; }
+    }
     if vector && has(p["checked_scan"],"net_sum") && has(d["loops"],"net_ranges") {
         let offsets=get(d["loops"]["net_ranges"],text(f["index"]),{});
         let record=get(offsets,text(p["start"]),-1);
@@ -720,7 +769,11 @@ fn zp_variant(d,f,p,vector,record) {
     let q=p["checked_scan"];let code=buffer(0);let prior=size(d["code"]);
     let work={"loops":d["loops"],"code":code,"start":d["start"]+prior,"sysv":d["sysv"]};
     let slow=[];let tail=[];let finish=[];
-    if record>=0 { put(work,"net_range",d["loops"]["state"]+record); }
+    if record>=0 && has(q,"net_sum") { put(work,"net_range",d["loops"]["state"]+record); }
+    else if record>=0 {
+        put(work,"word_prefix",d["loops"]["state"]+record);
+        put(work,"prefix_index",p["index"]);
+    }
     zp_guard(work,f,p,q,slow);
     if has(q,"net_sum") { nsu_total(work,p,q,vector,slow); }
     else if has(q,"list_total") { zz_total(work,p,q,vector,slow); }
@@ -742,9 +795,16 @@ fn zp_variant(d,f,p,vector,record) {
     else if has(q,"list_total") { name=if q["mixed"] { "list_difference_sum" } else { "list_sum" }; }
     else if has(q,"total_op") { name=if q["mixed"] { "u32_difference_sum" } else { "u32_sum" }; }
     if has(q,"private_u32") {
-        put(stats,"private_reads",get(stats,"private_reads",0)+1);name="list_net_sum";
+        put(stats,"private_reads",get(stats,"private_reads",0)+1);
+        if has(q,"compact_half") { put(stats,"u16_reads",get(stats,"u16_reads",0)+1); }
+        if has(q,"net_sum") { name="list_net_sum"; }
+        else if !has(q,"charged") { name="columns"; }
+        else { name=if q["pair"] { "validated_columns" } else { "validated_list" }; }
     }
-    if record>=0 { put(stats,"net_ranges",get(stats,"net_ranges",0)+1); }
+    if record>=0 {
+        let key=if has(q,"net_sum") { "net_ranges" } else { "word_prefixes" };
+        put(stats,key,get(stats,key,0)+1);
+    }
     put(stats,name,get(stats,name,0)+1);
     if vector { put(stats,"list_vector",get(stats,"list_vector",0)+1); }
     put(d,"reductions",stats);return true;

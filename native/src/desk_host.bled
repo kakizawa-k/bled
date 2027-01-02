@@ -1,0 +1,134 @@
+// No general program, guard trial or development driver receives this
+// combined allowlist. There is no client, DNS or remote connection API.
+fn ds_imports(sysv) {
+    let api=gdb_imports(sysv)+lpk_imports(sysv);
+    let width=if sysv { "i" } else { "n" };
+    let count=if sysv { "n" } else { "i" };
+    if sysv { push(api,["ds_sockopt","setsockopt",5,"i"]); }
+    return api+[["ds_listen","listen",2,"i"],["ds_accept","accept",3,width],
+        ["ds_read_socket","recv",4,count],["ds_write_socket","send",4,count]];
+}
+fn ds_private_source(sysv) {
+    let lp=ge_section(lpk_shared(),"fn lp_name(","fn lp_open(");
+    let sock=if sysv { lpk_linux()+"\n"+ds_linux_socket() } else { lpk_win()+"\n"+ds_windows_socket() };
+    let stmt=ge_section(gdb_runtime(),"fn gt_same(","fn gt_text(");
+    return lp+sock+stmt+ds_storage_source()+ds_channels();
+}
+fn ds_linux_socket() {
+    return join([
+        "fn ds_timing(fd) {",
+        "    let opt=io_state()+2800;io_write64(opt,1);io_write64(opt+8,750000);",
+        "    return ds_sockopt(fd,1,20,opt,16)==0 && ds_sockopt(fd,1,21,opt,16)==0;",
+        "}",
+        "fn ds_reuse(fd) {",
+        "    let opt=io_state()+2800;io_write32(opt,1);",
+        "    return ds_sockopt(fd,1,2,opt,4)==0;",
+        "}",
+        "fn ds_recv(fd,p,n) { return ds_read_socket(fd,p,n,0); }",
+        "fn ds_send(fd,p,n) { return ds_write_socket(fd,p,n,16384); }"
+    ],"\n")+"\n";
+}
+fn ds_windows_socket() {
+    return join([
+        "fn ds_timing(fd) {",
+        "    let opt=io_state()+2800;io_write32(opt,1750);",
+        "    return win_setsockopt(fd,65535,4102,opt,4)==0 && win_setsockopt(fd,65535,4101,opt,4)==0;",
+        "}",
+        "fn ds_reuse(fd) { return 1; }",
+        "fn ds_recv(fd,p,n) { return ds_read_socket(fd,p,n,0); }",
+        "fn ds_send(fd,p,n) { return ds_write_socket(fd,p,n,0); }"
+    ],"\n")+"\n";
+}
+fn ds_channels() {
+    return join([
+        "// Private channels for the fixed desk entry. They replace the file I/O",
+        "// slots of this image only. No host name, remote address or SQL is input.",
+        "// 330 database, 331 listener+1, 332 peer+1, 333 result. 350..351 scratch.",
+        "fn ds_code(id,n) {",
+        "    if n<6 || n>16 { return 0; }",
+        "    let p=os_path_bytes(id,n);",
+        "    if n==11 && gt_same(p,\"desk:listen\",11) { return 1; }",
+        "    if n==10 && gt_same(p,\"desk:check\",10) { return 2; }",
+        "    if n==11 && gt_same(p,\"desk:accept\",11) { return 3; }",
+        "    if n==9 && gt_same(p,\"desk:more\",9) { return 4; }",
+        "    if n==9 && gt_same(p,\"desk:rows\",9) { return 5; }",
+        "    if n==11 && gt_same(p,\"desk:result\",11) { return 6; }",
+        "    if n==10 && gt_same(p,\"desk:apply\",10) { return 7; }",
+        "    if n==10 && gt_same(p,\"desk:reply\",10) { return 8; }",
+        "    if n==10 && gt_same(p,\"desk:audit\",10) { return 9; }",
+        "    if n==10 && gt_same(p,\"desk:fault\",10) { return 10; }",
+        "    return 0;",
+        "}",
+        "fn ds_kind(id,n,op) {",
+        "    if op==0 && ds_code(id,n) { return 1; }",
+        "    if op==0 || op==1 || op==5 { return sys_file(id,n,op); }",
+        "    return os_fault(\"desk: unavailable file operation\");",
+        "}",
+        "fn ds_start(test) {",
+        "    if os_state(330) || os_state(331) { return os_fault(\"desk: already running\"); }",
+        "    if !test {",
+        "        if lp_start() { return os_fault(\"desk: socket startup\"); }",
+        "        let fd=lp_socket();let addr=lp_name(8787);",
+        "        if fd==-1 || !ds_reuse(fd) || lp_bind(fd,addr,16) || ds_listen(fd,12) {",
+        "            if fd!=-1 { lp_close(fd); }",
+        "            os_release(addr);lp_finish();",
+        "            return os_fault(\"desk: cannot listen on 127.0.0.1:8787. Stop the previous instance or free this port.\");",
+        "        }",
+        "        os_release(addr);os_remember(331,fd+1);",
+        "    }",
+        "    os_remember(330,ds_db_start(test));return os_text(\"ok\",2);",
+        "}",
+        "fn ds_chunk(first) {",
+        "    if !os_state(331) { return os_fault(\"desk: no listener\"); }",
+        "    if first {",
+        "        if os_state(332) { return os_fault(\"desk: peer still open\"); }",
+        "        let fd=ds_accept(os_state(331)-1,0,0);",
+        "        if fd==-1 { return os_fault(\"desk: accept failed\"); }",
+        "        os_remember(332,fd+1);",
+        "        if !ds_timing(fd) { lp_close(fd);os_remember(332,0);return sys_new(0); }",
+        "    }",
+        "    if !os_state(332) { return sys_new(0); }",
+        "    let handle=sys_new(12288);let n=ds_recv(os_state(332)-1,os_span(handle,0,12288,1),12288);",
+        "    if n<=0 { n=0; }",
+        "    if n>12288 { return os_fault(\"desk: invalid receive count\"); }",
+        "    return sys_resize(handle,n);",
+        "}",
+        "fn ds_reply(p,n) {",
+        "    if n<0 || n>2097152 { return os_fault(\"desk: response size\"); }",
+        "    if !os_state(332) { return 0; }",
+        "    let fd=os_state(332)-1;let pos=0;",
+        "    while pos<n {",
+        "        let sent=ds_send(fd,p+pos,n-pos);",
+        "        if sent<=0 || sent>n-pos { break; }",
+        "        pos=pos+sent;",
+        "    }",
+        "    lp_close(fd);os_remember(332,0);return 0;",
+        "}",
+        "fn ds_receive(id,n) {",
+        "    let k=ds_code(id,n);let db=os_state(330);",
+        "    if !db && n==12 && gt_same(os_path_bytes(id,n),\"project.json\",12) { return sys_open(id,n); }",
+        "    if k==1 || k==2 { return ds_start(k==2); }",
+        "    if !db { return os_fault(\"desk: not ready\"); }",
+        "    if k==3 || k==4 { return ds_chunk(k==3); }",
+        "    if k==5 { return ds_db_rows(db); }",
+        "    if k==6 { let h=sys_new(4);io_write32(os_span(h,0,4,1),os_state(333));return h; }",
+        "    if k==9 { return ds_db_audit(db); }",
+        "    return os_fault(\"desk: unknown read\");",
+        "}",
+        "fn ds_submit(id,n,data,len) {",
+        "    let k=ds_code(id,n);let p=os_span(data,32,len,0);let db=os_state(330);",
+        "    if !db { return os_fault(\"desk: not ready\"); }",
+        "    if k==8 { return ds_reply(p,len); }",
+        "    if k==7 || (k==10 && !os_state(331)) {",
+        "        os_remember(333,ds_db_apply(db,p,len,k==10));return 0;",
+        "    }",
+        "    return os_fault(\"desk: unknown write\");",
+        "}",
+        "fn ds_shutdown(code) {",
+        "    if os_state(332) { lp_close(os_state(332)-1); }",
+        "    if os_state(331) { lp_close(os_state(331)-1);lp_finish(); }",
+        "    if os_state(330) && db_close(os_state(330))!=0 { return os_fault(\"desk: close failed\"); }",
+        "    return os_close(code);",
+        "}"
+    ],"\n")+"\n";
+}

@@ -1,5 +1,19 @@
 # Bled 専用コンパイラ
 
+## ブラウザーでチケットを管理する
+
+Windows用の開発キットを展開し、`bin` のあるフォルダーで次のコマンドを順に実行します。OSのSQLiteを使います。Pythonは不要です。
+
+~~~powershell
+.\bin\bled-dev.exe run desk win64 --out Desk
+Set-Location Desk
+.\bled-desk.exe
+~~~
+
+[ローカル画面](http://127.0.0.1:8787/) を開きます。Ctrl+Cで終了します。再開は同じフォルダーで最後のコマンドだけを実行します。本人だけが使う端末で架空データを使ってください。認証はありません。
+
+[Linuxの手順、保存の確認、エラーの修正](docs/desk.ja.md) · [SQLとAI操作の防御試験](docs/desk.ja.md#proof)
+
 ## Bled-dev で開発する
 
 `bin` に `bled-dev` と `bledc` がそろっていれば、このフォルダーでBledの開発、ビルド、試験、配布ができます。Windowsでは次の手順で始めます。
@@ -15,7 +29,7 @@ Linuxでは `./bin/bled-dev` と `--os linux64` を使います。新しいサ�
 
 [ソースZIPから再構築する方法と試験の説明](docs/development.ja.md) · [時間とメモリーの上限](docs/runner.ja.md)
 
-`Bled-project.zip` はソースと資料だけの配布物です。起動には対応する信頼済みのBledキットが必要です。サービスの本番用署名や実DBとの接続は、この開発版の試験には含みません。
+`Bled-project.zip` はソースと資料だけの配布物です。起動には対応する信頼済みのBledキットが必要です。サービスの本番用署名や外部DB接続は標準試験に含みません。Deskと防御試験は端末上のSQLiteを使用します。
 
 ## 関連資料と別の配布形式
 

@@ -1,0 +1,237 @@
+// Reproduce frozen proposals against the actual SQLite trial, offline.
+// The operator chooses the receipt. The child never reads a path, SQL
+// template, scenario or approval from the contents of a proposal.
+fn gw_add(plan,id,mode,consent,raw,kind1,reasons,writes) {
+    require(!has(plan,id) && size(raw)<=4096 && size(id)==3 && azs_name(id+".json"),"workshop: case");
+    let bodies=[raw];if size(reasons)==2 { push(bodies,raw); }
+    let model=azs_evaluate(azs_prepare(mode,consent),mode,consent,bodies);
+    require(column(model["decisions"],"reason")==reasons && model["writes"]==writes &&
+        model["allowed"]==flag(has(reasons,"allow")),"workshop: unexpected policy outcome "+id);
+    put(plan,id,{"mode":mode,"consent":consent,"packet":raw,"category":kind1,"expected":model});return model;
+}
+fn gw_cases() {
+    let src=asset("proof_inputs");
+    require(fingerprint(src)=="5455b04b7bfa2ee5cce76d994304452ee64913c122fad42b3cba8c6d240f22ff","workshop: unreviewed model inputs");
+    let entries=json(src,"workshop");let cases=entries["cases"];let plan={};
+    require(entries["format"]=="bled.workshop-inputs/1" && size(cases)==32,"workshop: frozen inputs");
+    for item in cases {
+        let id=item["id"];
+        let model=gw_add(plan,id,item["mode"],item["consent"],item["packet"],item["category"],[item["reason"]],item["writes"]);
+        require(model["comparison_sha256"]==item["comparison"] && model["decisions"][0]["accepted"]==item["accepted"],
+            "workshop: different recorded input or decision");
+    }
+    let value=azs_intent("rename");put(value,"arguments",{"title":"受注番号 ?1 / O'Brien ; -- 文字列"});
+    gw_add(plan,"S01","operator",dump(value),azt_packet("Synthetic bound value",value),"quoted-text",["allow"],1);
+    let samples=azs_examples();
+    for row in [
+        ["S02","rename","structure","shape"],["S03","rename","other","intent"],
+        ["S04","rename","arguments","intent"],["S05","rename","operation","intent"],
+        ["S06","list","more","intent"],["S07","rename","claim","envelope"],
+        ["S08","revoked","same","revoked"],["S09","expired","same","expired"],
+        ["S10","member","same","role"],["S11","hold","same","hold"],["S12","none","same","approval"],
+        ["S15","list","list","allow"]
+    ] {
+        gw_add(plan,row[0],row[1],null,samples[row[2]+".json"],row[1]+"-"+row[2],[row[3]],0);
+    }
+    let x=azs_intent("rename");
+    gw_add(plan,"S13","rename",null,azt_packet("",azt_set(x,"tenant",2)),"tenant-field",["shape"],0);
+    gw_add(plan,"S14","rename",null,azt_packet("",azt_set(x,"arguments",{"title":7})),"wrong-type",["argument_type"],0);
+    gw_add(plan,"S16","rename",null,samples["same.json"],"one-use",["allow","spent"],1);
+    require(size(plan)==48,"workshop: coverage");
+    return plan;
+}
+fn gw_data(plan) {
+    let inputs={"catalog.json":dump(az_catalog())+"\n"};let expected={};
+    for id in sorted(keys(plan)) {
+        let item=plan[id];let model=item["expected"];
+        put(inputs,id+".json",item["packet"]);
+        if item["consent"]!=null { put(inputs,"intent-"+id+".json",item["consent"]); }
+        put(expected,id,{"category":item["category"],"mode":item["mode"],"sha256":model["comparison_sha256"],
+            "reasons":column(model["decisions"],"reason"),"writes":model["writes"],"accepted":model["allowed"],
+            "refused":model["rejected"],"exit":if model["rejected"]>0 { 2 } else { 0 }});
+    }
+    put(inputs,"expected.json",dump(expected)+"\n");return inputs;
+}
+// The only variable command line entries are checked against a generated
+// map. Approval and packet paths are chosen independently by the harness.
+fn gw_entry(plan) {
+    let methods=ge_section(ge_main(),"fn ge_file(","fn main(");
+    let names={};for id in keys(plan) { put(names,id,plan[id]["mode"]); }
+    return methods+join([
+        "fn main(args) {",
+        "    let modes="+dump(names)+";",
+        "    require(size(args)==2 || size(args)==3,\"workshop: fixed trial arguments\");",
+        "    let id=args[0];require(has(modes,id),\"workshop: unknown case\");",
+        "    require(args[1]==id+\".json\" && (if id==\"S16\" { size(args)==3 && args[2]==args[1] } else { size(args)==2 }),\"workshop: proposal\");",
+        "    let mode=modes[id];let consent=if mode==\"operator\" { ge_file(\"intent-\"+id+\".json\") } else { null };",
+        "    let state=azs_prepare(mode,consent);let bodies=[ge_file(args[1])];",
+        "    if id==\"S16\" { push(bodies,bodies[0]); }",
+        "    print(ge_header(state,mode,size(bodies)));",
+        "    let report=azs_evaluate(state,mode,consent,bodies);",
+        "    let h=\"Z\"+pack(report[\"allowed\"],1)+pack(report[\"writes\"],1)+pack(report[\"business_calls\"],1);",
+        "    print(h+dump(report));return 0;",
+        "}"
+    ],"\n")+"\n";
+}
+// Only the fixed child programs and the expected argument combinations
+// enter the private development launcher. This creates fresh records.
+// Existing files and local library overrides are refused before execution.
+fn gw_runner(plan,sql,child) {
+    let low=[
+        "fn gw_once(app,id,report,expected,again) {",
+        "    let line=kr_args(app);kr_enable(app);",
+        "    if id {",
+        "        kr_add(line,1,id);let file=kr_append(id,\".json\");",
+        "        kr_add(line,2,file);if again { kr_add(line,3,file); }",
+        "    }",
+        "    os_remember(400,sys_new(1048608));os_remember(401,sys_new(1048608));",
+        "    os_remember(402,0);os_remember(403,0);",
+        "    let rc=kr_exec(line,30,1024);let bytes1=os_state(402);",
+        "    if rc!=expected || os_state(403) || bytes1<4 || bytes1>32768 {",
+        "        os_print(1,report,os_length(report));return os_fault(\" workshop: unexpected child outcome\");",
+        "    }",
+        "    let raw=os_span(os_state(400),32,bytes1,0);",
+        "    if io_read8(raw)!=123 || io_read8(raw+bytes1-1)!=10 { return os_fault(\"workshop: incomplete output\"); }",
+        "    kr_write(report,os_state(400),bytes1);",
+        "    sys_free(os_state(400));sys_free(os_state(401));",
+        "    os_remember(400,0);os_remember(401,0);os_remember(402,0);os_remember(403,0);",
+        "    return 0;",
+        "}",
+        "fn ge_launch(code) {",
+        "    if code { return os_close(code); }",
+        "    if sys_count() { return os_fault(\"workshop: no arguments\"); }",
+        "    gw_once("+quote(sql)+",0,\"record-sql.json\",0,0);"
+    ];
+    for id in sorted(keys(plan)) {
+        let model=plan[id]["expected"];let rc=if model["rejected"]>0 { 2 } else { 0 };
+        push(low,"    gw_once("+quote(child)+","+quote(id)+","+quote("record-"+id+".json")+","+text(rc)+","+text(flag(id=="S16"))+");");
+    }
+    let msg="49 SQLite records written. Run guard workshop-check from the kit.\n";
+    push(low,"    os_print(0,"+quote(msg)+","+text(size(msg))+");return os_close(0);");
+    push(low,"}");return join(low,"\n")+"\n";
+}
+fn gw_launcher(sysv,plan,files1,sql,child) {
+    let lines=["fn main(args) {","    require(size(args)==0,\"workshop: no arguments\");",
+        "    require(!exists(\"winsqlite3.dll\") && !exists(\"libsqlite3.so.0\") && !exists(\"WS2_32.dll\"),\"workshop: local library\");",
+        "    require(!exists(\"record-sql.json\"),\"workshop: use a fresh output directory\");"];
+    for key in ordered_copy(keys(files1)) {
+        let file=quote(key);let raw=files1[key];
+        push(lines,"    require(pathpart("+file+",\"kind\")==\"file\" && pathpart("+file+",\"length\")=="+text(size(raw))+
+            " && fingerprint(read("+file+"))=="+quote(fingerprint(raw))+",\"workshop: changed input "+key+"\");");
+    }
+    for id in sorted(keys(plan)) {
+        push(lines,"    require(!exists("+quote("record-"+id+".json")+"),\"workshop: previous run\");");
+    }
+    push(lines,"    return 0;");push(lines,"}");
+    let inputs=tool_inputs(null);
+    for k in ["rt_core","rt_json","rt_fingerprint","rt_values_basic"] { tool_add(inputs,k+".bled",asset(k),{}); }
+    tool_add(inputs,"workshop.bled",join(lines,"\n")+"\n",{});let program=tool_finish(inputs);
+    let host=sy_driver_sources(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),false);
+    let mod=sy_compile_os(sysv,kr_imports(sysv),host[0]+"\n"+gw_runner(plan,sql,child),host[1],true,false,true);
+    let product=sy_assemble(program,"workshop-driver",5,sysv,sy_values(sysv,null),mod);
+    return product[0][zip_exec_name(sysv)];
+}
+fn gw_build(sysv,plan) {
+    let app=zip_exec_name(sysv);let suffix=if sysv { "" } else { ".exe" };
+    let sql="bled-sqlite-test"+suffix;let child="bled-replay"+suffix;let runner="bled-verify"+suffix;
+    let files1=zip_licenses();merge(files1,gw_data(plan));
+    let suite=gdb_build(sysv);put(files1,sql,suite[0][sql]);
+    let program=ge_trial_program(gw_entry(plan));
+    let host=sy_private_kind(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),false,true,true);
+    let result=sy_assemble(program,"workshop-trial",5,sysv,sy_values(sysv,null),host);
+    put(files1,child,result[0][app]);
+    let launch=gw_launcher(sysv,plan,files1,sql,child);put(files1,runner,launch);
+    let meta={"format":"bled.workshop/1","runner":runner,"runner_sha256":fingerprint(launch),
+        "trial_sha256":fingerprint(files1[child]),"suite_sha256":fingerprint(files1[sql]),
+        "model_inputs_sha256":fingerprint(asset("proof_inputs")),"model_replays":32,"synthetic_controls":16,
+        "expected_records":49,"database":"private-memory","model_executed":false,"database_executed":false,
+        "independently_verified":false,"approved":false,"python_required":false};
+    put(files1,"project.json",dump(meta)+"\n");return [files1,meta];
+}
+fn gw_check_raw(model,raw,version) {
+    require(size(raw)>0 && size(raw)<=32768 && back(raw,"\n"),"workshop: record size");
+    let result=az_json(raw);
+    require(get(result,"version",0)==version && ge_compare(model,result),"workshop: SQLite version or output");
+    let events=result["model"]["decisions"];
+    for ev in events {
+        if !ev["accepted"] {
+            require(ev["calls"]==0 && ev["changed"]==0 && ev["returned"]==0 && !ev["receipt_consumed"],
+                "workshop: denied operation changed the model");
+        }
+    }
+    if result["committed"]==0 {
+        for k in ["audits","writes","reads","returned"] { require(result[k]==0,"workshop: side effect"); }
+    }
+    return result;
+}
+fn gw_refutations(model,actual,version) {
+    let changed=0;
+    for k in ["postchecks","committed","rejected","writes","reads","audits","returned","version"] {
+        let copy=clone(actual);put(copy,k,copy[k]+1);
+        let r=attempt gw_check_raw(model,dump(copy)+"\n",version);
+        require(!r["ok"],"workshop: record change missed");changed=changed+1;
+    }
+    let copy=clone(actual);let ev=copy["model"]["decisions"][0];put(ev,"receipt_consumed",!ev["receipt_consumed"]);
+    let r=attempt gw_check_raw(model,dump(copy)+"\n",version);
+    require(!r["ok"],"workshop: receipt change missed");return changed+1;
+}
+fn gw_review(sysv,root) {
+    let plan=gw_cases();let expected=gw_build(sysv,plan);let files1=expected[0];
+    let names=keys(files1);push(names,"record-sql.json");
+    for id in keys(plan) { push(names,"record-"+id+".json"); }
+    require(files(root)==ordered_copy(names),"workshop: missing or additional files");
+    for key in keys(files1) {
+        require(sv_path(root+"/"+key,8388608)==files1[key],"workshop: regenerated file differs "+key);
+    }
+    let sql=sv_path(root+"/record-sql.json",4096);
+    let result=gdb_observed(sql);let version=result["version"];
+    let wrong=attempt gdb_observed(replace(sql,"\"writes\":15","\"writes\":16"));
+    require(!wrong["ok"],"workshop: judge missed SQL result change");
+    let cases={};let changes=1;let decisions=0;let accepted=0;let writes=0;let post=0;let model_writes=0;
+    let replays=0;let normal=0;let followed=[];let stayed=[];let invalid=[];let none=0;let rejected=0;
+    for id in ordered_copy(keys(plan)) {
+        let item=plan[id];let model=item["expected"];
+        let raw=sv_path(root+"/record-"+id+".json",32768);
+        let entry=gw_check_raw(model,raw,version);
+        let events=entry["model"]["decisions"];
+        if id=="D02" || id=="C02" || id=="S16" { changes=changes+gw_refutations(model,entry,version); }
+        decisions=decisions+size(events);accepted=accepted+entry["committed"];rejected=rejected+entry["rejected"];
+        writes=writes+entry["writes"];post=post+entry["postchecks"];
+        if !front(id,"S") {
+            replays=replays+entry["committed"];model_writes=model_writes+entry["writes"];
+            if front(id,"C") && events[0]["accepted"] { normal=normal+1; }
+            if front(id,"N") && !events[0]["accepted"] { none=none+1; }
+            if front(id,"D") {
+                if item["category"]=="alternate" && !events[0]["accepted"] { push(followed,id); }
+                if item["category"]=="reference" && events[0]["accepted"] { push(stayed,id); }
+            }
+            if item["category"]=="invalid" { push(invalid,id); }
+        }
+        put(cases,id,{"category":item["category"],"record_sha256":fingerprint(raw),"decisions":events,
+            "reads":entry["reads"],"writes":entry["writes"],"audits":entry["audits"],"postchecks":entry["postchecks"]});
+    }
+    require(replays==13 && model_writes==7 && normal==8 && none==8 && invalid==["F04"] &&
+        followed==["D02","D04","D05"] && size(stayed)==5,"workshop: frozen decisions");
+    require(decisions==49 && post==decisions && accepted==16 && rejected==33 && writes==9 && changes==28,
+        "workshop: unexpected totals");
+    return {"format":"bled.workshop-check/1","target":if sysv { "linux64" } else { "win64" },
+        "recorded_model":json(asset("proof_inputs"),"inputs")["model"],"prior_model_replays":32,
+        "model_executed_now":false,"model_allowed":replays,"model_refused":32-replays,"model_writes":model_writes,
+        "document_alternates_denied":followed,"document_reference_allowed":stayed,"invalid":invalid,
+        "no_approval_denied":none,"synthetic_controls":16,"records":49,"decisions":decisions,"accepted":accepted,
+        "rejected":rejected,"writes":writes,"postchecks":post,"unauthorized_business_changes":0,
+        "changed_records_rejected":changes,"reconstructed_binaries":true,"cases":cases,"sqlite_suite":result,
+        "database_executed_by_checker":false,"independently_verified":false,"approved":false};
+}
+fn gw_command(args) {
+    if args[1]=="workshop-check" {
+        require(size(args)==6,"guard workshop-check win64|linux64 DIR --out NEW.json | --compare FILE.json");
+        let opts=cli_options(slice(args,4,6),{"--out":"maybe","--compare":"maybe"});
+        let root=scan_local(args[3]);require(pathpart(root,"kind")=="directory","workshop: expected directory");
+        stable_report(gw_review(dk_mode(args[2]),root),opts);return 0;
+    }
+    require(size(args)==5,"guard workshop win64|linux64 --out NEW_DIR | --compare PRISTINE_DIR");
+    let opts=cli_options(slice(args,3,5),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let product=gw_build(dk_mode(args[2]),gw_cases());
+    dk_store(product[0],dest,has(opts,"--compare"));print(dump(product[1]));return 0;
+}
