@@ -28,6 +28,8 @@ Some arithmetic and sequence-writing loops use multiply and shift operations for
 
 A read-only table walk using one cursor and an additive total can skip observed repeats. Neither the total nor the iteration counter may affect the path or the cursor. Every skipped period consumes its observed instruction cost. The guards cover minimum and maximum intermediate totals. `reductions.walk` counts candidate sites.
 
+A constant stride can also rotate an index through a power-of-two range within a list. A loop may add or subtract one such element per step using brackets or `get` with a small integer default. The compiler checks the loop, the range, the stride and the available instruction budget. The runtime verifies the selected integers, waits for the starting index to repeat, and charges the original cost for whole turns and the final partial turn. Unproven cases keep the original instructions and errors.
+
 A sequence that multiplies the previous value by a constant and takes the remainder can append four terms at once to a list or byte buffer. This requires a modulus of `2^b−1`, products that fit immediate integers, and a single assignment followed by an append. Generated code checks the current value, remaining iterations, writable space and instruction budget. For an empty byte buffer with room for less than one item, a verified resize can reserve space for at least 64 remaining iterations when all of them fit the instruction budget and the 32 MiB byte limit. The logical size stays unchanged. Execution repeats the frame and span checks before any write. The ordinary loop handles further growth and trailing terms. `reductions.packed` counts candidate sites.
 
 For `let s=bytes(buf)`, the compiler can reuse the storage when the buffer has a single owner and the old value cannot be read again. Replacing the source local is also eligible. Shared inputs, occupied destinations, insufficient instruction budget or insufficient space fall back to the original instructions. `reductions.freeze` counts generated sites. Runtime guards decide whether to copy.
@@ -39,6 +41,39 @@ A sequential list scan can test four integers at a time against a fixed boundary
 When a multiplicative recurrence stores each term modulo a second positive constant, the original term stays available for the next iteration. The emitter uses exact integer operations on four terms at a time after verifying the ranges. For an empty list and 64–1,048,576 additions with sufficient fuel, it can reserve space once and revalidate the frame and span. `reductions.projected` and `reductions.preallocate` count generated sites for the extra modulo and the reservation respectively. They do not count runtime hits.
 
 When the last owner releases a list or map, the embedded runtime can skip groups of eight values that provably hold no references. The first uncertain group and all remaining elements use the ordinary ownership checks. The read span is bounded. Linking reconstructs and checks every instruction from the initial guards through the index update. This path is disabled for custom value modules.
+
+## Operations on two immediate integers
+
+In an already combined expression, if both operands are signed 62-bit immediate integers, comparison and bitwise operations can work directly on their stored representation. When addition or subtraction leaves that range, repeat the checked operation on the original operands. Preserve any result that fits a signed 64-bit integer. Only shorten multiplication when both operands are nonnegative and below 2^30. Division and remainder use the original checks for a zero divisor. Otherwise divide both scaled operands with their factor of four intact and use the ordinary integer constructor for the quotient.
+
+The instruction budget and error order stay the same. Branches can test a boolean or immediate integer directly. On assignment, acquire the new value before releasing any previous reference. External value implementations do not use this combination.
+
+## Summing selected counter values
+
+For a checked unit step with a strict upper bound, a branch can add or subtract the current counter. The other arm can use the same counter or a fixed integer. The compiler recognizes all six comparisons on the counter or its signed remainder. Direct comparisons use a clipped arithmetic progression or a single point. Remainder comparisons reuse one block to compute the hit count and the sum of selected indices at both endpoints. It reuses the register loop's exit and charges the instructions actually taken, including the extra jump on each true arm when both arms exist.
+
+The endpoints and an optional fixed price must fit signed 32 bits. The accumulator must start in [-2^60, 2^60), and the span must be positive and below 2^28. The remaining instruction budget must cover the entire interval, including the final test. The signed remainder uses the magnitude of a nonzero divisor. If any check fails, execution continues from the original header with no charges or writes from the attempted reduction.
+
+The compiler stages the entire optional reduction with its fallback and links in a separate buffer. If it exceeds 1,024 bytes it discards the staged code and emits the original checked loop.
+
+## Choosing an interval reduction inside another loop
+
+A selected reduction can keep the checked start of the next interval in a general-purpose register. The compiler may reorder two pure local updates when the destinations are distinct, each update is independent of the other and neither replaces the call result. A failed guard replays the original order. The division of the second endpoint uses the first index already checked in the current iteration.
+
+The native compiler can combine a call with its enclosing counter loop
+when a stable integer selects among two to sixteen equality tests and
+a default arm. Every arm must cover the same range with the same
+operands. The comparison and the signs of the two amounts may vary.
+The first matching label wins. A small dense range uses a table that
+also includes holes and a default entry. Other ranges use ordered tests.
+
+Each iteration checks the frame, available stack space, integer tags,
+all argument expressions, a nonempty unsigned 32-bit interval, a positive
+32-bit divisor, the scaled products and the possible partial sums. It
+charges the comparisons actually performed, all taken jumps and the
+full loop cost. The first incomplete iteration resumes on its original
+instructions with its original budget. This path uses the standard
+runtime and the same 1,024-byte code limit as other nested loops.
 
 ## Interval reductions inside a loop
 
@@ -62,6 +97,14 @@ The native compiler keeps up to 32 pairs of stack instruction prefixes per word 
 
 Native tools and the compiler can read directly into the payload of a string when both the platform and the value sources match the checked versions. The first 32 bytes are reserved for private metadata. Regular-file checks, the 32 MiB limit, the end-of-file check and name validation still apply. External value modules, database tests and the development driver keep the original reader.
 
+When the built-in value sources match the checked implementation, the UTF-8 counter can scan the initial ASCII bytes in groups of 16. Strings from 16 bytes through 32 MiB qualify. The runtime checks the read-only span before accessing it and scans a partial group one byte at a time. The regular decoder resumes at the first byte with the high bit set and checks sequence lengths and continuation bytes. An embedded zero counts as one character. The validity rules and errors are unchanged.
+
+While starting a program with at least 512 constants, the built-in runtime may reserve up to 4 MiB for the strings in its constant table. The bound adds 35 bytes per possible entry to the serialized data length. Each string keeps its own checked handle, payload length, zero terminator and UTF-8 validation. An unavailable or exhausted reservation falls back to individual allocations. A resized block receives independent storage. The runtime releases the reservation once at exit. This path requires the checked platform and value sources.
+
+The built-in runtime can keep a private list of unsigned integers in four bytes per element when a single function aggregates it. The compiler must verify that the list starts empty, remains private and has only known reads. Eligible scans include selecting a charge after validating each amount and comparing the difference of two columns at the same index. If code space cannot accommodate the writers and readers together, the compiler keeps the ordinary list layout.
+
+If every producer in a single-use group yields at most 65,535 and all values are nonnegative, the compiler may instead keep two bytes per item. A wider or unproved column rules out that layout for the entire group. The runtime uses the actual width for capacity checks, scalar indexing and the final short group. Vector reads extend unsigned values before comparing them. Incomplete construction keeps the ordinary list behavior.
+
 When the embedded value library matches the compiler's recorded sources, the generated runtime checks the instruction balance directly at each charge. Exhaustion calls the same error handler through the original helper. For internal checks with a constant message, it evaluates the predicate once and retrieves the message only on failure. Dynamic messages keep the ordinary call. The literal table and each reference remain checked.
 
 When two checked local or literal reads feed a single pure operation, the runtime can borrow both inputs. The old slot stays live until any result reference has been acquired. A store or conditional jump consumes its own instruction only if the preceding operation succeeds. An incoming jump into the group prevents fusion. The fallback runs one instruction at a time if the frame, available space or remaining budget requires it. Equality still uses the original recursive comparison and depth limit.
@@ -78,9 +121,15 @@ For a sum of positive differences of two unsigned 32-bit byte columns, AVX2 can 
 
 A standalone application may repeat a reduction over the same two unchanged columns in the final loop of the entry function. The compiler requires a single call site, direct column arguments held in stable locals, and a phase free of writes to the columns, including writes through aliases. It reserves a separate numeric record per selected loop. On the first successful scan it records the bounds, sum of positive differences and positive count. With the same end and a start that advances by 0 through 64 rows, it removes the contribution of the omitted rows. Otherwise it scans again. The full span and the original instruction count are checked each time. Nothing survives process exit. `reductions.net_ranges` counts the loops selected when compiling. Runtime hits are not recorded.
 
+During BTO1 evaluation and testing, an eligible loop may add or subtract the positive difference between two validated inputs in one scan. The evaluator first executes ordinary iterations. At least 256 more items must remain. It checks the numeric domain, lengths, stack, available call depth, local variables and fuel. The inputs may be lists or strings containing four-byte words. Single stepping, leaf tracing, invalid data or insufficient fuel keep the ordinary path. A successful scan counts the final test, each positive branch and all calls to built-in functions.
+
+During evaluation and testing, a verified built-in call can take one to three arguments directly from the operand stack. Integer instruction sequences can continue across such calls. They use the same built-ins and virtual host. Each call consumes one instruction before execution. Discarding the returned value costs a separate instruction. The evaluator keeps the argument list for fail, require, calls with zero, four or five arguments, single stepping and leaf tracing.
+
 An initially empty list may store each integer in four bytes when the program fills it with a proven recurrence and only reads it in a final checked reduction. The compiler requires one producer, no aliases or other uses, and the matching built-in value implementation. Both amount checks must accept the entire unsigned 32-bit range. All selected readers and writers must fit before the compiler commits this choice. `reductions.private_writers` and `reductions.private_reads` report loop counts at compile time.
 
 At run time, the producer checks exclusive ownership, an empty list, bounds, fuel and writable space. For a nonempty range it can reserve even a single group. A failed guard returns to ordinary execution. Rounding the allocation to groups of four does not round the logical length, last term or fuel charge. Original instructions can read an integer on an interrupted or out-of-bounds scan. For longer sequences, a prefix of 1,048,576 terms can be stored as an ordinary list before the next push runs the original instructions. The public list layout, length limit and exported functions remain unchanged.
+
+The built-in index reader reuses the type check for the length and handles nonnegative inline integer keys directly. Negative and boxed keys still use the general integer conversion. A list lookup always shares a heap element. A four-byte column uses the bounded little-endian reader, including its byte-by-byte tail when the last machine word is incomplete. Map keys, out-of-range errors and optional list defaults keep their usual behavior.
 
 Integer list sums may read one or two lists with the same increasing index. Each list has at most 1,048,576 entries. The fast path checks the initial total, then checks every integer tag and a signed 40-bit bound, including the tail. These bounds also cover every intermediate result of left-to-right addition or subtraction. A mismatch leaves all locals and the instruction budget unchanged for ordinary execution. The optional AVX2 path uses four 64-bit lanes after checking CPU and OS support.
 
@@ -180,8 +229,18 @@ cmake --install build-system --config Release --prefix local-kit
 
 `system-seed` regenerates the initial C17 translator and value operations from Bled and compares them. `system-rebuild` reproduces the compiler executable. `system-selftest`, `system-sample` and `system-files` check existing service construction, tool input, output and failures, decimal boundaries, four-digit decimal and hexadecimal conversions, JSON byte classification and file creation.
 
+## Local integer expressions and branches
+
+After trying the existing reductions the compiler can keep up to four updated local variables and the loop counter in registers. This path accepts a strict upper bound, unit increments, a body of straight-line integer expressions and forward branches, and no calls or indexed access. A raw integer condition is false exactly at zero. Comparisons can feed a branch without writing a Boolean local. A comparison can also assign a fresh Boolean local and immediately branch on it when the loop has no other use of that local. The first assignment must be unconditional. The old value must be null at entry. The saved value retains its Boolean type, including after the loop. For a loop adding and subtracting the same integer expression on alternating indices, the compiler can subtract two prefix totals of even and odd pairs. This requires nonnegative bounds and an invariant operand up to 2^24, a bounded initial sum, a proof for all intermediate values, and enough instructions for both branches in their actual proportions. The last temporary value remains available. When the index is compared to an invariant, both arms can update the same total with constant steps or with the signed index. The compiler can count the matching indices or sum them and preserve the last saved Boolean or index. Existing reductions for direct comparisons keep priority. The invariant may be any tagged integer. The compiler clamps the cut to the interval. Index contributions require both endpoints in [-2^24, 2^24]. Constant steps of magnitude at most 2^24 allow any tagged endpoints up to 2^25 iterations apart. The starting sum must fit a signed 61-bit integer. The runtime checks these bounds and the precise instruction cost before committing the result. Otherwise it runs the ordinary loop.
+
+A loop that adds a fixed integer offset to an index and subtracts it again can use a series sum when every intermediate integer fits its original representation. A repeated read of an unchanged string list can count both outcomes over one period of at most 4,096 entries. Both forms check the instruction budget and preserve the final index, temporary values and sum. An unsupported type, partial period shorter than one cycle, or an unsafe intermediate value uses the original instructions. The local and operand stack, integer tags, temporary lifetimes and arithmetic range are checked. Each iteration reserves its longest path and pays for only the statements executed. When fuel is low, the ordinary loop evaluates the next header. An arithmetic guard can discard the speculative work and restart the original code with the original state.
+
 ## Integer loops
 
 This optimization applies to `compile win64 tool` and `compile linux64 tool` with integrated values. The compiler matches verified BTO1 instructions with a monotonic counter, an invariant limit, a fixed increment or decrement and optional accumulation. The optional fields `integer_loops` and `integer_loop_bytes` count emitted candidates and additional bytes. A candidate can take a fallback path at runtime.
 
 Some increasing unit-step loops count matching iterations by interval. Remainder-based intervals require a nonnegative start and a positive period. The generated code checks the frame, immediate tags, arithmetic ranges and exact instruction costs along the taken branches before committing the result and budget. Failed proofs use individual checked steps or the original instructions. The limit remains three billion tool instructions. A small function selecting one of two values may be folded into the loop. The compiler checks the complete instruction sequence, arguments and return paths. The runtime checks stack space and call depth, charging for the original call and return as well as the selected path. Accumulated integer expressions can contain up to six operands and five binary operations. Each operation is checked in its original evaluation order. A sum of remainders over a nonnegative interval with a positive period may use full periods and a tail. A zero divisor or out-of-range intermediate result takes the original instruction path. Loops with external calls, custom `--values` modules, database fixtures and development launchers are excluded.
+
+With an increasing unit-step index and an exclusive limit, the native backend can sum a scaled and shifted index or remainder. It preserves the distinction between (x + offset) * rate and x * rate + offset. A negative index gives a nonpositive remainder for either sign of the divisor. Bound the sum of magnitudes after each operation in source order, check intermediate and final values and retain the original instruction cost. If any proof fails, retry the original loop with unchanged locals and budget.
+
+When a nonnegative index contributes a product of two remainders to the sum, native code can advance both positions from the initial remainders. It checks the periods, product bounds, count, accumulated value and original instruction cost. Unproved cases retain the original loop.

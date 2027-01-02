@@ -22,7 +22,10 @@ fn tu_collect(st,paths,sources,opts) {
     let all=sorted(keys(choices));let names=all;
     require(size(all)>0 && size(all)<=1024,"bto test: expected 1 to 1024 tests");
     if has(opts,"--only") {
-        let chosen=opts["--only"];require(has(choices,chosen),"bto test: unknown test "+chosen+spelling_hint(chosen,all));
+        let chosen=opts["--only"];
+        if !has(choices,chosen) {
+            fail("bto test: unknown test "+chosen+spelling_hint(chosen,all));
+        }
         names=[chosen];
     }
     let lint=tl_report(st,paths,all);

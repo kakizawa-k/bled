@@ -67,7 +67,89 @@ fn vm_advance(p,lib,req,db,fuel,trace,cursor) {
         // Charge the same unit before each one, including a resumed frame.
         if code==1 { ip=a;continue; }
         ip=ip+1;
-        if code==10 { push(st,locs[a]);continue; }
+        if code==10 {
+            let first=locs[a];
+            // A verified load can feed the following instructions directly.
+            // At each prefix, keep the exact stack for a possible suspension.
+            if left>0 {
+                let second1=ins[ip];let op2=second1[0];
+                if op2==11 {
+                    put(locs,second1[1],first);
+                    left=left-1;ip=ip+1;continue;
+                }
+                if op2==6 || op2==10 {
+                    let rhs=if op2==6 { second1[1] } else { locs[second1[1]] };
+                    left=left-1;ip=ip+1;
+                    if left>0 {
+                        let op3=ins[ip][0];
+                        if op3>=12 && op3<=24 {
+                            left=left-1;ip=ip+1;
+                            let result1=0;
+                            if op3==12 { result1=(first+rhs)&4294967295; }
+                            else if op3==23 { result1=flag(first==rhs); }
+                            else if op3==24 { result1=flag(first<rhs); }
+                            else if op3==13 { result1=(first-rhs)&4294967295; }
+                            else {
+                                if (op3==15 || op3==16) && rhs==0 { stop=106;break; }
+                                result1=vm_alu(op3,first,rhs);
+                            }
+                            if left>0 {
+                                let last=ins[ip];let op4=last[0];
+                                if op4==11 {
+                                    put(locs,last[1],result1);
+                                    left=left-1;ip=ip+1;continue;
+                                }
+                                if op4==2 || op4==3 {
+                                    left=left-1;
+                                    if (result1==0)==(op4==2) { ip=last[1]; }
+                                    else { ip=ip+1; }
+                                    continue;
+                                }
+                            }
+                            push(st,result1);continue;
+                        }
+                    }
+                    push(st,first);push(st,rhs);continue;
+                }
+                // The local is the right operand. Leave the previous top
+                // intact on a zero divisor, just as popping the right
+                // operand before testing the divisor would do.
+                if op2>=12 && op2<=24 {
+                    left=left-1;ip=ip+1;
+                    let lhs=st[-1];
+                    if op2==12 { put(st,-1,(lhs+first)&4294967295); }
+                    else if op2==23 { put(st,-1,flag(lhs==first)); }
+                    else if op2==24 { put(st,-1,flag(lhs<first)); }
+                    else if op2==13 { put(st,-1,(lhs-first)&4294967295); }
+                    else {
+                        if (op2==15 || op2==16) && first==0 { stop=106;break; }
+                        put(st,-1,vm_alu(op2,lhs,first));
+                    }
+                    continue;
+                }
+                if op2==7 { left=left-1;ip=ip+1;continue; }
+                if op2==2 || op2==3 {
+                    left=left-1;
+                    if (first==0)==(op2==2) { ip=second1[1]; }
+                    else { ip=ip+1; }
+                    continue;
+                }
+                if op2==26 || op2==27 {
+                    left=left-1;ip=ip+1;
+                    let pos1=first+second1[1];let bytes1=if op2==27 {4}else{1};
+                    if pos1+bytes1>region { push(st,first);stop=102;break; }
+                    push(st,unpack(mem,pos1,bytes1));continue;
+                }
+                if op2==28 || op2==29 {
+                    left=left-1;ip=ip+1;
+                    let pos2=pop(st)+second1[1];let bytes2=if op2==29 {4}else{1};
+                    if pos2+bytes2>region { stop=102;break; }
+                    if pos2<base1 { stop=111;break; }
+                    copybytes(mem,pos2,pack(first,bytes2),0,bytes2);continue;
+                }
+            }
+            push(st,first);continue;
+        }
         if code==6 { push(st,a);continue; }
         if code==11 { put(locs,a,pop(st));continue; }
         if code==2 || code==3 {

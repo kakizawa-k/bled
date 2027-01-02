@@ -51,8 +51,8 @@ fn bo_binary(src) {
     return result;
 }
 fn bo_pin(sysv) {
-    if sysv { return "7c1ebd54547aaccbde30ebbb5e89868dcc42f7672ccdf795dff66f9b4d13858c"; }
-    return "0b27f9e25119e9d79a81359f1fce7acd0508eaa6e97c8a5ddb6f34b39eca1740";
+    if sysv { return "ca761ba05d8e53ff1e1b3e0e6ff4503eeb78cc738ce15dd3d6932786c9df430d"; }
+    return "cb58787efdfd116e97447b62e12b666f5098a5d8b22175f2986e275f3fbd275f";
 }
 fn bo_key(sysv) { return if sysv { "objects_linux64_v1" } else { "objects_win64_v1" }; }
 fn bo_open(sysv,src) {
@@ -97,7 +97,7 @@ fn bo_inputs(root) {
             put(src,file,value);
         }
     }
-    return size(src)==22 && dk_identity(src)=="be3915cd11d73b4f7159a5890773ed339d2b77d715ad4deca916d697e10d607e";
+    return size(src)==22 && dk_identity(src)=="d1855b0233233dc19cad3926defba17dfb43a58408d29cd875b77e71bdde4ac2";
 }
 // Called only while constructing the asset provider of a compiler kit.
 // Recompile both targets from source every generation. If the trusted

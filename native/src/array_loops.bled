@@ -24,16 +24,41 @@ fn al_target(p,slot) {
         put(regs,key,size(regs));push(p["writes"],slot);
     }
 }
+// A saved condition uses a distinct Boolean tag. Its only read in
+// the loop must be the next conditional jump. Keep the stored value
+// live in its own register so it survives the final iteration.
+fn bp_condition(p,seq,after,end1,expr,slot,cmp) {
+    require(!p["branch"] && after+2<=end1 && seq[after]==[1,slot] &&
+        seq[after+1][0]==13 && !has(p["regs"],text(slot)) &&
+        !has(p["slots"],text(slot)),"saved comparison: expected a fresh local");
+    let pos=0;
+    for inst in seq {
+        if (inst[0]==1 || inst[0]==2) && inst[1]==slot {
+            require(pos==after-1 || pos==after,"saved comparison: reused local");
+        }
+        pos=pos+1;
+    }
+    let to=seq[after+1][1]-p["start"];
+    require(to>=after+2 && to<=end1,"saved comparison: target");
+    al_target(p,slot);require(has(p["fresh"],text(slot)),"saved comparison: ownership");
+    put(p,"branch",true);push(p["targets"],to);put(p,"saved_test",true);
+    // Charge the comparison, store, load and branch in a single row.
+    // An interior target is rejected by the statement boundary check.
+    return [after+2,expr,13,to,cmp,slot];
+}
 fn al_statement(p,seq,from,end1) {
     let i=from;let height=0;let expr=[];let cmp=null;
     while i<end1 {
         let ref=seq[i];let op=ref[0];let value=ref[1];i=i+1;
         if op==2 {
+            if height==1 && cmp!=null && has(p,"allow_test") {
+                return bp_condition(p,seq,i,end1,expr,value,cmp);
+            }
             require(height==1 && cmp==null,"array loop: store");
             al_target(p,value);return [i,expr,op,value];
         }
         if op==12 || op==13 {
-            require((op==12 && i==from+1) || (op==13 && height==1 && cmp!=null),"array loop: branch");
+            require((op==12 && i==from+1) || (op==13 && height==1 && (cmp!=null || has(p,"scalar"))),"array loop: branch");
             let to=value-p["start"];require(to>=i && to<=end1,"array loop: jump span");
             put(p,"branch",true);push(p["targets"],to);return [i,expr,op,to,cmp];
         }
@@ -60,6 +85,14 @@ fn al_statement(p,seq,from,end1) {
     fail("array loop: unterminated statement");
 }
 fn al_plan(im,f,pc,last) {
+    return al_shape(im,f,pc,last,false);
+}
+// A scalar candidate has no indexed access. Keep the original
+// array-only contract for callers that need an actual column.
+fn al_shape(im,f,pc,last,scalar) {
+    return bp_shape(im,f,pc,last,scalar,false);
+}
+fn bp_shape(im,f,pc,last,scalar,allow_test) {
     let n=last-pc;let seq=il_read(im,f,pc,last);
     require(n>=12 && n<=56 && seq[0][0]==1 && seq[2]==[7,"<"] && seq[3]==[13,last+1] &&
         seq[n-4]==seq[0] && seq[n-3]==[0,1] && seq[n-2]==[7,"+"] &&
@@ -67,6 +100,10 @@ fn al_plan(im,f,pc,last) {
     let p={"start":pc,"end":last,"index":seq[0][1],"slots":{},"sum": -1,"reserve":5,
         "list": -1,"second": -1,"writes":[],"regs":{},"fresh":{},"branch":false,"targets":[],"body":[]};
     al_operand(p,seq[0]);put(p,"limit",al_operand(p,seq[1]));
+    if scalar {
+        put(p,"scalar",true);
+        if allow_test { put(p,"allow_test",true); }
+    }
     let starts={};let i=4;
     while i<n-4 {
         put(starts,text(i),true);let row=al_statement(p,seq,i,n-4);
@@ -74,9 +111,15 @@ fn al_plan(im,f,pc,last) {
     }
     put(starts,text(n-4),true);
     for target in p["targets"] { require(has(starts,text(target)),"array loop: branch into expression"); }
-    let lst=text(p["list"]);
-    require(p["list"]>=0 && size(p["regs"])>0 && !has(p["regs"],lst) && !has(p["slots"],lst),
-        "array loop: mutable or missing table");
+    if scalar {
+        require(n>=14 && p["list"]== -1 && p["second"]== -1 && size(p["regs"])>0,
+            "local loop: expected integer assignments");
+        put(p,"tag_group",true);
+    } else {
+        let lst=text(p["list"]);
+        require(p["list"]>=0 && size(p["regs"])>0 && !has(p["regs"],lst) && !has(p["slots"],lst),
+            "array loop: mutable or missing table");
+    }
     if seq[1][0]==1 {
         require(seq[0]!=seq[1] && !has(p["regs"],text(seq[1][1])),"array loop: mutable limit");
     }
@@ -250,14 +293,156 @@ fn nsu_plan(im,f,pc,last) {
     if words { put(q,"words",true); }
     put(p,"checked_scan",q);return p;
 }
+// Match an entire scalar body, after the existing checks for frame,
+// branch boundaries, immutable limit, unit stride and pure operands.
+// At parity one arm adds f(i) and the other subtracts the same f(i).
+fn aw_plan(p) {
+    if !has(p,"scalar") || has(p,"saved_test") || has(p,"no_pairs") { return null; }
+    let body=p["body"];let j=size(body)-4;
+    if j<0 || j>1 { return null; }
+    let c=body[j];let a=body[j+1];let skip=body[j+2];let b=body[j+3];
+    if c[3]!=13 || size(c)!=6 || a[3]!=2 || skip[3]!=12 || b[3]!=2 ||
+        c[4]!=b[0] || skip[4]!=p["end"]-p["start"]-4 || a[4]!=b[4] ||
+        size(p["writes"])!=j+1 || !has(p["slots"],text(a[4])) { return null; }
+    let idx=[1,p["index"]];let test=c[2];let odd=true;
+    if size(test)==5 && has(["==","!="],c[5]) && has([[0,0],[0,1]],test[3]) {
+        odd=(test[3][1]==1)==(c[5]=="==");test=slice(test,0,3);
+    } else if c[5]!=null { return null; }
+    if test!=[idx,[0,1],[7,"&"]] && test!=[idx,[0,2],[7,"%"]] { return null; }
+    let x=a[2];let y=b[2];let n=size(x);
+    if n!=size(y) || (n!=3 && n!=5) || x[0]!=[1,a[4]] || slice(x,0,n-1)!=slice(y,0,n-1) ||
+        !has([[[7,"+"],[7,"-"]],[[7,"-"],[7,"+"]]],[x[n-1],y[n-1]]) { return null; }
+    let expr=slice(x,1,n-1);let slot= -1;
+    if j==1 {
+        slot=body[0][4];
+        if body[0][3]!=2 || !has(p["fresh"],text(slot)) || expr!=[[1,slot]] { return null; }
+        expr=body[0][2];
+    }
+    let op="i";let arg=[0,0];
+    if size(expr)==3 && expr[0]==idx && expr[2][0]==7 {
+        op=expr[2][1];arg=expr[1];
+        if !has(["+","-","*","/","%","&","|","^"],op) ||
+            (arg[0]!=0 && (arg[0]!=1 || arg==idx || has(p["regs"],text(arg[1])))) { return null; }
+    } else if expr!=[idx] { return null; }
+    // Both arms have the same width. Only the true edge takes a jump.
+    let base=9+c[1]-4+a[1]-a[0];
+    if a[1]-a[0]!=b[1]-b[0] || skip[1]-skip[0]!=1 { return null; }
+    return {"odd":odd,"reverse":odd==(x[n-1]==[7,"+"]),"op":op,"arg":arg,
+        "value":slot,"sum":a[4],"base":base};
+}
+// A single comparison can divide the index interval into two sets.
+// Each path contributes a constant step, or a signed copy of the
+// counter. Only the true edge pays the jump over the false arm.
+fn bc_plan(p) {
+    if !has(p,"scalar") || has(p,"no_pairs") { return null; }
+    let body=p["body"];let j=size(body)-4;
+    if j<0 || j>1 { return null; }
+    let c=body[j];let a=body[j+1];let skip=body[j+2];let b=body[j+3];
+    if c[3]!=13 || c[5]==null || a[3]!=2 || skip[3]!=12 || b[3]!=2 ||
+        c[4]!=b[0] || skip[4]!=p["end"]-p["start"]-4 || a[4]!=b[4] ||
+        !has(p["slots"],text(a[4])) || a[1]-a[0]!=4 || b[1]-b[0]!=4 ||
+        skip[1]-skip[0]!=1 { return null; }
+    let idx=[1,p["index"]];let cmp=c[2];
+    if size(cmp)!=3 || cmp[0]!=idx || cmp[2]!=[7,c[5]] { return null; }
+    let arg=cmp[1];
+    if arg[0]!=0 && (arg[0]!=1 || arg==idx || has(p["regs"],text(arg[1]))) { return null; }
+    let value= -1;let flag= -1;let source=idx;
+    if size(c)==7 {
+        if j!=0 || !has(p,"saved_test") || !has(p["fresh"],text(c[6])) { return null; }
+        flag=c[6];
+    } else if j==1 {
+        if body[0][3]!=2 || body[0][2]!=[idx] || !has(p["fresh"],text(body[0][4])) { return null; }
+        value=body[0][4];source=[1,value];
+    }
+    if size(p["writes"])!=(if flag>=0 || value>=0 {2}else{1}) { return null; }
+    let steps=[];let mode=a[2][1]==source;
+    for arm in [a,b] {
+        let x=arm[2];
+        if size(x)!=3 || x[0]!=[1,a[4]] || !has([[7,"+"],[7,"-"]],x[2]) { return null; }
+        let k=1;
+        if mode {
+            if x[1]!=source { return null; }
+        } else {
+            if value>=0 || x[1][0]!=0 || x[1][1]< -16777216 || x[1][1]>16777216 { return null; }
+            k=x[1][1];
+        }
+        push(steps,if x[2][1]=="-" { -k } else { k });
+    }
+    let op=c[5];let flip=has([">",">=","!="],op);
+    let other=if flip {1}else{0};
+    let low=steps[other];let high=steps[1-other];
+    return {"arg":arg,"sum":a[4],"op":op,"indexed":mode,"value":value,"flag":flag,
+        "flip":flip,"base":9+c[1],"all":high,"selected":low-high};
+}
+// A saved comparison or a saved index can guard a single update.
+// Each amount is a signed constant (0), index (1) or frozen slot (2).
+// The body parser already checked stack height and forward jump targets.
+fn mi_term(p,row,sum,source) {
+    if row[3]!=2 || row[4]!=sum || row[1]-row[0]!=4 { return null; }
+    let x=row[2];
+    if size(x)!=3 || x[0]!=[1,sum] || !has([[7,"+"],[7,"-"]],x[2]) { return null; }
+    let sign=if x[2][1]=="+" {1}else{ -1};let v=x[1];
+    if v==source { return [1,sign,0]; }
+    if v[0]==0 {
+        if v[1]< -16777216 || v[1]>16777216 { return null; }
+        return [0,v[1]*sign,0];
+    }
+    if v[0]!=1 || v[1]==p["index"] || has(p["regs"],text(v[1])) ||
+        !has(p["slots"],text(v[1])) { return null; }
+    return [2,sign,v[1]];
+}
+fn mi_plan(p) {
+    if !has(p,"scalar") || has(p,"no_pairs") { return null; }
+    let body=p["body"];let n=size(body);
+    if n<2 || n>5 || size(p["writes"])!=2 { return null; }
+    let one=n<4;let j=n%2;let c=body[j];let a=body[j+1];
+    if c[3]!=13 || c[5]==null || a[3]!=2 || !has(p["slots"],text(a[4])) { return null; }
+    let idx=[1,p["index"]];let cmp=c[2];let last=p["end"]-p["start"]-4;
+    if size(cmp)!=3 || cmp[0]!=idx || cmp[2]!=[7,c[5]] { return null; }
+    let arg=cmp[1];
+    if arg[0]!=0 && (arg[0]!=1 || arg==idx || has(p["regs"],text(arg[1])) ||
+        !has(p["slots"],text(arg[1]))) { return null; }
+    let flag= -1;let value= -1;let source=idx;
+    if j==0 {
+        if size(c)!=7 || !has(p,"saved_test") || !has(p["fresh"],text(c[6])) { return null; }
+        flag=c[6];
+    } else {
+        let lead=body[0];
+        if size(c)!=6 || lead[3]!=2 || lead[2]!=[idx] || !has(p["fresh"],text(lead[4])) { return null; }
+        value=lead[4];source=[1,value];
+    }
+    let left=mi_term(p,a,a[4],source);let right=[0,0,0];
+    if one {
+        if c[4]!=last { return null; }
+    } else {
+        let skip=body[j+2];let b=body[j+3];
+        if skip[3]!=12 || skip[1]-skip[0]!=1 || c[4]!=b[0] || skip[4]!=last { return null; }
+        right=mi_term(p,b,a[4],source);
+    }
+    if left==null || right==null { return null; }
+    let indexed=left[0]==1 || right[0]==1;
+    if (value>=0 && !indexed) || (!one && left[0]==right[0] && left[0]!=2) { return null; }
+    let op=c[5];let flip=has([">",">=","!="],op);
+    let units=if flip {[right,left]}else{[left,right]};
+    return {"arg":arg,"sum":a[4],"op":op,"indexed":indexed,"value":value,"flag":flag,
+        "flip":flip,"base":c[1]+(if one {5}else{9}),"weight":if one {4}else{1},"units":units};
+}
 fn al_find(im,f,plans) {
-    let code=f["code"];let k=0;let last_read= -1;let last_call= -1;
+    return bp_find(im,f,plans,false);
+}
+fn bp_find(im,f,plans,allow_test) {
+    let code=f["code"];let k=0;let last_read= -1;let last_call= -1;let points=null;
     while k<f["size"] {
         let op=byte(code,k*5);
         if op==6 { last_read=k; }
         if op==9 { last_call=k; }
         if op==12 {
             let at=unpack(code,k*5+1,4);let n=k-at;
+            if n>=20 && n<=22 && byte(code,5*(k-6))==7 &&
+                (byte(code,5*(at+7))==6 || byte(code,5*(k-13))==10) && !has(plans,text(at)) {
+                let cycle=attempt cwa_plan(im,f,at,k);
+                if cycle["ok"] { put(plans,text(at),cycle["value"]); }
+            }
             if ((n==17 || n==24) && (byte(code,5*(at+9))==10 || byte(code,5*(at+10))==10) ||
                 (n==14 || n==18) && at<last_read && (byte(code,5*(at+6))==6 || byte(code,5*(at+7))==6)) &&
                 byte(code,5*(k-5))==2 && !has(plans,text(at)) {
@@ -296,13 +481,32 @@ fn al_find(im,f,plans) {
                 let br=attempt br_plan(im,f,at,k);
                 if br["ok"] { put(plans,text(at),br["value"]); }
             }
+            if ((n==20 && byte(code,5*(at+10))==7) || (n==29 && byte(code,5*(at+10))==6)) &&
+                byte(code,5*(at+7))==2 && byte(code,5*(at+11))==2 && !has(plans,text(at)) {
+                let fitted=attempt wr_series(im,f,at,k);
+                if fitted["ok"] { put(plans,text(at),fitted["value"]); }
+            }
             if at<last_read && n>=16 && n<=48 && byte(code,5*(k-7))==6 && !has(plans,text(at)) {
                 let match1=attempt mk_plan(im,f,at,k);
                 if match1["ok"] { put(plans,text(at),match1["value"]); }
             }
-            if at<last_read && n>=12 && n<=56 && !has(plans,text(at)) {
-                let result=attempt al_plan(im,f,at,k);
-                if result["ok"] { put(plans,text(at),result["value"]); }
+            // Existing reductions have priority. A scalar loop cannot
+            // invoke a callee, read a table or contain nested back edges.
+            let scalar=n>=14 && at>=last_read && at>=last_call;
+            if (at<last_read || scalar) && n>=12 && n<=56 && !has(plans,text(at)) {
+                let result=attempt bp_shape(im,f,at,k,scalar,allow_test);
+                if result["ok"] {
+                    let take=true;
+                    // A complete straight-line reduction already available
+                    // to the existing planner takes precedence. Compute
+                    // target locations lazily and share them per function.
+                    if scalar && !result["value"]["branch"] && n<=52 && f["size"]<=1024 &&
+                        f["locals"]<=256 && im["instructions"]<=4096 {
+                        if points==null { points=vp_targets(f); }
+                        take=sx_complete(im,f,points,at,k)==null;
+                    }
+                    if take { put(plans,text(at),result["value"]); }
+                }
             }
         }
         k=k+1;
@@ -316,6 +520,425 @@ fn al_sample(body) {
     let src="fn main(args) { let a=[1,2,3];let b=[2];let i=0;let n=3;let s=0;let k=0;"+
         "while i<n { "+body+" i=i+1; } return s; }";
     return ti_load(dk_image(src));
+}
+// Test actual instructions emitted by both ABI variants. The relative
+// jumps for budget and truth must reach a forward instruction in the
+// same generated region, never the bytes of the original interpreter.
+fn sl_bytes(b,p,truth) {
+    let charge=unhex("4983fa")+pack(p["end"]-p["start"]+1,1)+unhex("0f82");
+    let at=find(b,charge,0);let cost=find(b,unhex("4983ea09"),0);
+    let finish=find(b,unhex("4d8983")+pack(p["index"]*8,4),0);
+    require(at>=0 && cost>at && finish>cost && at+10+unpack(b,at+6,4)==finish,
+        "local loop: charged edge");
+    let sites=[at+2,at+3,at+5,at+6,cost+3,finish+2];
+    if truth {
+        let branch=find(b,unhex("4885c00f84"),cost);
+        require(branch>cost && branch+9<finish && branch+9+unpack(b,branch+5,4)<finish,
+            "local loop: truth edge");
+        push(sites,branch+2);push(sites,branch+4);
+    }
+    return sites;
+}
+fn bp_sites(raw,p,op,reg,opposite) {
+    let sites=sl_bytes(raw,p,false);
+    let tag=unhex("4839c80f")+pack(op,1)+unhex("c00fb6c08d400166480f6e")+
+        pack(192+8*reg,1)+unhex("0f")+pack(opposite,1);
+    let at=find(raw,tag,0);
+    require(at>=0 && at+size(tag)+4<=size(raw),"saved comparison: value or branch");
+    let target=at+size(tag)+4+unpack(raw,at+size(tag),4);
+    require(at>sites[4] && target>at+size(tag)+4 && target<sites[5],"saved comparison: destination");
+    for i in [2,4,5,7,9,11,13,16,18] { push(sites,at+i); }
+    return sites;
+}
+fn bp_self() {
+    let selected=0;let emitted=0;let refused=0;let changes=0;
+    for op in [["<",156,141],["<=",158,143],[">",159,142],[">=",157,140],["==",148,133],["!=",149,132]] {
+        for prefix in ["","s=s+i;"] {
+            let im=al_sample(prefix+"let check=i"+op[0]+"k;if check {s=s+1;}else{s=s-2;}");
+            let f=im["functions"][0];let orders=bp_find(im,f,il_find(im,f),true);
+            require(size(orders)==1,"saved comparison: plan");
+            let p=orders[keys(orders)[0]];let reg=if prefix=="" {0}else{1};
+            require(has(p,"saved_test") && has(p,"scalar") && size(p["fresh"])==1 &&
+                p["regs"][keys(p["fresh"])[0]]==reg,"saved comparison: slot");
+            selected=selected+1;
+            for linux in [false,true] {
+                let d=nc_trial(linux);
+                require(al_emit(d,f,p) && d["loop_count"]==1 && d["reductions"]["saved_tests"]==1 &&
+                    d["reductions"]["local_integers"]==1 && size(d["code"])<=1024,"saved comparison: emission");
+                emitted=emitted+1;let raw=bytes(d["code"]);let sites=bp_sites(raw,p,op[1],reg,op[2]);
+                for k in sites {
+                    let patch=slice(raw,0,k)+pack(byte(raw,k)^1,1)+slice(raw,k+1,size(raw));
+                    let err=attempt bp_sites(patch,p,op[1],reg,op[2]);
+                    require(!err["ok"] && (has(err["error"],"saved comparison:") ||
+                        has(err["error"],"local loop:")),"saved comparison: undetected change");
+                    changes=changes+1;
+                }
+            }
+        }
+    }
+    for item in ["let check=i<k;s=s+1;if check {s=s+1;}",
+        "let check=i<k;if check {s=s+1;}if check {s=s+2;}",
+        "let check=i<k;if check {s=s+1;}check=false;",
+        "let check=i<k;if i {s=s+1;}","let check=i<k;if !check {s=s+1;}",
+        "if i<k {let check=i<k;if check {s=s+1;}}",
+        "let check=i<k;if check {s=s+1;break;}","let check=i<k;if check {print(s);}",
+        "i=i<k;if i {s=s+1;}","n=i<k;if n {s=s+1;}","k=i<k;if k {s=s+1;}",
+        "let check=i<k;if check {s=s+check;}"] {
+        let im=al_sample(item);let f=im["functions"][0];let a=bp_find(im,f,il_find(im,f),true);
+        for key in keys(a) { require(!has(a[key],"saved_test"),"saved comparison: unsafe "+item); }
+        refused=refused+1;
+    }
+    require(selected==12 && emitted==24 && refused==12 && changes==360,"saved comparison: coverage");
+    return {"selected":selected,"emitted":emitted,"rejected":refused,"mutations":changes};
+}
+fn aw_sites(raw,p,base) {
+    let sites=sl_bytes(raw,p,false);
+    let start=find(raw,unhex("483d000000010f87"),0);
+    let step=find(raw,unhex("4c89ca4829ca486bd2")+pack(base,1),0);
+    let fuel=find(raw,unhex("48d1e848d1e94829c84801c24939d20f82"),0);
+    let take=find(raw,unhex("4889c166480f7ee24929d249c1e802"),0);
+    let end1=find(raw,unhex("4e8d048d03000000e9"),0);
+    let head=sites[0]-2;
+    require(start>0 && step>start && fuel>step && take>fuel && end1>take &&
+        start+12+unpack(raw,start+8,4)==head && fuel+21+unpack(raw,fuel+17,4)==head &&
+        end1+13+unpack(raw,end1+9,4)==sites[5]-2,"alternating: guards or destination");
+    return sites+[start+5,start+7,start+8,step+9,fuel+10,fuel+16,fuel+17,take+10,end1+3,end1+9];
+}
+fn aw_self() {
+    let selected=0;let emitted=0;let refused=0;let changes=0;
+    let cases=[];
+    for op in ["+","-","*","/","%","&","|","^"] {
+        push(cases,["let v=i"+op+"k;if i&1 {s=s-v;}else{s=s+v;}",op,true,false,21]);
+    }
+    push(cases,["if i%2 {s=s+i;}else{s=s-i;}","i",true,true,17]);
+    push(cases,["if (i&1)==0 {s=s+(i*k);}else{s=s-(i*k);}","*",false,false,21]);
+    push(cases,["let v=i;if (i%2)!=0 {s=s+v;}else{s=s-v;}","i",true,true,21]);
+    push(cases,["if (i%2)!=1 {s=s-(i%7);}else{s=s+(i%7);}","%",false,true,21]);
+    for row in cases {
+        let im=al_sample(row[0]);let f=im["functions"][0];let plans=bp_find(im,f,il_find(im,f),true);
+        require(size(plans)==1,"alternating: missing plan "+row[0]);
+        let p=plans[keys(plans)[0]];let a=aw_plan(p);
+        require(a!=null && a["op"]==row[1] && a["odd"]==row[2] && a["reverse"]==row[3] &&
+            a["base"]==row[4],"alternating: form "+row[0]);selected=selected+1;
+        for linux in [false,true] {
+            let d=nc_trial(linux);
+            require(al_emit(d,f,p) && get(d["reductions"],"alternating",0)==1 &&
+                d["loop_count"]==1 && d["reductions"]["local_integers"]==1 &&
+                d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,"alternating: emission "+row[0]);
+            let raw=bytes(d["code"]);let sites=aw_sites(raw,p,a["base"]);
+            for k in sites {
+                let changed=slice(raw,0,k)+pack(byte(raw,k)^1,1)+slice(raw,k+1,size(raw));
+                let err=attempt aw_sites(changed,p,a["base"]);
+                require(!err["ok"] && (has(err["error"],"alternating:") ||
+                    has(err["error"],"local loop:")),"alternating: undetected change");
+                changes=changes+1;
+            }
+            emitted=emitted+1;
+        }
+    }
+    for item in ["if i&2 {s=s+i;}else{s=s-i;}","if i%3 {s=s-i;}else{s=s+i;}",
+        "if (i&1)==2 {s=s+i;}else{s=s-i;}","if i&1 {s=s+i;}else{s=s+i;}",
+        "if i&1 {s=s+i;}else{k=k-i;}","if i&1 {s=s+(i*k);}else{s=s-(i+k);}",
+        "let v=i*s;if i&1 {s=s+v;}else{s=s-v;}","let v=i*i;if i&1 {s=s+v;}else{s=s-v;}",
+        "let v=k/i;if i&1 {s=s+v;}else{s=s-v;}","if i&1 {s=s+i;}",
+        "if i&1 {s=s+i;}else{s=i-s;}","let v=i-k;if i&1 {s=s+v;}else{s=s-v;}k=v;"] {
+        let im=al_sample(item);let f=im["functions"][0];let a=bp_find(im,f,il_find(im,f),true);
+        for key in keys(a) { require(aw_plan(a[key])==null,"alternating: unsafe "+item); }
+        refused=refused+1;
+    }
+    require(selected==12 && emitted==24 && refused==12 && changes==384,"alternating: coverage");
+    return {"selected":selected,"emitted":emitted,"rejected":refused,"mutations":changes};
+}
+// Fixed encodings for coefficient limits and for the representative
+// loops below. Check both destination registers independently.
+fn xb_forms() {
+    return [[-33554432,"4869c0000000fe","4869d2000000fe"],
+        [-129,"4869c07fffffff","4869d27fffffff"],[-128,"486bc080","486bd280"],
+        [-1,"48f7d8","48f7da"],[0,"31c0","31d2"],[1,"",""],
+        [127,"486bc07f","486bd27f"],[128,"4869c080000000","4869d280000000"],
+        [33554432,"4869c000000002","4869d200000002"]];
+}
+fn xb_self() {
+    let n=0;let changed=0;
+    for row in xb_forms() {
+        for use_second in [false,true] {
+            let code=buffer(0);xb_factor(code,use_second,row[0]);let raw=bytes(code);
+            let expected=if row[0]==1 { zeros(0) } else { unhex(row[if use_second { 2 } else { 1 }]) };
+            require(raw==expected,"condition totals: coefficient encoding");n=n+1;
+            let i=0;
+            while i<size(raw) {
+                let bad=slice(raw,0,i)+pack(byte(raw,i)^1,1)+slice(raw,i+1,size(raw));
+                require(bad!=expected,"condition totals: changed coefficient");
+                i=i+1;changed=changed+1;
+            }
+        }
+    }
+    for outside in [-33554433,33554433] {
+        let bad1=attempt xb_factor(buffer(0),false,outside);
+        require(!bad1["ok"] && has(bad1["error"],"condition totals: multiplier"),
+            "condition totals: coefficient bound");
+        changed=changed+1;
+    }
+    require(n==18 && changed==84,"condition totals: coefficient tests");return [n,changed];
+}
+fn bc_sites(raw,p,a) {
+    let sites=sl_bytes(raw,p,false);
+    let op=a["op"];let flip=a["flip"];
+    let guard=find(raw,unhex("4989c14c89c148c1f9024c39c90f8d"),0);
+    let sign=find(raw,unhex("4801c00f80"),0);
+    let coeff=if a["all"]==1 { zeros(0) } else { if a["all"]== -1 { unhex("48f7d8") }
+        else { unhex("486bc0")+pack(a["all"]&255,1) } };
+    let delta=unhex("486bd2")+pack(a["selected"]&255,1);
+    let coef=find(raw,coeff+delta+unhex("4801c2"),0);
+    let charge=unhex("4c89c84829c8486bc0")+pack(a["base"]+(if flip {1}else{0}),1)+
+        unhex(if flip {"4829d0"}else{"4801d0"})+unhex("4939c20f82");
+    let check=find(raw,charge,0);let hit=find(raw,unhex("4929c24c89c84829c8"),0);
+    let mode=find(raw,unhex(if op=="==" || op=="!=" { "4839c80f9dc24c39c80f9cc620f20fb6d2" }
+        else { "4839c8480f4cc14c39c8490f4fc14889c24829ca" }),0);
+    let apply=find(raw,unhex("4e8d048d03000000"),0);let head=sites[0]-2;
+    require(guard>0 && sign>guard && mode>sign && check>mode && hit>check && coef>hit && apply>coef &&
+        guard+19+unpack(raw,guard+15,4)==head && sign+9+unpack(raw,sign+5,4)==head &&
+        check+22+unpack(raw,check+18,4)==head &&
+        byte(raw,head-5)==233 && head+unpack(raw,head-4,4)==sites[5]-2,"condition totals: guards");
+    let limits=guard+19;
+    let extra=[guard+13];
+    if op=="==" || op=="!=" { push(extra,mode+4);push(extra,mode+10); }
+    if a["indexed"] {
+        require(sign==limits+26+5 &&
+            find(raw,unhex("4881f9000000ff0f8c"),limits)==limits &&
+            limits+13+unpack(raw,limits+9,4)==head &&
+            find(raw,unhex("4981f9000000010f8f"),limits+13)==limits+13 &&
+            limits+26+unpack(raw,limits+22,4)==head,"condition totals: signed range");
+        let whole=find(raw,unhex("498d4c09ff480fafc148d1f866480f7eea"),hit);
+        require(whole==hit+9,"condition totals: signed sum");
+        extra=extra+[limits+6,limits+8,limits+19,limits+21,whole+11];
+        if op!="==" && op!="!=" {
+            let part=find(raw,unhex("488d4408ff480fafc248d1f8"),mode);
+            require(part==mode+20,"condition totals: signed prefix");push(extra,part+11);
+        }
+    } else {
+        require(sign==limits+18+5 &&
+            find(raw,unhex("4c89c84829c8483d000000020f87"),limits)==limits &&
+            limits+18+unpack(raw,limits+14,4)==head,"condition totals: interval length");
+        extra=extra+[limits+11,limits+13,limits+14];
+    }
+    if a["flag"]>=0 {
+        require(find(raw,unhex("4c89c948ffc94839c1"),apply)>apply,"condition totals: comparison");
+    }
+    if a["value"]>=0 {
+        require(find(raw,unhex("498d40fc66480f6e"),apply)>apply,"condition totals: temporary");
+    }
+    return sites+extra+[guard+15,sign+4,mode+5,check+9,check+11,check+18,hit+2,coef,coef+size(coeff)+3,apply+4,head-5,head-4];
+}
+fn bc_self() {
+    let selected=0;let emitted=0;let refused=0;let changes=0;
+    for op in ["<","<=",">",">=","==","!="] {
+        let gate="i"+op+"k";let flip=has([">",">=","!="],op);
+        for row in [["let flag="+gate+";if flag {s=s+1;}else{s=s-2;}",false,19,1,-2],
+            ["let v=i;if "+gate+" {s=s+v;}else{s=s-v;}",true,19,1,-1],
+            ["let flag="+gate+";if flag {s=s-i;}else{s=s+i;}",true,19,-1,1],
+            ["let flag="+gate+";if flag {s=s-5;}else{s=s+9;}",false,19,-5,9]] {
+            let im=al_sample(row[0]);let f=im["functions"][0];
+            let plans=bp_find(im,f,il_find(im,f),true);
+            require(size(plans)==1,"condition totals: missing "+row[0]);
+            let p=plans[keys(plans)[0]];let a=bc_plan(p);
+            let high=if flip {row[3]}else{row[4]};let low=if flip {row[4]}else{row[3]};
+            require(a!=null && a["op"]==op && a["flip"]==flip && a["indexed"]==row[1] &&
+                a["base"]==row[2] && a["all"]==high && a["selected"]==low-high,
+                "condition totals: shape "+row[0]);
+            selected=selected+1;
+            for linux in [false,true] {
+                let d=nc_trial(linux);
+                require(al_emit(d,f,p) && d["loop_count"]==1 &&
+                    d["reductions"]["local_integers"]==1 && d["reductions"]["condition_totals"]==1 &&
+                    size(d["code"])==d["loop_bytes"] && d["loop_bytes"]<=1024,
+                    "condition totals: generation");
+                let raw=bytes(d["code"]);let sites=bc_sites(raw,p,a);
+                for k in sites {
+                    let changed=slice(raw,0,k)+pack(byte(raw,k)^1,1)+slice(raw,k+1,size(raw));
+                    let result=attempt bc_sites(changed,p,a);
+                    require(!result["ok"] && (has(result["error"],"condition totals:") ||
+                        has(result["error"],"local loop:")),"condition totals: missed change");
+                    changes=changes+1;
+                }
+                emitted=emitted+1;
+            }
+        }
+        // A comparison used directly is already a complete reduction.
+        // Check the winner in the same order as production.
+        for arm in [" {s=s-i;}else{s=s+i;}"," {s=s-5;}else{s=s+9;}"] {
+            let im=al_sample("if "+gate+arm);let f=im["functions"][0];
+            let prior=il_find(im,f);require(size(prior)==1,"condition totals: direct");
+            let at=keys(prior)[0];let before=prior[at];
+            let after=bp_find(im,f,prior,true);
+            require(size(after)==1 && after[at]==before && before["condition"]==op &&
+                bc_plan(after[at])==null,"condition totals: priority");
+            refused=refused+1;
+        }
+    }
+    for item in ["if i<k {s=s+i;}else{s=s-1;}","if k<i {s=s+i;}else{s=s-i;}",
+        "if i<i {s=s+i;}else{s=s-i;}","if i<s {s=s+i;}else{s=s-i;}",
+        "if i!=k {s=s+1;}else{k=k-1;}","if i<k {s=s+1;}else{s=s*2;}",
+        "let v=i+1;if i<k {s=s+v;}else{s=s-v;}","if i<k {s=s+16777217;}else{s=s-2;}",
+        "if i+1<k {s=s+1;}else{s=s-2;}","if i<k {s=s+1;}",
+        "if i!=k {s=s+i;}else{s=i-s;}","if i<k {s=s+1;}else{s=s-2;}k=s;"] {
+        let im=al_sample(item);let f=im["functions"][0];let a=bp_find(im,f,il_find(im,f),true);
+        for key in keys(a) { require(bc_plan(a[key])==null,"condition totals: unsafe "+item); }
+        refused=refused+1;
+    }
+    require(selected==24 && emitted==48 && refused==24 && changes==1152,"condition totals: coverage");
+    let forms=xb_self();
+    return {"selected":selected,"emitted":emitted,"rejected":refused,"mutations":changes,
+        "factors":forms[0],"factor_checks":forms[1]};
+}
+// Probe both ABI variants. The original scalar loop must be the
+// destination of EVERY range miss, including a late budget miss.
+fn mi_sites(raw,p,a) {
+    let sites=sl_bytes(raw,p,false);let head=sites[0]-2;
+    let guard=find(raw,unhex("4989c14c89c148c1f9024c39c90f8d"),0);
+    let sign=find(raw,unhex("4801c00f80"),0);
+    let test=if a["op"]=="==" || a["op"]=="!=" {
+        unhex("4839c80f9dc24c39c80f9cc620f20fb6d2")
+    }else{unhex("4839c8480f4cc14c39c8490f4fc14889c24829ca")};
+    let mode=find(raw,test,0);
+    require(guard>0 && sign>guard && mode>sign &&
+        guard+19+unpack(raw,guard+15,4)==head && sign+9+unpack(raw,sign+5,4)==head,
+        "amounts: bounds");
+    let mark=unhex("480500000001483d000000020f87");let k=sign+9;
+    for term in a["units"] {
+        if term[0]==2 {
+            let here=find(raw,mark,k);
+            require(here>=k && here<mode && here+18+unpack(raw,here+14,4)==head,"amounts: unit");
+            k=here+18;
+        }
+    }
+    let single=a["weight"]==4;let amount=a["base"]+(if a["flip"] {a["weight"]}else{0});
+    let charge=unhex("4c89c84829c8486bc0")+pack(amount,1)+
+        (if single {unhex("48c1e202")}else{zeros(0)})+
+        (if a["flip"] {unhex("4829d0")}else{unhex("4801d0")})+
+        (if single {unhex("48c1ea02")}else{zeros(0)})+unhex("4939c20f82");
+    let cost=find(raw,charge,mode);let branch=cost+size(charge);let hit=branch+4;
+    let tail=if a["units"][1][0]==1 {unhex("498d4c09ff480fafc148d1f866480f7ee94829c8")}else{unhex("4829d0")};
+    if a["units"][0][0]==1 { tail=tail+unhex("66480f7eea"); }
+    let commit=find(raw,unhex("4801c266480f7e"),hit);
+    let update=find(raw,unhex("4e8d048d03000000"),hit);
+    require(cost>mode && hit+unpack(raw,branch,4)==head &&
+        find(raw,unhex("4929c24c89c84829c8")+tail,hit)==hit &&
+        hit+9<commit && commit<update && update<head-5 &&
+        byte(raw,head-5)==233 && head+unpack(raw,head-4,4)==sites[5]-2,"amounts: charge");
+    let store=if a["flag"]>=0 {unhex("4c89c948ffc94839c1")}else{unhex("498d40fc66480f6e")};
+    let last=find(raw,store,update);require(last>update && last<head-5,"amounts: output");
+    return sites+[guard+13,guard+15,sign+4,sign+5,mode+5,cost+9,cost+11,
+        branch,hit+2,hit+10,commit+2,update+4,head-5,head-4];
+}
+fn mi_self() {
+    let selected=0;let emitted=0;let refused=0;let changes=0;
+    for op in ["<","<=",">",">=","==","!="] {
+        let pred="i"+op+"k";let save="let flag="+pred+";if flag ";let copy="let v=i;if "+pred+" ";
+        let flip=has([">",">=","!="],op);
+        for row in [[save+"{s=s+k;}else{s=s-n;}",2,2,false],
+            [copy+"{s=s+v;}else{s=s-k;}",1,2,false],
+            [save+"{s=s+k;}else{s=s-i;}",2,1,false],
+            [save+"{s=s-128;}else{s=s+n;}",0,2,false],
+            [copy+"{s=s+v;}",1,0,true],
+            [save+"{s=s-k;}",2,0,true],
+            [save+"{s=s+37;}",0,0,true],
+            [copy+"{s=s-k;}else{s=s+v;}",2,1,false]] {
+            let im=al_sample(row[0]);let f=im["functions"][0];
+            let plans=bp_find(im,f,il_find(im,f),true);
+            require(size(plans)==1,"amounts: missing "+row[0]);
+            let p=plans[keys(plans)[0]];let a=mi_plan(p);
+            require(a!=null && bc_plan(p)==null && a["op"]==op && a["flip"]==flip &&
+                a["base"]==(if row[3] {15}else{19}) && a["weight"]==(if row[3] {4}else{1}) &&
+                a["units"][0][0]==(if flip {row[2]}else{row[1]}) &&
+                a["units"][1][0]==(if flip {row[1]}else{row[2]}),"amounts: shape "+row[0]);
+            selected=selected+1;
+            for linux in [false,true] {
+                let d=nc_trial(linux);
+                require(al_emit(d,f,p) && d["loop_count"]==1 && d["reductions"]["local_integers"]==1 &&
+                    get(d["reductions"],"invariant_amounts",0)==1 && size(d["code"])==d["loop_bytes"] &&
+                    d["loop_bytes"]<=1024,"amounts: generation "+row[0]);
+                let raw=bytes(d["code"]);let sites=mi_sites(raw,p,a);
+                require(size(sites)==20,"amounts: sites");
+                for k in sites {
+                    let changed=slice(raw,0,k)+pack(byte(raw,k)^1,1)+slice(raw,k+1,size(raw));
+                    let result=attempt mi_sites(changed,p,a);
+                    require(!result["ok"] && (has(result["error"],"amounts:") ||
+                        has(result["error"],"local loop:")),"amounts: missed change");
+                    changes=changes+1;
+                }
+                emitted=emitted+1;
+            }
+        }
+    }
+    let flag="let flag=i<k;if flag ";
+    for item in [flag+"{s=s+s;}",flag+"{s=s+k;}else{s=s*2;}",flag+"{s=s+16777217;}",
+        flag+"{s=s+k;}else{k=k-1;}",flag+"{s=s+k;}k=s;",flag+"{s=k-s;}",
+        "let v=i+1;if i<k {s=s+v;}","let v=i;if i<s {s=s+v;}",
+        "let v=i;if i<k {s=s+k;}","let v=i;if i<v {s=s+v;}",
+        "let flag=k<i;if flag {s=s+1;}","let flag=i<k;if flag {s=s+1;}else{s=s-2;}"] {
+        let im=al_sample(item);let f=im["functions"][0];let plans=bp_find(im,f,il_find(im,f),true);
+        for key in keys(plans) { require(mi_plan(plans[key])==null,"amounts: unsafe "+item); }
+        refused=refused+1;
+    }
+    require(selected==48 && emitted==96 && refused==12 && changes==1920,"amounts: coverage");
+    return {"selected":selected,"emitted":emitted,"rejected":refused,"mutations":changes};
+}
+fn sl_self() {
+    let selected=0;let emitted=0;let refused=0;let changes=0;
+    let cases=[
+        ["let v=i+k;if i&1 {s=s-v;}else{s=s+v;}",true],
+        ["let v=i-k;if v {s=s+v;}",true],
+        ["let v=i*k;if i {s=s-v;}",true],
+        ["let v=i/(k+1);if i%3 {s=s+v;}",true],
+        ["let v=i%(k+1);if v&3 {s=s+v;}",true],
+        ["let v=i&k;if v|1 {s=s+v;}",true],
+        ["let v=i|k;if v^i {s=s+v;}",true],
+        ["let v=i^k;if v-k {s=s+v;}",true],
+        ["let v=i;if i!=k {s=s+v;}else{s=s-v;}",false],
+        ["k=k+1;s=s+k;",false],
+        ["let v=i;let x=v+k;let y=x-1;s=s+y;",false],
+        ["if i<k {s=s+1;}else{s=s-2;}",false]
+    ];
+    for row in cases {
+        let im=al_sample(row[0]);let f=im["functions"][0];let plans=al_find(im,f,{});
+        if size(plans)==0 {
+            // Exercise the scalar encoder as well as the production
+            // selection order without replacing a prior complete plan.
+            let end1=f["size"]-5;let first=unpack(f["code"],end1*5+1,4);
+            require(!row[1] && sx_complete(im,f,vp_targets(f),first,end1)!=null,
+                "local loop: missing fallback "+row[0]);
+            put(plans,text(first),al_shape(im,f,first,end1,true));
+        }
+        require(size(plans)==1,"local loop: missing "+row[0]);
+        let p=plans[keys(plans)[0]];
+        require(has(p,"scalar") && p["list"]== -1 && size(p["regs"])<=4,
+            "local loop: incorrect plan");selected=selected+1;
+        for linux in [false,true] {
+            let d=nc_trial(linux);
+            require(al_emit(d,f,p) && d["loop_count"]==1 && d["reductions"]["local_integers"]==1 &&
+                get(d,"array_count",0)==0 && d["loop_bytes"]==size(d["code"]) && size(d["code"])<=1024,
+                "local loop: emission");
+            let b=bytes(d["code"]);let positions=sl_bytes(b,p,row[1]);
+            for k in positions {
+                let changed=slice(b,0,k)+pack(byte(b,k)^1,1)+slice(b,k+1,size(b));
+                let t=attempt sl_bytes(changed,p,row[1]);
+                require(!t["ok"] && has(t["error"],"local loop:"),"local loop: missed change");
+                changes=changes+1;
+            }
+            emitted=emitted+1;
+        }
+    }
+    for item in ["s=s+1;","k=i;s=s+size(a);","k=i;print(s);","k=i;i=i+1;","k=i;n=n+1;",
+        "let x=i<k;if x {s=s+1;}","k=i;s=s+true;","k=i;s=s+536870912;",
+        "k=i;s=s<<1;","let x=i;let y=x;let z=y;let w=z;s=w;",
+        "k=i;s=s+1;break;","k=i;s=s+1;continue;","s=s+a[i];k=k+1;"] {
+        let im=al_sample(item);let plans=al_find(im,im["functions"][0],{});
+        for key in keys(plans) { require(!has(plans[key],"scalar"),"local loop: unsafe "+item); }
+        refused=refused+1;
+    }
+    require(selected==12 && emitted==24 && refused==13 && changes==176,"local loop: coverage");
+    return {"selected":selected,"emitted":emitted,"rejected":refused,"mutations":changes};
 }
 fn al_self() {
     let count=0;let emitted=0;let refused=0;let omitted=0;

@@ -50,6 +50,9 @@ fn sy_link(im,addr,len,unit,system1,sysv,constants) {
         if r[1]==".lookup-span" {
             lr_span(unit,r,sysv);dx_fix(words1,r[0],host+system1["frame_span"]-word);continue;
         }
+        if r[1]==".ascii-span" {
+            uta_span(unit,r,sysv);dx_fix(words1,r[0],host+system1["frame_span"]-word);continue;
+        }
         if r[1]==".drop-span" {
             wd_span(unit,r,sysv);dx_fix(words1,r[0],host+system1["frame_span"]-word);continue;
         }
@@ -126,8 +129,25 @@ fn sy_link(im,addr,len,unit,system1,sysv,constants) {
                     }
                     put(ro["loops"],"range_list",at);put(ro["loops"],"range_word",word_at);
                     program=xp_align(at+size(shared),16);
+                } else if get(unit,"private_u32",false) && pair>=0 {
+                    let cols=attempt pcf_plan(im);
+                    if cols["ok"] { put(ro["loops"],"private_u32",cols["value"]); }
                 }
             }
+        }
+    }
+    if has(ro,"loops") && ro["loops"]["vector"] && size(shared)==0 &&
+        !has(ro["loops"],"private_u32") && size(im["functions"])>=2 &&
+        size(im["functions"])<=128 && im["instructions"]<=4096 &&
+        program-base+size(im["functions"])*90+im["instructions"]*33+525056<=25165824 {
+        let counts=attempt tcr_plan(im);
+        if counts["ok"] {
+            shared=tcr_leaf(false);let store_at=at+size(shared);
+            shared=shared+tcr_leaf(true);
+            require(size(shared)<=512,"prefix: code limit");
+            put(ro["loops"],"word_prefixes",counts["value"]);
+            put(ro["loops"],"prefix_lookup",at);put(ro["loops"],"prefix_save",store_at);
+            program=xp_align(at+size(shared),16);
         }
     }
     let tool=dx_emit(im,ro,program,len);
@@ -141,8 +161,10 @@ fn sy_link(im,addr,len,unit,system1,sysv,constants) {
     }
     if size(shared)>0 {
         if (!has(tool["reductions"],"list_rank") && !has(tool["reductions"],"column_rank") &&
-            !has(tool["reductions"],"net_ranges")) || tool["loop_bytes"]+program-at>524288 {
-            if has(ro["loops"],"net_ranges") {
+            !has(tool["reductions"],"net_ranges") && !has(tool["reductions"],"word_prefixes")) || tool["loop_bytes"]+program-at>524288 {
+            if has(ro["loops"],"word_prefixes") {
+                del(ro["loops"],"word_prefixes");del(ro["loops"],"prefix_lookup");del(ro["loops"],"prefix_save");
+            } else if has(ro["loops"],"net_ranges") {
                 if has(ro["loops"],"private_u32") { del(ro["loops"],"private_u32"); }
                 del(ro["loops"],"net_ranges");del(ro["loops"],"range_list");del(ro["loops"],"range_word");
             } else {
@@ -166,8 +188,8 @@ fn sy_link(im,addr,len,unit,system1,sysv,constants) {
         rows=rows+sy_frame_rows(unit,word,pool+constants["wu"],unit["functions"]+1);
         if size(shared)>0 {
             let first=at;
-            if has(ro["loops"],"net_ranges") {
-                first=ro["loops"]["range_word"];
+            if has(ro["loops"],"net_ranges") || has(ro["loops"],"word_prefixes") {
+                first=if has(ro["loops"],"word_prefixes") { ro["loops"]["prefix_save"] } else { ro["loops"]["range_word"] };
                 rows=rows+xp_pair(at,first)+fits(addr["unwind"],4);
             }
             rows=rows+xp_pair(first,at+size(shared))+fits(addr["unwind"],4);

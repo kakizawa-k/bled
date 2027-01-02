@@ -34,9 +34,10 @@ fn al_guard(d,p,slow) {
         if get(get(p,"checked_scan",{}),"private_u32",false) {
             // This layout is never selected for a normal list, buffer or
             // byte string. The count is physical bytes excluding padding.
-            append(code,unhex("48833808"));il_jump(d,"0f85",slow);
-            append(code,unhex("488b5010f6c203"));il_jump(d,"0f85",slow);
-            append(code,unhex("4881fa00004000"));il_jump(d,"0f87",slow);
+            let half=has(p["checked_scan"],"compact_half");
+            append(code,unhex(if half { "48833809" }else{ "48833808" }));il_jump(d,"0f85",slow);
+            append(code,unhex(if half { "488b5010f6c201" }else{ "488b5010f6c203" }));il_jump(d,"0f85",slow);
+            append(code,unhex(if half { "4881fa00002000" }else{ "4881fa00004000" }));il_jump(d,"0f87",slow);
         } else {
             let string=[];append(code,unhex("48833804"));il_jump(d,"0f84",string);
             append(code,unhex("48833807"));il_jump(d,"0f85",slow);il_patch(d,string);
@@ -60,7 +61,11 @@ fn al_guard(d,p,slow) {
     // The first column uses only the returned span. Load live locals
     // and check the previous temporary once after both spans are valid.
     if get(p,"first_column",false) { return null; }
-    // R11 frame, R10 budget, R9 list, R8 tagged counter, XMM0..3
+    al_registers(d,p,slow,pair);
+}
+fn al_registers(d,p,slow,pair) {
+    let code=d["code"];
+    // R11 frame, R10 budget, optional R9 list, R8 counter, XMM0..3
     // tagged local values. XMM4..5 are expression scratch registers.
     // Until the single commit point, no frame or budget is changed.
     il_state(d,"4c8b15",7);
@@ -169,6 +174,18 @@ fn al_calculate(d,p,expr,slow) {
     require(depth==1,"array loop: result height");
 }
 fn al_emit(d,f,p) {
+    if has(p,"scalar") { return ac_emit(d,f,p,null); }
+    if has(d["loops"],"private_u32") && get(d["loops"],"vector",false) {
+        let link=d["loops"]["private_u32"];
+        if has(link,"one_shot") && f["index"]==link["reader"] {
+            let scan=get(link["reads"],text(p["start"]),null);
+            if scan!=null {
+                let copy=cx_shallow(p);put(copy,"checked_scan",scan);
+                if zp_variant(d,f,copy,true,-1) { return true; }
+            }
+        }
+    }
+    if has(p,"cycle_key") { return cwa_emit(d,f,p); }
     if has(p,"checked_scan") {
         if get(d["loops"],"vector",false) && zp_build(d,f,p,true) { return true; }
         return zp_build(d,f,p,false);
@@ -182,13 +199,219 @@ fn al_emit(d,f,p) {
     if walk!=null && ac_emit(d,f,p,walk) { return true; }
     return ac_emit(d,f,p,null);
 }
+// SETcc, MOVZX, LEA and MOVQ leave the comparison flags available
+// to the existing false branch. The local retains false=1 or true=2.
+fn bp_emit(code,reg,cmp) {
+    let cc={"<":"0f9c","<=":"0f9e",">":"0f9f",">=":"0f9d","==":"0f94","!=":"0f95"}[cmp];
+    require(reg>=0 && reg<4,"saved comparison: register");
+    append(code,unhex(cc+"c00fb6c08d400166480f6e")+pack(192+8*reg,1));
+}
+// Prefix of f(i) with even terms added and odd terms subtracted.
+// Endpoint n is in R8 or R9, the nonnegative operand d in RCX.
+// RAX = P(n), RDX is scratch. Every pair starts at an even index.
+fn aw_prefix(d,op,stop) {
+    let code=d["code"];let copy=if stop { "4c89c8" } else { "4c89c0" };
+    let half=if stop { "4c89ca" } else { "4c89c2" };
+    let test=if stop { "41f6c101" } else { "41f6c001" };
+    let even=[];
+    append(code,unhex(copy));
+    if op=="/" || op=="%" {
+        // h = floor((n & -2)/d). A pair crosses a multiple of d at
+        // its odd term only for odd d. There are ceil(h/2) such pairs.
+        append(code,unhex("83e0fe31d248f7f14889c248ffc248d1eaf6c101"));
+        let odd=[];il_jump(d,"0f85",odd);append(code,unhex("31d2"));il_patch(d,odd);
+        append(code,unhex(test));il_jump(d,"0f85",even);
+        append(code,unhex("31c0"));il_patch(d,even);append(code,unhex("4829d0"));
+        if op=="%" {
+            // P_mod(n) = P_index(n) - d * P_div(n).
+            let plus=[];append(code,unhex("480fafc1"+half+"48d1ea"+test));
+            il_jump(d,"0f85",plus);append(code,unhex("48f7da"));il_patch(d,plus);
+            append(code,unhex("4829c24889d0"));
+        }
+        return null;
+    }
+    append(code,unhex("48d1e8"));
+    if has(["&","|","^"],op) {
+        if op=="^" {
+            let pos=[];append(code,unhex("f6c101"));il_jump(d,"0f85",pos);
+            append(code,unhex("48f7d8"));il_patch(d,pos);
+        } else {
+            append(code,unhex("89ca"));
+            if op=="|" { append(code,unhex("f7d2")); }
+            append(code,unhex("83e201480fafc248f7d8"));
+        }
+        append(code,unhex(test));il_jump(d,"0f84",even);
+        // For odd n, the unpaired index n-1 is even.
+        append(code,unhex(half+"48ffca"+{"&":"4821ca","|":"4809ca","^":"4831ca"}[op]+"4801d0"));
+        il_patch(d,even);return null;
+    }
+    // The signed index prefix is -floor(n/2) for even n and
+    // +floor(n/2) for odd n. A translation cancels in every pair.
+    append(code,unhex("48f7d8"+test));il_jump(d,"0f84",even);append(code,unhex("48f7d8"));
+    if op=="+" { append(code,unhex("4801c8")); }
+    if op=="-" { append(code,unhex("4829c8")); }
+    il_patch(d,even);
+    if op=="*" { append(code,unhex("480fafc1")); }
+}
+fn aw_emit(d,p,a,done) {
+    let code=d["code"];let miss=[];let op=a["op"];
+    let sum=p["regs"][text(a["sum"])];
+    // R8 and XMM0..3 still hold the ordinary tagged inputs. On a
+    // failed precondition enter the unmodified checked loop below.
+    al_load(code,p,p["limit"]);
+    append(code,unhex("483d00000001"));il_jump(d,"0f87",miss);
+    append(code,unhex("4989c14c89c148c1f9024c39c9"));il_jump(d,"0f83",miss);
+    // 0 <= first < stop <= 2^24. The body has equal-length arms.
+    // Only the true arm reaches the extra jump over its alternative.
+    append(code,unhex("4c89ca4829ca486bd2")+pack(a["base"],1));
+    if !a["odd"] { append(code,unhex("48ffc048ffc1")); }
+    append(code,unhex("48d1e848d1e94829c84801c24939d2"));il_jump(d,"0f82",miss);
+    append(code,unhex("66480f6ee2"));
+    // Twice the tagged initial sum must fit a signed word. Each
+    // prefix has magnitude < 2^50 and every term is at most 2^48.
+    append(code,unhex("66480f7e")+pack(192+8*sum,1)+unhex("4801c0"));il_jump(d,"0f80",miss);
+    al_load(code,p,a["arg"]);append(code,unhex("483d00000001"));il_jump(d,"0f87",miss);
+    if op=="/" || op=="%" { append(code,unhex("4885c0"));il_jump(d,"0f84",miss); }
+    // All guards passed. Save exact residual fuel in R10, retaining
+    // the final header test for the ordinary code. RCX=d, R9=stop.
+    append(code,unhex("4889c166480f7ee24929d249c1e802"));
+    aw_prefix(d,op,true);append(code,unhex("66480f6ee8"));
+    aw_prefix(d,op,false);append(code,unhex("66480f7eea4829c2"));
+    if a["reverse"] { append(code,unhex("48f7da")); }
+    append(code,unhex("66480f7e")+pack(192+8*sum,1)+unhex("488d049066480f6e")+pack(192+8*sum,1));
+    if a["value"]>=0 {
+        // Preserve the exact local value from the final iteration.
+        let reg=p["regs"][text(a["value"])];
+        let calc={"i":"","+":"4801c8","-":"4829c8","*":"480fafc1","/":"31d248f7f1",
+            "%":"31d248f7f14889d0","&":"4821c8","|":"4809c8","^":"4831c8"};
+        append(code,unhex("4c89c848ffc8"+calc[op]+"488d04850300000066480f6e")+pack(192+8*reg,1));
+    }
+    append(code,unhex("4e8d048d03000000"));il_jump(d,"e9",done);
+    il_patch(d,miss);
+}
+// A direct invariant is a signed tagged local or an immediate.
+// No evaluation below can modify its frame slot.
+fn xb_operand(code,p,arg) {
+    if arg[0]==0 { al_load(code,p,arg);return null; }
+    nc_slot(code,"498b",0,arg[1]);append(code,unhex("48c1f802"));
+}
+// The planner bounds every coefficient by 2^25. Avoid a 32-bit
+// immediate where the sign-extended byte is the same multiplier.
+fn xb_factor(code,other,k) {
+    require(k>= -33554432 && k<=33554432,"condition totals: multiplier");
+    if k==1 { return null; }
+    if k==0 { append(code,unhex(if other { "31d2" } else { "31c0" }));return null; }
+    if k== -1 { append(code,unhex(if other { "48f7da" } else { "48f7d8" }));return null; }
+    if k>= -128 && k<=127 {
+        append(code,unhex(if other { "486bd2" } else { "486bc0" })+pack(k&255,1));
+    } else { append(code,unhex(if other { "4869d2" } else { "4869c0" })+pack(k,4)); }
+}
+// The caller checked the tag of every frozen slot. The unsigned
+// comparison below accepts exactly the signed interval [-2^24,2^24].
+fn mi_guard(d,p,units,miss) {
+    for unit in units {
+        if unit[0]==2 {
+            xb_operand(d["code"],p,[1,unit[2]]);
+            append(d["code"],unhex("480500000001483d00000002"));
+            il_jump(d,"0f87",miss);
+        }
+    }
+}
+fn mi_multiply(code,other,unit) {
+    if unit[0]!=2 { xb_factor(code,other,unit[1]);return null; }
+    nc_slot(code,"498b",1,unit[2]);append(code,unhex("48c1f902"));
+    append(code,unhex(if other { "480fafd1" }else{ "480fafc1" }));
+    xb_factor(code,other,unit[1]);
+}
+// RAX is the length, RDX the selected count, XMM5 its index sum.
+// Form each arm separately. An indexed arm consumes the corresponding
+// signed sum. The other arm uses its own count. RCX is dead afterwards.
+fn mi_total(code,units) {
+    if units[1][0]==1 {
+        append(code,unhex("498d4c09ff480fafc148d1f866480f7ee94829c8"));
+    } else { append(code,unhex("4829d0")); }
+    if units[0][0]==1 { append(code,unhex("66480f7eea")); }
+    mi_multiply(code,false,units[1]);mi_multiply(code,true,units[0]);
+}
+// RCX first, R9 exclusive limit, RDX selected count, XMM5 selected
+// sum if requested. Keep the ordinary tagged registers intact on
+// every guard miss and commit through the existing loop exit.
+fn bc_emit(d,p,a,done) {
+    let code=d["code"];let miss=[];let op=a["op"];let sum=p["regs"][text(a["sum"])];
+    al_load(code,p,p["limit"]);
+    // The tagged endpoints differ by at most 2^62-1. Use a signed
+    // comparison before forming the positive iteration count.
+    append(code,unhex("4989c14c89c148c1f9024c39c9"));il_jump(d,"0f8d",miss);
+    if a["indexed"] {
+        append(code,unhex("4881f9000000ff"));il_jump(d,"0f8c",miss);
+        append(code,unhex("4981f900000001"));il_jump(d,"0f8f",miss);
+    } else {
+        append(code,unhex("4c89c84829c8483d00000002"));il_jump(d,"0f87",miss);
+    }
+    append(code,unhex("66480f7e")+pack(192+8*sum,1)+unhex("4801c0"));il_jump(d,"0f80",miss);
+    // N <= 2^25. A prefix changes the signed 61-bit initial sum by
+    // at most 2^49. A cut at D+1 fits even for the largest tagged D.
+    // In either interval n*(first+last) is even and fits 51 bits
+    // plus a sign. Shift arithmetically for negative totals.
+    if has(a,"units") { mi_guard(d,p,a["units"],miss); }
+    xb_operand(code,p,a["arg"]);
+    if op=="==" || op=="!=" {
+        // D is a member exactly when first <= D < limit.
+        append(code,unhex("4839c80f9dc24c39c80f9cc620f20fb6d2"));
+        if a["indexed"] { append(code,unhex("480fafc2")); }
+    } else {
+        // Clamp D or D+1 to the interval and subtract first. The
+        // selected terms are [first, cut), sum = n*(first+cut-1)/2.
+        if op=="<=" || op==">" { append(code,unhex("48ffc0")); }
+        append(code,unhex("4839c8480f4cc14c39c8490f4fc14889c24829ca"));
+        if a["indexed"] { append(code,unhex("488d4408ff480fafc248d1f8")); }
+    }
+    if a["indexed"] { append(code,unhex("66480f6ee8")); }
+    let weight=get(a,"weight",1);
+    let cost=a["base"]+(if a["flip"] {weight}else{0});
+    append(code,unhex("4c89c84829c8486bc0")+pack(cost,1));
+    if weight==4 { append(code,unhex("48c1e202")); }
+    append(code,unhex(if a["flip"] { "4829d0" }else{ "4801d0" }));
+    if weight==4 { append(code,unhex("48c1ea02")); }
+    append(code,unhex("4939c2"));il_jump(d,"0f82",miss);
+    // Complements use N*(base+weight) - weight*selected. Each arm's
+    // absolute contribution is bounded by 2^24 per iteration.
+    append(code,unhex("4929c24c89c84829c8"));
+    if has(a,"units") { mi_total(code,a["units"]); }
+    else {
+        if a["indexed"] {
+            append(code,unhex("498d4c09ff480fafc148d1f866480f7eea"));
+        }
+        xb_factor(code,false,a["all"]);xb_factor(code,true,a["selected"]);
+    }
+    append(code,unhex("4801c2"));
+    append(code,unhex("66480f7e")+pack(192+8*sum,1)+unhex("488d049066480f6e")+pack(192+8*sum,1));
+    append(code,unhex("4e8d048d03000000"));
+    if a["value"]>=0 {
+        append(code,unhex("498d40fc66480f6e")+pack(192+8*p["regs"][text(a["value"])],1));
+    }
+    if a["flag"]>=0 {
+        xb_operand(code,p,a["arg"]);append(code,unhex("4c89c948ffc94839c1"));
+        bp_emit(code,p["regs"][text(a["flag"])],op);
+    }
+    il_jump(d,"e9",done);il_patch(d,miss);
+}
 fn ac_emit(d,f,plan,walk) {
     let p=cx_shallow(plan);
     let prior=size(d["code"]);let code=buffer(0);let slow=[];let done=[];let branches=[];let offsets={};
     let work={"loops":d["loops"],"code":code,"start":d["start"]+prior,"sysv":d["sysv"]};
     if walk!=null { put(p,"reserve",9);put(p,"scratch",9);put(work,"walk_refs",[]); }
-    il_frame(work,f,p,slow);al_guard(work,p,slow);
+    il_frame(work,f,p,slow);
+    if has(p,"scalar") { al_registers(work,p,slow,true); }
+    else { al_guard(work,p,slow); }
     if walk!=null { ac_call(work,f,p,walk,0); }
+    let alternating=aw_plan(p);let conditional=null;
+    if alternating!=null { aw_emit(work,p,alternating,done); }
+    else {
+        conditional=bc_plan(p);
+        if conditional==null && walk==null { conditional=mi_plan(p); }
+        if conditional!=null { bc_emit(work,p,conditional,done); }
+    }
     let head=size(code);
     // Reserve the longest possible iteration. All jumps are forward
     // inside the body. A shortage or the last test resumes the original
@@ -205,7 +428,22 @@ fn ac_emit(d,f,plan,walk) {
             append(code,unhex("488d04850300000066480f6e")+pack(192+8*r,1));
             if walk!=null && row[4]==walk["sum"] { ac_call(work,f,p,walk,2); }
         } else {
-            let jump=if op==12 { "e9" } else { il_false(row[5]) };
+            let jump="e9";
+            if op==13 {
+                // An arithmetic condition leaves an untagged integer in
+                // RAX. Never consult flags left over from an overflow
+                // check or an operand load. A comparison sets its own.
+                if row[5]==null {
+                    require(has(p,"scalar"),"local loop: integer condition");
+                    append(code,unhex("4885c0"));jump="0f84";
+                }
+                else {
+                    if size(row)==7 && has(p,"saved_test") {
+                        bp_emit(code,p["regs"][text(row[6])],row[5]);
+                    }
+                    jump=il_false(row[5]);
+                }
+            }
             append(code,unhex(jump)+zeros(4));push(branches,[size(code)-4,row[4]]);
         }
     }
@@ -222,7 +460,10 @@ fn ac_emit(d,f,plan,walk) {
     }
     il_state(work,"4c8915",7);
     il_patch(work,slow);
-    if size(code)>1024 { return false; }
+    if size(code)>1024 {
+        if alternating==null && conditional==null { return false; }
+        put(p,"no_pairs",true);return ac_emit(d,f,p,walk);
+    }
     if walk!=null {
         let calls=get(d,"walk_refs",[]);
         for ref in work["walk_refs"] { push(calls,[prior+ref[0],ref[1]]); }
@@ -232,5 +473,16 @@ fn ac_emit(d,f,plan,walk) {
     }
     append(d["code"],bytes(code));
     put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+size(code));
-    put(d,"array_count",get(d,"array_count",0)+1);return true;
+    if has(p,"scalar") {
+        let stats=get(d,"reductions",{});
+        put(stats,"local_integers",get(stats,"local_integers",0)+1);
+        if has(p,"saved_test") { put(stats,"saved_tests",get(stats,"saved_tests",0)+1); }
+        if alternating!=null { put(stats,"alternating",get(stats,"alternating",0)+1); }
+        if conditional!=null {
+            let label=if has(conditional,"units") {"invariant_amounts"}else{"condition_totals"};
+            put(stats,label,get(stats,label,0)+1);
+        }
+        put(d,"reductions",stats);
+    } else { put(d,"array_count",get(d,"array_count",0)+1); }
+    return true;
 }

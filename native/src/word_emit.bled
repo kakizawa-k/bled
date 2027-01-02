@@ -162,6 +162,7 @@ fn wx_block(s,items,loop) {
             continue;
         }
         require(tag=="if" || tag=="while","word object: expected a while loop or if statement");
+        if tag=="while" && loop==null && get(s,"ascii_prefix",false) { uta_prefix(s); }
         if tag=="while" && get(s,"release_scan",false) { wd_prefix(s,item); }
         let at=size(code);
         if tag=="while" && loop==null && get(s,"lookup_scan",false) { lr_prefix(s); }

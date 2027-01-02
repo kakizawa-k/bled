@@ -64,6 +64,7 @@ fn sy_pe(im,pool,unit,system1) {
     if has(built["reductions"],"list_rank") || has(built["reductions"],"column_rank") { extra=extra+1; }
     // Separate entries for the list and packed-column leaf routines.
     if has(built["reductions"],"net_ranges") { extra=extra+2; }
+    if has(built["reductions"],"word_prefixes") { extra=extra+2; }
     if sc_use_vector(built) {
         // UWOP_PUSH_NONVOL RBX. Only vector-enabled applications
         // have the two additional procedure records. Keep the probe

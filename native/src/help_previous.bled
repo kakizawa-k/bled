@@ -74,7 +74,10 @@ fn hp_table(rows,lang) {
         "runs_previous":false,"python_required":false};
 }
 fn hp_single(table,key) {
-    let data=table["topics"];require(has(data,key),"previous: unknown command "+key+spelling_hint(key,keys(data)));
+    let data=table["topics"];
+    if !has(data,key) {
+        fail("previous: unknown command "+key+spelling_hint(key,keys(data)));
+    }
     let part=clone(data[key]);put(part,"format","bled.previous-topic/1");put(part,"language",table["language"]);
     return part;
 }

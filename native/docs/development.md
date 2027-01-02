@@ -221,7 +221,7 @@ Use `bled-dev run dev sources bootstrap win64 Bled-project.zip SHA256 --out stag
 
 ### Exact values in test results
 
-Bled enforces 728 numeric and boolean expectations from 32 suites, including the original 122 conditions, in full, individual and grouped test runs. `bled-dev run dev thresholds all.json` requires a complete successful 35-suite report. It also checks 2184 single-field changes covering value, type and omission. This inspects recorded data. Run `bled-dev test --compare all.json` to repeat the actual tests.
+Bled enforces 897 numeric and boolean expectations from 32 suites, including the original 122 conditions, in full, individual and grouped test runs. `bled-dev run dev thresholds all.json` requires a complete successful 35-suite report. It also checks 2691 single-field changes covering value, type and omission. This inspects recorded data. Run `bled-dev test --compare all.json` to repeat the actual tests.
 
 During one release, diagnostics may extend the compiler's translation only when the ordered source files, embedded resource provider and original image still match. A different provider triggers a fresh translation. An altered image or a missing or duplicate provider stops the check. No translation is loaded from disk for reuse.
 
@@ -388,6 +388,18 @@ Run `bled-dev port-check --self` to reserve an OS-assigned TCP port on `127.0.0.
 `bled-dev port-check` tries to reserve three ports together and closes all sockets before returning. The ports are the base, base plus one and base plus three. `BLED_SELFTEST_PORT_BASE` overrides `BLED_PORTS`. Use a base from 1024 through 65531, or a range of 4 to 100 ports such as `8745-8749`. The default base is 8720. A failed reservation reports the port and exits with 2. Availability can change after the check.
 
 The private driver has no API for connecting, listening or sending data. It does not start the service. The existing `bled-dev ports` command and `bled-dev test --only ports` stay offline. Only the explicit `port-check` command uses sockets. Both forms respect the pressure flag.
+
+## Reusing comparisons over stable byte columns
+
+The compiler can reuse counts over runs of unsigned four-byte elements in a repeated, read-only loop. It normally reserves one element per 128 and rounds the reusable length down to a multiple of eight. When the old prefix no longer fits, the last checked length can increase the reserve to sixteen times the decrease, capped at one sixteenth of the current length rounded down to a multiple of eight. A later pass can reuse this prefix only within the new bounds. At most one more vector scan and a scalar tail complete the comparison. It checks the single caller, column arguments and allowed effects. Each site has its own record for the start index, threshold, aligned length, last checked length and counts. Every invocation validates the slice and charges for the full computation, including the number of positive differences. The remainder is always scanned. The compiler suite checks five valid programs and twelve exclusions. Each site also tests an exact code budget, a budget one byte short and generation with vector instructions disabled.
+
+## Checking BTO1 instruction sequences
+
+The verifier checks every operand, including those after a return, before following reachable instructions. Only explicit branches and returns need special handling during the walk. A branch target keeps a consistent stack height across all incoming edges. Four fixtures check 400 reachable instructions. Eleven invalid operands in dead code and six cases for diagnostic order must fail with the expected reason. The fixtures are verified without running their instructions.
+
+## BTO1 instruction budgets
+
+The evaluator spends one step before fetching each instruction. If the shared budget is already exhausted, the evaluator stops without charging an extra step. The compiler tests cover local stores and a nested call at each possible stopping point, with grouping enabled and disabled. Out of 92 evaluations, 24 finish and 68 report exhaustion. In 28 cases the nested call is entered.
 
 ## BTO1 loop evaluation
 

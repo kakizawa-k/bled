@@ -141,6 +141,156 @@ fn ac_link(d) {
 }
 
 
+// A fixed mask and a stable stride make every future access a function
+// of one cursor. Match every instruction, including the eager default
+// for get. In particular an expression or a call is never a default here.
+fn cwa_plan(im,f,pc,last) {
+    let n=last-pc;require(n>=20 && n<=22,"cycle: body size");
+    let seq=il_read(im,f,pc,last);let i=seq[0];let sum=seq[4];let lst=seq[5];let key=seq[6];
+    require(i[0]==1 && sum[0]==1 && lst[0]==1 && key[0]==1 && seq[2]==[7,"<"] &&
+        seq[3]==[13,last+1] && seq[n-4]==i && seq[n-3]==[0,1] && seq[n-2]==[7,"+"] &&
+        seq[n-1]==[2,i[1]] && seq[n]==[12,pc],"cycle: header");
+    let touched={};
+    for v in [i,sum,lst,key] {
+        let name=text(v[1]);require(!has(touched,name),"cycle: aliased roles");put(touched,name,true);
+    }
+    if n==20 { require(seq[7]==[6,0],"cycle: index"); }
+    else {
+        let x=seq[7];let cmd=seq[n-13];
+        require(x[0]==0 && kind(x[1])=="int" && x[1]>=0 && x[1]<=536870911 &&
+            cmd[0]==10 && im["pool"][cmd[1]]=="get","cycle: fallback");
+        if n==22 { require(seq[8][0]==8 && im["pool"][seq[8][1]]=="-","cycle: signed fallback"); }
+    }
+    let op=seq[n-12];let stride=seq[n-9];let mask=seq[n-7];
+    require((op==[7,"+"] || op==[7,"-"]) && seq[n-11]==[2,sum[1]] &&
+        seq[n-10]==key && seq[n-8]==[7,"+"] && mask[0]==0 && kind(mask[1])=="int" &&
+        mask[1]>=1 && mask[1]<1048576 && (mask[1]&(mask[1]+1))==0 &&
+        seq[n-6]==[7,"&"] && seq[n-5]==[2,key[1]],"cycle: recurrence");
+    let slots={};let p={"start":pc,"end":last,"index":i[1],"slots":slots,"sum":sum[1],
+        "list":lst[1],"second": -1,"writes":[sum[1],key[1]],"regs":{},"fresh":{},"body":[],
+        "branch":false,"reserve":5,"scan_only":true,"cycle_key":key[1],"cycle_mask":mask[1],
+        "stride":stride,"subtract":op[1]=="-","optional":n!=20,"limit":seq[1]};
+    for ref in [stride,seq[1]] {
+        al_operand(p,ref);
+        require(ref[0]!=1 || !has(touched,text(ref[1])),"cycle: mutable bound or step");
+    }
+    for ref in [i,sum,key] { al_operand(p,ref); }
+    put(p["regs"],text(sum[1]),0);put(p["regs"],text(key[1]),1);
+    return p;
+}
+
+// R9 is the checked list, R11 the frame. The following code makes no
+// calls until all temporary addresses are dead. Save the post-loop
+// budget in XMM0, the initial cursor in XMM1 and count in XMM2.
+fn cwa_emit(d,f,p) {
+    let code=buffer(0);let prior=size(d["code"]);let slow=[];let finish=[];
+    let w={"loops":d["loops"],"code":code,"start":d["start"]+prior,"sysv":d["sysv"]};
+    il_frame(w,f,p,slow);al_guard(w,p,slow);
+    let mask=p["cycle_mask"];
+    // A power-of-two ring must fit within the current live list.
+    append(code,unhex("49817910")+pack(mask+1,4));il_jump(w,"0f82",slow);
+    // |initial| <= 2^60, at most 2^28-1 visits, |value| <= 2^32.
+    // Therefore every prefix, repeated cycle, tail and signed result
+    // fits in an immediate integer, even before cancellation.
+    nc_slot(code,"498b",0,p["sum"]);append(code,unhex("4801c0"));il_jump(w,"0f80",slow);
+    il_op(code,p["limit"],"48c7c0","498b83");
+    append(code,unhex("4c29c0"));il_jump(w,"0f80",slow);il_jump(w,"0f8e",slow);
+    append(code,unhex("483dfcffff3f"));il_jump(w,"0f87",slow);
+    append(code,unhex("48c1e8024189c0660f6ed0486bc0")+pack(p["end"]-p["start"]+1,1));
+    append(code,unhex("4929c2"));il_jump(w,"0f82",slow);
+    append(code,unhex("66490f6ec2"));
+    nc_slot(code,"498b",1,p["cycle_key"]);
+    append(code,unhex("48c1f9024881f9")+pack(mask,4));il_jump(w,"0f87",slow);
+    // Signed 32-bit step plus a nonnegative 20-bit key cannot overflow
+    // a Bled integer. Its low 20 bits suffice after the mask.
+    append(code,unhex("660f6ec9"));il_op(code,p["stride"],"48c7c0","498b83");
+    append(code,unhex("48c1f8024c63d04939c2"));il_jump(w,"0f85",slow);
+    append(code,unhex("31d2"));let head=size(code);
+    // Remove the tag before addition. An unproven value discards the
+    // speculative total. No partially updated local or fuel is visible.
+    append(code,unhex("498b44c9203403f6c003"));il_jump(w,"0f85",slow);
+    append(code,unhex("4801c248c1f82248ffc04883f801"));il_jump(w,"0f87",slow);
+    append(code,unhex("4401d181e1")+pack(mask,4)+unhex("41ffc8"));il_jump(w,"0f84",finish);
+    append(code,unhex("660f7ec839c1"));dx_fix(code,wx_branch(code,"0f85"),head);
+    // First recurrence. Divide the original count by the positive
+    // observed period. The remainder cannot reach this branch again.
+    append(code,unhex("660f7ed04429c04189c066480f6eda660f7ed031d241f7f04189d0"));
+    append(code,unhex("66480f7eda480fafd04585c0"));dx_fix(code,wx_branch(code,"0f85"),head);
+    il_patch(w,finish);
+    nc_slot(code,"498b",0,p["sum"]);
+    append(code,unhex(if p["subtract"] { "4829d0" } else { "4801d0" }));il_jump(w,"0f80",slow);
+    nc_slot(code,"4989",0,p["sum"]);
+    append(code,unhex("488d0c8d03000000"));nc_slot(code,"4989",1,p["cycle_key"]);
+    il_op(code,p["limit"],"48c7c0","498b83");nc_slot(code,"4989",0,p["index"]);
+    append(code,unhex("66490f7ec2"));il_state(w,"4c8915",7);il_patch(w,slow);
+    if size(code)>1024 || d["loop_bytes"]+size(code)>523264 { return false; }
+    append(d["code"],bytes(code));put(d,"loop_count",d["loop_count"]+1);
+    put(d,"loop_bytes",d["loop_bytes"]+size(code));put(d,"array_count",get(d,"array_count",0)+1);
+    let stats=get(d,"reductions",{});let label=if p["optional"] { "cycle_get" } else { "cycle_index" };
+    put(stats,label,get(stats,label,0)+1);put(d,"reductions",stats);return true;
+}
+
+fn cwa_target(linux,base) {
+    return {"sysv":linux,"start":65536,"loops":{"state":4096,"get":8192,"length":8208,"span":8224},
+        "code":buffer(0),"loop_count":0,"loop_bytes":base};
+}
+fn cwa_self() {
+    let selected=0;let optional=0;let excluded=0;let bounded=0;let emitted=0;
+    for body in [
+        "s=s+a[k];k=(k+1)&1;",
+        "s=s-a[k];k=(k+n)&3;",
+        "s=s+a[k];k=(k+0)&1048575;",
+        "s=s+get(a,k,0);k=(k+n)&31;",
+        "s=s-get(a,k,-1);k=(k+2)&255;",
+        "s=s+get(a,k,400);k=(k+17)&7;"
+    ] {
+        let im=al_sample(body);let f=im["functions"][0];let plans=al_find(im,f,{});
+        require(size(plans)==1,"cycle: expected loop");
+        let p=plans[keys(plans)[0]];
+        require(has(p,"cycle_key") && p["optional"]==has(body,"get("),"cycle: missed "+body);
+        let label=if p["optional"] {"cycle_get"}else{"cycle_index"};
+        if p["optional"] { optional=optional+1; }
+        for linux in [false,true] {
+            let d=cwa_target(linux,0);let ok=al_emit(d,f,p);let n=size(d["code"]);
+            require(ok && n>0 && n<=1024 && d["loop_count"]==1 && d["loop_bytes"]==n &&
+                d["reductions"][label]==1,"cycle: emission");
+            let exact=cwa_target(linux,523264-n);let spill=cwa_target(linux,523265-n);
+            require(al_emit(exact,f,p) && exact["loop_bytes"]==523264 &&
+                bytes(exact["code"])==bytes(d["code"]) && !al_emit(spill,f,p) &&
+                size(spill["code"])==0 && spill["loop_count"]==0 && !has(spill,"reductions"),"cycle: upper bound");
+            bounded=bounded+1;emitted=emitted+1;
+        }
+        selected=selected+1;
+    }
+    for body in [
+        "s=s+a[k];k=(k+1)&2;",
+        "s=s+a[k];k=(k+1)&2097151;",
+        "s=s+a[k];k=(k+1)&0;",
+        "s=s+a[k];k=(k+1)%4;",
+        "s=s+a[k];k=(k+1)&n;",
+        "s=s+a[k];k=(k+s)&7;",
+        "s=s+a[k];k=(k+i)&7;",
+        "s=s+a[k];k=(k+k)&7;",
+        "s=s+a[k];k=(k+a)&7;",
+        "s=s+a[i];k=(k+1)&7;",
+        "s=s+a[s];s=(s+1)&7;",
+        "s=s+a[k];k=(k+1)&7;s=s+1;",
+        "s=s*a[k];k=(k+1)&7;",
+        "s=s+get(a,k,s);k=(k+1)&7;",
+        "s=s+get(a,k,1+2);k=(k+1)&7;",
+        "s=s+get(a,k,size(a));k=(k+1)&7;",
+        "s=s+get(a,k,true);k=(k+1)&7;",
+        "s=s+get(a,k,~1);k=(k+1)&7;",
+        "s=s+get(a,k,536870912);k=(k+1)&7;",
+        "s=s+get(a,k,-536870912);k=(k+1)&7;"
+    ] {
+        let im=al_sample(body);let plans=al_find(im,im["functions"][0],{});
+        for name in keys(plans) { require(!has(plans[name],"cycle_key"),"cycle: wrong match "+body); }
+        excluded=excluded+1;
+    }
+    return {"selected":selected,"get":optional,"excluded":excluded,"emitted":emitted,"bounded":bounded};
+}
+
 fn ac_self() {
     let selected=0;let skipped=0;let emitted=0;let linked=0;
     let images=[];

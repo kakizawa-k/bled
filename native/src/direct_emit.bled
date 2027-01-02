@@ -40,7 +40,7 @@ fn dx_function(d,im,f) {
     dx_import(d,"Enter");
     let missed=size(code)+4;append(code,d["failed"]);
     fp_entry(d,f);
-    let plans={};if has(d,"loops") && d["loop_count"]<512 && d["loop_bytes"]<=522240 && f["size"]>=9 { plans=al_find(im,f,il_find(im,f)); }
+    let plans={};if has(d,"loops") && d["loop_count"]<512 && d["loop_bytes"]<=522240 && f["size"]>=9 { plans=bp_find(im,f,il_find(im,f),true); }
     let points=null;if has(d["iat"],".checked-pair") && f["size"]>=3 { points=vp_targets(f); }
     let spans={};
     if points!=null && has(d,"loops") && f["size"]>=9 && d["loop_bytes"]<=522240 &&
@@ -48,6 +48,9 @@ fn dx_function(d,im,f) {
         spans=sx_find(im,f,points,plans);
     }
     let body=f["code"];let i=0;let modes=d["modes"];let fields=d["fields"];let entry_guards={};
+    // The import encoding and the failure block do not vary within a
+    // function. The separate entry sequence owns the startup exception.
+    let imports=d["iat"];let mode=d["import"];let failed=d["failed"];let start_rva=d["start"];
     while i<f["size"] {
         let at=5*i;let op=byte(body,at);let n=unpack(body,at+1,4);
         // An ordinary back edge skips speculative reductions. A sequence
@@ -101,7 +104,9 @@ fn dx_function(d,im,f) {
             append(code,d["arg1"]+pack(n,4));
             if op==10 { append(code,d["arg2"]+pack(im["primitives"][im["pool"][n]],4)); }
         }
-        dx_import(d,modes[op]);dx_bad(d,bad);
+        let end=start_rva+size(code)+6;
+        append(code,mode+pack(imports[modes[op]]-end,4));
+        push(bad,size(code)+4);append(code,failed);
         if op==9 || op==19 {
             dx_call(d,n);
             if op==19 { dx_import(d,"Attempt"); }

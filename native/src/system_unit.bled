@@ -167,6 +167,88 @@ fn sy_padded_args(src) {
     let win=replace(src,"win_CommandLineToArgvW(","oa_args(");
     return replace(win,"win_LocalFree(argv);","os_release(argv);")+"\n"+oa_source();
 }
+// The program keeps its literal strings for its entire lifetime. Every
+// block retains its own handle and its original checked byte count. For
+// a live entry only, the free-list link at +16 marks a borrowed block.
+// Private OS slots 13..15 hold the owner, capacity and used length.
+// OS slot 143 is word slot 127. It contains no pointer. A failed bulk
+// allocation sets capacity to -1 so subsequent requests stay individual.
+fn lp_edits(values) {
+    if values { return [
+        ["let i=3;let pos=0;",join([
+            "let reserve=0;",
+            "    if count>=512 {",
+            "        let bound=len+35*(count-3);",
+            "        if bound>0 && bound<=4194304 { reserve=bound; }",
+            "    }",
+            "    let i=3;let pos=0;"
+        ],"\n")],
+        ["x=v_copy(4,raw,pos,n);vs_valid(x);",join([
+            "sys_set(127,reserve);",
+            "            x=v_copy(4,raw,pos,n);sys_set(127,0);vs_valid(x);"
+        ],"\n")]
+    ]; }
+    return [
+        ["    return os_add(os_alloc(n+1),n,0);",join([
+            "    if os_state(143) {",
+            "        let hint=os_state(143);let need=(n+8)&(-8);",
+            "        if n>=32 && n<=3531 && hint>=need && hint<=4194304 {",
+            "            let base=os_state(13);let capacity=os_state(14);",
+            "            if !base && !capacity {",
+            "                base=os_zero(hint);capacity=-1;",
+            "                if base { capacity=hint;os_remember(13,base); }",
+            "                os_remember(14,capacity);",
+            "            }",
+            "            let used=os_state(15);",
+            "            if base && capacity==hint && used>=0 && used<=capacity && need<=capacity-used {",
+            "                let id=os_add(base+used,n,0);",
+            "                io_write64(os_block(id)+16,1);",
+            "                os_remember(15,used+need);return id;",
+            "            }",
+            "        }",
+            "    }",
+            "    return os_add(os_alloc(n+1),n,0);"
+        ],"\n")],
+        ["    os_release(io_read64(b));io_write64(b,0);",join([
+            "    if !io_read64(b+16) { os_release(io_read64(b)); }",
+            "    io_write64(b,0);"
+        ],"\n")],
+        ["    let prev=io_read64(b+8);let p=os_change(io_read64(b),n+1);",join([
+            "    let prev=io_read64(b+8);let p=0;",
+            "    if io_read64(b+16) {",
+            "        p=os_alloc(n+1);let copy=if n<prev { n } else { prev };",
+            "        if copy { os_move(p,io_read64(b),copy); }",
+            "        io_write64(b+16,0);",
+            "    } else { p=os_change(io_read64(b),n+1); }"
+        ],"\n")],
+        ["        if ptr && !io_read64(b+24) { os_release(ptr); }","        if ptr && !io_read64(b+24) && !io_read64(b+16) { os_release(ptr); }"],
+        ["    os_release(os_state(5));os_release(os_state(6));os_release(p);",join([
+            "    if os_state(13) { os_release(os_state(13));os_remember(13,0); }",
+            "    os_release(os_state(5));os_release(os_state(6));os_release(p);"
+        ],"\n")]
+    ];
+}
+fn lp_apply(source,edits) {
+    for row in edits {
+        let off=find(source,row[0],0);
+        require(off>=0 && find(source,row[0],off+size(row[0]))<0,"literal region: source mismatch");
+        source=replace(source,row[0],row[1]);
+    }
+    return source;
+}
+fn lp_ready() {
+    if !sy_padded_ready() { return false; }
+    let texts={};
+    for key in words("calls decimal errors files maps numbers primitives storage strings") {
+        put(texts,key,asset("word_"+key));
+    }
+    return vp_exact(texts);
+}
+fn lp_system(source) {
+    require(sy_access_source(source),"literal region: unrecognized module");
+    return lp_apply(source,lp_edits(false));
+}
+
 // A small program does not need four thousand handles before creating
 // its first value. The literal count is only a sizing hint. os_add keeps
 // the original growth path, handle limit, ownership and range checks.
@@ -184,6 +266,7 @@ fn sy_initial_handles(common1) {
 fn sy_checked_os(sysv,imports,common1,platform1,driver,dbtest,trial,integrated) {
     let access=integrated && !driver && !dbtest && !trial && common1==asset("sys_common") && sy_access_source(common1);
     if access && sy_padded_ready() { platform1=sy_padded_os(sysv,platform1); }
+    if access && lp_ready() { common1=lp_system(common1); }
     if access { common1=sy_initial_handles(common1); }
     let funcs=sy_sources(sysv,imports,common1,platform1);
     let s=wx_state(sysv);

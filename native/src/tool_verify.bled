@@ -6,52 +6,87 @@ fn ti_visit(heights,count,index,depth) {
     require(index>=0 && index<count,"BTO1 control flow falls off function");
     require(depth<=8192,"BTO1 operand stack limit");
     let old=unpack(heights,index*2,2);
-    if old==0 { copybytes(heights,index*2,pack(depth+1,2),0,2);return true; }
+    // Only verifier-owned cells reach here. A pending branch occupies
+    // 0x8000, outside the depth + 1 range of 1 through 8193.
+    if old==0 || old==32768 { copybytes(heights,index*2,pack(depth+1,2),0,2);return true; }
     require(old==depth+1,"BTO1 conflicting stack depths");return false;
 }
 fn ti_check_fn(im,f,base_need,base_give,operators,histogram) {
     let size1=f["size"];let code=f["code"];let pool=im["pool"];let locals=f["locals"];
     let calls={};let prim={};let need=buffer(2*size1);
+    // Mark all possible joins before walking the graph, including targets
+    // from dead code. Repeated marks write the same byte into a fresh cell.
+    let heights=buffer(size1*2);
     let i=0;
+    let constants=size(pool);
     while i<size1 {
         let at=5*i;let op=byte(code,at);let n=unpack(code,at+1,4);
-        require(op<20,"BTO1 unknown opcode");let pop1=base_need[op];
-        if op==0 { require(n<size(pool),"BTO1 constant index"); }
-        else if op==1 || op==2 { require(n<locals,"BTO1 local index"); }
-        else if op==3 || op==6 || op==11 || op==16 { require(n==0,"BTO1 reserved operand"); }
-        else if op==4 || op==5 {
-            require(n<=4096 && (op==4 || n%2==0),"BTO1 collection size");pop1=n;
-        } else if op==7 || op==8 {
+        if op>=20 { fail("BTO1 unknown opcode"); }
+        let pop1=base_need[op];
+        // Operands from unpack are unsigned. Check the short cases before
+        // any access to the pool or a slot. Visit dead code as well.
+        if op==0 {
+            if n>=constants { fail("BTO1 constant index"); }
+        } else if op<=2 {
+            if n>=locals { fail("BTO1 local index"); }
+        } else if op==3 {
+            if n!=0 { fail("BTO1 reserved operand"); }
+        }
+        else if op>=12 && op<=15 {
+            require(n<size1,"BTO1 branch target");
+            put(heights,2*n+1,128);
+        }
+        else if op==7 || op==8 {
             require(n<size(pool) && kind(pool[n])=="str" && has(operators[op-7],pool[n]),"BTO1 operator");
-        } else if op==9 || op==19 {
-            require(n<size(im["functions"]),"BTO1 function index");
-            let callee=im["functions"][n];pop1=callee["argc"];put(calls,callee["name"],true);
         } else if op==10 {
             require(n<size(pool) && kind(pool[n])=="str" && has(im["primitives"],pool[n]),"BTO1 primitive index");
             pop1=im["primitives"][pool[n]];put(prim,pool[n],true);
-        } else if op>=12 && op<=15 { require(n<size1,"BTO1 branch target"); }
-        else { require(n+3<=locals,"BTO1 iterator slots"); }
-        if pop1>0 { copybytes(need,2*i,pack(pop1,2),0,2); }
+        } else if op==9 || op==19 {
+            require(n<size(im["functions"]),"BTO1 function index");
+            let callee=im["functions"][n];pop1=callee["argc"];put(calls,callee["name"],true);
+        } else if op==4 || op==5 {
+            require(n<=4096 && (op==4 || n%2==0),"BTO1 collection size");pop1=n;
+        } else if op==17 || op==18 { require(n+3<=locals,"BTO1 iterator slots"); }
+        else {
+            // Only at (6), return (11) and bool (16) remain.
+            require(n==0,"BTO1 reserved operand");
+        }
+        // This cell has not been written yet. The high byte starts at 0.
+        if pop1>0 {
+            if pop1<=255 { put(need,2*i,pop1); }
+            else { copybytes(need,2*i,pack(pop1,2),0,2); }
+        }
         put(histogram,op,histogram[op]+1);i=i+1;
     }
     // Follow fallthrough directly. Only explicit branch targets wait.
     // Depth checks run for every edge, in the same order as the old walk.
-    let heights=buffer(size1*2);let todo=[];let live=0;let peak=0;
+    let todo=[];let live=0;let peak=0;
     let j=0;let depth=0;ti_visit(heights,size1,0,0);
     while true {
         live=live+1;if depth>peak { peak=depth; }
         let k=byte(code,5*j);let takes=unpack(need,2*j,2);
-        require(depth>=takes,"BTO1 operand stack underflow");
+        if depth<takes { fail("BTO1 operand stack underflow"); }
         let after=depth-takes+base_give[k];
-        if k==11 { require(after==0,"BTO1 return stack"); }
-        else {
-            if k>=12 && k<=15 {
+        // Only return and the four branches can change the next edge.
+        // Take an explicit target before looking at the successor.
+        if k>=11 && k<=15 {
+            if k==11 { require(after==0,"BTO1 return stack"); }
+            else {
                 let target=unpack(code,5*j+1,4);
                 if ti_visit(heights,size1,target,after+flag(k>=14)) { push(todo,target); }
             }
-            if k!=12 && ti_visit(heights,size1,j+1,after) {
-                j=j+1;depth=after;continue;
+            // Return and unconditional jump have no fallthrough.
+            if k<=12 {
+                if size(todo)==0 { break; }
+                j=pop(todo);depth=unpack(heights,j*2,2)-1;continue;
             }
+        }
+        j=j+1;
+        // An edge off the end fails before checking its stack height.
+        if j>=size1 { fail("BTO1 control flow falls off function"); }
+        if after>8192 { fail("BTO1 operand stack limit"); }
+        if unpack(heights,2*j,2)==0 || ti_visit(heights,size1,j,after) {
+            depth=after;continue;
         }
         if size(todo)==0 { break; }
         j=pop(todo);depth=unpack(heights,j*2,2)-1;

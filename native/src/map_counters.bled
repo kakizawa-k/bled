@@ -146,6 +146,58 @@ fn mk_plan(im,f,pc,last) {
         [mc_arg(p,f,seq,1),mc_arg(p,f,seq,part+1),pre,names],[mode,j+1,left,right]]);
     return p;
 }
+// Match two independent, fully verified loop forms. There are no
+// calls, hidden stores or early exits. The body has exactly two
+// temporaries and one accumulator. The header and exit stay live.
+fn wr_series(im,f,pc,last) {
+    let n=last-pc;let s=il_read(im,f,pc,last);let index=s[0][1];
+    require((n==20 || n==29) && s[0][0]==1 && s[2]==[7,"<"] && s[3]==[13,last+1] &&
+        s[n-4]==s[0] && s[n-3]==[0,1] && s[n-2]==[7,"+"] &&
+        s[n-1]==[2,index] && s[n]==[12,pc],"series: header");
+    let p={"start":pc,"end":last,"histogram":true,"mutable":{}};
+    let x=s[7][1];let y=s[11][1];let sum=s[n-5][1];
+    require(s[7][0]==2 && s[11][0]==2 && s[n-5][0]==2,"series: stores");
+    for slot in [index,x,y,sum] {
+        require(slot>=0 && slot<f["locals"] && slot<32767 && !has(p["mutable"],text(slot)),
+            "series: local roles");
+        put(p["mutable"],text(slot),true);
+    }
+    let mode=0;let source=0;let step=0;let key=0;let a=0;let b=0;
+    if n==20 {
+        // v=offset +/- i, distance=v-offset or offset-v. The
+        // distance is the original index with a known sign.
+        let swap=s[4]==s[0];
+        let pos=if swap {5}else{4};
+        require((swap || s[5]==s[0]) && (s[6]==[7,"+"] || (!swap && s[6]==[7,"-"])) &&
+            s[10]==[7,"-"] && s[12]==[1,sum] && s[13]==[1,y] &&
+            has([[7,"+"],[7,"-"]],s[14]),"series: translation");
+        let forward=s[8]==[1,x] && s[9]==s[pos];
+        require(forward || (s[8]==s[pos] && s[9]==[1,x]),"series: inverse");
+        source=mc_arg(p,f,s,pos);mode=4096+n+1;
+        if s[6]==[7,"-"] { mode=mode+256; }
+        if forward==(s[6]==[7,"-"]) { mode=mode+512; }
+        if s[14]==[7,"-"] { mode=mode+1024; }
+        put(p,"series_kind","translated_index");
+    } else {
+        // A single immutable list lookup, followed immediately by a
+        // comparison and the two alternative accumulator updates.
+        require(s[4]==s[0] && has([[7,"&"],[7,"%"]],s[6]) && s[8][0]==1 &&
+            s[9]==[1,x] && s[10]==[6,0] && s[12]==[1,y] &&
+            has([[7,"=="],[7,"!="]],s[14]) && s[15]==[13,pc+21] &&
+            s[16]==[1,sum] && s[19]==[2,sum] && s[20]==[12,pc+25] &&
+            s[21]==[1,sum] && has([[7,"+"],[7,"-"]],s[18]) &&
+            has([[7,"+"],[7,"-"]],s[23]),"series: table");
+        mode=8192+n-4;source=mk_ref(p,f,s,8);step=mc_arg(p,f,s,5);key=mk_ref(p,f,s,13);
+        a=mc_arg(p,f,s,17);b=mc_arg(p,f,s,22);
+        if s[6]==[7,"%"] { mode=mode+256; }
+        if s[18]==[7,"-"] { mode=mode+512; }
+        if s[23]==[7,"-"] { mode=mode+1024; }
+        if s[14]==[7,"!="] { mode=mode+2048; }
+        put(p,"series_kind","periodic_table");
+    }
+    put(p,"args",[[index,x,y,sum],[mc_arg(p,f,s,1),source,step,key],[a,b,0,0],[mode,0,0,0]]);
+    return p;
+}
 fn mc_emit(d,p) {
     let regs=if d["sysv"] { ["48bf","48be","48ba","48b9"] } else { ["48b9","48ba","49b8","49b9"] };
     let code=d["code"];let begin=size(code);let i=0;
@@ -157,7 +209,7 @@ fn mc_emit(d,p) {
     // iteration it could not prove, even for a partially consumed budget.
     dx_import(d,".checked-histogram");
     put(d,"loop_count",d["loop_count"]+1);put(d,"loop_bytes",d["loop_bytes"]+size(code)-begin);
-    let stats=get(d,"reductions",{});let label=if has(p,"lookup") { "lookup" } else { "histogram" };
+    let stats=get(d,"reductions",{});let label=get(p,"series_kind",if has(p,"lookup") { "lookup" } else { "histogram" });
     put(stats,label,get(stats,label,0)+1);
     put(d,"reductions",stats);return true;
 }
@@ -169,6 +221,84 @@ fn mk_sample(body) {
         "let p=\"a\";let d={};let names=[];let m=13;let inc=17;let base=99991;let mul=73;let mode=1;"+
         "while i<n { "+body+"i=i+1; } return s; }";
     return ti_load(dk_image(src));
+}
+// A synthetic frame gives known local numbers. Compute the operand
+// references independently from the encoded instruction descriptors.
+fn wx_verify(raw,sysv,args) {
+    let regs=if sysv { ["48bf","48be","48ba","48b9"] } else { ["48b9","48ba","49b8","49b9"] };
+    let sites=[];let j=0;
+    for row in args {
+        let k=10*j;push(sites,k);
+        require(slice(raw,k,k+2)==unhex(regs[j]),"series test: argument register");
+        k=k+2;
+        for value in row {
+            push(sites,k);require(unpack(raw,k,2)==value,"series test: field");k=k+2;
+        }
+        j=j+1;
+    }
+    require(j==4 && size(raw)==46 && slice(raw,40,42)==unhex("90e8") &&
+        slice(raw,42,46)==pack(768-32768-46,4),"series test: call");
+    push(sites,40);push(sites,42);return sites;
+}
+fn wx_self() {
+    let emitted=0;let selected=0;let rejected=0;let changes=0;
+    for row in [
+        ["j=base+i;k=j-base;s=s+k;",4117],
+        ["j=base+i;k=base-j;s=s+k;",4629],
+        ["j=i+base;k=j-base;s=s-k;",5141],
+        ["j=base-i;k=base-j;s=s+k;",4373],
+        ["j=base-i;k=j-base;s=s+k;",4885],
+        ["j=base-i;k=j-base;s=s-k;",5909],
+        ["j=i&m;k=names[j];if k==p { s=s+inc; }else{ s=s+v; }",8217],
+        ["j=i%m;k=names[j];if k==p { s=s+inc; }else{ s=s+v; }",8473],
+        ["j=i&m;k=names[j];if k==p { s=s-inc; }else{ s=s+v; }",8729],
+        ["j=i&m;k=names[j];if k==p { s=s+inc; }else{ s=s-v; }",9241],
+        ["j=i&m;k=names[j];if k!=p { s=s+inc; }else{ s=s+v; }",10265],
+        ["j=i%m;k=names[j];if k!=p { s=s-inc; }else{ s=s-v; }",12057]
+    ] {
+        let im=mk_sample(row[0]);let f=im["functions"][0];
+        let all=bp_find(im,f,il_find(im,f),true);
+        require(size(all)==1,"series test: missing "+row[0]);let p=all[keys(all)[0]];
+        let table=selected>=6;let label=if table { "periodic_table" }else{ "translated_index" };
+        let params=if table { [5,19,21,15] }else{ [5,25,0,0] };
+        let deltas=if table { [23,9,0,0] }else{ [0,0,0,0] };
+        let args=[[1,6,5,3],params,deltas,[row[1],0,0,0]];
+        require(p["histogram"] && p["series_kind"]==label && p["args"]==args &&
+            p["end"]-p["start"]==(if table {29}else{20}),"series test: roles "+row[0]);
+        for sysv in [false,true] {
+            let d={"code":buffer(0),"sysv":sysv,"start":32768,"iat":{".checked-histogram":768},
+                "import":unhex("90e8"),"loop_count":0,"loop_bytes":0};
+            require(mc_emit(d,p) && d["reductions"][label]==1 && d["loop_count"]==1 &&
+                d["loop_bytes"]==46,"series test: size");
+            let raw=bytes(d["code"]);let sites=wx_verify(raw,sysv,args);
+            for k in sites {
+                let bad=slice(raw,0,k)+pack(byte(raw,k)^1,1)+slice(raw,k+1,size(raw));
+                let result=attempt wx_verify(bad,sysv,args);
+                require(!result["ok"] && has(result["error"],"series test:"),"series test: missed change");
+                changes=changes+1;
+            }
+            emitted=emitted+1;
+        }
+        selected=selected+1;
+    }
+    for body in [
+        "j=base+i;k=j-v;s=s+k;","j=base+i;k=j+base;s=s+k;",
+        "j=i-base;k=base-j;s=s+k;","j=base+i;k=j-base;s=s+j;",
+        "j=s+i;k=j-s;s=s+k;","j=base+i;j=j-base;s=s+j;",
+        "j=i%s;k=names[j];if k==p { s=s+1; }else{ s=s-2; }",
+        "j=i%m;k=names[i];if k==p { s=s+1; }else{ s=s-2; }",
+        "j=i%m;k=names[j];if k==k { s=s+1; }else{ s=s-2; }",
+        "j=i%m;k=names[j];if k==p { s=s+i; }else{ s=s-2; }",
+        "j=i%m;k=names[j];if k==p { s=s+1; }else{ v=s-2; }",
+        "j=i%m;k=names[j];if k==p { s=s+1; }else{ s=s*2; }"
+    ] {
+        let im=mk_sample(body);let f=im["functions"][0];
+        let all=bp_find(im,f,il_find(im,f),true);
+        for k in keys(all) { require(!has(all[k],"series_kind"),"series test: unsafe "+body); }
+        rejected=rejected+1;
+    }
+    require(selected==12 && emitted==24 && rejected==12 && changes==528,"series test: coverage");
+    return {"selected":selected,"emitted":emitted,"rejected":rejected,"mutations":changes};
 }
 fn mk_self() {
     let selected=0;let emitted=0;let excluded=0;let fields=0;let paths=0;

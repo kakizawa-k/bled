@@ -131,6 +131,205 @@ fn lr_self(releases) {
     return {"modules":modules,"blocked":blocked,"refused":refused,"formulas":formulas};
 }
 
+// Compile the actual OS block operations against a bounded table of
+// integer offsets. No host pointer or file is used by the test program.
+fn lp_example(source) {
+    let real=[];
+    for name in words("os_block os_add sys_new sys_free sys_resize os_close") {
+        push(real,vy_word(source,name));
+    }
+    let code=join(real,"\n");
+    for name in words("os_block os_add sys_new sys_free sys_resize os_close os_state os_remember io_read64 io_write64 io_write8 os_alloc os_change os_zero os_fill os_move os_release") {
+        code=replace(code,name+"(",name+"(s,");
+    }
+    return join([
+        "// Test with integer offsets only. No simulated address reaches an OS.",
+        "fn io_state() { return 4096; }",
+        "fn io_read64(s,a) { return get(s,text(a),0); }",
+        "fn io_write64(s,a,v) { put(s,text(a),v);return 0; }",
+        "fn io_write8(s,a,v) { return io_write64(s,a,v); }",
+        "fn os_state(s,i) { return io_read64(s,4096+i*8); }",
+        "fn os_remember(s,i,v) { return io_write64(s,4096+i*8,v); }",
+        "fn os_fault(msg) { fail(msg); }",
+        "fn os_end(code) { return code; }",
+        "fn os_alloc(s,n) {",
+        "    require(n>=1 && n<=4194305,\"individual size\");",
+        "    let addr=s[\"next\"];put(s,\"next\",addr+n+8);return addr;",
+        "}",
+        "fn os_zero(s,n) {",
+        "    require(n>=40 && n<=4194304 && !s[\"asked\"],\"reservation\");",
+        "    put(s,\"asked\",n);return if s[\"deny\"] { 0 } else { 1000000 };",
+        "}",
+        "fn os_change(s,p,n) {",
+        "    if p!=os_state(s,0) { require(p>=10000000,\"borrowed resize\");return p; }",
+        "    let at=0;",
+        "    while at<n/2 { io_write64(s,p+16384+at,io_read64(s,p+at));at=at+8; }",
+        "    return p+16384;",
+        "}",
+        "fn os_fill(s,p,n,v) {",
+        "    require(n>=0 && n<=64,\"fill\");",
+        "    while n>0 { n=n-1;io_write8(s,p+n,v); }",
+        "    return 0;",
+        "}",
+        "fn os_move(s,p,q,n) {",
+        "    require(n>=0 && n<=64,\"copy\");put(s,\"copied\",n);",
+        "    while n>0 { n=n-1;io_write8(s,p+n,io_read64(s,q+n)); }",
+        "    return 0;",
+        "}",
+        "fn os_release(s,p) {",
+        "    let seen=s[\"retired\"];let key=text(p);",
+        "    require(p>0 && !has(seen,key) && (p<=1000000 || p>=10000000),\"invalid release\");",
+        "    put(seen,key,true);return 0;",
+        "}",
+        "fn lp_init(deny,hint) {",
+        "    let s={\"next\":10000000,\"asked\":0,\"deny\":deny,\"copied\":0,\"retired\":{}};",
+        "    os_remember(s,0,65536);os_remember(s,1,1);os_remember(s,2,2);",
+        "    os_remember(s,5,22222);os_remember(s,6,33333);os_remember(s,8,1);",
+        "    os_remember(s,143,hint);return s;",
+        "}",
+        code,
+        "fn lp_reserve(len,count) {",
+        lp_edits(true)[0][1],
+        "    return reserve;",
+        "}",
+        "fn lp_piece(s,h,n,p,flag) {",
+        "    let b=os_block(s,h);",
+        "    require(io_read64(s,b)==p && io_read64(s,b+8)==n &&",
+        "        io_read64(s,b+16)==flag && io_read64(s,b+24)==0,\"piece\");",
+        "    return p;",
+        "}",
+        "fn lp_check(s,op,h) {",
+        "    if op==0 { sys_free(s,h); }",
+        "    else { sys_resize(s,h,40); }",
+        "    return 0;",
+        "}",
+        "fn main(args) {",
+        "    let count=0;",
+        "    for pair in [[511,8192,0],[512,2545,20360],[512,4176489,4194304],",
+        "            [512,4176490,0],[262144,33554432,0]] {",
+        "        require(lp_reserve(pair[1],pair[0])==pair[2],\"region size\");count=count+1;",
+        "    }",
+        "    let s=lp_init(false,320);let i=0;",
+        "    while i<8 {",
+        "        let h=sys_new(s,32+i);",
+        "        require(h==i+1,\"identifier\");lp_piece(s,h,32+i,1000000+40*i,1);",
+        "        require(os_state(s,15)==40*(i+1),\"used\");i=i+1;count=count+1;",
+        "    }",
+        "    require(s[\"asked\"]==320 && os_state(s,2)==16 && os_state(s,0)!=65536,\"growth\");",
+        "    let last=sys_new(s,32);lp_piece(s,last,32,10000000,0);",
+        "    require(os_state(s,15)==320,\"exhaustion\");count=count+1;",
+        "    io_write8(s,1000000,75);io_write8(s,1000031,77);io_write8(s,1000040,83);",
+        "    sys_resize(s,1,48);let p=io_read64(s,os_block(s,1));lp_piece(s,1,48,p,0);",
+        "    require(p>=10000000 && s[\"copied\"]==32 && io_read64(s,p)==75 &&",
+        "        io_read64(s,p+31)==77 && io_read64(s,p+32)==0 && io_read64(s,p+48)==0,\"grow\");",
+        "    sys_resize(s,2,1);let q=io_read64(s,os_block(s,2));lp_piece(s,2,1,q,0);",
+        "    require(q>=10000000 && s[\"copied\"]==1 && io_read64(s,q)==83 &&",
+        "        io_read64(s,q+1)==0 && io_read64(s,1000040)==83,\"shrink\");",
+        "    sys_free(s,3);require(size(s[\"retired\"])==0,\"early release\");",
+        "    os_remember(s,143,0);let reuse=sys_new(s,40);",
+        "    require(reuse==3 && io_read64(s,os_block(s,reuse)+16)==0,\"reuse\");count=count+3;",
+        "    let ro=os_add(s,2000000,12,1);",
+        "    for op in [0,1] {",
+        "        let res=attempt lp_check(s,op,ro);",
+        "        require(!res[\"ok\"] && io_read64(s,os_block(s,ro)+24)==1,\"read only\");count=count+1;",
+        "    }",
+        "    sys_free(s,last);require(size(s[\"retired\"])==1 && has(s[\"retired\"],\"10000000\"),\"free\");",
+        "    require(os_close(s,12)==12 && size(s[\"retired\"])==8 && has(s[\"retired\"],\"1000000\") &&",
+        "        os_state(s,13)==0,\"close\");count=count+2;",
+        "    for row in [[0,32],[4194305,32],[39,32],[4194304,31],[4194304,3532]] {",
+        "        let d=lp_init(false,row[0]);let x=sys_new(d,row[1]);",
+        "        lp_piece(d,x,row[1],10000000,0);require(!d[\"asked\"],\"ineligible\");count=count+1;",
+        "    }",
+        "    let big=lp_init(false,4194304);let max=sys_new(big,3531);lp_piece(big,max,3531,1000000,1);",
+        "    require(os_state(big,15)==3536 && os_state(big,14)==4194304,\"maximum\");count=count+1;",
+        "    let cold=lp_init(true,1024);let a=sys_new(cold,32);let b=sys_new(cold,32);",
+        "    lp_piece(cold,a,32,10000000,0);lp_piece(cold,b,32,10000041,0);",
+        "    require(cold[\"asked\"]==1024 && os_state(cold,14)== -1 && !os_state(cold,13),\"failed allocation\");",
+        "    os_close(cold,0);require(size(cold[\"retired\"])==5,\"no owner\");return count+1;",
+        "}"
+    ],"\n");
+}
+fn lp_self(releases) {
+    let system1=asset("sys_common");let host=lp_system(system1);
+    let original=vy_word(asset("word_calls"),"vt_constants");
+    let values=lp_values(original);let bad=0;
+    require(lp_ready() && find(values,"sys_set(127,reserve);",0)>0 &&
+        find(values,"x=v_copy(4,raw,pos,n);sys_set(127,0);vs_valid(x);",0)>0 &&
+        find(host,"if n<0 || n>268435456",0)>0 && system1!=host,"literal region: incomplete selection");
+    for row in [[system1,false],[original,true]] {
+        let edits=lp_edits(row[1]);
+        for pair in edits {
+            for altered in [replace(row[0],pair[0],""),row[0]+"\n"+pair[0]] {
+                let result=attempt lp_apply(altered,edits);
+                require(!result["ok"],"literal region: changed site");bad=bad+1;
+            }
+        }
+    }
+    let missing=attempt lp_system(system1+" ");
+    require(!missing["ok"],"literal region: changed implementation");bad=bad+1;
+    let writes=0;
+    for pair in releases {
+        let n=0;
+        for r in pair[0]["refs"] {
+            if r[1]==".slot-write" && r[2]==127 { n=n+1; }
+        }
+        require(n==2,"literal region: missing signal");writes=writes+n;
+    }
+    let im=ti_load(dk_image(lp_example(host)));let linked=ti_load(ti_link(im));
+    let plain=tv_eval(im,[],{},500000);let built=tv_eval(linked,[],{},500000);
+    require(plain["exit"]==28 && built["exit"]==28,"literal region: lifetime");
+    return {"raw":plain["exit"],"linked":built["exit"],"refused":bad,"writes":writes,"modules":size(releases)};
+}
+
+// Exercise both targets, the selection guards and every byte of the
+// read-only scan. Rejection must precede linking a malformed relocation.
+fn uta_self(releases) {
+    require(size(releases)==2,"text scan: targets");
+    let real=0;let layouts=0;let blocked=0;let changed=0;let refused=0;
+    for sysv in [false,true] {
+        let runtime=releases[real][0];let found=0;
+        for ref in runtime["refs"] {
+            if ref[1]==".ascii-span" { uta_span(runtime,ref,sysv);found=found+1; }
+        }
+        require(found==1,"text scan: embedded decoder");real=real+1;
+        let s=wx_state(sysv);put(s,"high",0);put(s,"slots",8);
+        require(!uta_prefix(s),"text scan: other functions");blocked=blocked+1;
+        put(s,"ascii_prefix",true);
+        require(!uta_prefix(s),"text scan: external object");blocked=blocked+1;
+        put(s,"fixed_state",true);put(s,"slots",9);
+        require(!uta_prefix(s),"text scan: wrong locals");blocked=blocked+1;
+        put(s,"slots",8);put(s,"outgoing",48);
+        require(!uta_prefix(s) && size(s["code"])==0 && size(s["refs"])==0,"text scan: frame");blocked=blocked+1;
+        put(s,"outgoing",64);
+        require(uta_prefix(s) && size(s["refs"])==1,"text scan: missing read");
+        let raw=bytes(s["code"]);let unit={"pair_entry":1,"text":raw};
+        let ref=s["refs"][0];let at=ref[0];let start=at+4;
+        require(at==(if sysv { 52 } else { 53 }) && size(raw)==start+101 &&
+            uta_span(unit,ref,sysv) && matchat(raw,start+6,unhex("83fa100f822a000000")) &&
+            matchat(raw,start+15,unhex("f30f6f040866440fd7c04585c0")) &&
+            matchat(raw,start+45,unhex("450fbcc04401c1")) && matchat(raw,start+65,unhex("f6040880")) &&
+            matchat(raw,start+85,unhex("31c048894c24604883c12048894c2450")),
+            "text scan: read or stores");layouts=layouts+1;
+        let i=0;
+        while i<size(raw) {
+            let bad={"pair_entry":1,"text":dk_mutate(raw,i)};let result=attempt uta_span(bad,ref,sysv);
+            require(!result["ok"],"text scan: changed code");changed=changed+1;i=i+1;
+        }
+        for bad in [[at-1,".ascii-span",0],[at+1,".ascii-span",0],[at,".ascii-span",1],
+                [at,".ascii-span",0,0],[at,".lookup-span",0],[at,".ascii-span"],["0",".ascii-span",0]] {
+            let rejected=attempt uta_span(unit,bad,sysv);
+            require(!rejected["ok"],"text scan: changed binding");refused=refused+1;
+        }
+        for other in [{"pair_entry":-1,"text":raw},{"pair_entry":1,"text":slice(raw,0,size(raw)-1)}] {
+            let rejected=attempt uta_span(other,ref,sysv);
+            require(!rejected["ok"],"text scan: invalid unit");refused=refused+1;
+        }
+        let wrong=attempt uta_span(unit,ref,!sysv);
+        require(!wrong["ok"],"text scan: target mismatch");refused=refused+1;
+    }
+    return {"modules":real,"layouts":layouts,"blocked":blocked,"changed":changed,"refused":refused};
+}
+
 fn wd_self(releases) {
     require(size(releases)==2,"release: expected two targets");
     let layouts=0;let blocked=0;let refused=0;let tags=0;let real=0;

@@ -107,6 +107,7 @@ fn wx_compile(stage,sysv,integrated) {
     for f in funcs {
         let name=f["name"];wv_name(name);wx_open(s,name,f["slots"]);
         put(s,"lookup_scan",integrated && get(stage,"pair_runtime",false) && lr_shape(f));
+        put(s,"ascii_prefix",integrated && get(stage,"pair_runtime",false) && uta_shape(f));
         put(s,"release_scan",integrated && name=="v_drop" && get(stage,"pair_runtime",false));
         wx_inputs(s,f["arity"]);wx_block(s,f["body"],null);wx_close(s,get(api,name,""));
     }

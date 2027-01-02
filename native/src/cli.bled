@@ -259,7 +259,9 @@ fn cli_rule_rows(code,lang) {
             push(rows,{"code":k,"what":entry[0],"fix":entry[1],"source":rules[k]["source"]});
         }
     }
-    require(size(rows)>0,cli_say(lang,"unknown rule ","未知の規則 ")+code+spelling_hint(code,keys(rules)));
+    if size(rows)==0 {
+        fail(cli_say(lang,"unknown rule ","未知の規則 ")+code+spelling_hint(code,keys(rules)));
+    }
     return rows;
 }
 fn cli_explain(args) {

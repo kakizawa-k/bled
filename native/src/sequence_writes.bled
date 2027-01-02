@@ -109,9 +109,15 @@ fn wr_emit(d,f,p) {
         let linked=d["loops"]["private_u32"];
         if f["index"]==linked["main"] && get(linked["writers"],text(p["start"]), -1)==p["list"] {
             let boxed=cx_shallow(p);let lanes=cx_shallow(vector);
-            put(boxed,"private_u32",true);put(boxed,"width",4);
+            let width=get(linked,"private_width",4);
+            put(boxed,"private_u32",true);put(boxed,"width",width);
             put(boxed,"scan_only",true);put(boxed,"tag_group",true);
-            if has(lanes,"project") { put(lanes,"byte_width",4); }
+            if has(lanes,"project") { put(lanes,"byte_width",width); }
+            if width==2 {
+                require(lanes["mask"]<=65536 ||
+                    (has(lanes,"project") && lanes["project"][0]<=65536),"private scan: storage range");
+                put(lanes,"compact_half",true);
+            }
             if wr_variant(d,f,boxed,lanes) { return true; }
         }
     }
@@ -175,7 +181,10 @@ fn wr_variant(d,f,p,vector) {
     if vector!=null {
         put(stats,"packed",get(stats,"packed",0)+1);
         if has(d["loops"],"resize") { put(stats,"preallocate",get(stats,"preallocate",0)+1); }
-        if has(p,"private_u32") { put(stats,"private_writers",get(stats,"private_writers",0)+1); }
+        if has(p,"private_u32") {
+        put(stats,"private_writers",get(stats,"private_writers",0)+1);
+        if p["width"]==2 { put(stats,"u16_writers",get(stats,"u16_writers",0)+1); }
+    }
         else if has(vector,"byte_width") { put(stats,"project_bytes",get(stats,"project_bytes",0)+1); }
         if has(vector,"project") { put(stats,"projected",get(stats,"projected",0)+1); }
     }

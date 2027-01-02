@@ -3,16 +3,25 @@
 fn ti_pick(refs,old) {
     let id=refs[old];require(id>=0,"BTO1 unresolved reference");return id;
 }
+// BTO1 instructions have a one-byte opcode followed by a four-byte
+// operand. Only literals, operators, host names and callees move when
+// linking. Verification of the full stream stays in ti_load.
+fn tl_operand_roles() {
+    let roles=buffer(256);
+    put(roles,0,1);put(roles,7,1);put(roles,8,1);put(roles,10,1);
+    put(roles,9,2);put(roles,19,2);
+    return roles;
+}
 fn ti_link(im) {
+    let roles=tl_operand_roles();
     let visible=ti_closure(im,"main")["seen"];
     let ids=[];let kept=[];let used=buffer(size(im["pool"]));
     for f in im["functions"] {
         if !has(visible,f["name"]) { push(ids,-1);continue; }
         push(ids,size(kept));push(kept,f);put(used,f["symbol"],1);
-        let code=f["code"];let i=0;
-        while i<size(code) {
-            let op=byte(code,i);
-            if op==0 || op==7 || op==8 || op==10 { put(used,unpack(code,i+1,4),1); }
+        let code=f["code"];let i=0;let limit=size(code);
+        while i<limit {
+            if byte(roles,byte(code,i))==1 { put(used,unpack(code,i+1,4),1); }
             i=i+5;
         }
     }
@@ -27,19 +36,24 @@ fn ti_link(im) {
     if size(kept)==size(im["functions"]) && size(new_pool)==size(im["pool"]) {
         return ti_encode(im);
     }
-    let functions=[];
+    let functions=[];let tables=[null,refs,ids];
     for src in kept {
         let b=buffer(0);let seq=src["code"];let pc=0;let last=0;
-        while pc<size(seq) {
-            let k=byte(seq,pc);let x=unpack(seq,pc+1,4);let y=x;
-            if k==0 || k==7 || k==8 || k==10 { y=ti_pick(refs,x); }
-            else if k==9 || k==19 { y=ti_pick(ids,x); }
-            if x!=y { append(b,slice(seq,last,pc+1));append(b,pack(y,4));last=pc+5; }
+        let end=size(seq);let stop=end-end%5;
+        while pc<stop {
+            let role=byte(roles,byte(seq,pc));
+            if role!=0 {
+                let x=unpack(seq,pc+1,4);let y=ti_pick(tables[role],x);
+                if x!=y { append(b,slice(seq,last,pc+1));append(b,pack(y,4));last=pc+5; }
+            }
             pc=pc+5;
         }
-        append(b,slice(seq,last,size(seq)));
+        // A private caller with a truncated instruction still gets the
+        // original bounds error after any earlier reference errors.
+        if pc<end { unpack(seq,pc+1,4); }
+        if last!=0 { append(b,slice(seq,last,end));seq=bytes(b); }
         push(functions,{"symbol":ti_pick(refs,src["symbol"]),"argc":src["argc"],"locals":src["locals"],
-                        "size":src["size"],"code":bytes(b)});
+                        "size":src["size"],"code":seq});
     }
     return ti_encode({"pool":new_pool,"functions":functions,"entry":ti_pick(ids,im["entry"])});
 }
