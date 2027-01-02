@@ -35,7 +35,7 @@ fn hc_catalogue(lang) {
             "example":"bledc "+item[3],"exit_codes":hc_exits(key,lang)});
         push(order,key);
     }
-    require(size(order)==62 && order==sorted(order),"help: expected a sorted catalogue");
+    require(size(order)==64 && order==sorted(order),"help: expected a sorted catalogue");
     return {"format":"bled.help/1","language":lang,"count":size(order),"topics":out};
 }
 fn hc_syntax(topic,lines,example) {

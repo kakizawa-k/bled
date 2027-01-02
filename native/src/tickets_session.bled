@@ -101,7 +101,7 @@ fn tsm_write(plan,rows) {
         put(plan["staged"],"rows",keep);
         return tsm_audit(plan,"audit_ticket_delete","delete","5",",\"messages\":"+count);
     }
-    let steps={"06":["start","open","in_progress"],"07":["close","in_progress","closed"],"08":["reopen",null,"open"]};
+    let steps=ds_transitions();
     let step=steps[op];
     if current==step[2] { put(plan,"body",{"rowcount":0});return plan; }
     if step[1]!=null && current!=step[1] { put(plan,"status",409);return plan; }

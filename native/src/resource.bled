@@ -23,6 +23,8 @@ fn resource_paths() {
         "host_header":"host/host.hpp","host_source":"host/host.cpp",
         "bled_license":"licenses/LICENSE","bled_notice":"licenses/Bled-NOTICE",
         "browser":"library/browser.html",
+        "proof_inputs":"library/proof-inputs.json",
+        "desk_html":"library/desk.html","rt_desk":"src/desk_service.bled",
         "patterns":"library/patterns.json","targets":"library/targets.json","rules":"library/rules.json","observations":"library/observations.json","surface":"library/surface.blg",
         "fragments":"library/fragments.blg","shared":"library/shared.blib",
         "rt_guard_authority":"src/guard_authority.bled","rt_guard_security":"src/guard_security.bled",

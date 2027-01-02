@@ -6,7 +6,7 @@ fn sy_elf_imports(imports) {
     push(names,"__libc_start_main");
     let strings="\0libc.so.6\0";let symbols=zeros(24);let count=size(names);
     if imports==pgx_imports() { strings=strings+"libpq.so.5\0"; }
-    if imports==gdb_imports(true) { strings=strings+"libsqlite3.so.0\0"; }
+    if imports==gdb_imports(true) || imports==ds_imports(true) { strings=strings+"libsqlite3.so.0\0"; }
     let table=xp_pair(1,count+1)+xp_pair(1,0);let i=0;
     for name in names {
         symbols=symbols+xp_pair(size(strings),18)+zeros(16);strings=strings+name+"\0";
@@ -30,7 +30,9 @@ fn sy_elf(im,pool,unit,system1) {
     let sym=xp_align(ht+size(imp["hash"]),8);let str=sym+size(imp["symbols"]);
     let rel=xp_align(str+size(imp["strings"]),8);let literal=rel+24*n;
     let rw=xp_align(literal+size(blob),4096);let state=rw+4096;let start=state+4096;
-    let needed=dl_pair(1,1);let extra=system1["imports"]==gdb_imports(true);
+    let desk=system1["imports"]==ds_imports(true);
+    require(desk==(get(system1,"dbtest",false)=="desk") && !(desk && system1["driver"]),"desk: unexpected imports");
+    let needed=dl_pair(1,1);let extra=system1["imports"]==gdb_imports(true) || desk;
     let pg=system1["imports"]==pgx_imports();
     require((extra || pg)==(get(system1,"dbtest",false)!=false) && pg==(get(system1,"dbtest",false)=="postgres"),"compile: database test imports");
     if extra || pg { needed=needed+dl_pair(1,size("\0libc.so.6\0")); }

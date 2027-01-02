@@ -204,6 +204,7 @@ fn sy_metadata(im,unit,system1,sysv,raw,built) {
     if !sysv && get(system1,"driver",false) { push(libs,"WS2_32.dll"); }
     if get(system1,"dbtest",false)=="postgres" { push(libs,"libpq.so.5"); }
     else if get(system1,"dbtest",false) { push(libs,if sysv { "libsqlite3.so.0" } else { "winsqlite3.dll" }); }
+    if !sysv && get(system1,"dbtest",false)=="desk" { push(libs,"WS2_32.dll"); }
     let imports=[];
     for row in system1["imports"] { push(imports,row[1]); }
     if sysv { push(imports,"__libc_start_main"); }

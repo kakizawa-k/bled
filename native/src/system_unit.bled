@@ -121,7 +121,10 @@ fn sy_private_kind(sysv,common1,platform1,driver,dbtest,trial) {
     if dbtest {
         require(common1==asset("sys_common") && platform1==asset(if sysv { "sys_linux64" } else { "sys_win64" }),
             "system: fixed DB conformance source required");
-        if dbtest=="postgres" {
+        if dbtest=="desk" {
+            require(!trial,"desk: no trial dispatch");
+            imports=ds_imports(sysv);common1=common1+"\n"+ds_private_source(sysv);
+        } else if dbtest=="postgres" {
             require(sysv,"fixture: Linux only");imports=pgx_imports();common1=common1+"\n"+if trial { pm_source() } else { pgx_source() };
         } else {
             require(dbtest==true,"system: unsupported fixture kind");
@@ -300,7 +303,11 @@ fn sy_checked_os(sysv,imports,common1,platform1,driver,dbtest,trial,integrated) 
     for name in keys(sy_exports(sysv)) { put(table,name,addr[name]); }
     // Only the fixed development launcher dispatches after argument checks.
     if driver { put(table,"os_close",addr[if trial { "ge_launch" } else { "kr_finish" }]); }
-    if dbtest {
+    if dbtest=="desk" {
+        require(!driver && !trial && imports==ds_imports(sysv),"desk: private image");
+        put(table,"sys_file",addr["ds_kind"]);put(table,"sys_open",addr["ds_receive"]);
+        put(table,"sys_create",addr["ds_submit"]);put(table,"os_close",addr["ds_shutdown"]);
+    } else if dbtest {
         put(table,"os_close",addr["gt_finish"]);put(table,"sys_emit",addr["gt_emit"]);
     }
     return {"text":bytes(code),"ro":bytes(s["os_pool"]),"addresses":table,"imports":imports,"driver":driver,"dbtest":dbtest,

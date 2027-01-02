@@ -8,7 +8,12 @@ fn dau_lint(data) {
         }
     }
     // These are the existing exported entry points used by standalone tools.
-    let entries=words("hw_mock wi_arg wi_product wi_signed wi_shift wi_rotate wi_count");
+    // The generated Desk program has its own fixed main, just like the
+    // HTTP mock. Only count the extra root after checking that entry.
+    let desk=ds_program();let main1=desk[-1];let calls=main1["calls"];
+    require(main1["name"]=="main" && calls[-1][0]=="ds_run" && calls[-1][1]==2,
+        "dev audit: expected the fixed Desk entry");
+    let entries=words("hw_mock wi_arg wi_product wi_signed wi_shift wi_rotate wi_count ds_run");
     let report=tl_report(st,names,entries);
     require(report["clean"] && report["functions"]==report["reachable"],
         "dev audit: compiler lint failed "+dump(slice(report["findings"],0,small(4,size(report["findings"])))));

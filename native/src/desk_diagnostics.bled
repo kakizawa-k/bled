@@ -1,0 +1,224 @@
+// Safe, non-executing checks for a standalone Bled tool or one Desk
+// create request. Positions count Unicode scalars, starting at one.
+// The renderer receives only a basename, a coordinate and an error code.
+fn diag_point(raw,at) {
+    let line=1;let col=1;let i=0;
+    if src8_bom(raw,0) { i=3; }
+    while i<at && i<size(raw) {
+        let c=byte(raw,i);i=i+1;
+        if c==13 || c==10 {
+            line=line+1;col=1;
+            if c==13 && i<at && i<size(raw) && byte(raw,i)==10 { i=i+1; }
+        } else if (c&192)!=128 { col=col+1; }
+    }
+    return [line,col];
+}
+fn diag_item(raw,at,code) {
+    let point=diag_point(raw,at);
+    return {"code":code,"line":point[0],"column":point[1]};
+}
+fn diag_copy(code,lang) {
+    let rows={
+        "S101":["A statement needs a terminating semicolon.","文の末尾にセミコロンが必要です。","let count = 1;"],
+        "S102":["Expected a closing parenthesis.","閉じ丸括弧が必要です。","fn main(args) { return 0; }"],
+        "S103":["A block or expression is incomplete.","ブロックまたは式が不完全です。","fn main(args) { return 0; }"],
+        "S104":["Invalid token or unterminated string.","トークンが不正か、文字列が閉じていません。","let title = \"sample\";"],
+        "S105":["Check the entry point and function arguments.","入口の関数と引数の数を確認してください。","fn main(args) { return 0; }"],
+        "S106":["Expected a variable or function name.","変数名または関数名が必要です。","let count = 1;"],
+        "T201":["These two literals cannot be combined with this operator.","この演算子で左右の値の型を組み合わせることはできません。","return 10 - 1;"],
+        "T202":["Addition requires matching strings or numbers here.","ここでの加算は左右を文字列同士か数値同士にそろえます。","return 10 + 1;"],
+        "I301":["Priority must be an integer from 1 to 3.","優先度は1から3までの整数です。","\"priority\": 2"],
+        "I302":["Subject must contain 1 to 100 characters on one line.","件名は1行で1〜100文字です。","\"title\": \"Printer\""],
+        "I303":["Message needs 1 to 1000 characters and at most 2048 bytes.","本文は1〜1,000文字かつ2,048バイト以内です。","\"text\": \"Check cable\""],
+        "I304":["Expected one JSON object with three distinct fields.","3項目を重複なく持つJSONオブジェクトを指定してください。","{\"title\":\"Printer\",\"priority\":2,\"text\":\"Check cable\"}"],
+        "I305":["The JSON request must fit in 4096 bytes.","JSONは4,096バイト以内です。","{\"title\":\"Printer\",\"priority\":2,\"text\":\"Check cable\"}"],
+        "I306":["Use a UTF-8 text file.","UTF-8のテキストで保存してください。","UTF-8"],
+        "I307":["Choose a regular file no larger than 256 KiB.","256 KiB以下の通常ファイルを選んでください。","sample.bled"]
+    };
+    let row=rows[code];return [row[if lang=="ja" { 1 } else { 0 }],row[2]];
+}
+fn diag_render(name,issue,lang) {
+    let msg=diag_copy(issue["code"],lang);
+    return name+":"+text(issue["line"])+":"+text(issue["column"])+" ["+issue["code"]+"] "+msg[0]+"\n"+
+        cli_say(lang,"  Try  ","  修正例  ")+msg[1];
+}
+fn diag_filename(name) {
+    if size(name)==0 || size(name)>96 || !isutf8(name) { return "input"; }
+    let i=0;
+    while i<size(name) {
+        let c=byte(name,i);
+        if c<128 && !gr_ident(c) && c!=46 && c!=45 && c!=32 { return "input"; }
+        if c>=128 && (matchat(name,i,chr(8232)) || matchat(name,i,chr(8233)) ||
+            matchat(name,i,chr(8238)) || matchat(name,i,chr(133))) { return "input"; }
+        i=i+1;
+    }
+    return name;
+}
+fn diag_literal(token) {
+    if token=="" { return ""; }
+    let c=byte(token,0);
+    if c==34 { return "str"; }if digit(c) { return "int"; }
+    if has(["true","false","null"],token) { return "other"; }
+    return "";
+}
+// Only report a diagnostic for an unambiguous pair of literal operands.
+// Dynamic values, overloads and arbitrary subexpressions are left alone.
+fn diag_types(raw,tokens,spans) {
+    let i=2;
+    while i+2<size(tokens) {
+        let op=tokens[i];
+        if has(["+","-","*","/","%"],op) && has(["return","=","(",",","[",":"],tokens[i-2]) &&
+            has([";",")","]",",","}"],tokens[i+2]) {
+            let a=diag_literal(tokens[i-1]);let b=diag_literal(tokens[i+1]);
+            if a!="" && b!="" && !(a=="int" && b=="int") && !(op=="+" && a=="str" && b=="str") {
+                return diag_item(raw,spans[i],if op=="+" { "T202" } else { "T201" });
+            }
+        }
+        i=i+1;
+    }
+    return null;
+}
+fn diag_tool(raw) {
+    let spans=[];let start=attempt tool_tokens("source",raw,spans);
+    if !start["ok"] {
+        let p=0;
+        if size(spans)>0 {
+            p=spans[-1]+1;
+            while p<size(raw) && space(byte(raw,p)) { p=p+1; }
+        }
+        return diag_item(raw,p,"S104");
+    }
+    let s=start["value"];let context=tool_inputs(null);
+    put(s,"host",context["host"]);put(s,"prec",context["prec"]);put(s,"calls",context["calls"]);
+    while peek(s)!="" {
+        put(s,"bindings",[]);put(s,"binding_line",s["lines"][s["i"]]);
+        let result=attempt definition(s,context["names"]);
+        if !result["ok"] {
+            let code="S103";let e=result["error"];
+            if back(e," expected ;") { code="S101"; }
+            if back(e," expected )") { code="S102"; }
+            if back(e," expected identifier") { code="S106"; }
+            let at=get(spans,s["i"],size(raw));
+            return diag_item(raw,at,code);
+        }
+        push(context["program"],result["value"]);
+        if size(context["program"])>8192 { return diag_item(raw,0,"S105"); }
+    }
+    let checked=attempt tool_finish(context);
+    if !checked["ok"] { return diag_item(raw,0,"S105"); }
+    return diag_types(raw,s["tokens"],spans);
+}
+fn diag_document(st,positions1) {
+    jskip(st);require(jaccept(st,123),"object");jskip(st);let values={};
+    if !jaccept(st,125) {
+        while true {
+            let name=jstring(st);
+            require(!has(values,name) && has(["title","priority","text"],name),"field");
+            jskip(st);require(jaccept(st,58),"colon");jskip(st);put(positions1,name,st["p"]);
+            put(values,name,jvalue(st,1));jskip(st);
+            if jaccept(st,125) { break; }
+            require(jaccept(st,44),"comma");jskip(st);
+        }
+    }
+    jskip(st);require(st["p"]==size(st["s"]),"trailing");return values;
+}
+fn diag_input(raw) {
+    if size(raw)>4096 { return diag_item(raw,4096,"I305"); }
+    let s={"s":raw,"p":0,"label":"input"};let positions1={};
+    let result=attempt diag_document(s,positions1);
+    if !result["ok"] { return diag_item(raw,s["p"],"I304"); }
+    let data=result["value"];let priority=get(data,"priority",null);
+    if kind(priority)!="int" || priority<1 || priority>3 {
+        return diag_item(raw,get(positions1,"priority",0),"I301");
+    }
+    for name in ["title","text"] {
+        let count=attempt ds_scalar_count(get(data,name,null),name=="text");
+        if !count["ok"] || count["value"]>if name=="text" { 1000 } else { 100 } {
+            return diag_item(raw,get(positions1,name,0),if name=="text" { "I303" } else { "I302" });
+        }
+    }
+    // A successful check must also pass the exact Desk production decoder.
+    let fixed=attempt ds_frame("/tickets",raw);
+    if !fixed["ok"] { return diag_item(raw,0,"I304"); }
+    return null;
+}
+fn diag_check(mode,raw) {
+    if !isutf8(raw) {
+        let i=0;
+        while i<size(raw) {
+            let n=src8_width(raw,i,size(raw));
+            if n<1 { return diag_item(raw,i,"I306"); }
+            i=i+n;
+        }
+        return diag_item(raw,0,"I306");
+    }
+    if mode=="tool" { return diag_tool(raw); }
+    return diag_input(raw);
+}
+fn diag_command(args) {
+    require(size(args)>=3 && has(["tool","ticket"],args[1]),"diagnose tool FILE.bled | ticket INPUT.json [--lang ja|en]");
+    let opts=cli_options(slice(args,3,size(args)),{"--lang":"maybe"});let lang=cli_language(opts);
+    let file=replace(args[2],"\\","/");let name=diag_filename(split(file,"/")[-1]);
+    let issue=diag_item("",0,"I307");
+    if size(file)>0 && size(file)<=1024 && !has(file,"\0") && !front(file,"//") &&
+        pathpart(file,"kind")=="file" && pathpart(file,"length")<=262144 {
+        let raw=read(file);
+        if size(raw)<=262144 { issue=diag_check(args[1],raw); }
+    }
+    if issue!=null { print(diag_render(name,issue,lang));return 2; }
+    print(name+" "+cli_say(lang,"OK (checked without execution)","OK（実行せずに検査）"));return 0;
+}
+fn diag_accept(observed,expected,safe,lang) {
+    let rendered=diag_render(safe,expected,lang);
+    return size(observed)<=768 && observed==rendered && !has(observed,"TEST_PRIVATE") && !has(observed,"/private/");
+}
+fn diag_self() {
+    let data=[
+        ["tool","fn main(args) {\n  let n = 3 }\n","S101",2,13,"fn main(args) {\n  let n = 3; return n;\n}"],
+        ["tool","fn main(args) {\r\n  return \"試\" - 1;\r\n}","T201",2,14,"fn main(args) { return 10 - 1; }"],
+        ["tool","fn main(args) { return 2 + \"x\"; }","T202",1,26,"fn main(args) { return 2 + 1; }"],
+        ["ticket","{\n  \"title\":\"TEST_PRIVATE\",\n  \"priority\": 8,\"text\":\"sample\"}","I301",3,15,
+            "{\"title\":\"sample\",\"priority\":2,\"text\":\"body\"}"],
+        ["ticket","{\"title\":\"\",\"text\":\"X\",\"priority\":1}","I302",1,10,
+            "{\"title\":\"sample\",\"priority\":1,\"text\":\"body\"}"],
+        ["ticket","{\"title\":\"test\",\"text\":\"\",\"priority\":2}","I303",1,24,
+            "{\"title\":\"sample\",\"priority\":2,\"text\":\"body\"}"]
+    ];
+    let bad=0;let normal=0;
+    for d in data {
+        let issue=diag_check(d[0],d[1]);let expected={"code":d[2],"line":d[3],"column":d[4]};
+        require(issue==expected,"diagnose: incorrect location "+d[2]+" "+dump(issue));
+        require(diag_check(d[0],d[5])==null,"diagnose: fixed sample");normal=normal+1;
+        for lang in ["ja","en"] {
+            let msg=diag_render("sample",issue,lang);let parts=diag_copy(d[2],lang);
+            require(diag_accept(msg,expected,"sample",lang),"diagnose: expected message");
+            for variant in ["/private/"+msg,replace(msg,"sample:","other:"),replace(msg,parts[0],""),
+                replace(msg,parts[1],""),msg+" TEST_PRIVATE",replace(msg,":"+text(d[3])+":",":0:"),
+                replace(msg,":"+text(d[4])+" [",":0 [")] {
+                require(!diag_accept(variant,expected,"sample",lang),"diagnose: unexpected acceptance");bad=bad+1;
+            }
+        }
+    }
+    return {"format":"bled.diagnose-check/1","languages":2,"failures":size(data),"repaired":normal,"mutants_rejected":bad,
+        "source_executed":false,"database_executed":false,"independently_verified":false};
+}
+fn diag_examples(args) {
+    require(size(args)==4,"diagnose examples --out NEW_DIR | --compare DIR");
+    let opts=cli_options(slice(args,2,4),{"--out":"maybe","--compare":"maybe"});
+    let dir1=dk_dest(opts);
+    let items={
+        "syntax.bled":"fn main(args) {\n  let count = 1 }\n",
+        "type.bled":"fn main(args) {\n  return \"sample\" - 1;\n}\n",
+        "ticket.json":"{\n  \"title\":\"Printer\",\n  \"priority\": 8,\n  \"text\":\"Check cable\"\n}\n",
+        "fixed/syntax.bled":"fn main(args) {\n  let count = 1; return count;\n}\nfn test_count() { require(main([])==1,\"count\"); }\n",
+        "fixed/type.bled":"fn main(args) {\n  return 10 - 1;\n}\nfn test_value() { require(main([])==9,\"result\"); }\n",
+        "fixed/ticket.json":"{\n  \"title\":\"Printer\",\n  \"priority\": 2,\n  \"text\":\"Check cable\"\n}\n"
+    };
+    for row in [["syntax.bled","tool","S101",2,17],["type.bled","tool","T201",2,19],["ticket.json","ticket","I301",3,15]] {
+        let issue=diag_check(row[1],items[row[0]]);
+        require(issue=={"code":row[2],"line":row[3],"column":row[4]} && diag_check(row[1],items["fixed/"+row[0]])==null,
+            "diagnose: example fixture");
+    }
+    dk_store(items,dir1,has(opts,"--compare"));
+    print(dump({"format":"bled.diagnose-examples/1","examples":3,"fixed":3,"executed":false}));return 0;
+}

@@ -91,20 +91,28 @@ fn dvy_help(data,cv,mg) {
         "Windowsは PowerShell で .\\bin\\bled-dev.exe test --only compiler を実行します。\n"+
         "Linuxは chmod +x bin/bledc bin/bled-dev の後、./bin/bled-dev test --only compiler を実行します。\n"+
         "続いて同じ実行ファイルに guide --lang ja を指定すると開発手順を表示します。\n\n"+
+        "チケット窓口は docs/desk.ja.md の手順で起動します。OSのSQLiteとブラウザーを使う合成データ専用の見本です。\n"+
+        "Windowsは .\\bin\\bled-dev.exe run desk win64 --out Desk、Linuxは ./bin/bled-dev run desk linux64 --out Desk で生成します。\n"+
+        "Desk に移動し、Windowsは .\\bled-desk.exe、Linuxは chmod +x bled-desk の後 ./bled-desk を起動します。\n"+
+        "http://127.0.0.1:8787/ を開きます。終了は Ctrl+C です。診断と防御試験も同じ手順書にあります。\n\n"+
         "初回から組み直す場合はOSに合う Bled-start を別の場所に展開し、Bled-project.zip をその中に置き、"+
         "展開した START.md に従います。初回に信頼できるコンパイラーとランナーが必要です。\n\n"+
         "公開試験"+text(cv["methods"])+"件のうち、対応"+text(counts["adapted"])+"件、一部対応"+text(counts["partial"])+
         "件、未移行"+text(counts["pending"])+"件です。旧Pythonファイル"+text(mg["python_files"])+"件の一覧は migration、"+
-        "公開試験別の制限は coverage にあります。実DB・本番署名の検証は含みません。\n\n";
+        "公開試験別の制限は coverage にあります。外部DB・本番署名の検証は含みません。\n\n";
     en="## Bled development build\n\n"+
         "Unsigned. Confirm the origin and digests independently before use. Extract the matching Bled-dev ZIP into a fresh folder. "+
         "Run the following commands from its root.\n\n"+
         "~~~powershell\n.\\bin\\bled-dev.exe test --only compiler\n.\\bin\\bled-dev.exe guide --lang en\n~~~\n\n"+
         "~~~sh\nchmod +x bin/bledc bin/bled-dev\n./bin/bled-dev test --only compiler\n./bin/bled-dev guide --lang en\n~~~\n\n"+
+        "See docs/desk.md for local tickets, diagnostics and the defense workshop. Use synthetic data on a private machine with SQLite.\n"+
+        "Generate with .\\bin\\bled-dev.exe run desk win64 --out Desk or ./bin/bled-dev run desk linux64 --out Desk. "+
+        "In Desk run .\\bled-desk.exe or chmod +x bled-desk followed by ./bled-desk. "+
+        "Open http://127.0.0.1:8787/ and select EN. Stop with Ctrl+C.\n\n"+
         "To rebuild from source, extract the matching Bled-start archive into a separate folder, place Bled-project.zip there "+
         "and follow its START.md. You need trusted initial binaries. The source archive SHA-256 is "+sha+".\n\n"+
         "See coverage for individual test limitations and migration for the original Python file inventory. "+
-        "Live database and production signature checks are outside this run.\n\n";
+        "External database and production signature checks are outside this run.\n\n";
     return ja+en+"## SHA-256\n\n~~~\n"+join(rows,"\n")+"\n~~~\n";
 }
 fn dvy_inventory(data) {
