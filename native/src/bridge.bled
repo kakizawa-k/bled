@@ -25,6 +25,11 @@ fn bri_usage() {
         "bridge jit win64|linux64 --out NEW_DIR | --compare DIR",
         "bridge kernel PLAN.json --inputs ROWS.json [--fuel N] [--against JIT_RUN.json]",
         "bridge workshop win64|linux64 --compare DIR",
+        "desk model --out EXAMPLE | --compare EXAMPLE",
+        "desk edit MODEL --patch CHANGE [--out NEW.json | --compare FILE]",
+        "desk win64|linux64 --model MODEL --out APP | --compare APP",
+        "bridge focus-sample --out EXAMPLE | --compare EXAMPLE",
+        "bridge focus BEFORE AFTER [--selected-only] [--out REPORT.json | --compare REPORT.json]",
         "bridge check"
     ];
 }
@@ -115,7 +120,7 @@ fn bri_action(action,args) {
 }
 fn bri_checks() {
     return {"source":brt_first(),"decimal":brt_decimal(),"replay":brt_replay(),"proof":brt_proofs(),
-        "approval_model":bra_controls(bra_new()),"reverse":brt_reverse(),"kernel":brt_kernels(),"localized_views":brt_views()};
+        "focus":bf_controls(),"desk_model":dm_controls(),"approval_model":bra_controls(bra_new()),"reverse":brt_reverse(),"kernel":brt_kernels(),"localized_views":brt_views()};
 }
 fn bri_command(args) {
     let action=get(args,1,"help");
@@ -124,6 +129,7 @@ fn bri_command(args) {
         require(size(args)==2,"bridge check");
         print(dump(bri_checks()));return 0;
     }
+    if action=="focus" || action=="focus-sample" { return bf_command(action,args); }
     if action=="sample" {
         let opts=bri_options(args,2,{});let dest=dk_dest(opts);let files1=bri_sample();
         dk_store(files1,dest,has(opts,"--compare"));print(dump({"files":sorted(keys(files1))}));return 0;

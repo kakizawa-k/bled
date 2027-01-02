@@ -1,0 +1,122 @@
+// A closed composition of checked i32 units. Node ids are stable edit
+// handles. Display names, paths and source languages need not be stable.
+// Bind variables to ordinal slots within each lexical scope.
+fn bf_expr(v,scope) {
+    if kind(v)=="int" { return ["int",v]; }
+    if kind(v)=="str" { return ["slot",scope[v]]; }
+    if size(v)==2 { return ["abs",bf_expr(v[1],scope)]; }
+    return [v[1],bf_expr(v[0],scope),bf_expr(v[2],scope)];
+}
+fn bf_body(body,scope) {
+    let out=[];
+    for step in body {
+        let op=step["op"];
+        if op=="return" {
+            let args=[];for v in step["values"] { push(args,bf_expr(v,scope)); }
+            push(out,[op,args]);
+        } else if op=="if" {
+            push(out,[op,bf_expr(step["test"],scope),bf_body(step["then"],merge({},scope)),bf_body(step["else"],merge({},scope))]);
+        } else if op=="assert" {
+            push(out,[op,bf_expr(step["test"],scope)]);
+        } else {
+            let value=bf_expr(step["value"],scope);
+            if op=="let" { put(scope,step["to"],size(scope)); }
+            push(out,[op,scope[step["to"]],value]);
+        }
+    }
+    return out;
+}
+fn bf_body_key(unit) {
+    let scope={};for p in unit["params"] { put(scope,p,size(scope)); }
+    return brv_key(["checked-i32/1",size(scope),unit["results"],bf_body(unit["body"],scope)]);
+}
+fn bf_node(input) {
+    require(az_keys(input,["file","from","language","source"]) && kind(input["from"])=="list" && size(input["from"])<=6 &&
+        kind(input["file"])=="str" && size(input["file"])>0 && size(input["file"])<=128 && isutf8(input["file"]),"focus: node shape");
+    for n in input["from"] { require(brv_id(n),"focus: invalid dependency"); }
+    let lang=input["language"];let src=input["source"];let unit=null;
+    if lang=="plan" { brv_plan(src);unit=src["unit"]; }
+    else {
+        require(has(["rust","javascript","bled","cobol","integer-flow"],lang) && kind(src)=="str" &&
+            size(src)>0 && size(src)<=65536 && isutf8(src),"focus: invalid unit source");
+        let plan=bri_read(lang,src);brv_plan(plan);unit=plan["unit"];
+    }
+    return {"from":input["from"],"unit":unit,"name":unit["name"],"file":input["file"],"language":lang,
+        "source_sha256":brv_key(src),"body_sha256":bf_body_key(unit)};
+}
+fn bf_visit(nodes,id,active) {
+    require(has(nodes,id) && !has(active,id),"focus: missing dependency or cycle");
+    let n=nodes[id];if has(n,"closure_sha256") { return n; }
+    put(active,id,true);
+    let width=0;let count=0;let keys1=[];
+    for k in n["from"] {
+        let dep=bf_visit(nodes,k,active);
+        if width==0 { width=dep["width"]; }
+        require(width==dep["width"],"focus: roots must share the input signature");
+        count=count+dep["unit"]["results"];push(keys1,dep["closure_sha256"]);
+    }
+    let arity=size(n["unit"]["params"]);
+    if width==0 { width=arity; } else { require(arity==count,"focus: composition arity"); }
+    del(active,id);put(n,"width",width);put(n,"closure_sha256",brv_key([n["body_sha256"],keys1]));return n;
+}
+fn bf_expected(result,unit) {
+    if az_keys(result,["error"]) { return has(["assert","division_by_zero","overflow"],result["error"]); }
+    if !az_keys(result,["values"]) || kind(result["values"])!="list" || size(result["values"])!=unit["results"] { return false; }
+    for n in result["values"] { if !brv_int(n) { return false; } }
+    return true;
+}
+fn bf_graph(project) {
+    require(az_keys(project,["context","coverage","format","nodes","tests"]) && project["format"]=="bled.focus/1" &&
+        has(["closed","unknown"],project["coverage"]) && kind(project["context"])=="str" && size(project["context"])<=256 &&
+        kind(project["nodes"])=="map" && size(project["nodes"])>=1 && size(project["nodes"])<=16 &&
+        kind(project["tests"])=="map" && size(project["tests"])>=1 && size(project["tests"])<=128,
+        "focus: expected 1..16 nodes and 1..128 test cases");
+    let nodes={};let tests=project["tests"];
+    for id in sorted(keys(project["nodes"])) {
+        require(brv_id(id),"focus: invalid node id");put(nodes,id,bf_node(project["nodes"][id]));
+    }
+    for id in sorted(keys(nodes)) { bf_visit(nodes,id,{}); }
+    for id in keys(tests) {
+        let row=tests[id];
+        require(brv_id(id) && az_keys(row,["expect","inputs","node"]) && brv_id(row["node"]) && has(nodes,row["node"]),
+            "focus: test shape or target");
+        let node=nodes[row["node"]];let args=row["inputs"];
+        require(kind(args)=="list" && size(args)==node["width"] && bf_expected(row["expect"],node["unit"]),
+            "focus: invalid expected result or input width");
+        for v in args { require(brv_int(v),"focus: invalid i32 input"); }
+    }
+    return {"sha256":brv_key(project),"nodes":nodes,"tests":tests,"context":project["context"],"coverage":project["coverage"]};
+}
+fn bf_delta(before,after) {
+    let old=before["nodes"];let current=after["nodes"];
+    let moved=[];let renamed=[];let changed=[];let affected=[];let equivalent=[];let added=[];let removed=[];let recabled=[];
+    for id in sorted(keys(old)) { if !has(current,id) { push(removed,id); } }
+    for id in sorted(keys(current)) {
+        let n=current[id];
+        if !has(old,id) { push(added,id);continue; }
+        let ref=old[id];
+        if n["file"]!=ref["file"] { push(moved,id); }
+        if n["name"]!=ref["name"] { push(renamed,id); }
+        if n["from"]!=ref["from"] { push(recabled,id); }
+        if n["body_sha256"]!=ref["body_sha256"] { push(changed,id); }
+        else if n["closure_sha256"]!=ref["closure_sha256"] { push(affected,id); }
+        else if n["source_sha256"]!=ref["source_sha256"] || n["language"]!=ref["language"] { push(equivalent,id); }
+    }
+    let reasons=[];let removed_tests=[];
+    for id in sorted(keys(before["tests"])) { if !has(after["tests"],id) { push(removed_tests,id); } }
+    if before["coverage"]!="closed" || after["coverage"]!="closed" { push(reasons,"unknown_dependencies"); }
+    if before["context"]!=after["context"] { push(reasons,"context_changed"); }
+    if size(removed_tests)>0 { push(reasons,"tests_removed"); }
+    let selected=[];let why={};
+    for id in sorted(keys(after["tests"])) {
+        let t=after["tests"][id];let n=t["node"];let reason="";
+        if size(reasons)>0 { reason="full"; }
+        else if !has(before["tests"],id) { reason="new_test"; }
+        else if before["tests"][id]!=t { reason="test_changed"; }
+        else if !has(old,n) || current[n]["closure_sha256"]!=old[n]["closure_sha256"] { reason="computation_changed"; }
+        if reason!="" { push(selected,id);put(why,id,reason); }
+    }
+    return {"renamed":renamed,"moved":moved,"body_changed":changed,"downstream":affected,"edges_changed":recabled,
+        "same_computation":equivalent,"added":added,"removed":removed,"removed_tests":removed_tests,
+        "fallback":reasons,"selected":selected,"reasons":why};
+}

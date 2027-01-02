@@ -1,6 +1,6 @@
 # Migrate and check a function with Bled
 
-[日本語](bridge.ja.md) · [Developer kit](development.md) · [Local ticket desk](desk.md)
+[日本語](bridge.ja.md) · [Developer kit](development.md) · [Local ticket desk](desk.md) · [Model generation and test selection](bridge-changes.md)
 
 Extract a trusted Windows x64 or Linux x64 **Bled-dev** kit into a new private directory. Work in the directory containing `bin`. Bled implements translation, compilation, recording, checking, testing and rebuilding. No Python, foreign compiler, package manager or network is required.
 
@@ -33,6 +33,8 @@ This combined exercise requires the OS SQLite library and permission to transiti
 | `Run/case/shipping` and `Run/shipping-run` | Ten normal rows and three expected errors, checked contract, BTO1 image, Bled project with tests, two native ZIPs and a host run |
 | `Run/case/legacy` and `Run/legacy-run` | 152 archived COBOL rows. A batch with an invalid suffix exits 2 with no partial output |
 | `Run/case/controls` | Deliberate changes, a counterexample, virtual file writes and captured streams |
+| `Run/case/desk` and `Run/case/definitions` | Ticket app, preview, OpenAPI, inputs and proposed changes. Its check uses in-memory SQLite without opening a server. Generate a fresh app to run it and keep the records intact. |
+| `Run/case/focus` | Selected and full results for a rename, a changed rule, updated expectations and unknown dependencies |
 | `Run/logs` | Real in-memory SQLite, restricted JIT and insufficient-fuel checks in separate processes |
 
 The changed version uses a ¥5,500 free-shipping threshold. Four of 13 fixed rows and six of 128 generated rows differ. An amount of ¥5,000 with zero discount should cost ¥0 to ship. The changed program charges ¥600. A separate one-yen change in archived COBOL output is detected at row 11. Expected values are confined to tests.

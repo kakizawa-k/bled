@@ -190,6 +190,13 @@ fn gth_rules() {
         "whole":{"refused":8,"library matched":59,"library negative_controls":3},
         "published":{"profiles":82,"values":768,"refused":12,"external_runs":0},
         "data":{
+            "bridge focus tests":8,"bridge focus selected":4,"bridge focus rename_selected":0,
+            "bridge focus changed_results":2,"bridge focus missed":0,"bridge focus omission_detected":1,
+            "bridge focus corruption_detected":1,"bridge focus full_fallback":8,"bridge focus bad_graphs":6,
+            "bridge focus fixed":true,"bridge focus selected_steps":604,"bridge focus all_steps":840,"bridge focus external":false,
+            "bridge desk_model profiles":8,"bridge desk_model input_checks":65,"bridge desk_model edit_refusals":15,
+            "bridge desk_model stale_revision_refused":true,"bridge desk_model script_free":true,
+            "bridge desk_model generated_max":4,"bridge desk_model server_executed":false,
             "bridge localized_views":2,
             "bridge source diagnostics":3,
             "bridge kernel sweep":512,"bridge kernel flow_refusals":3,"bridge kernel bto_matched":true,
@@ -351,7 +358,7 @@ fn gth_inspect(raw) {
         }
         require(gth_one(name,value)==size(rules[name]),"checks: changed original");
     }
-    require(size(rules)==32 && total==941 && refused==2823 && all["suites"]==35,"checks: inventory");
+    require(size(rules)==32 && total==961 && refused==2883 && all["suites"]==35,"checks: inventory");
     return {"format":"bled.test-conditions/1","suites":35,"with_fields":32,"fields":total,"refused":refused,
         "rules_sha256":fingerprint(dump(rules)),"tests_sha256":fingerprint(raw),"replayed":false,
         "approved":false,"python_required":false,"independently_verified":false};

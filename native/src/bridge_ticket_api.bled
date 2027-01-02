@@ -1,0 +1,87 @@
+// Describe the actual JSON transport. Legacy contract snapshots use
+// separate logical query/body fields. They are never used as SQL input.
+fn dm_integer(v) { return {"type":"integer","minimum":1,"maximum":v}; }
+fn dm_object(fields) {
+    return {"type":"object","required":sorted(keys(fields)),"properties":fields,"additionalProperties":false};
+}
+fn dm_ref(name) { return {"$ref":"#/components/schemas/"+name}; }
+fn dm_json(schema) { return {"application/json":{"schema":schema}}; }
+fn dm_parameter(name,source,schema) { return {"name":name,"in":source,"schema":schema,"required":true}; }
+fn dm_api_operation(name) {
+    let params=[dm_parameter("X-Bled-Desk","header",{"type":"string","const":"1"})];
+    let out={"operationId":name,"parameters":params};
+    let errors={"400":{"description":"Invalid input"},"403":{"description":"Forbidden"},"413":{"description":"Payload too large"}};
+    if name=="listTickets" {
+        put(errors,"200",{"description":"Tickets in descending id order","content":dm_json(dm_ref("List"))});
+    } else {
+        let create=name=="createTicket";
+        push(params,dm_parameter("Origin","header",{"type":"string","const":"http://127.0.0.1:8787"}));
+        if create {
+            put(errors,"201",{"description":"Ticket created"});put(errors,"422",{"description":"Capacity reached"});
+        } else {
+            push(params,dm_parameter("id","path",dm_integer(1000000)));
+            put(errors,"200",{"description":"Updated"});put(errors,"204",{"description":"Already in requested state"});
+            put(errors,"404",{"description":"No such ticket"});put(errors,"409",{"description":"Stale revision or invalid state"});
+        }
+        put(out,"requestBody",{"required":true,"content":dm_json(dm_ref(if create { "Create" } else { "Revision" }))});
+        put(out,"x-max-body-bytes",4096);
+    }
+    put(out,"responses",errors);return out;
+}
+fn dm_api(view) {
+    let m=view["model"];let pri=dm_integer(view["policy"][0]);put(pri,"x-labels",m["priorities"]);
+    let title={"type":"string","minLength":1,"maxLength":100,"x-max-utf8-bytes":400};
+    let body={"type":"string","minLength":1,"maxLength":1000,"x-max-utf8-bytes":2048};
+    let rev=dm_integer(1000000);
+    let ticket=dm_object({"id":dm_integer(1000000),"title":title,"text":body,"priority":pri,"revision":rev,
+        "status":{"type":"string","enum":["open","in_progress","closed"]}});
+    let schemas={"Create":dm_object({"title":title,"text":body,"priority":pri}),"Revision":dm_object({"revision":rev}),
+        "Ticket":ticket,"List":dm_object({"tickets":{"type":"array","maxItems":128,"items":dm_ref("Ticket")}})};
+    let endpoints={"/tickets":{"get":dm_api_operation("listTickets"),"post":dm_api_operation("createTicket")}};
+    for a in view["actions"] {
+        let op=dm_api_operation(a["name"]);put(op,"summary",a["label"]);put(op,"x-state",a);
+        put(endpoints,"/tickets/{id}/"+a["name"],{"post":op});
+    }
+    return {"openapi":"3.1.0","info":{"title":m["title"],"version":text(m["revision"]),
+        "description":"Local synthetic data. UTF-8 text must not be blank. Integer tokens use decimal digits. See the Bled model for additional checks."},
+        "servers":[{"url":"http://127.0.0.1:8787"}],"paths":endpoints,"components":{"schemas":schemas},"x-model-sha256":view["key"]};
+}
+fn dm_preview(view) {
+    let rows=[
+        {"id":5,"priority":view["policy"][0],"status":"in_progress","revision":2,
+            "title":"定期点検の日程変更","text":"午後の時間帯に変更をお願いします。"},
+        {"id":4,"priority":2,"status":"open","revision":1,
+            "title":"新しいメンバーのアカウント作成","text":"来週入社のメンバー用にアカウントを用意してください。"},
+        {"id":3,"priority":3,"status":"in_progress","revision":1,
+            "title":"請求書の宛名を変更したい","text":"次回分から新しい部署名への変更をお願いします。"},
+        {"id":2,"priority":1,"status":"open","revision":1,
+            "title":"会議室のモニターに映らない","text":"接続ケーブルを交換しても画面に映りません。"},
+        {"id":1,"priority":2,"status":"closed","revision":1,
+            "title":"資料共有の権限を確認したい","text":"営業チームの共有フォルダーを確認してください。"}];
+    let page=dt_page(view,rows);
+    let csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">";
+    page=replace(page,"<link rel=stylesheet href=/desk.css>",csp+"<style>"+dm_style()+
+        "button:disabled{opacity:.63;cursor:default}.preview{padding:11px 16px;text-align:center;color:#15413c;background:#e1f2e9;font-size:14px}</style>");
+    page=replace(page,"<main>","<div class=preview>画面の見本です。件名を開いて内容を確認できます。追加と更新にはアプリを起動してください。</div><main>");
+    page=replace(page,"<button>","<button type=button disabled>");
+    page=replace(page,"<form method=post action=","<form data-example=");
+    page=replace(page,"href=/openapi.json","href=openapi.json");
+    page=replace(page,"<p class=note>この端末の SQLite に保存します。送信内容は符号化後に最大 4,096 バイトです。</p>",
+        "<p class=note>見本への入力は保存されません。</p>");
+    require(!has(page,"<script") && !has(page,"<form method=post") && !has(page,"<button>"),"desk: preview scope");return page;
+}
+fn dm_style() {
+    return join([
+        ":root{font:15px/1.65 system-ui,'Yu Gothic UI',sans-serif;color:#172f35;background:#f5f6f3;--line:#dce2de;--accent:#085d59}*{box-sizing:border-box}body,h1,h2,p{margin:0}",
+        "header{background:#102f34;color:#fff}main,header div{max-width:1140px;margin:auto;padding:0 32px}header div,header b,.heading,.top,.summary,.actions{display:flex;align-items:center;gap:18px}",
+        "header div{min-height:64px}header b{font-size:19px;letter-spacing:-.03em;gap:12px}header i{width:15px;height:19px;border:solid #9ddfc7;border-width:5px 0;transform:skew(-19deg)}",
+        "header span,header a,small,.code,.heading p,.note{font-size:13px}header a{margin-left:auto;text-underline-offset:4px;color:#b0e7d4}header span{color:#c2d1d1}",
+        ".heading{justify-content:space-between;padding:36px 0 24px}.heading p,aside p,.code{color:#526669}small{letter-spacing:.1em;color:var(--accent);font-weight:750}h1{font-size:clamp(25px,3vw,34px);line-height:1.35;margin-top:6px;letter-spacing:-.03em}",
+        ".layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(295px,35%);gap:32px;align-items:start;padding-bottom:52px}.summary{font-size:14px;flex-wrap:wrap;gap:6px 17px;border-bottom:1px solid var(--line);padding-bottom:12px}.summary b{margin-right:auto}",
+        "article,aside{background:white;border:1px solid var(--line);border-radius:12px}article{padding:18px 22px;margin-top:12px}.top{font-size:13px;gap:12px}.top span:first-child{font-weight:650}.in_progress{color:#9c5916}.closed{color:#147356}.code{font-family:monospace}.prio{background:#edf1ef;color:#495e60;padding:1px 10px;border-radius:15px;margin-left:auto}.p1{background:#ffe9df;color:#9b4123}",
+        "details{padding-top:11px}summary{cursor:pointer;font-size:17px;font-weight:650}summary::marker{color:#6a7e7e;font-size:.8em}details p{color:#354f53;white-space:pre-wrap;padding:10px 0 3px}.actions{flex-wrap:wrap;gap:10px;padding-top:15px}",
+        "main{overflow-wrap:anywhere}button,input,textarea,select{font:inherit;border:1px solid #b6c7c4;border-radius:7px;background:#fff;color:inherit}button{cursor:pointer;font-weight:650;color:var(--accent);font-size:14px;padding:6px 15px}button:hover{background:#eaf5f1}:focus-visible{outline:3px solid #337871;outline-offset:3px}",
+        "aside{padding:24px}aside p{font-size:14px}h2{font-size:20px}label{display:block;margin:16px 0;font-size:14px;font-weight:600}input,select,textarea{display:block;margin-top:6px;padding:8px 10px;width:100%;font-size:16px;font-weight:400}textarea{resize:vertical}aside button{background:var(--accent);color:#fff;border:0;width:100%;padding:11px;font-size:16px}aside button:hover{background:#124542}.note{padding-top:15px}",
+        "@media(max-width:760px){header div,main{padding:0 16px}.layout{grid-template-columns:minmax(0,1fr);gap:22px}.heading{display:block;padding:22px 0 16px}.heading p{margin-top:5px}aside{grid-row:1;padding:17px}article{padding:14px}header span{display:none}textarea{height:80px}.summary{font-size:13px;gap:6px 11px}.top{flex-wrap:wrap}}"
+    ],"\n");
+}

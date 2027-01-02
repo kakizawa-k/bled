@@ -221,7 +221,7 @@ Use `bled-dev run dev sources bootstrap win64 Bled-project.zip SHA256 --out stag
 
 ### Exact values in test results
 
-Bled enforces 941 numeric and boolean expectations from 32 suites, including the original 122 conditions, in full, individual and grouped test runs. `bled-dev run dev thresholds all.json` requires a complete successful 35-suite report. It also checks 2823 single-field changes covering value, type and omission. This inspects recorded data. Run `bled-dev test --compare all.json` to repeat the actual tests.
+Bled enforces 961 numeric and boolean expectations from 32 suites, including the original 122 conditions, in full, individual and grouped test runs. `bled-dev run dev thresholds all.json` requires a complete successful 35-suite report. It also checks 2883 single-field changes covering value, type and omission. This inspects recorded data. Run `bled-dev test --compare all.json` to repeat the actual tests.
 
 During one release, diagnostics may extend the compiler's translation only when the ordered source files, embedded resource provider and original image still match. A different provider triggers a fresh translation. An altered image or a missing or duplicate provider stops the check. No translation is loaded from disk for reuse.
 

@@ -1,0 +1,44 @@
+fn dm_controls() {
+    let base=dm_default();let initial=dm_view(base);let p=dm_patch(base,"priorities/append","計画対応");
+    let next=dm_edit(base,p);let view=dm_view(next);let stop=dm_edit(next,dm_patch(next,"actions/reopen",null));let fixed=dm_view(stop);
+    let form=dt_cases(initial)+dt_cases(view)+dt_cases(fixed);
+    let iv=dm_api(initial);let nv=dm_api(view);let rv=dm_api(fixed);
+    let a=dt_page(initial,[]);let b=dt_page(view,[]);
+    require(iv["components"]["schemas"]["Create"]["properties"]["priority"]["maximum"]==3 &&
+        nv["components"]["schemas"]["Create"]["properties"]["priority"]["maximum"]==4 &&
+        find(a,"計画対応",0)<0 && find(b,"計画対応",0)>=0 &&
+        find(b,"<script",0)<0 && find(b,"/forms/tickets",0)>=0,"desk: priority change");
+    let body=dump({"title":"A","priority":4,"text":"B"});
+    let old=attempt ds_frame_with("/tickets",body,initial["policy"]);
+    let bound=attempt ds_frame_with("/tickets",body,view["policy"]);
+    let stale=attempt dt_form("/forms/tickets","key="+initial["key"]+"&title=A&priority=4&text=B",view);
+    let closed=attempt ds_frame_with("/tickets/4/reopen","{\"revision\":1}",fixed["policy"]);
+    require(!old["ok"] && bound["ok"] && unpack(bound["value"],4,4)==4 && !stale["ok"] && !closed["ok"] &&
+        !has(rv["paths"],"/tickets/{id}/reopen") && has(nv["paths"],"/tickets/{id}/reopen"),"desk: input and transition");
+    let raw="<strong>A&B</strong>";let escaped=dt_page(dm_view(dm_edit(next,dm_patch(next,"title",raw))),
+        [{"id":1,"revision":1,"priority":1,"status":"open","title":raw,"text":raw}]);
+    require(find(escaped,raw,0)<0 && find(escaped,"&lt;strong&gt;A&amp;B&lt;/strong&gt;",0)>=0,"desk: escape");
+    let altered=merge(merge({},base),{"title":"別版"});let bad=0;
+    for pair in [[next,p],[altered,p],[base,merge(merge({},p),{"revision":2})],[base,merge(merge({},p),{"target":"sql"})],
+        [base,merge(merge({},p),{"extra":1})],[base,merge(merge({},p),{"value":"高"})],[base,merge(merge({},p),{"value":"bad\nrow"})],
+        [base,merge(merge({},p),{"value":1})],[base,dm_patch(base,"actions/start",null)],[base,dm_patch(base,"title",base["title"])]] {
+        let result=attempt dm_edit(pair[0],pair[1]);require(!result["ok"],"desk: invalid model edit");bad=bad+1;
+    }
+    for m in [merge(merge({},base),{"priorities":["a","b"]}),merge(merge({},base),{"priorities":["a","b","c","d","e","f","g"]}),
+        merge(merge({},base),{"extra":true}),merge(merge({},base),{"revision":0}),merge(merge({},base),{"format":"unknown"})] {
+        let result=attempt dm_view(m);require(!result["ok"],"desk: invalid definition");bad=bad+1;
+    }
+    let models=0;let changing=base;
+    for cap in [3,4,5,6] {
+        let vw=dm_view(changing);let variants=[vw,dm_view(dm_edit(changing,dm_patch(changing,"actions/reopen",null)))];
+        for variant in variants {
+            let policy=variant["policy"];let files1={};let ids=ds_contracts(files1,policy);
+            let contract=json(files1["contracts/op_0000000c03.contract.json"],"desk: contract");
+            require(size(ids)==(if policy[1] { 5 } else { 4 }) && contract["input"]["fields"][0]["max"]==cap &&
+                policy[0]==cap && dt_cases(variant)==cap+18,"desk: profile coverage");models=models+1;
+        }
+        if cap<6 { changing=dm_edit(changing,dm_patch(changing,"priorities/append","予備 "+text(cap+1))); }
+    }
+    return {"profiles":models,"input_checks":form,"edit_refusals":bad,"stale_revision_refused":!stale["ok"],
+        "script_free":find(b,"<script",0)<0,"generated_max":unpack(bound["value"],4,4),"server_executed":false};
+}

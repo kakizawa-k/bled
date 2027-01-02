@@ -8,11 +8,12 @@ fn ds_imports(sysv) {
     return api+[["ds_listen","listen",2,"i"],["ds_accept","accept",3,width],
         ["ds_read_socket","recv",4,count],["ds_write_socket","send",4,count]];
 }
-fn ds_private_source(sysv) {
+fn ds_private_source(sysv) { return ds_private_desk(sysv,3,true,false); }
+fn ds_private_desk(sysv,cap,reopen,forms) {
     let lp=ge_section(lpk_shared(),"fn lp_name(","fn lp_open(");
     let sock=if sysv { lpk_linux()+"\n"+ds_linux_socket() } else { lpk_win()+"\n"+ds_windows_socket() };
     let stmt=ge_section(gdb_runtime(),"fn gt_same(","fn gt_text(");
-    return lp+sock+stmt+ds_storage_source()+ds_channels();
+    return lp+sock+stmt+ds_storage_source(cap,reopen,forms)+ds_channels();
 }
 fn ds_linux_socket() {
     return join([

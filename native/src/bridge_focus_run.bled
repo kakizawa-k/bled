@@ -1,0 +1,85 @@
+// Every edge is executable. A node receives the concatenated results of
+// its ordered predecessors. An empty edge list consumes the test input.
+// Per-case memoization prevents an exponential number of calls in a DAG.
+fn bf_evaluate(g,id,inputs,machines,cache,meter) {
+    if has(cache,id) { return cache[id]; }
+    let node=g["nodes"][id];let args=[];
+    for name in node["from"] {
+        let row=bf_evaluate(g,name,inputs,machines,cache,meter);
+        if has(row,"error") { put(cache,id,row);return row; }
+        args=args+row["values"];
+    }
+    if size(node["from"])==0 { args=inputs; }
+    if !has(machines,id) { put(machines,id,brx_compile(node["unit"])); }
+    let observed=brx_measured(machines[id],args,meter);
+    let res=observed["result"];
+    let result=if res["ok"] { {"values":brx_outputs(node["unit"],observed)} } else { {"error":res["error"]} };
+    put(cache,id,result);return result;
+}
+fn bf_run(g,ids,meter) {
+    let machines={};let before=meter["remaining"];let results={};let failed=[];let calls=0;
+    for id in ids {
+        let test=g["tests"][id];let cache={};
+        let row=bf_evaluate(g,test["node"],test["inputs"],machines,cache,meter);
+        calls=calls+size(cache);put(results,id,row);
+        if row!=test["expect"] { push(failed,id); }
+    }
+    return {"executed":size(ids),"compiled":sorted(keys(machines)),"calls":calls,"steps":before-meter["remaining"],
+        "results":results,"failed":failed};
+}
+fn bf_review(previous,partial,complete,selected) {
+    let old=previous["results"];let chosen=partial["results"];let all=complete["results"];
+    let changed=[];let missed=[];let inconsistent=[];
+    for id in sorted(keys(all)) {
+        let differs=!has(old,id) || old[id]!=all[id];
+        if differs { push(changed,id); }
+        if has(chosen,id) {
+            if all[id]!=chosen[id] || !has(selected,id) || has(complete["failed"],id)!=has(partial["failed"],id) {
+                push(inconsistent,id);
+            }
+        } else if differs || has(complete["failed"],id) || has(selected,id) { push(missed,id); }
+    }
+    for id in keys(chosen) { if !has(all,id) { push(inconsistent,id); } }
+    return {"outputs_changed":changed,"missed":missed,"inconsistent":inconsistent,
+        "selection_agrees":size(missed)==0 && size(inconsistent)==0};
+}
+fn bf_compare(before,after,only) {
+    let delta=bf_delta(before,after);let ids=delta["selected"];
+    let total=size(after["tests"]);let meter={"remaining":10000000};
+    let result={"format":"bled.focus-result/1","before":before["sha256"],"after":after["sha256"],"changes":delta,
+        "tests":total,"selected":size(ids),"full_replay":!only,"python_required":false,"approved":false,
+        "independently_verified":false,"executed_external_language":false,"release_check":false};
+    let old=null;
+    if !only {
+        old=bf_run(before,sorted(keys(before["tests"])),meter);put(result,"previous",old);
+        // Always revisit a previously failing case in the comparison.
+        for id in old["failed"] {
+            if has(after["tests"],id) && !has(ids,id) {
+                push(ids,id);put(delta["reasons"],id,"previous_failure");
+            }
+        }
+        ids=sorted(ids);put(delta,"selected",ids);put(result,"selected",size(ids));
+    }
+    let partial=bf_run(after,ids,meter);put(result,"selection",partial);
+    put(result,"skipped_by_selection",total-size(ids));put(result,"selected_failures",size(partial["failed"]));
+    if !only {
+        let full=bf_run(after,sorted(keys(after["tests"])),meter);
+        let audit=bf_review(old,partial,full,ids);
+        put(result,"complete",full);put(result,"audit",audit);
+        put(result,"verified",audit["selection_agrees"] && size(full["failed"])==0 && size(delta["removed_tests"])==0);
+    } else { put(result,"verified",false); }
+    put(result,"steps",10000000-meter["remaining"]);return result;
+}
+fn bf_command(action,args) {
+    if action=="focus-sample" {
+        let opts=bri_options(args,2,{});let dest=dk_dest(opts);let data=bf_files();
+        dk_store(data,dest,has(opts,"--compare"));print(dump({"files":sorted(keys(data))}));return 0;
+    }
+    require(size(args)>=4,"bridge focus BEFORE AFTER [--selected-only] [--out REPORT.json | --compare REPORT.json]");
+    let opts=bri_options(args,4,{"--selected-only":"flag"});let only=has(opts,"--selected-only");
+    let a=sv_path(args[2],262144);let b=sv_path(args[3],262144);
+    let result=bf_compare(bf_graph(json(a,"focus: before")),bf_graph(json(b,"focus: after")),only);
+    require(sv_path(args[2],262144)==a && sv_path(args[3],262144)==b,"focus: input changed");
+    let ok=if only { result["selected_failures"]==0 && size(result["changes"]["removed_tests"])==0 } else { result["verified"] };
+    return bri_report(opts,result,ok);
+}

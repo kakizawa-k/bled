@@ -1,5 +1,7 @@
 // Compiled only into the fixed Desk application. This module is also
 // included in the compiler so the offline scenario shares its state rules.
+// Only these three bounded values are specialized by desk --model.
+fn ds_profile() { return [3,true,false]; }
 fn ds_transitions() {
     return {"06":["start","open","in_progress"],"07":["close","in_progress","closed"],"08":["reopen",null,"open"]};
 }
@@ -15,8 +17,8 @@ fn ds_scalar_count(s,multiline) {
     }
     require(content,"400");return n;
 }
-fn ds_ticket(title,body,priority) {
-    require(kind(priority)=="int" && priority>=1 && priority<=3,"400");
+fn ds_ticket(title,body,priority,cap) {
+    require(kind(priority)=="int" && priority>=1 && priority<=cap,"400");
     require(ds_scalar_count(title,false)<=100 && ds_scalar_count(body,true)<=1000,"400");
     return pack(3,4)+pack(priority,4)+pack(size(title),4)+pack(size(body),4)+title+body;
 }
@@ -37,7 +39,7 @@ fn ds_rows() {
         let revision=unpack(raw,i+12,4);let width=unpack(raw,i+16,4);i=i+20;
         let title=slice(raw,i,i+width);i=i+width;width=unpack(raw,i,4);i=i+4;
         let body=slice(raw,i,i+width);i=i+width;
-        require(state>=1 && state<=3 && priority>=1 && priority<=3 && isutf8(title) && isutf8(body),"desk: invalid row");
+        require(state>=1 && state<=3 && priority>=1 && priority<=ds_profile()[0] && isutf8(title) && isutf8(body),"desk: invalid row");
         push(result,{"id":id,"priority":priority,"status":states[state],"revision":revision,"title":title,"text":body});
     }
     require(n<=128 && size(raw)==i,"desk: unexpected list size");return result;
@@ -60,18 +62,19 @@ fn ds_body(raw) {
     let parsed=json(raw,"request");
     require(kind(parsed)=="map","400");return parsed;
 }
-fn ds_frame(path,raw) {
+fn ds_frame(path,raw) { return ds_frame_with(path,raw,ds_profile()); }
+fn ds_frame_with(path,raw,policy) {
     let v=ds_body(raw);
     if path=="/tickets" {
         require(sorted(keys(v))==["priority","text","title"],"400");
-        return ds_ticket(v["title"],v["text"],v["priority"]);
+        return ds_ticket(v["title"],v["text"],v["priority"],policy[0]);
     }
     let parts=split(path,"/");
     require(size(parts)==4 && parts[0]=="" && parts[1]=="tickets" && keys(v)==["revision"],"400");
     let id=hw_decimal(parts[2],7);require(text(id)==parts[2],"400");
     let actions=ds_transitions();
     for op in keys(actions) {
-        if parts[3]==actions[op][0] { return ds_update(op,id,v["revision"]); }
+        if parts[3]==actions[op][0] && (op!="08" || policy[1]) { return ds_update(op,id,v["revision"]); }
     }
     fail("400");
 }
@@ -89,6 +92,11 @@ fn ds_authority(raw,f) {
     if get(headers,"host","")!="127.0.0.1:8787" || get(headers,"origin",origin)!=origin { return false; }
     if !has(["none","same-origin"],get(headers,"sec-fetch-site","none")) { return false; }
     if request["method"]=="POST" {
+        if ds_profile()[2] && front(request["path"],"/forms/") {
+            return get(headers,"origin","")==origin && !has(headers,"x-bled-desk") &&
+                get(headers,"sec-fetch-site","")=="same-origin" && f["has_body"] &&
+                lower(get(headers,"content-type",""))=="application/x-www-form-urlencoded";
+        }
         return get(headers,"origin","")==origin && get(headers,"x-bled-desk","")=="1" &&
             lower(get(headers,"content-type",""))=="application/json" && f["has_body"];
     }
@@ -119,15 +127,26 @@ fn ds_route(f,pages,can_stop) {
     if f["status"]!=0 { return ds_message(f["status"]); }
     let req=f["request"];let path=req["path"];
     if req["method"]=="GET" {
-        if path=="/" { return [200,"text/html",pages[0],false]; }
+        if path=="/" {
+            if ds_profile()[2] { return [200,"text/html",dt_page(pages[3],ds_rows()),false]; }
+            return [200,"text/html",pages[0],false];
+        }
+        if ds_profile()[2] && path=="/openapi.json" { return [200,"application/json",pages[2],false]; }
         if path=="/desk.css" { return [200,"text/css",pages[1],false]; }
-        if path=="/desk.js" { return [200,"text/javascript",pages[2],false]; }
+        if !ds_profile()[2] && path=="/desk.js" { return [200,"text/javascript",pages[2],false]; }
         if path=="/favicon.ico" { return [204,"image/x-icon","",false]; }
         if path=="/tickets" { return [200,"application/json",dump({"tickets":ds_rows()}),false]; }
         return ds_message(404);
     }
     if req["method"]!="POST" { return ds_message(405); }
     if can_stop && path=="/__stop" && req["body"]=="{}" { return [200,"application/json","{}",true]; }
+    if ds_profile()[2] && front(path,"/forms/") {
+        let form=attempt dt_form(path,req["body"],pages[3]);
+        if !form["ok"] { return dt_problem(400); }
+        let result=ds_apply(form["value"],false);
+        if has([200,201,204],result) { return [303,"text/plain","",false]; }
+        return dt_problem(result);
+    }
     let plan=attempt ds_frame(path,req["body"]);
     if !plan["ok"] { return ds_message(400); }
     let code=ds_apply(plan["value"],false);
@@ -137,9 +156,16 @@ fn ds_route(f,pages,can_stop) {
 fn ds_response(reply) {
     let message=reply[2];let code=reply[0];
     let policy="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    let referrer="no-referrer";
+    if ds_profile()[2] {
+        policy="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+        referrer="same-origin";
+    }
+    let location=if code==303 { "Location: /\r\n" } else { "" };
     let length=if code==204 { "" } else { "Content-Length: "+text(size(message))+"\r\n" };
-    return "HTTP/1.1 "+text(code)+" "+hw_reason(code)+"\r\nContent-Type: "+reply[1]+"; charset=utf-8\r\n"+
-        "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n"+
+    let reason=if code==303 { "See Other" } else { hw_reason(code) };
+    return "HTTP/1.1 "+text(code)+" "+reason+"\r\nContent-Type: "+reply[1]+"; charset=utf-8\r\n"+
+        "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: "+referrer+"\r\n"+location+
         "Content-Security-Policy: "+policy+"\r\nCross-Origin-Resource-Policy: same-origin\r\n"+
         "Connection: close\r\n"+length+"\r\n"+message;
 }
@@ -160,14 +186,16 @@ fn ds_http_tests() {
     }
     return n;
 }
-fn ds_check() {
+fn ds_check(pages) {
     require(read("desk:check")=="ok","desk: check database");
     let before=ds_rows();let saved=read("desk:audit");let refused=0;
     require(size(before)==4 && unpack(saved,0,4)==0 && unpack(saved,4,4)==4,"desk: initial rows");
+    let cap=ds_profile()[0];let reopen=ds_profile()[1];let forms=ds_profile()[2];
+    let checked=if forms { dt_check(pages,before) } else { 0 };
     let controls=[["/tickets","{}"],["/tickets","{"],["/tickets","[]"],
         ["/tickets",dump({"title":"","priority":1,"text":"X"})],
         ["/tickets",dump({"title":"title","priority":0,"text":"X"})],
-        ["/tickets",dump({"title":"title","priority":4,"text":"X"})],
+        ["/tickets",dump({"title":"title","priority":cap+1,"text":"X"})],
         ["/tickets",dump({"title":"title","priority":"1","text":"X"})],
         ["/tickets",dump({"title":"title","priority":1,"text":"X","tenant":2})],
         ["/tickets",dump({"title":"title","priority":1,"text":"\0"})],
@@ -178,25 +206,27 @@ fn ds_check() {
         let r=attempt ds_frame(row[0],row[1]);require(!r["ok"],"desk: invalid input");refused=refused+1;
     }
     let title="備品 O'Reilly ?1 ; --";let body="<strong>文字列</strong>\n本文";
-    let frame=ds_frame("/tickets",dump({"title":title,"text":body,"priority":3}));
+    let frame=ds_frame("/tickets",dump({"title":title,"text":body,"priority":cap}));
     require(ds_apply(ds_update("06",7,1),false)==404 && ds_apply(ds_update("07",4,1),false)==409,"desk: scope");
     require(ds_apply(frame,true)==500 && ds_apply(ds_update("06",4,1),true)==500,"desk: audit fault");
     require(ds_rows()==before && read("desk:audit")==saved,"desk: unexpected side effects");
-    require(ds_apply(frame,false)==201 && ds_rows()[0]=={"id":5,"title":title,"text":body,"priority":3,
+    require(ds_apply(frame,false)==201 && ds_rows()[0]=={"id":5,"title":title,"text":body,"priority":cap,
         "status":"open","revision":1},"desk: typed create");
     require(ds_apply(ds_update("06",5,1),false)==200 && ds_apply(ds_update("06",5,2),false)==204 &&
         ds_apply(ds_update("07",5,1),false)==409 && ds_apply(ds_update("07",5,2),false)==200 &&
-        ds_apply(ds_update("08",5,3),false)==200,"desk: transitions");
+        ds_apply(ds_update("08",5,3),false)==if reopen { 200 } else { 400 },"desk: transitions");
     let audit=read("desk:audit");let rows=ds_rows();
-    require(unpack(audit,0,4)==4 && unpack(audit,4,4)==5 && unpack(audit,8,4)==1 && unpack(audit,12,4)==0 &&
-        rows[0]["revision"]==4 && rows[0]["status"]=="open" && slice(rows,1,size(rows))==before,"desk: audit");
+    let changes=if reopen { 4 } else { 3 };
+    require(unpack(audit,0,4)==changes && unpack(audit,4,4)==5 && unpack(audit,8,4)==1 && unpack(audit,12,4)==0 &&
+        rows[0]["revision"]==changes && rows[0]["status"]==(if reopen { "open" } else { "closed" }) && slice(rows,1,size(rows))==before,"desk: audit");
     print(dump({"format":"bled.desk-check/1","engine":"sqlite","version":unpack(audit,16,4),"private_memory":true,
-        "network":false,"operations":5,"writes":4,"audits":4,"bad_headers":ds_http_tests(),"bad_inputs":refused,
+        "network":false,"operations":changes+1,"writes":changes,"audits":changes,"priority_max":cap,
+        "model_inputs":checked,"reopen":reopen,"forms":forms,"bad_headers":ds_http_tests(),"bad_inputs":refused,
         "audit_rollbacks":2,"stale_refused":true,"other_tenant_unchanged":true,"independently_verified":false}));
     return 0;
 }
 fn ds_run(args,pages) {
-    if args==["check"] { return ds_check(); }
+    if args==["check"] { return ds_check(pages); }
     require(size(args)==0 || args==["--test"],"bled-desk [check]");
     require(pathpart("project.json","kind")=="file" && pathpart("project.json","length")<=16384,
         "desk: change to the generated project directory first");
@@ -204,6 +234,9 @@ fn ds_run(args,pages) {
     require(kind(project)=="map" && get(project,"mode","")=="desk" && get(project,"database","")=="tickets.sqlite" &&
         get(project,"url","")=="http://127.0.0.1:8787/" && get(project,"synthetic",false)==true,
         "desk: unexpected project directory");
+    if ds_profile()[2] {
+        require(get(project,"model_sha256","")==pages[3]["key"],"desk: model changed");
+    }
     for path in ["tickets.sqlite","tickets.sqlite-journal","tickets.sqlite-wal","tickets.sqlite-shm"] {
         require(!exists(path) || (pathpart(path,"kind")=="file" && pathpart(path,"length")<=16777216),
             "desk: database must be a regular local file up to 16 MiB");

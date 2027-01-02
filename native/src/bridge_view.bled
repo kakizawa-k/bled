@@ -156,6 +156,24 @@ fn brh_summary(job,r,ja) {
     body=body+"<p class=\"note\">"+brh_text(ja,"金額の単位は円です。自動生成した128件の入力でも差を検出しました。",
         "All amounts are in yen. An additional 128 generated inputs also exposed the change.")+"</p>";
     let stats=r["steps"];let kernel=stats["kernel"];let db=stats["sqlite"];
+    let change=r["focus"]["changed"];let desk=stats["desk"];
+    let picked=text(change["selected"]);let total=text(change["tests"]);let different=text(size(change["failed"]));
+    let missed=text(size(change["missed"]));let priorities=text(desk["priority_max"]);
+    body=body+"<h2>"+brh_text(ja,"どの試験をやり直すか","Which tests need another run?")+"</h2><p>"+
+        brh_text(ja,"別の"+total+"件の試験で、改名と移動だけなら"+text(r["focus"]["renamed"]["selected"])+"件、送料の計算を変えると"+
+            picked+"件を選びました。全件実行と同じ"+different+"件が失敗し、見逃しは"+missed+"件でした。依存が不明なら全件を選びます。",
+            "In a separate set of "+total+" cases, a rename and file move selected "+text(r["focus"]["renamed"]["selected"])+
+            ". The changed fee selected "+picked+" tests. Both runs caught "+different+" failures and missed "+missed+
+            ". Unknown dependencies trigger a full run.")+"</p>"+
+        "<p class=\"jump\"><a href=\"case/focus/changed-result.json\">"+brh_text(ja,"選別と全件の比較","Selected and complete results")+
+        "</a><a href=\"case/focus/reviewed-result.json\">"+brh_text(ja,"期待値の変更後","After updating expectations")+"</a></p>";
+    body=body+"<h2>"+brh_text(ja,"同じ定義からチケット窓口を作る","Generate a ticket desk from one definition")+"</h2><p>"+
+        brh_text(ja,"優先度を3段階から"+priorities+"段階に増やし、画面、入力検査、API仕様、保存条件をまとめて更新しました。生成したアプリで"+
+            text(desk["model_inputs"])+"件の追加検査を実行しました。見本には合成データを使っています。",
+            "The model now allows "+priorities+" priority levels. It drives the page, input checks, API schema and storage limits. "+
+            text(desk["model_inputs"])+" additional checks ran in the generated application. The preview uses synthetic data.")+"</p>"+
+        "<p class=\"jump\"><a href=\"case/desk/preview.html\">"+brh_text(ja,"画面の見本","Desk preview in Japanese")+
+        "</a><a href=\"case/desk/model.json\">"+brh_text(ja,"編集用の定義","Editable model")+"</a><a href=\"case/desk/openapi.json\">OpenAPI</a></p>";
     let contract=brh_text(ja,"注文額と値引きは0～2,147,483,647円の整数で、値引きは注文額以下です。範囲内"+
         text(r["inside"])+"件、範囲外"+text(r["outside"])+"件。区間検査の対象はこの条件を満たす入力全域です。",
         "The interval check covers all integer amounts and discounts from 0 to 2,147,483,647 with discount ≤ amount. "+

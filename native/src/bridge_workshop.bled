@@ -30,13 +30,22 @@ fn brw_case(target) {
         put(reports,"shipping"+ext,brh_pair(plan,log,measured,ja));
         put(reports,"legacy"+ext,brh_pair(legacy,baseline,actual,ja));
     }
-    let groups={"example":sample,"shipping":shipping[0],"legacy":cobol[0],"controls":reports,
+    let old=dm_default();let desk=dm_view(dm_edit(old,dm_patch(old,"priorities/append","計画対応")));
+    let focus=bf_files();let base=bf_graph(bf_example("before"));let selected={};
+    for mode in ["renamed","changed","reviewed","uncertain"] {
+        let result=bf_compare(base,bf_graph(bf_example(mode)),false);
+        require(result["audit"]["selection_agrees"] && result["verified"]==(mode!="changed"),"bridge demo: selection");
+        put(focus,mode+"-result.json",dump(result)+"\n");
+        put(selected,mode,{"selected":result["selected"],"tests":result["tests"],"failed":result["selection"]["failed"],
+            "missed":result["audit"]["missed"],"selection_steps":result["selection"]["steps"],"all_steps":result["complete"]["steps"]});
+    }
+    let groups={"focus":focus,"definitions":dm_files(),"desk":ds_build(sysv,desk)[0],"example":sample,"shipping":shipping[0],"legacy":cobol[0],"controls":reports,
         "agent":brs_build(sysv)[0],"kernel":brk_build(sysv)[0]};
     let tree={};
     for group in keys(groups) {
         for name in keys(groups[group]) { put(tree,group+"/"+name,groups[group][name]); }
     }
-    return {"files":tree,"baseline":log,"altered":altered,"shipping":shipping,"legacy":cobol,"plan":plan,"diff":diff,"failure":bad,"drift":fault};
+    return {"files":tree,"desk":desk,"focus":selected,"baseline":log,"altered":altered,"shipping":shipping,"legacy":cobol,"plan":plan,"diff":diff,"failure":bad,"drift":fault};
 }
 fn brw_record(files1,key,value) {
     put(files1,key+".out",dump(value)+"\n");put(files1,key+".err","");put(files1,key+".rc","0");
@@ -50,13 +59,19 @@ fn brw_steps(path,job) {
     let checks=brj_self(false);put(checks,"native_executed",true);
     let kernel=brj_review(job["plan"],brt_rows(),65536,false);put(kernel,"jit_executed",true);
     let expected={"README.txt":brw_notice()};
+    let model=job["desk"];
+    let desk={"format":"bled.desk-check/1","engine":"sqlite","version":version,"private_memory":true,
+        "network":false,"operations":5,"writes":4,"audits":4,"priority_max":model["policy"][0],
+        "model_inputs":dt_cases(model)+9,"reopen":true,"forms":true,"bad_headers":12,"bad_inputs":14,
+        "audit_rollbacks":2,"stale_refused":true,"other_tenant_unchanged":true,"independently_verified":false};
+    brw_record(expected,"desk",desk);
     brw_record(expected,"agent",agent);brw_record(expected,"kernel",checks);brw_record(expected,"shipping",kernel);
     put(expected,"short.out","");put(expected,"short.rc","2");
     put(expected,"short.err","bledc: kernel: fuel or row limit\n  at brj_frame <- brj_review <- brj_run <- main\n");
     dk_store(expected,folder,true);
     let items=[];for r in kernel["results"] { push(items,dump(r)); }
     require(join(items,"\n")+"\n"==job["shipping"][0]["results.txt"],"bridge demo: JIT and BTO1 differ");
-    return {"sqlite":agent,"kernel":checks,"fee":{"rows":kernel["rows"],"code_sha256":kernel["code_sha256"],
+    return {"desk":desk,"sqlite":agent,"kernel":checks,"fee":{"rows":kernel["rows"],"code_sha256":kernel["code_sha256"],
         "reserved_fuel":kernel["reserved_fuel"],"short_fuel_refused":true,"matched":true}};
 }
 fn brw_notice() {
@@ -73,7 +88,7 @@ fn brw_report(path,job,target) {
         "outside":proof["rows_outside_contract"],"changes":job["diff"]["changed"],"witness":job["diff"]["witness"],
         "counterexample":job["failure"]["claim"]["evidence"]["counterexample"],
         "decimal_drift":job["drift"]["differences"][0]["row"],"steps":tests,"compiler":cross,
-        "inputs_sha256":dk_identity(job["files"])};
+        "desk_sha256":job["desk"]["key"],"focus":job["focus"],"inputs_sha256":dk_identity(job["files"])};
 }
 fn brw_command(args) {
     require(size(args)==5 && has(["--out","--finish","--compare"],args[3]),"bridge workshop HOST --out NEW_DIR | --compare DIR");

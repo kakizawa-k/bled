@@ -63,6 +63,8 @@ fn kr_bridge_source() {
         "    let agent=kr_demo_exe(root,\"agent/bled-agent\");let jit=kr_demo_exe(root,\"kernel/bled-jit\");",
         "    os_remember(400,sys_new(1048608));os_remember(401,sys_new(1048608));",
         "    let a=kr_args(agent);kr_add(a,1,\"check\");kr_record(a,kr_append(path,\"/logs/agent\"),0,\"0\");",
+        "    let desk=kr_args(kr_demo_exe(root,\"desk/bled-desk\"));kr_add(desk,1,\"check\");",
+        "    kr_record(desk,kr_append(path,\"/logs/desk\"),0,\"0\");",
         "    let b=kr_args(jit);kr_add(b,1,\"check\");kr_record(b,kr_append(path,\"/logs/kernel\"),0,\"0\");",
         "    let plan=kr_append(root,\"example/shipping.json\");let rows=kr_append(root,\"example/rows.json\");",
         "    let c=kr_args(jit);kr_add(c,1,plan);kr_add(c,2,rows);",

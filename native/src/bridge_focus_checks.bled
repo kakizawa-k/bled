@@ -1,0 +1,70 @@
+fn bf_test_node(file,language,source,parents) { return {"file":file,"language":language,"source":source,"from":parents}; }
+fn bf_test(id,args,value) { return {"node":id,"inputs":args,"expect":{"values":[value]}}; }
+fn bf_example(mode) {
+    let rename=mode=="renamed";let edit=mode=="changed" || mode=="reviewed";
+    let subtotal="pub fn subtotal(amount: i32, discount: i32) -> i32 {\n    assert!(discount <= amount);\n    amount - discount\n}\n";
+    let fee="function delivery(value) { let price = 0; if (value < 5000) { price = 600; } return price; }\n";
+    if rename { fee=replace(replace(replace(fee,"delivery","shipping"),"price","cost"),"value","net"); }
+    if edit { fee=replace(fee,"5000","5500"); }
+    let nodes={
+        "net":bf_test_node("lib/net.rs","rust",subtotal,[]),
+        "fee":bf_test_node(if rename { "services/shipping.js" } else { "lib/fee.js" },"javascript",fee,["net"]),
+        "total":bf_test_node("lib/total.bled","bled","fn invoice(net, charge) { return net + charge; }\n",["net","fee"]),
+        "items":bf_test_node("lib/items.bled","bled","fn pairs(count) { return count * 2; }\n",[])};
+    let charge=if mode=="reviewed" { 600 } else { 0 };
+    let tests={"net_equal":bf_test("net",[5200,200],5000),"net_invalid":{"node":"net","inputs":[4,5],"expect":{"error":"assert"}},
+        "fee_below":bf_test("fee",[4999,0],600),"fee_equal":bf_test("fee",[5000,0],charge),
+        "total_equal":bf_test("total",[5200,200],5000+charge),"total_high":bf_test("total",[8000,20],7980),
+        "pair_one":bf_test("items",[1],2),"pair_many":bf_test("items",[21],42)};
+    return {"format":"bled.focus/1","context":"orders-v1","coverage":if mode=="uncertain" { "unknown" } else { "closed" },
+        "nodes":nodes,"tests":tests};
+}
+fn bf_files() {
+    let data={};
+    for mode in ["before","renamed","changed","reviewed","uncertain"] { put(data,mode+".json",dump(bf_example(mode))+"\n"); }
+    return data;
+}
+fn bf_controls() {
+    let before=bf_graph(bf_example("before"));let rename=bf_compare(before,bf_graph(bf_example("renamed")),false);
+    require(rename["changes"]["moved"]==["fee"] && rename["changes"]["renamed"]==["fee"] && rename["selected"]==0 &&
+        rename["verified"] && rename["complete"]["executed"]==8 && rename["audit"]["outputs_changed"]==[],"focus: rename");
+    let changed=bf_graph(bf_example("changed"));let diff=bf_compare(before,changed,false);let ids=diff["changes"]["selected"];
+    let bad=["fee_equal","total_equal"];
+    require(ids==["fee_below","fee_equal","total_equal","total_high"] && diff["changes"]["body_changed"]==["fee"] &&
+        diff["changes"]["downstream"]==["total"] && diff["selection"]["failed"]==bad && diff["complete"]["failed"]==bad &&
+        diff["audit"]["selection_agrees"] && diff["audit"]["outputs_changed"]==bad && !diff["verified"],"focus: downstream");
+    let quick=bf_compare(before,changed,true);
+    require(!quick["verified"] && !quick["full_replay"] && quick["selection"]==diff["selection"] &&
+        quick["steps"]<diff["complete"]["steps"] && !has(quick,"complete"),"focus: selected-only run");
+    let altered=json(dump(quick["selection"]),"focus: negative control");del(altered["results"],"fee_equal");
+    put(altered["results"],"total_high",{"values":[42]});
+    let rejected=bf_review(diff["previous"],altered,diff["complete"],["fee_below","total_equal","total_high"]);
+    require(rejected["missed"]==["fee_equal"] && rejected["inconsistent"]==["total_high"] && !rejected["selection_agrees"],
+        "focus: omitted and altered records");
+    let unknown=bf_compare(before,bf_graph(bf_example("uncertain")),true);
+    require(unknown["changes"]["fallback"]==["unknown_dependencies"] && unknown["selected"]==8,"focus: unknown dependencies");
+    let context=bf_example("before");put(context,"context","changed");
+    let less=bf_example("before");del(less["tests"],"net_invalid");
+    require(size(bf_delta(before,bf_graph(context))["selected"])==8 &&
+        bf_delta(before,bf_graph(less))["fallback"]==["tests_removed"],"focus: full fallback");
+    let expect=bf_example("before");put(expect["tests"],"pair_one",bf_test("items",[1],42));
+    require(bf_delta(before,bf_graph(expect))["selected"]==["pair_one"],"focus: expected result change");
+    let after=bf_compare(before,bf_graph(bf_example("reviewed")),false);
+    require(after["verified"] && after["audit"]["selection_agrees"] && after["selected"]==4,"focus: updated rule and cases");
+    let rejected_graphs=0;
+    for row in [["fee","from",["fee"]],["net","from",["total"]],["total","from",["missing"]],
+        ["fee","from",["net","net"]],["fee","language","system"],["fee","source","function call(x){return run(x);}"]] {
+        let sample=bf_example("before");put(sample["nodes"][row[0]],row[1],row[2]);let result=attempt bf_graph(sample);
+        require(!result["ok"],"focus: malformed graph");rejected_graphs=rejected_graphs+1;
+    }
+    let fan=bf_example("before");put(fan["nodes"]["total"],"from",["fee","net"]);
+    require(bf_delta(before,bf_graph(fan))["selected"]==["total_equal","total_high"],"focus: ordered dependencies");
+    let self=bf_example("before");let src=self["nodes"]["net"];
+    put(src,"source",bri_read("rust",src["source"]));put(src,"language","plan");
+    require(bf_delta(before,bf_graph(self))["selected"]==[],"focus: source versus checked plan");
+    return {"tests":diff["tests"],"selected":diff["selected"],"rename_selected":rename["selected"],
+        "changed_results":size(diff["audit"]["outputs_changed"]),"missed":size(diff["audit"]["missed"]),
+        "omission_detected":size(rejected["missed"]),"corruption_detected":size(rejected["inconsistent"]),
+        "full_fallback":unknown["selected"],"bad_graphs":rejected_graphs,"fixed":after["verified"],
+        "selected_steps":quick["steps"],"all_steps":diff["complete"]["steps"],"external":false};
+}

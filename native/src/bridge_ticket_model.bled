@@ -1,0 +1,80 @@
+// One constrained editable document. Names of tables, roles, HTTP verbs
+// and the state graph are owned by the compiler, not supplied as text.
+fn dm_default() {
+    return {"format":"bled.desk-model/1","revision":1,"title":"問い合わせ窓口",
+        "priorities":["高","通常","低"],"actions":{"start":"着手する","close":"完了にする","reopen":"再開する"}};
+}
+fn dm_label(s) {
+    let check=attempt ds_scalar_count(s,false);
+    require(check["ok"] && check["value"]<=28 && size(s)<=96 && s==hw_trim(s),"desk: use a short printable label");
+    return true;
+}
+fn dm_policy(m) {
+    require(az_keys(m,["actions","format","priorities","revision","title"]) && m["format"]=="bled.desk-model/1" &&
+        az_number(m["revision"],1,1000000) && az_keys(m["actions"],["close","reopen","start"]),"desk: model shape");
+    dm_label(m["title"]);let priorities=m["priorities"];
+    require(kind(priorities)=="list" && size(priorities)>=3 && size(priorities)<=6,"desk: expected 3 to 6 priorities");
+    let unique={};
+    for label in priorities {
+        dm_label(label);require(!has(unique,label),"desk: duplicate priority");put(unique,label,true);
+    }
+    for action in keys(m["actions"]) {
+        if action!="reopen" || m["actions"][action]!=null { dm_label(m["actions"][action]); }
+    }
+    return [size(priorities),m["actions"]["reopen"]!=null,true];
+}
+fn dm_patch(m,target,value) {
+    return {"format":"bled.desk-patch/1","base":brv_key(m),"revision":m["revision"],"target":target,"value":value};
+}
+fn dm_edit(m,p) {
+    dm_policy(m);
+    require(az_keys(p,["base","format","revision","target","value"]) && p["format"]=="bled.desk-patch/1" &&
+        p["base"]==brv_key(m) && p["revision"]==m["revision"],"desk: stale model or revision");
+    let next=json(dump(m),"desk: snapshot");let target=p["target"];let v=p["value"];
+    if target=="priorities/append" { push(next["priorities"],v); }
+    else if target=="title" { put(next,"title",v); }
+    else if has(["actions/start","actions/close","actions/reopen"],target) {
+        put(next["actions"],split(target,"/")[1],v);
+    } else { fail("desk: unsupported edit target"); }
+    require(next!=m,"desk: empty change");
+    put(next,"revision",m["revision"]+1);dm_policy(next);return next;
+}
+fn dm_inputs(policy) {
+    let result=[];let n=0;
+    while n<=policy[0]+1 {
+        push(result,{"path":"/tickets","body":{"title":"受付","text":"例","priority":n},"valid":n>=1 && n<=policy[0]});
+        n=n+1;
+    }
+    for pair in [["start",true],["close",true],["reopen",policy[1]],["delete",false]] {
+        push(result,{"path":"/tickets/4/"+pair[0],"body":{"revision":1},"valid":pair[1]});
+    }
+    push(result,{"path":"/tickets","body":{"title":"受付","text":"例","priority":"1"},"valid":false});
+    push(result,{"path":"/tickets/1/close","body":{"revision":0},"valid":false});
+    return result;
+}
+fn dm_view(m) {
+    let policy=dm_policy(m);let actions=[];let steps=ds_transitions();
+    for code in ["06","07","08"] {
+        let rule=steps[code];let label=m["actions"][rule[0]];
+        if label!=null { push(actions,{"name":rule[0],"from":rule[1],"to":rule[2],"label":label}); }
+    }
+    return {"model":m,"policy":policy,"actions":actions,"tests":dm_inputs(policy),"key":brv_key(m)};
+}
+fn dm_files() {
+    let m=dm_default();let p=dm_patch(m,"priorities/append","計画対応");let v=dm_edit(m,p);
+    return {"desk.json":dump(m)+"\n","add.json":dump(p)+"\n","freeze.json":dump(dm_patch(v,"actions/reopen",null))+"\n"};
+}
+fn dm_model_command(args) {
+    if args[1]=="model" {
+        let opts=bri_options(args,2,{});let dest=dk_dest(opts);let data=dm_files();
+        dk_store(data,dest,has(opts,"--compare"));print(dump({"files":sorted(keys(data)),"model_sha256":brv_key(dm_default())}));return 0;
+    }
+    require(size(args)>=5,"desk edit MODEL --patch PATCH [--out NEW.json | --compare EXISTING.json]");
+    let opts=bri_options(args,3,{"--patch":"one"});let old=sv_path(args[2],16384);let raw=sv_path(opts["--patch"],16384);
+    let m=json(old,"desk model");let p=json(raw,"desk patch");let next=dm_edit(m,p);let view=dm_view(next);
+    let count=dt_cases(view);let output=has(opts,"--out") || has(opts,"--compare");
+    require(sv_path(args[2],16384)==old && sv_path(opts["--patch"],16384)==raw,"desk: snapshot changed");
+    if output { cbo_file(dump(next)+"\n",opts,".json"); }
+    print(dump({"format":"bled.desk-preview/1","before":brv_key(m),"after":view["key"],"target":p["target"],
+        "preview":!output,"model":next,"input_checks":count,"source_edited":false}));return 0;
+}

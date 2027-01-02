@@ -6,6 +6,8 @@ Extract Bled-dev. Run `./bin/bled-dev bridge-demo Run` on Linux or `.\bin\bled-d
 
 [Translation, replay, contracts, authorization and rebuilding](docs/bridge.md) · [日本語](docs/bridge.ja.md)
 
+[Generate Desk from a model and select tests for a change](docs/bridge-changes.md)
+
 ## Open a local ticket desk
 
 Extract the Linux developer kit. Run these commands from the directory containing `bin`. You need the system SQLite library and a browser. Python is unnecessary.

@@ -1,6 +1,6 @@
 # Bledで処理を移植し、結果と条件を確かめる
 
-[English](bridge.md) · [開発キット](development.ja.md) · [チケット管理例](desk.ja.md)
+[English](bridge.md) · [開発キット](development.ja.md) · [チケット管理例](desk.ja.md) · [定義から作る画面と試験の選別](bridge-changes.ja.md)
 
 Windows x64 または Linux x64 の **Bled-dev** を信頼できる場所から入手し、本人だけが書き込める新規ディレクトリーに展開します。`bin` のある場所から実行します。開発、生成、比較、契約検査、コンパイラーの再構築はBledで行います。Python、外部コンパイラー、パッケージの導入、ネットワークは不要です。
 
@@ -33,6 +33,8 @@ chmod +x bin/bled-dev bin/bledc
 | `Run/case/shipping` と `Run/shipping-run` | 正常10件と想定したエラー3件。検査済み契約、BTO1、テスト付きBledプロジェクト、両OSのZIP、実行したOSの結果 |
 | `Run/case/legacy` と `Run/legacy-run` | 既存のCOBOL実行記録152行を照合。データの末尾に誤りを足した一括入力は終了値2、部分出力なし |
 | `Run/case/controls` | 意図的な変更の検出、反例、仮想ファイルへの書き込み、標準出力、標準エラーの記録 |
+| `Run/case/desk` と `Run/case/definitions` | 一つの定義から作ったチケット窓口、画面の見本、API仕様、入力検査の例、変更案。アプリの検査はメモリーDBで行い、サーバーを起動しません |
+| `Run/case/focus` | 関数の改名、計算の変更、期待値の更新、依存が不明な場合の試験選別と全件照合 |
 | `Run/logs` | 実SQLiteのメモリーDBでの承認制御、限定JITと燃料不足を別プロセスで実行した結果 |
 
 計算結果と比較器の両方を確認します。境界を5,000円から5,500円に変えた別のプログラムは固定13件中4件、自動生成128件中6件で相違します。注文額5,000円、値引き0円の送料は基準で0円、変更版で600円です。保管したCOBOL結果の1円の変更は11行目で検出します。検査用の変更を実際の成果物に混ぜません。
@@ -167,6 +169,8 @@ Set-Location ..
 - `bledc bridge kernel Kernel/shipping.json --inputs Kernel/rows.json` は参照計算、命令モデルとBTO1を比較します。`--against Run/logs/shipping.out` を加えるとJITの記録も確認できます。JITの結果を再取得するには `bridge-demo` を別名で実行します。通常のBledアプリには実行可能ページの操作を追加していません。
 
 試験全体は `bled-dev test --out All.json` と `bled-dev run dev thresholds All.json` で確認できます。検査者自身が選んだ既知の入力です。他の実装が扱うすべての言語や証明体系との互換性、独立したセキュリティ監査は含みません。
+
+実行記録を保つため、チケット窓口を起動するときは[手順](bridge-changes.ja.md)に従って新しいフォルダーに生成します。画面・仕様の生成と試験選別で参考にした4件もこの手順に記載しています。
 
 ## 取り入れた設計の出典
 
