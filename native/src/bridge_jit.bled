@@ -1,0 +1,70 @@
+// A private profile. Ordinary applications, compiler, agent and driver
+// do not import executable page functions or expose the entry intrinsic.
+fn brk_imports(sysv) {
+    let base=sy_os_table(sysv);
+    if sysv { return base+[["jt_map","mmap",6,"n"],["jt_protect","mprotect",3,"i"],["jt_unmap","munmap",2,"i"]]; }
+    return slice(base,0,-1)+[["jt_alloc","VirtualAlloc",4,"n"],["jt_protect","VirtualProtect",4,"u"],
+        ["jt_flush","FlushInstructionCache",3,"u"],["jt_free","VirtualFree",3,"u"],base[-1]];
+}
+fn brk_private(sysv) {
+    return asset("sys_common")+"\n"+(if sysv { brk_linux() } else { brk_win() })+brk_emitter()+brk_channels();
+}
+fn brk_program() {
+    let st=tool_inputs(null);
+    for k in ["rt_core","rt_json","rt_fingerprint","rt_values_basic","rt_bridge_unit","rt_bridge_kernel"] {
+        tool_add(st,k+".bled",asset(k),{});
+    }
+    let fields=ge_section(asset("rt_guard_authority"),"fn az_number(","fn az_field(");
+    let eval1=ge_section(asset("rt_bridge_eval"),"fn brx_binary(","fn brx_source(");
+    tool_add(st,"kernel-entry.bled",fields+eval1+"fn main(args) { return brj_run(args); }\n",{});
+    let program=tool_finish(st);
+    // Check the actual linked host surface, not just the declared entry.
+    let im=ti_load(bytes(bto_program(program)));let reach=ti_closure(im,"main");
+    for host in reach["primitives"] {
+        require(!has(["mkdir","directory_entries","dir","memory_info"],host),"kernel: unexpected host call");
+    }
+    return program;
+}
+fn brk_build(sysv) {
+    let imports=brk_imports(sysv);
+    let sys=sy_checked_os(sysv,imports,brk_private(sysv),asset(if sysv { "sys_linux64" } else { "sys_win64" }),
+        false,false,false,false);
+    put(sys,"kernel_jit",true);
+    let built=sy_assemble(brk_program(),"integer-kernel",0,sysv,sy_values(sysv,null),sys);
+    let data=built[0];let info=built[1];let old=zip_exec_name(sysv);
+    let name=if sysv { "bled-jit" } else { "bled-jit.exe" };
+    let raw=data[old];del(data,old);put(data,name,raw);
+    put(info,"program",name);put(info,"sha256",fingerprint(raw));put(info,"page_bytes",4096);
+    put(info,"page_policy","RW -> RX -> release");put(info,"exposed_raw_code",false);put(info,"executed",false);
+    put(info,"instructions_per_kernel",124);put(info,"max_fuel",65536);put(info,"slots",96);
+    put(data,"project.json",dump(info)+"\n");
+    put(data,"shipping.json",dump(bri_read("rust",brt_rust()))+"\n");put(data,"rows.json",dump(brt_rows())+"\n");
+    let exe=if sysv { "./bled-jit" } else { ".\\bled-jit.exe" };
+    let prep=if sysv { "    chmod +x bled-jit\n" } else { "" };
+    put(data,"START.md","# Bled integer JIT\n\n"+prep+"    "+exe+" check\n    "+exe+" shipping.json rows.json\n\n"+
+        "The OS must permit dynamic code. Use bledc bridge run when it is disabled.\n"+
+        "動的コードの実行を制限した環境では bledc bridge run を使用してください。\n");
+    return built;
+}
+fn brk_command(action,args) {
+    if action=="jit" {
+        require(size(args)==5,"bridge jit win64|linux64 --out NEW_DIR | --compare DIR");
+        let opts=bri_options(args,3,{});let dest=dk_dest(opts);let kit=brk_build(dk_mode(args[2]));
+        dk_store(kit[0],dest,has(opts,"--compare"));print(dump(kit[1]));return 0;
+    }
+    require(size(args)>=3,"bridge kernel PLAN.json --inputs ROWS.json");
+    let opts=bri_options(args,3,{"--inputs":"one","--fuel":"maybe","--against":"maybe"});
+    let text1=get(opts,"--fuel","65536");let fuel=number(text1);require(text(fuel)==text1,"kernel: canonical fuel");
+    let plan=bri_load(args[2]);let rows=sv_json(opts["--inputs"],65536);
+    let report=brj_review(plan,rows,fuel,false);let machine=brx_compile(plan["unit"]);let i=0;
+    for row in rows {
+        require(brx_run(machine,row)["result"]==report["results"][i],"kernel: BTO1 disagreement");i=i+1;
+    }
+    let same=null;
+    if has(opts,"--against") {
+        let expected=clone(report);put(expected,"jit_executed",true);
+        same=dump(expected)==dump(sv_json(opts["--against"],262144));
+    }
+    put(report,"native_record_matches",same);put(report,"bto_sha256",machine["bto_sha256"]);
+    return bri_report(opts,report,same!=false);
+}

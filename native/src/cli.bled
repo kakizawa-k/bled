@@ -56,6 +56,7 @@ fn cli_help_ja() {
         "  explain paths 入力 操作.blex --lang ja         照合結果と不一致の箇所を表示",
         "  explain seal 番号 --lang ja                   従来の署名検査のエラー番号を説明",
         "  契約・流れは .bled または .json で渡せます。単体からの分割は source split を使います。",
+        "  bridge help | check | sample --out 新規         整数関数を変換・照合し、契約を検査",
         "  convert sample --out 新規 | --compare 既存",
         "  convert cobol 入力.cob --out 計画.json | --compare 計画.json",
         "  convert emit 計画.json --out 出力.cob | --compare 出力.cob",

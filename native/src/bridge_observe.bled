@@ -1,0 +1,180 @@
+// The archive carries data only. Replaying an archive never runs a tool
+// named by the archive. The caller chooses the candidate explicitly.
+fn bro_rows(rows) {
+    require(kind(rows)=="list" && size(rows)>0 && size(rows)<=512,"bridge: expected 1..512 input rows");
+    for values in rows {
+        require(kind(values)=="list" && size(values)>0 && size(values)<=6,"bridge: input width");
+        for v in values { require(brv_int(v),"bridge: input outside i32"); }
+    }
+    return rows;
+}
+fn bro_valid(obs) {
+    require(az_keys(obs,["effects","result","stderr","stdout"]),"bridge: observation shape");
+    let result=obs["result"];let ok=get(result,"ok",null);
+    require(kind(ok)=="bool","bridge: result tag");
+    if ok {
+        require(az_keys(result,["ok","value"]),"bridge: value shape");
+        let v=result["value"];if !brv_int(v) { bro_rows([v]); }
+    } else {
+        require(az_keys(result,["error","ok"]) && kind(result["error"])=="str" && size(result["error"])>0 &&
+            size(result["error"])<=256 && isutf8(result["error"]),"bridge: error shape");
+    }
+    for k in ["stdout","stderr"] {
+        let t=obs[k];require(kind(t)=="str" && size(t)<=2048 && isutf8(t),"bridge: expected bounded UTF-8 streams");
+    }
+    let items=obs["effects"];require(kind(items)=="list" && size(items)<=16,"bridge: effect limit");
+    for item in items {
+        require(az_keys(item,["kind","sha256","target"]) && has(["write","mkdir","audit"],item["kind"]) &&
+            brv_hash(item["sha256"]) && kind(item["target"])=="str" && size(item["target"])>0 && size(item["target"])<=160 &&
+            isutf8(item["target"]),"bridge: effect shape");
+    }
+    require(size(dump(obs))<=6144,"bridge: observation length");return obs;
+}
+fn bro_tool(raw) {
+    require(size(raw)>0 && size(raw)<=65536 && isutf8(raw),"bridge: tool source length");
+    let st=tool_inputs(null);tool_add(st,"observation.bled",raw,{});
+    let program=tool_finish(st);let bto=bytes(bto_program(program));let image1=ti_load(bto);
+    require(size(program)<=32 && image1["instructions"]<=4096,"bridge: tool code limit");
+    return {"image":image1,"source_sha256":fingerprint(raw),"bto_sha256":fingerprint(bto),"tool":true};
+}
+fn bro_virtual(tool1,args,meter) {
+    let argv=[];for x in args { push(argv,text(x)); }
+    let im=tool1["image"];let env=brx_environment(meter);
+    let outcome=tv_call(im,im["functions"][im["entry"]],[argv],env,1);
+    brx_charge(meter,env);
+    if outcome["ok"] { require(brv_int(outcome["value"]),"bridge: observation tool must return i32"); }
+    let effects=[];
+    for p in env["created"] {
+        let dir1=has(env["dirs"],p);
+        push(effects,{"kind":if dir1 { "mkdir" } else { "write" },"target":p,
+            "sha256":fingerprint(if dir1 { "" } else { env["files"][p] })});
+    }
+    return bro_valid({"result":outcome,"stdout":bytes(env["stdout"]),"stderr":bytes(env["stderr"]),"effects":effects});
+}
+fn bro_collect(machine,args,meter) {
+    if has(machine,"tool") { return bro_virtual(machine,args,meter); }
+    return brx_measured(machine,args,meter);
+}
+fn bro_archive(mode,digest,rows,items) {
+    bro_rows(rows);
+    require(has(["ir-and-bto","tool-bto","supplied","cobol-reference"],mode) &&
+        brv_hash(digest) && kind(items)=="list" && size(items)==size(rows),"bridge: observation count or provenance");
+    for x in items { bro_valid(x); }
+    let payload={"engine":mode,"subject_sha256":digest,"inputs":rows,"observations":items};
+    return {"format":"bled.observations/1","payload":payload,"sha256":brv_key(payload)};
+}
+fn bro_check(archive) {
+    require(az_keys(archive,["format","payload","sha256"]) && archive["format"]=="bled.observations/1" &&
+        az_keys(archive["payload"],["engine","inputs","observations","subject_sha256"]),"bridge: invalid observation archive");
+    let p=archive["payload"];
+    require(archive==bro_archive(p["engine"],p["subject_sha256"],p["inputs"],p["observations"]),
+        "bridge: observation digest mismatch");return p;
+}
+fn bro_id(machine) {
+    return if has(machine,"tool") { machine["source_sha256"] } else { machine["unit_sha256"] };
+}
+fn bro_record(machine,rows) {
+    bro_rows(rows);let items=[];let meter={"remaining":10000000};
+    for args in rows { push(items,bro_collect(machine,args,meter)); }
+    return bro_archive(if has(machine,"tool") { "tool-bto" } else { "ir-and-bto" },bro_id(machine),rows,items);
+}
+fn bro_diff(a,b) {
+    let fields=[];
+    for k in ["result","stdout","stderr","effects"] { if a[k]!=b[k] { push(fields,k); } }
+    return fields;
+}
+fn bro_compare_logs(archive,observed) {
+    let payload=bro_check(archive);let other=bro_check(observed);
+    require(payload["inputs"]==other["inputs"],"bridge: observation inputs or order differ");
+    let i=0;let changes=[];let counts={"result":0,"stdout":0,"stderr":0,"effects":0};
+    for args in payload["inputs"] {
+        let a=payload["observations"][i];let b=other["observations"][i];
+        let fields=bro_diff(a,b);
+        for k in fields { put(counts,k,counts[k]+1); }
+        if size(fields) { push(changes,{"row":i+1,"input":args,"fields":fields,
+            "expected_sha256":brv_key(a),"actual_sha256":brv_key(b)}); }
+        i=i+1;
+    }
+    return {"format":"bled.bridge-replay/1","archive_sha256":archive["sha256"],"baseline":payload["engine"],
+        "baseline_sha256":payload["subject_sha256"],"candidate_sha256":other["subject_sha256"],"bto_sha256":null,
+        "candidate":other["engine"],"candidate_archive_sha256":observed["sha256"],"executed":false,
+        "same_subject":payload["subject_sha256"]==other["subject_sha256"],"rows":i,"changed":size(changes),
+        "by_field":counts,"differences":changes,"matched":size(changes)==0,"external_executed":false,"approved":false};
+}
+fn bro_replay(archive,machine) {
+    let observed=bro_record(machine,bro_check(archive)["inputs"]);
+    let report=bro_compare_logs(archive,observed);
+    put(report,"executed",true);put(report,"bto_sha256",machine["bto_sha256"]);return report;
+}
+fn bro_cobol(plan,rows,raw) {
+    let ctx=cbv_check(plan);let lines=cbv_lines(raw,"reference");let items=[];let i=0;
+    require(size(rows)==size(lines),"bridge: archived COBOL row count");
+    for row in rows {
+        let actual=cbv_run(plan,ctx,row);let parts=split(lines[i],":");let values=[];
+        require(size(parts)==size(plan["outputs"]),"bridge: archived output width");
+        let j=0;for k in plan["outputs"] {
+            let v=parts[j];
+            require(cbi_nat(v) && size(v)==ctx["digits"][k],"bridge: archived decimal data");
+            push(values,number(v));j=j+1;
+        }
+        require(size(actual["values"])==size(values),"bridge: reference columns");
+        let result=if size(values)==1 { values[0] } else { values };
+        push(items,brx_observe({"ok":true,"value":result}));i=i+1;
+    }
+    return bro_archive("cobol-reference",brv_key(plan),rows,items);
+}
+fn bro_command(action,args) {
+    require(size(args)>=3,"bridge: expected a plan or explicitly selected Bled tool");
+    if action=="record" {
+        let opts=bri_options(args,3,{"--inputs":"one","--tool":"flag","--captured":"maybe","--reference":"maybe"});
+        let rows=bro_rows(sv_json(opts["--inputs"],65536));let archive=null;
+        require(!has(opts,"--tool") || (!has(opts,"--captured") && !has(opts,"--reference")),
+            "bridge: recording a virtual Bled tool does not take a reference");
+        if has(opts,"--reference") {
+            require(!has(opts,"--captured"),"bridge: choose one external record");
+            archive=bro_cobol(sv_json(args[2],65536),rows,sv_path(opts["--reference"],65536));
+        } else if has(opts,"--tool") { archive=bro_record(bro_tool(sv_path(args[2],65536)),rows); }
+        else {
+            let unit=bri_load(args[2])["unit"];
+            for values in rows { brv_args(unit,values); }
+            if has(opts,"--captured") {
+                let provided=sv_json(opts["--captured"],4194304);
+                require(az_keys(provided,["inputs","observations"]) && provided["inputs"]==rows,
+                    "bridge: captured inputs must match in order");
+                archive=bro_archive("supplied",brv_key(unit),rows,provided["observations"]);
+            } else { archive=bro_record(brx_compile(unit),rows); }
+        }
+        let payload=bro_check(archive);cbo_file(dump(archive)+"\n",opts,".json");
+        print(dump({"rows":size(rows),"engine":payload["engine"],"sha256":archive["sha256"],"external_executed":false}));
+        return 0;
+    }
+    if action=="replay" || action=="compare-logs" {
+        let flags={"--against":"one","--pin":"maybe","--same":"flag"};
+        if action=="replay" { put(flags,"--tool","flag"); }
+        let opts=bri_options(args,3,flags);
+        let archive=sv_json(opts["--against"],4194304);bro_check(archive);
+        if has(opts,"--pin") { require(opts["--pin"]==archive["sha256"],"bridge: pinned archive differs"); }
+        let report=null;
+        if action=="compare-logs" { report=bro_compare_logs(archive,sv_json(args[2],4194304)); }
+        else {
+            let machine=if has(opts,"--tool") { bro_tool(sv_path(args[2],65536)) } else { brx_compile(bri_load(args[2])["unit"]) };
+            report=bro_replay(archive,machine);
+        }
+        let pass=report["matched"] && (!has(opts,"--same") || report["same_subject"]);
+        put(report,"passed",pass);return bri_report(opts,report,pass);
+    }
+    require(size(args)>=4,"bridge: expected two plans");
+    let opts=bri_options(args,4,{"--inputs":"maybe","--cases":"maybe","--seed":"maybe"});
+    let a=bri_load(args[2])["unit"];let b=bri_load(args[3])["unit"];let rows=[];let seed=null;
+    if has(opts,"--inputs") {
+        require(!has(opts,"--cases") && !has(opts,"--seed"),"bridge: choose inputs or generation");
+        rows=bro_rows(sv_json(opts["--inputs"],65536));
+    } else {
+        let text1=get(opts,"--seed","1");let text2=get(opts,"--cases","128");
+        seed=number(text1);let count=number(text2);
+        require(text(seed)==text1 && text(count)==text2,"bridge: canonical seed and count");
+        rows=brg_inputs(a,b,seed,count);
+    }
+    let report=brg_compare(brx_compile(a),brx_compile(b),rows);put(report,"seed",seed);
+    return bri_report(opts,report,report["matched"]);
+}

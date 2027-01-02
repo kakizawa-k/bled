@@ -104,7 +104,7 @@ fn workflow_assert(raw,want,step,p) {
         require(want=="catalog-en" || want=="catalog-ja",reason);
         let lang=if want=="catalog-en" { "en" } else { "ja" };
         let lines=if lang=="en" { usage() } else { cli_help_ja() };
-        require(doc==hc_catalogue(lang) && size(doc["topics"])==64,reason);
+        require(doc==hc_catalogue(lang) && size(doc["topics"])==65,reason);
         for name in keys(doc["topics"]) {
             let entry=hc_single(name,doc,lines);
             require(size(entry["usage"])>0 && size(entry["description"])>0 && front(entry["example"],"bledc "+name) &&
@@ -145,7 +145,7 @@ fn workflow_verify(path,target,plan,p,inputs) {
     compare_blob(path+"/shared.blex.names.json",dump(p["library"]["names"])+"\n");
     st_check(path+"/store",st_generate(path+"/notes",restored,false),true);
     return {"format":"bled.workflow/1","actions":i,"accepted":accepted,"rejected":failed,"target":target,
-        "help_topics":64,"languages":2,"passed":true,"approved":false,"signed":false,"python_required":false,
+        "help_topics":65,"languages":2,"passed":true,"approved":false,"signed":false,"python_required":false,
         "log_sha256":fingerprint(dump(evidence)),"independently_verified":false};
 }
 fn workflow_command(args) {

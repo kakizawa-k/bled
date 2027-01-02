@@ -2,6 +2,8 @@
 
 [日本語](desk.ja.md) · [Developer kit](../README.md) · [Defense workshop](#proof)
 
+See [generate a desk from a model](bridge-changes.md) to change priorities or disable reopening. This page covers the classic fixed profile.
+
 ## Your first ticket
 
 Extract a trusted copy of the unsigned developer kit into a fresh directory where only you can write. Start in the folder containing `bin`. The included Bled compiler generates the application. Python, Node.js and external services are unnecessary.

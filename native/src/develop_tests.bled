@@ -1571,7 +1571,7 @@ fn dk_data(root) {
     let c2=attempt cv_read("\"open",44,false);
     let c3=attempt cv_read("a,b\nx",44,true);
     require(!duplicate["ok"] && !c1["ok"] && !c2["ok"] && !c3["ok"],"dev: bad data accepted");
-    return {"pg_model":pmv_controls(),"evidence":gem_controls(),"llm_pack":ghp_controls(),"pg_index":pr_index_controls(root),"pg_records":pr_controls(),"trial":ge_controls(),"llm":ge_model_controls(),"simulation":azs_tests(),"security":azt_suite()[0],"convert":cbt_suite(),"json":jtv_checks(),"rows":size(rows),"fields":6,"refusals":4,"sas":ns_log_tests(),"net":ns_compact(ns_reference())};
+    return {"pg_model":pmv_controls(),"evidence":gem_controls(),"llm_pack":ghp_controls(),"pg_index":pr_index_controls(root),"pg_records":pr_controls(),"trial":ge_controls(),"llm":ge_model_controls(),"simulation":azs_tests(),"security":azt_suite()[0],"bridge":bri_checks(),"convert":cbt_suite(),"json":jtv_checks(),"rows":size(rows),"fields":6,"refusals":4,"sas":ns_log_tests(),"net":ns_compact(ns_reference())};
 }
 fn dk_observations(root,name) {
     let report=null;let controls=null;

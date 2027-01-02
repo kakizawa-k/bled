@@ -1,0 +1,76 @@
+// Deterministic probes. Boundaries include literal neighbours from BOTH
+// programs. This is differential testing, never an equivalence proof.
+fn brg_thresholds(x,out) {
+    if size(out)>=128 { return null; }
+    if kind(x)=="map" { for k in sorted(keys(x)) { brg_thresholds(x[k],out); } }
+    else if kind(x)=="list" { for v in x { brg_thresholds(v,out); } }
+    else if brv_int(x) {
+        for step in [0,-1,1] { let n=x+step;if brv_int(n) && !has(out,n) { push(out,n); } }
+    }
+}
+fn brg_add(rows,seen,row,count) {
+    if size(rows)>=count { return null; }
+    let key=dump(row);if !has(seen,key) { put(seen,key,true);push(rows,row); }
+}
+fn brg_next(state) {
+    let s=state[0];s=(s*1664525+1013904223)%4294967296;put(state,0,s);return s;
+}
+fn brg_inputs(left,right,seed,count) {
+    require(az_number(seed,0,4294967295) && az_number(count,1,512),"bridge: seed or case count");
+    let width=size(left["params"]);
+    require(size(right["params"])==width,"bridge: differing parameter counts");
+    let bounds=[0,1,-1,-2147483648,2147483647];brg_thresholds(left["body"],bounds);brg_thresholds(right["body"],bounds);
+    let rows=[];let seen={};let empty=[];
+    while size(empty)<width { push(empty,0); }
+    let edge=small(count,(count*3)/4+1);
+    for b in bounds {
+        if size(rows)>=edge { break; }
+        let i=0;let same=[];
+        while i<width {
+            push(same,b);let row=slice(empty,0,width);put(row,i,b);
+            brg_add(rows,seen,row,edge);i=i+1;
+        }
+        brg_add(rows,seen,same,edge);
+    }
+    let state=[seed];let tries=0;
+    while size(rows)<count && tries<count*12 {
+        let row=[];let index=0;
+        while index<width {
+            let code=brg_next(state);let n=code-2147483648;
+            if tries%3==1 { n=bounds[(code/65536)%size(bounds)]; }
+            if tries%3==2 { n=(code/16)%100000; }
+            push(row,n);index=index+1;
+        }
+        brg_add(rows,seen,row,count);tries=tries+1;
+    }
+    require(size(rows)==count,"bridge: distinct case budget");return rows;
+}
+fn brg_smaller(a,b) {
+    if a<0 { a=0-a; }if b<0 { b=0-b; }return a<b;
+}
+fn brg_shrink(left,right,original) {
+    let v=slice(original,0,size(original));let attempts=0;let pass=true;
+    while pass && attempts<512 {
+        pass=false;let i=0;
+        while i<size(v) && attempts<512 {
+            let old=v[i];let candidates=[0];let step=old;
+            while step>1 || step< -1 { step=step/2;push(candidates,old-step); }
+            if old>0 { push(candidates,old-1); }else if old<0 { push(candidates,old+1); }
+            for n in candidates {
+                if attempts>=512 || !brg_smaller(n,old) { continue; }
+                let trial=slice(v,0,size(v));put(trial,i,n);attempts=attempts+1;
+                if brx_run(left,trial)!=brx_run(right,trial) { v=trial;pass=true;break; }
+            }
+            i=i+1;
+        }
+    }
+    let a=brx_run(left,v);let b=brx_run(right,v);require(a!=b,"bridge: reduced witness no longer differs");
+    return {"original":original,"input":v,"left":a,"right":b,"attempts":attempts,"budget_hit":attempts>=512};
+}
+fn brg_compare(left,right,rows) {
+    let archive=bro_record(left,rows);let report=bro_replay(archive,right);
+    let witness=null;
+    if !report["matched"] { witness=brg_shrink(left,right,report["differences"][0]["input"]); }
+    put(report,"witness",witness);put(report,"equivalence_proved",false);
+    put(report,"inputs_sha256",brv_key(rows));return report;
+}

@@ -1,0 +1,275 @@
+// Closed kernel IR. At most 124 forward-only instructions. Slots 0..69
+// hold parameters and locals, 72..95 are private expression temporaries.
+// The code generator never consumes a user-provided instruction tape.
+fn brj_add(c,op,dst,x,y,k) {
+    let tape=c["code"];let i=size(tape);require(i<124,"kernel: instruction limit");
+    push(tape,[op,dst,x,y,k]);return i;
+}
+fn brj_expr(c,names,v,dst) {
+    require(dst>=72 && dst<96,"kernel: temporary limit");
+    if kind(v)=="int" { brj_add(c,0,dst,0,0,v);return; }
+    if kind(v)=="str" { brj_add(c,1,dst,names[v],0,0);return; }
+    let ops={"+":2,"-":3,"*":4};
+    require(size(v)==3 && has(ops,v[1]),"kernel: only checked addition, subtraction and multiplication");
+    brj_expr(c,names,v[0],dst);brj_expr(c,names,v[2],dst+1);brj_add(c,ops[v[1]],dst,dst,dst+1,0);
+}
+fn brj_test(c,names,test) {
+    let codes={"==":5,"!=":6,"<":7,"<=":8,">":9,">=":10};
+    brj_expr(c,names,test[0],72);brj_expr(c,names,test[2],73);
+    return brj_add(c,codes[test[1]],0,72,73,-1);
+}
+fn brj_block(c,names,body) {
+    for st in body {
+        let op=st["op"];
+        if op=="return" {
+            brj_expr(c,names,st["values"][0],72);brj_add(c,12,0,72,0,0);return true;
+        }
+        if op=="assert" { brj_test(c,names,st["test"]); }
+        else if op=="if" {
+            let k=brj_test(c,names,st["test"]);
+            let yes=brj_block(c,merge({},names),st["then"]);let skip=-1;
+            if !yes && size(st["else"]) { skip=brj_add(c,11,0,0,0,0); }
+            put(c["code"][k],4,size(c["code"]));
+            let no=brj_block(c,merge({},names),st["else"]);
+            if skip>=0 { put(c["code"][skip],4,size(c["code"])); }
+            if yes && no { return true; }
+        } else {
+            brj_expr(c,names,st["value"],72);
+            if op=="let" {
+                require(c["next"]<70,"kernel: local slot limit");
+                put(names,st["to"],c["next"]);put(c,"next",c["next"]+1);
+            }
+            brj_add(c,1,names[st["to"]],72,0,0);
+        }
+    }
+    return false;
+}
+// All edges point forward. Process in order, intersecting initialized
+// slots from every incoming edge. Overflow and assertion failures exit.
+fn brj_merge(slots,at,mask) {
+    let old=slots[at];
+    if old==null { put(slots,at,slice(mask,0,3)); }
+    else { for i in [0,1,2] { put(old,i,old[i]&mask[i]); } }
+}
+fn brj_initialized(mask,n) {
+    require((mask[n/32]&(1<<(n%32)))!=0,"kernel: uninitialized read on a path");
+}
+fn brj_flow(code,width) {
+    let slots=[];for _row in code { push(slots,null); }
+    put(slots,0,[(1<<width)-1,0,0]);
+    let i=0;
+    for row in code {
+        let mask=slots[i];require(mask!=null,"kernel: unreachable instruction");
+        let op=row[0];
+        if (op>=1 && op<=10) || op==12 { brj_initialized(mask,row[2]); }
+        if op>=2 && op<=10 { brj_initialized(mask,row[3]); }
+        if op<=4 {
+            let n=row[1];let word=n/32;
+            put(mask,word,mask[word]|(1<<(n%32)));
+        }
+        if op>=5 && op<=11 && row[4]<size(code) { brj_merge(slots,row[4],mask); }
+        if op<11 { brj_merge(slots,i+1,mask); }
+        i=i+1;
+    }
+}
+fn brj_valid(code,width) {
+    let n=size(code);
+    require(az_number(n,1,124) && az_number(width,1,6) && code[-1][0]==12,"kernel: extent");
+    let i=0;
+    for row in code {
+        require(kind(row)=="list" && size(row)==5,"kernel: record");
+        let op=row[0];let d=row[1];let a=row[2];let b=row[3];let k=row[4];
+        require(az_number(op,0,12) && az_number(d,0,95) && az_number(a,0,95) && az_number(b,0,95) && brv_int(k),
+            "kernel: operand range");
+        if op<=4 {
+            require(d>=width && (op!=0 || (a==0 && b==0)) && (op==0 || k==0) &&
+                (op!=1 || b==0),"kernel: write bounds");
+        } else if op<=10 { require(d==0 && i<k && k<=n,"kernel: comparison target"); }
+        else if op==11 { require(d==0 && a==0 && b==0 && i<k && k<n,"kernel: jump target"); }
+        else { require(d==0 && b==0 && k==0,"kernel: return"); }
+        i=i+1;
+    }
+    brj_flow(code,width);
+}
+fn brj_plan(u) {
+    brv_unit(u);require(u["results"]==1,"kernel: one result required");
+    let names={};for p in u["params"] { put(names,p,size(names)); }
+    let width=size(names);let c={"code":[],"next":width};
+    require(brj_block(c,names,u["body"]),"kernel: missing return");let code=c["code"];
+    for row in code { if row[0]>=5 && row[0]<=10 && row[4]==-1 { put(row,4,size(code)); } }
+    brj_valid(code,width);return code;
+}
+fn brj_model(code,args) {
+    let cells=slice(args,0,size(args));while size(cells)<96 { push(cells,null); }
+    let pc=0;let steps=0;
+    while pc<size(code) {
+        require(steps<size(code),"kernel: fuel invariant");steps=steps+1;
+        let row=code[pc];let op=row[0];let x=cells[row[2]];let y=cells[row[3]];let k=row[4];
+        if op==12 { require(brv_int(x),"kernel: uninitialized return");return {"ok":true,"value":x}; }
+        if op==11 { pc=k;continue; }
+        if op>=5 {
+            require(brv_int(x) && brv_int(y),"kernel: uninitialized condition");
+            let cmp=["==","!=","<","<=",">",">="];
+            if !brx_binary(cmp[op-5],x,y) { pc=k;continue; }
+        } else {
+            let v=k;
+            if op>0 { require(brv_int(x),"kernel: uninitialized input");v=x; }
+            if op>=2 {
+                require(brv_int(y),"kernel: uninitialized operand");
+                let operations=["+","-","*"];v=brx_binary(operations[op-2],x,y);
+            }
+            if !brv_int(v) { return {"ok":false,"error":"overflow"}; }
+            put(cells,row[1],v);
+        }
+        pc=pc+1;
+    }
+    return {"ok":false,"error":"assert"};
+}
+fn brj_frame(code,width,count,fuel) {
+    brj_valid(code,width);
+    require(az_number(count,1,512) && az_number(fuel,1,65536) && size(code)*count<=fuel,"kernel: fuel or row limit");
+    let b=buffer(0);append(b,pack(size(code),1)+pack(width,1)+pack(count,2)+pack(fuel,4));
+    for row in code {
+        for i in [0,1,2,3] { append(b,pack(row[i],1)); }append(b,pack(row[4],4));
+    }
+    return bytes(b);
+}
+// The application derives the expected instruction templates separately
+// from the private page builder. Every byte, including padding and both
+// exceptional returns, must match BEFORE the page can become executable.
+fn brj_slot(s) { return pack(s*4,4); }
+fn brj_bytes(code) {
+    let out=buffer(0);let index=0;let n=size(code);
+    let pad=unhex("9090909090909090909090909090909090909090909090909090909090909090");
+    for row in code {
+        let op=row[0];let k=row[4];let loc=brj_slot(row[1]);let a=brj_slot(row[2]);let b=brj_slot(row[3]);
+        let block=unhex("f30f1efa");let pos=index*32;
+        if op==0 { block=block+unhex("b8")+pack(k,4); }
+        else if op==11 { block=block+unhex("e9")+pack(k*32-pos-9,4); }
+        else {
+            block=block+unhex("8b82")+a;
+            if op==12 { block=block+unhex("4863c0c3"); }
+            else if op>=5 {
+                let jumps=["85","84","8d","8f","8e","8c"];
+                block=block+unhex("3b82")+b+unhex("0f"+jumps[op-5])+pack(k*32-pos-22,4);
+            } else if op>=2 {
+                let operations=["0382","2b82","0faf82"];
+                block=block+unhex(operations[op-2])+b+unhex("0f80");
+                block=block+pack((n+1)*32-pos-size(block)-4,4);
+            }
+        }
+        if op<=4 { block=block+unhex("8982")+loc; }
+        require(size(block)<=32,"kernel: oversized native block");
+        append(out,block+slice(pad,0,32-size(block)));index=index+1;
+    }
+    for code1 in [4294967297,4294967296] {
+        append(out,unhex("f30f1efa48b8")+pack(code1,8)+unhex("c3")+slice(pad,0,17));
+    }
+    require(size(out)==(n+2)*32 && size(out)<=4096,"kernel: page boundary");
+    return bytes(out);
+}
+fn brj_same(expected,actual) {
+    require(expected==actual && size(actual)>0 && size(actual)<=4096,"kernel: machine instruction verification failed");
+}
+fn brj_native(code,frame,rows) {
+    let expected=brj_bytes(code);
+    write("jit:plan",frame);brj_same(expected,read("jit:code"));
+    write("jit:seal","ok");let outputs=[];
+    for row in rows {
+        let raw="";for n in row { raw=raw+pack(n,4); }
+        write("jit:args",raw);
+        let value=unpack(read("jit:step"),0,8);
+        if value==4294967297 { push(outputs,{"ok":false,"error":"assert"}); }
+        else if value==4294967296 { push(outputs,{"ok":false,"error":"overflow"}); }
+        else { require(brv_int(value),"kernel: return outside i32");push(outputs,{"ok":true,"value":value}); }
+    }
+    write("jit:done","ok");return outputs;
+}
+fn brj_review(plan,rows,fuel,native1) {
+    brv_plan(plan);let u=plan["unit"];let code=brj_plan(u);
+    require(kind(rows)=="list","kernel: expected rows");
+    let frame=brj_frame(code,size(u["params"]),size(rows),fuel);
+    let expected=[];
+    for row in rows {
+        let r=brx_ref(u,row);require(r==brj_model(code,row),"kernel: reference and instruction model differ");
+        push(expected,r);
+    }
+    if native1 { require(brj_native(code,frame,rows)==expected,"kernel: native output differs"); }
+    let raw=brj_bytes(code);
+    return {"format":"bled.kernel-run/1","unit_sha256":brv_key(u),"inputs_sha256":brv_key(rows),
+        "code_sha256":fingerprint(raw),"code_bytes":size(raw),"instructions":size(code),
+        "rows":size(rows),"fuel":fuel,"reserved_fuel":size(rows)*size(code),"slot_bytes":384,
+        "results":expected,"jit_executed":native1,"matched":true,"approved":false};
+}
+fn brj_fixture(u) {
+    return {"format":"bled.bridge/1","unit":u,"origin":{"language":"bled","initial":brv_key(u),"sha256":brv_key(u)}};
+}
+fn brj_cases() {
+    let cases=[];
+    let body=[{"op":"assert","test":["x",">=",0]},{"op":"let","to":"n","value":["x","-","y"]},
+        {"op":"if","test":["n","<",5000],"then":[{"op":"set","to":"n","value":600}],
+            "else":[{"op":"set","to":"n","value":0}]},{"op":"return","values":["n"]}];
+    push(cases,[brv_make("shipping",["x","y"],1,body),[[0,0],[4999,0],[5000,0],[5000,1],[-1,0],[2147483647,-1]]]);
+    for cmp in ["==","!=","<","<=",">",">="] {
+        let part=[{"op":"if","test":["x",cmp,"y"],
+            "then":[{"op":"return","values":[["x","+",1]]}],"else":[{"op":"return","values":[["y","-",2]]}]}];
+        push(cases,[brv_make("testcmp",["x","y"],1,part),[[-1,-2],[0,0],[2,3],[2147483647,2147483647],[-2147483648,-2147483648]]]);
+    }
+    let expr=[["x","*","y"],"+",[["x","-",-2],"*",["y","-",3]]];
+    push(cases,[brv_make("product",["x","y"],1,[{"op":"return","values":[expr]}]),
+        [[-2,1],[1,4],[0,0],[-2147483648,-1],[2147483647,1],[46341,46341],[1,-2147483648]]]);
+    return cases;
+}
+fn brj_grid() {
+    let edge=[-2147483648,-46341,-1,0,1,2,46341,2147483647];
+    let rows=[];for x in edge { for y in edge { push(rows,[x,y]); } }return rows;
+}
+fn brj_self(native1) {
+    let cases=brj_cases();let checked=0;let ops={};let errors={"overflow":0,"assert":0};let hashes=[];
+    let grid=brj_grid();let sweep=0;let transcripts=[];
+    for pair in cases {
+        let plan=brj_fixture(pair[0]);let rows=pair[1];let code=brj_plan(pair[0]);
+        for row in code { put(ops,text(row[0]),true); }
+        let cost=size(code)*size(rows);let report=brj_review(plan,rows,cost,native1);
+        for result in report["results"] {
+            if !result["ok"] { put(errors,result["error"],errors[result["error"]]+1); }
+        }
+        checked=checked+size(rows);push(hashes,report["code_sha256"]);
+        let another=brj_review(plan,grid,size(code)*size(grid),native1);
+        require(report["code_sha256"]==another["code_sha256"],"kernel: input-dependent code");
+        push(transcripts,another["results"]);sweep=sweep+size(another["results"]);
+        let low=attempt brj_review(plan,rows,cost-1,false);require(!low["ok"],"kernel: fuel boundary");
+    }
+    require(size(ops)==13 && checked==43 && errors["overflow"]>0 && errors["assert"]==1,"kernel: execution coverage");
+    let first=brj_plan(cases[0][0]);let bad=clone(first);put(bad[0],1,96);
+    let range=attempt brj_valid(bad,2);bad=clone(first);put(bad,0,[11,0,0,0,0]);
+    let cycle=attempt brj_valid(bad,2);bad=clone(first);put(bad,0,[11,0,0,0,size(first)]);
+    let past=attempt brj_valid(bad,2);bad=clone(first);put(bad,0,[1,1,2,0,0]);
+    let param=attempt brj_valid(bad,2);
+    let bytes1=brj_bytes(first);let mutation=attempt brj_same(bytes1,slice(bytes1,0,-1)+"!");
+    require(!range["ok"] && !cycle["ok"] && !past["ok"] && !param["ok"] && !mutation["ok"],"kernel: invalid code accepted");
+    let controls=[
+        [[12,0,72,0,0]],
+        [[5,0,0,1,2],[0,72,0,0,2],[12,0,72,0,0]],
+        [[11,0,0,0,2],[0,72,0,0,3],[12,0,0,0,0]]
+    ];
+    for altered in controls {
+        let missing=attempt brj_valid(altered,2);require(!missing["ok"],"kernel: unsafe initialization or dead path");
+    }
+    require(sweep==512,"kernel: edge coverage");
+    return {"format":"bled.kernel-tests/1","jobs":size(cases),"rows":checked,"errors":errors,"opcodes":size(ops),
+        "sweep":sweep,"sweep_sha256":brv_key(transcripts),"flow_refusals":size(controls),
+        "refused":size(cases)+5+size(controls),"hashes":hashes,"native_executed":native1,"matched":true};
+}
+fn brj_input(name) {
+    require(size(name)>5 && size(name)<=512 && back(lower(name),".json") &&
+        pathpart(name,"kind")=="file" && pathpart(name,"length")<=131072,"kernel: bounded JSON file required");
+    let raw=read(name);require(size(raw)<=131072,"kernel: input changed");return json(raw,"kernel input");
+}
+fn brj_run(args) {
+    if args==["check"] { print(dump(brj_self(true)));return 0; }
+    require(size(args)==2 || size(args)==3,"bled-jit PLAN.json ROWS.json [FUEL] | check");
+    let raw=get(args,2,"65536");let fuel=number(raw);require(text(fuel)==raw,"kernel: canonical fuel");
+    let report=brj_review(brj_input(args[0]),brj_input(args[1]),fuel,true);
+    print(dump(report));return 0;
+}

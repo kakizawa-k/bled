@@ -17,7 +17,7 @@ fn hc_preparations(name) {
 fn hc_exits(cmd,lang) {
     let ja=lang=="ja";let out={"0":if ja { "成功" } else { "Success" },
         "2":if ja { "入力や処理を拒否" } else { "Input or operation rejected" }};
-    if has(["bto","measure","convert","ingest","lint","test","explain","flow","scan"],cmd) {
+    if has(["bridge","bto","measure","convert","ingest","lint","test","explain","flow","scan"],cmd) {
         put(out,"1",if ja { "検査内容に不一致がある場合など。処理により異なります。" }
             else { "Some checks signal a difference. Depends on the subcommand." });
     }
@@ -35,7 +35,7 @@ fn hc_catalogue(lang) {
             "example":"bledc "+item[3],"exit_codes":hc_exits(key,lang)});
         push(order,key);
     }
-    require(size(order)==64 && order==sorted(order),"help: expected a sorted catalogue");
+    require(size(order)==65 && order==sorted(order),"help: expected a sorted catalogue");
     return {"format":"bled.help/1","language":lang,"count":size(order),"topics":out};
 }
 fn hc_syntax(topic,lines,example) {
@@ -58,7 +58,8 @@ fn hc_single(topic,catalogue,lines) {
     }
     let item=clone(topics[topic]);
     put(item,"language",catalogue["language"]);put(item,"format","bled.help-topic/1");
-    put(item,"usage",hc_syntax(topic,lines,item["example"]));return item;
+    let syntax=if topic=="bridge" { bri_usage() } else { hc_syntax(topic,lines,item["example"]) };
+    put(item,"usage",syntax);return item;
 }
 fn hc_show(item) {
     let ja=item["language"]=="ja";

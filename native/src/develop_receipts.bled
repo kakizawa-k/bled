@@ -24,7 +24,7 @@ fn vrb_meta(source) {
 }
 fn vrb_command_record(target,logid) {
     return {"format":"bled.workflow/1","actions":53,"accepted":32,"rejected":21,"target":target,
-        "help_topics":64,"languages":2,"passed":true,"approved":false,"signed":false,"python_required":false,
+        "help_topics":65,"languages":2,"passed":true,"approved":false,"signed":false,"python_required":false,
         "log_sha256":logid,"independently_verified":false};
 }
 fn vrb_probe_record(target,logid,images) {

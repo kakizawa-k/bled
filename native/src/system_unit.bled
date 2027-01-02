@@ -58,6 +58,11 @@ fn sy_driver_sources(sysv,common1,platform1,series) {
 }
 fn sy_read(sysv,imports,common1,platform1,sources) {
     let stage=tool_inputs(null);let host=sy_intrinsics();
+    if imports==brk_imports(sysv) {
+        require(common1==brk_private(sysv) && platform1==asset(if sysv { "sys_linux64" } else { "sys_win64" }),
+            "kernel: expected fixed private sources");
+        put(host,"io_kernel_apply",2);
+    }
     for item in imports { require(!has(host,item[0]),"system: duplicate import");put(host,item[0],item[2]); }
     put(stage,"names",merge(host,{"main":1}));put(stage,"host",host);
     tool_add(stage,"src/system/common.bled",common1,sources);
@@ -79,6 +84,13 @@ fn sy_text(s,v) {
     sy_address(s,"const",pos[v]);
 }
 fn sy_inline(s,key,args,k) {
+    if key=="io_kernel_apply" {
+        require(get(s,"kernel_jit",false) && size(args)==2,"kernel: unavailable entry");
+        // The private call site supplies its own RX page and 384-byte
+        // scratch area. Both ABIs place the scratch pointer in RDX here.
+        wf_call(s,args,k);
+        wx_part(s,if s["sysv"] { unhex("4889f2ffd7") } else { unhex("ffd1") });return null;
+    }
     if key=="io_state" { sy_address(s,"data",0);return null; }
     wx_expr(s,args[0],k);
     let loads=s["os_loads"];
@@ -124,6 +136,9 @@ fn sy_private_kind(sysv,common1,platform1,driver,dbtest,trial) {
         if dbtest=="desk" {
             require(!trial,"desk: no trial dispatch");
             imports=ds_imports(sysv);common1=common1+"\n"+ds_private_source(sysv);
+        } else if dbtest=="agent" {
+            require(!trial,"gate: no trial dispatch");
+            imports=gdb_imports(sysv);common1=common1+"\n"+brs_source();
         } else if dbtest=="postgres" {
             require(sysv,"fixture: Linux only");imports=pgx_imports();common1=common1+"\n"+if trial { pm_source() } else { pgx_source() };
         } else {
@@ -272,10 +287,13 @@ fn sy_checked_os(sysv,imports,common1,platform1,driver,dbtest,trial,integrated) 
     if access && lp_ready() { common1=lp_system(common1); }
     if access { common1=sy_initial_handles(common1); }
     let funcs=sy_sources(sysv,imports,common1,platform1);
+    let jit=imports==brk_imports(sysv);
+    require(!jit || (!driver && !dbtest && !trial && !integrated),"kernel: mixed system profile");
     let s=wx_state(sysv);
     if (driver || dbtest) && !sysv { put(s,"outgoing",80); }
     wi_collect(s,funcs);let code=s["code"];
     put(s,"os_refs",[]);put(s,"os_pool",buffer(0));put(s,"os_strings",{});put(s,"os_inline",sy_intrinsics());
+    if jit { put(s,"kernel_jit",true);put(s["os_inline"],"io_kernel_apply",2); }
     put(s,"os_loads",{"io_read8":unhex("0fb600"),"io_read16":unhex("0fb700"),
         "io_read32":unhex("8b00"),"io_read64":unhex("488b00")});
     put(s,"os_writes",{"io_write8":unhex("8802"),"io_write16":unhex("668902"),
@@ -303,10 +321,17 @@ fn sy_checked_os(sysv,imports,common1,platform1,driver,dbtest,trial,integrated) 
     for name in keys(sy_exports(sysv)) { put(table,name,addr[name]); }
     // Only the fixed development launcher dispatches after argument checks.
     if driver { put(table,"os_close",addr[if trial { "ge_launch" } else { "kr_finish" }]); }
-    if dbtest=="desk" {
+    if jit {
+        put(table,"sys_file",addr["jk_kind"]);put(table,"sys_open",addr["jk_receive"]);
+        put(table,"sys_create",addr["jk_submit"]);put(table,"os_close",addr["jk_close"]);
+    } else if dbtest=="desk" {
         require(!driver && !trial && imports==ds_imports(sysv),"desk: private image");
         put(table,"sys_file",addr["ds_kind"]);put(table,"sys_open",addr["ds_receive"]);
         put(table,"sys_create",addr["ds_submit"]);put(table,"os_close",addr["ds_shutdown"]);
+    } else if dbtest=="agent" {
+        require(!driver && !trial && imports==gdb_imports(sysv),"gate: private database image");
+        put(table,"sys_file",addr["gs_kind"]);put(table,"sys_open",addr["gs_receive"]);
+        put(table,"sys_create",addr["gs_submit"]);put(table,"os_close",addr["gs_close"]);
     } else if dbtest {
         put(table,"os_close",addr["gt_finish"]);put(table,"sys_emit",addr["gt_emit"]);
     }

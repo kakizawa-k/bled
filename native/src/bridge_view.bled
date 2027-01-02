@@ -1,0 +1,219 @@
+// Local report with native HTML controls. Only validated integer values,
+// labels and hashes are displayed. Stream and audit payloads stay out.
+fn brh_css() {
+    return join([
+        "*{box-sizing:border-box}html{font:16px/1.6 'Segoe UI','Yu Gothic UI',Meiryo,sans-serif;color:#103041;background:#fff}",
+        "body{margin:0}header,main,footer{width:min(1080px,91%);margin:auto}header,nav{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}",
+        "header{padding:19px 0 15px;border-bottom:2px solid}header b{font-size:24px;letter-spacing:-1px}header span{font-size:15px;font-weight:600;margin-left:15px}",
+        "a{color:#204a9e;text-decoration-thickness:1px;text-underline-offset:.24em}a:hover{text-decoration-thickness:2px}",
+        "nav a,footer,.note,small{font-size:14px}nav a{font-weight:600}footer,.note,small{color:#49616e}",
+        "summary,a,input,label{cursor:pointer}summary:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #204a9e;outline-offset:.2em}",
+        "h1,h2,p{margin:0}h1{margin:32px 0 9px;font-size:clamp(26px,3.4vw,40px);line-height:1.32;letter-spacing:-.025em;overflow-wrap:anywhere}",
+        "h2{font-size:22px;line-height:1.45;margin:28px 0 12px}p{max-width:74ch}.lead{font-size:17px}code,var,td{font:16px/1.5 Consolas,'Yu Gothic UI',monospace;font-variant-numeric:tabular-nums;font-style:normal;overflow-wrap:anywhere}",
+        "code{font-size:15px}summary{font-weight:650;padding:12px 4px}summary::marker{color:#006961}details{border-block-start:1px solid #cbd7df}details[open]{padding-bottom:12px}",
+        "footer{border-top:1px solid #cbd7df;padding:18px 0 38px;margin-top:30px}",
+        ".good{color:#006961}.bad{color:#9f304c}.rule{background:#ecf6f5;padding:20px clamp(12px,3vw,32px);margin-top:23px;display:flex;align-items:center;gap:30px}",
+        ".rule>strong{flex:1}.fork{flex:2;position:relative}.fork div{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 0 4px 28px;position:relative}",
+        ".fork div:before{content:'';position:absolute;left:0;top:0;height:50%;width:18px;border-left:2px solid #006961;border-bottom:2px solid #006961}",
+        ".fork div:first-child:before{top:50%;border-top:2px solid #006961;border-bottom:0}.fork var{font-weight:bold;font-size:22px;white-space:nowrap;color:#006961}",
+        ".rows{overflow-x:auto;max-height:36rem;border-bottom:1px solid #cbd7df;margin:10px 0 14px;scrollbar-gutter:stable}",
+        "table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:9px 12px;text-align:left;vertical-align:middle}",
+        "th{background:#eaf0f4;font-weight:650;white-space:nowrap;position:sticky;top:0}td{border-top:1px solid #dce4e9}td:first-child{font-size:14px;color:#526876}",
+        "tr.changed{background:#ffe6ed}td.sign{font-size:21px;line-height:1;font-weight:bold}",
+        "th:nth-child(3),td:nth-child(3){text-align:right}th:nth-child(4),td:nth-child(4){text-align:center;width:52px}td:last-child{font:14px 'Segoe UI','Yu Gothic UI',sans-serif}",
+        "#filter{width:17px;height:17px;accent-color:#9f304c;margin:0 8px 2px 0;vertical-align:middle}#filter:checked~.rows tr.equal{display:none}",
+        "ol.logic{list-style:none;margin:8px 0 8px 12px;padding-left:18px;border-left:2px solid #86b7b4}.logic li{position:relative;margin:6px 0}.logic li:before{content:'';position:absolute;top:.75em;left:-18px;border-top:2px solid #86b7b4;width:11px}",
+        ".logic b{font-size:14px;color:#006961;margin-right:8px}.logic code{white-space:pre-wrap}dl{display:grid;grid-template-columns:minmax(8em,23%) 1fr;margin:8px 0;gap:10px 18px}dt{font-weight:650}dd{margin:0;overflow-wrap:anywhere}",
+        ".jump{display:flex;gap:10px 26px;flex-wrap:wrap;font-weight:600;margin:16px 0}",
+        "@media(max-width:660px){html{font-size:15px}header,nav{gap:10px 18px}header{padding:10px 0}h1{margin-top:22px}.rule{display:block}.fork{margin:10px 0 0 5px}.fork var{font-size:18px}.rows{scrollbar-gutter:auto}th,td{padding:9px 6px}td,code{font-size:14px}dl{grid-template-columns:1fr;gap:4px}dd{margin:0 0 10px}.lead{font-size:16px}}",
+        "@media(max-width:480px){th,td{padding:7px 4px}th,td:last-child{font-size:13px}th:nth-child(2){white-space:normal}th:nth-child(4),td:nth-child(4){width:24px}td:nth-child(2){min-width:71px}.jump{gap:8px 16px}.lead{font-size:15px}}",
+        "@media print{.rows{overflow:visible;max-height:none}tr{break-inside:avoid}nav,#filter,label,.jump{display:none}th{position:static}a{color:inherit}}"
+    ],"\n");
+}
+fn brh_text(ja,j,e) { return if ja { j } else { e }; }
+fn brh_page(ja,title,nav,body) {
+    let lang=brh_text(ja,"ja","en");
+    let head=brh_text(ja,"移植と照合","Migration review");
+    let foot=brh_text(ja,"表示範囲は記録された入力と観測項目です。外部の実行環境や独立した第三者による確認は含みません。",
+        "Results cover the recorded inputs and observations. Foreign runtimes and independent review are outside this run.");
+    return join(["<!doctype html><html lang=\""+lang+"\"><meta charset=\"utf-8\">",
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">",
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+        "<title>"+wb_escape(title)+" | Bled</title><style>"+brh_css()+"</style>",
+        "<body><header><div><b>Bled</b><span>"+head+"</span></div><nav>"+nav+"</nav></header>",
+        "<main><h1>"+wb_escape(title)+"</h1>"+body+"</main><footer>"+foot+"</footer></body></html>",""],"\n");
+}
+fn brh_expr(x) {
+    if kind(x)!="list" { return text(x); }
+    if size(x)==2 { return "abs("+brh_expr(x[1])+")"; }
+    return "("+brh_expr(x[0])+" "+x[1]+" "+brh_expr(x[2])+")";
+}
+fn brh_logic(body,ja) {
+    let parts=["<ol class=\"logic\">"];
+    for st in body {
+        let op=st["op"];let label="";let code="";let sub="";
+        if op=="if" {
+            label=brh_text(ja,"条件","If");code=brh_expr(st["test"]);sub=brh_logic(st["then"],ja);
+            if size(st["else"]) { sub=sub+"<b>"+brh_text(ja,"それ以外","Else")+"</b>"+brh_logic(st["else"],ja); }
+        } else if op=="return" {
+            label=brh_text(ja,"返す","Return");let values=[];
+            for v in st["values"] { push(values,brh_expr(v)); }code=join(values,", ");
+        } else if op=="assert" { label=brh_text(ja,"確認","Check");code=brh_expr(st["test"]); }
+        else { label=brh_text(ja,"代入","Set");code=st["to"]+" = "+brh_expr(st["value"]); }
+        push(parts,"<li><b>"+label+"</b><code>"+wb_escape(code)+"</code>"+sub+"</li>");
+    }
+    push(parts,"</ol>");return join(parts,"\n");
+}
+fn brh_value(result,ja) {
+    if result["ok"] { return wb_escape(dump(result["value"])); }
+    let code=result["error"];
+    if has(["assert","division_by_zero","overflow"],code) { return code; }
+    return brh_text(ja,"エラー","Error")+" "+slice(fingerprint(code),0,8);
+}
+fn brh_table(log,actual,labels,column,ja) {
+    let a=log["payload"];let b=actual["payload"];
+    let parts=[];let i=0;let changes=0;
+    for input in a["inputs"] {
+        let left=a["observations"][i];let right=b["observations"][i];let fields=bro_diff(left,right);
+        let cls="equal";let sign="<td class=\"sign good\">=</td>";let status=brh_text(ja,"一致","Match");
+        if size(fields) {
+            changes=changes+1;cls="changed";sign="<td class=\"sign bad\">≠</td>";
+            let names={"result":"結果","stdout":"標準出力","stderr":"標準エラー","effects":"副作用"};
+            let tags=[];for k in fields { push(tags,brh_text(ja,names[k],k)); }
+            status="<strong class=\"bad\">"+join(tags,", ")+"</strong>";
+        }
+        i=i+1;
+        push(parts,"<tr class=\""+cls+"\"><td>"+text(i)+"</td><td>"+dump(input)+"</td><td>"+brh_value(left["result"],ja)+
+            "</td>"+sign+"<td>"+brh_value(right["result"],ja)+"</td><td>"+status+"</td></tr>");
+    }
+    let filter=if changes { "<input type=\"checkbox\" id=\"filter\" checked><label for=\"filter\">"+
+        brh_text(ja,"差がある行だけ表示","Show changed rows only")+"</label>" } else { "" };
+    return filter+"<div class=\"rows\" tabindex=\"0\" role=\"region\" aria-label=\""+brh_text(ja,"入力別の比較","Comparison by input")+
+        "\"><table><thead><tr><th>#</th><th>"+wb_escape(labels)+"</th><th>"+brh_text(ja,"基準","Baseline")+
+        "</th><th></th><th>"+column+"</th><th>"+brh_text(ja,"照合","Check")+"</th></tr></thead><tbody>"+
+        join(parts,"\n")+"</tbody></table></div>";
+}
+fn brh_item(name,value) { return "<dt>"+name+"</dt><dd>"+value+"</dd>"; }
+fn brh_pair(plan,log,actual,ja) {
+    let report=bro_compare_logs(log,actual);let u=plan["unit"];let count=report["rows"];let changed=report["changed"];
+    let link="<a href=\"#rows\">"+brh_text(ja,"入力別の結果","Results")+"</a>";
+    let title=u["name"]+brh_text(ja," の照合"," comparison");
+    let status=if changed { "<strong class=\"bad\">"+text(changed)+brh_text(ja,"件に差があります。"," differences.")+"</strong>" }
+        else { "<strong class=\"good\">"+brh_text(ja,"全件が一致しました。","All matched.")+"</strong>" };
+    let body="<p class=\"lead\">"+brh_text(ja,text(count)+"件を照合しました。","Compared "+text(count)+" inputs. ")+status+"</p>";
+    body=body+"<h2>"+brh_text(ja,"処理の流れ","Control flow")+"</h2><details"+
+        (if size(u["body"])<=6 { " open" } else { "" })+"><summary><code>"+
+        wb_escape(u["name"]+"("+join(u["params"],", ")+")")+"</code></summary>"+brh_logic(u["body"],ja)+"</details>";
+    body=body+"<h2 id=\"rows\">"+brh_text(ja,"入力別の結果","Results by input")+"</h2>"+
+        brh_table(log,actual,join(u["params"],", "),"Bled",ja);
+    body=body+"<p class=\"note\">"+brh_text(ja,"エラー同士も内容を比較します。標準出力、標準エラー、監査の本文は表示しません。",
+        "Errors are compared by content. The text of streams and audit entries stays private.")+"</p>";
+    body=body+"<h2>"+brh_text(ja,"記録の出所","Evidence")+"</h2><dl>"+
+        brh_item(brh_text(ja,"元の言語","Source language"),plan["origin"]["language"])+
+        brh_item(brh_text(ja,"基準の記録","Baseline"),report["baseline"]+"<br><code>"+log["sha256"]+"</code>")+
+        brh_item(brh_text(ja,"比較した処理","Candidate"),"BTO1<br><code>"+report["candidate_sha256"]+"</code>")+"</dl>";
+    return brh_page(ja,title,link,body);
+}
+fn brh_command(args) {
+    require(size(args)>=3,"bridge view PLAN.json --against LOG.json --out NEW.html");
+    let opts=bri_options(args,3,{"--against":"one","--lang":"maybe","--pin":"maybe"});
+    let plan=bri_load(args[2]);let log=sv_json(opts["--against"],4194304);let baseline=bro_check(log);
+    if has(opts,"--pin") { require(opts["--pin"]==log["sha256"],"bridge: pinned archive differs"); }
+    let actual=bro_record(brx_compile(plan["unit"]),baseline["inputs"]);let report=bro_compare_logs(log,actual);
+    let html=brh_pair(plan,log,actual,cli_language(opts)=="ja");
+    cbo_file(html,opts,".html");print(dump({"rows":report["rows"],"changed":report["changed"],"bto_executed":true,
+        "sha256":fingerprint(html),"external_executed":false}));
+    return if report["matched"] { 0 } else { 1 };
+}
+fn brh_number(x) {
+    let s=text(x);let t="";
+    while size(s)>3 { t=","+slice(s,-3,size(s))+t;s=slice(s,0,-3); }
+    return s+t;
+}
+fn brh_summary(job,r,ja) {
+    let link=if ja { "report.en.html" } else { "report.html" };
+    let ext=if ja { ".html" } else { ".en.html" };
+    let nav="<a href=\"#control\">"+brh_text(ja,"変更の検出","Differences")+"</a><a href=\"#scope\">"+
+        brh_text(ja,"検証範囲","Scope")+"</a><a href=\""+link+"\">"+brh_text(ja,"English","日本語")+"</a>";
+    let title=brh_text(ja,"送料計算の移植と検証","Shipping fee migration");
+    let fee=text(r["shipping"]["rows"]);let old=text(r["legacy"]["rows"]);
+    let intro=brh_text(ja,"送料の"+fee+"件とCOBOL例の"+old+"件が基準と一致しました。",
+        "All "+fee+" shipping cases and "+old+" archived COBOL cases matched.");
+    let body="<p class=\"lead\"><strong class=\"good\">"+intro+"</strong> "+r["target"]+"</p>";
+    let test=brt_contract()["ensures"][3];
+    let edge=brh_number(test["if"][2]);let low=text(test["then"][2]);let high=text(test["else"][2]);
+    body=body+"<div class=\"rule\"><strong>"+brh_text(ja,"注文額 − 値引き","Amount − discount")+
+        "</strong><div class=\"fork\"><div>"+brh_text(ja,edge+"円未満","Below ¥"+edge)+
+        "<var>"+brh_text(ja,"送料 "+low+"円","¥"+low+" fee")+"</var></div><div>"+
+        brh_text(ja,edge+"円以上","At least ¥"+edge)+"<var>"+brh_text(ja,"送料 "+high+"円","¥"+high+" fee")+"</var></div></div></div>";
+    body=body+"<p class=\"jump\"><a href=\"case/controls/shipping"+ext+"\">"+brh_text(ja,"送料の処理と全入力","Shipping inputs and logic")+
+        "</a><a href=\"case/controls/legacy"+ext+"\">"+brh_text(ja,"COBOL例の処理と全入力","COBOL inputs and logic")+"</a></p>";
+    body=body+"<h2 id=\"control\">"+brh_text(ja,"送料無料の境界を変えるとどうなるか","What happens if the threshold changes?")+"</h2>";
+    let baseline=job["baseline"];let altered=job["altered"];let n=text(bro_compare_logs(baseline,altered)["changed"]);
+    body=body+"<p>"+brh_text(ja,"検出試験用に境界を5,500円に変えた別のプログラムを実行し、"+n+"件の差を検出しました。",
+        "A deliberately changed copy used ¥5,500. The check caught "+n+" differences.")+"</p>"+
+        brh_table(baseline,altered,brh_text(ja,"注文額, 値引き","Amount, discount"),brh_text(ja,"変更版","Edited"),ja);
+    body=body+"<p class=\"note\">"+brh_text(ja,"金額の単位は円です。自動生成した128件の入力でも差を検出しました。",
+        "All amounts are in yen. An additional 128 generated inputs also exposed the change.")+"</p>";
+    let stats=r["steps"];let kernel=stats["kernel"];let db=stats["sqlite"];
+    let change=r["focus"]["changed"];let desk=stats["desk"];
+    let picked=text(change["selected"]);let total=text(change["tests"]);let different=text(size(change["failed"]));
+    let missed=text(size(change["missed"]));let priorities=text(desk["priority_max"]);
+    body=body+"<h2>"+brh_text(ja,"どの試験をやり直すか","Which tests need another run?")+"</h2><p>"+
+        brh_text(ja,"別の"+total+"件の試験で、改名と移動だけなら"+text(r["focus"]["renamed"]["selected"])+"件、送料の計算を変えると"+
+            picked+"件を選びました。全件実行と同じ"+different+"件が失敗し、見逃しは"+missed+"件でした。依存が不明なら全件を選びます。",
+            "In a separate set of "+total+" cases, a rename and file move selected "+text(r["focus"]["renamed"]["selected"])+
+            ". The changed fee selected "+picked+" tests. Both runs caught "+different+" failures and missed "+missed+
+            ". Unknown dependencies trigger a full run.")+"</p>"+
+        "<p class=\"jump\"><a href=\"case/focus/changed-result.json\">"+brh_text(ja,"選別と全件の比較","Selected and complete results")+
+        "</a><a href=\"case/focus/reviewed-result.json\">"+brh_text(ja,"期待値の変更後","After updating expectations")+"</a></p>";
+    body=body+"<h2>"+brh_text(ja,"同じ定義からチケット窓口を作る","Generate a ticket desk from one definition")+"</h2><p>"+
+        brh_text(ja,"優先度を3段階から"+priorities+"段階に増やし、画面、入力検査、API仕様、保存条件をまとめて更新しました。生成したアプリで"+
+            text(desk["model_inputs"])+"件の追加検査を実行しました。見本には合成データを使っています。",
+            "The model now allows "+priorities+" priority levels. It drives the page, input checks, API schema and storage limits. "+
+            text(desk["model_inputs"])+" additional checks ran in the generated application. The preview uses synthetic data.")+"</p>"+
+        "<p class=\"jump\"><a href=\"case/desk/preview.html\">"+brh_text(ja,"画面の見本","Desk preview in Japanese")+
+        "</a><a href=\"case/desk/model.json\">"+brh_text(ja,"編集用の定義","Editable model")+"</a><a href=\"case/desk/openapi.json\">OpenAPI</a></p>";
+    let contract=brh_text(ja,"注文額と値引きは0～2,147,483,647円の整数で、値引きは注文額以下です。範囲内"+
+        text(r["inside"])+"件、範囲外"+text(r["outside"])+"件。区間検査の対象はこの条件を満たす入力全域です。",
+        "The interval check covers all integer amounts and discounts from 0 to 2,147,483,647 with discount ≤ amount. "+
+        text(r["inside"])+" example rows were in scope and "+text(r["outside"])+" outside.");
+    let auth=brh_text(ja,"合成データのメモ1件を承認後に更新。他テナントの変更は0件です。利用者と承認は試験用です。",
+        "One authorized note changed. No other tenant changed. Both the identity and the consent are synthetic.");
+    let compiler=r["compiler"];let version=db["sqlite_version"];
+    let sqlite=text(version/1000000)+"."+text((version/1000)%1000)+"."+text(version%1000);
+    body=body+"<h2 id=\"scope\">"+brh_text(ja,"何を照合したか","Scope of checks")+"</h2><dl>"+
+        brh_item(brh_text(ja,"変換と実行","Translation"),brh_text(ja,"制限付きのRustとCOBOLからBledへ変換し、BTO1とネイティブ版を実行しました。",
+            "Translated restricted Rust and COBOL to Bled and ran BTO1 and native programs."))+
+        brh_item(brh_text(ja,"保存した基準","Replay"),brh_text(ja,"保管済みのCOBOL出力と照合し、1円変えた記録の"+text(r["decimal_drift"])+"行目を検出しました。",
+            "Archived COBOL outputs matched. A one-yen change was detected at row "+text(r["decimal_drift"])+".") )+
+        brh_item(brh_text(ja,"契約","Contract"),contract)+
+        brh_item("SQLite "+sqlite,auth)+
+        brh_item(brh_text(ja,"自己再構築","Rebuild"),brh_text(ja,"2通りの命令生成が一致し、再構築したコンパイラーも使用中の版と一致しました。",
+            "Two bytecode paths agreed. The rebuilt compiler matched the installed binary."))+
+        brh_item("JIT",text(kernel["jobs"])+brh_text(ja,"本の整数処理で"," programs, ")+text(kernel["rows"])+
+            brh_text(ja,"件と境界値の組み合わせ"," examples and ")+text(kernel["sweep"])+brh_text(ja,"件を照合。予算不足を実行前に拒否しました。",
+            " edge cases. Insufficient fuel was refused before execution."))+"</dl>";
+    body=body+"<details><summary>"+brh_text(ja,"検証に使ったファイルの識別値","Evidence hashes")+"</summary><dl>"+
+        brh_item("bledc","<code>"+compiler["compiler_sha256"]+"</code>")+
+        brh_item("BTO1","<code>"+compiler["bto_sha256"]+"</code>")+
+        brh_item(brh_text(ja,"検査記録","Certificate"),"<code>"+r["proof"]["certificate_sha256"]+"</code>")+
+        "</dl><a href=\"report.json\">report.json</a></details>";
+    return brh_page(ja,title,nav,body);
+}
+fn brt_views() {
+    let plan=bri_read("rust",brt_rust());let machine=brx_compile(plan["unit"]);
+    let original=bro_record(machine,[[4999,0],[5000,0],[-1,0]]);
+    let items=clone(original["payload"]["observations"]);
+    put(items[0],"stdout","sensitive trace");put(items[2]["result"],"error","<script>secret</script>");
+    let other=bro_archive("supplied",bro_id(machine),original["payload"]["inputs"],items);
+    let count=0;
+    for ja in [true,false] {
+        let html=brh_pair(plan,other,original,ja);
+        require(!has(html,"<script") && !has(html,"secret") && !has(html,"sensitive trace") && !has(html,"https:") &&
+            has(html,"default-src 'none'") && size(split(html,"class=\"changed\""))==3 && has(html,"&lt; 5000") &&
+            has(html,brh_text(ja,"差がある行","Show changed rows")),"bridge: report privacy or comparison");
+        count=count+1;
+    }
+    return count;
+}

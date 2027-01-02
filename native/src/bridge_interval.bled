@@ -1,0 +1,137 @@
+// Sound over-approximations for a closed, loop-free i32 unit. Any
+// possible exception or inconclusive obligation asks for a smaller box.
+// Bounds outside i32 never flow into another arithmetic operation.
+fn brf_width(lo,hi) {
+    require(brv_int(lo) && brv_int(hi) && lo<=hi,"split");return [lo,hi];
+}
+fn brf_union(a,b) { return [small(a[0],b[0]),if a[1]>b[1] { a[1] } else { b[1] }]; }
+fn brf_magnitude(x) { return if x<0 { 0-x } else { x }; }
+fn brf_abs(a) {
+    if a[0]>=0 { return a; }
+    if a[1]<=0 { return brf_width(0-a[1],0-a[0]); }
+    return brf_width(0,if 0-a[0]>a[1] { 0-a[0] } else { a[1] });
+}
+fn brf_range(a,op,b) {
+    if op=="+" { return brf_width(a[0]+b[0],a[1]+b[1]); }
+    if op=="-" { return brf_width(a[0]-b[1],a[1]-b[0]); }
+    if op=="/" || op=="%" {
+        require(b[0]>0 || b[1]<0,"split");
+        require(a[0]!=-2147483648 || b[0]>-1 || b[1]< -1,"split");
+    }
+    if op=="%" {
+        if a[0]==a[1] && b[0]==b[1] { let k=a[0]%b[0];return [k,k]; }
+        let m=brf_magnitude(b[0]);if brf_magnitude(b[1])>m { m=brf_magnitude(b[1]); }
+        let lo=if a[0]<0 { 0-small(m-1,0-a[0]) } else { 0 };
+        let hi=if a[1]>0 { small(m-1,a[1]) } else { 0 };
+        return brf_width(lo,hi);
+    }
+    require(op=="*" || op=="/","bridge: unknown range operation");
+    let corners=[];
+    for x in a { for y in b { push(corners,if op=="*" { x*y } else { x/y }); } }
+    let values=ordered_copy(corners);return brf_width(values[0],values[-1]);
+}
+fn brf_expr(e,env) {
+    if kind(e)=="int" { return [e,e]; }
+    if kind(e)=="str" { return env[e]; }
+    if size(e)==2 { return brf_abs(brf_expr(e[1],env)); }
+    return brf_range(brf_expr(e[0],env),e[1],brf_expr(e[2],env));
+}
+// +1 means always true, -1 always false, 0 undecided.
+fn brf_relation(a,op,b) {
+    if op==">" { return brf_relation(b,"<",a); }
+    if op==">=" { return brf_relation(b,"<=",a); }
+    if op=="!=" { return 0-brf_relation(a,"==",b); }
+    if op=="<" {
+        if a[1]<b[0] { return 1; }if a[0]>=b[1] { return -1; }
+    } else if op=="<=" {
+        if a[1]<=b[0] { return 1; }if a[0]>b[1] { return -1; }
+    } else {
+        require(op=="==","bridge: unknown comparison");
+        if a[1]<b[0] || b[1]<a[0] { return -1; }
+        if a[0]==a[1] && a==b { return 1; }
+    }
+    return 0;
+}
+// Remember only facts about immutable arguments. One level of substitution
+// expands a local whose entire right-hand side uses immutable inputs.
+// A missing binding or a merge of different definitions forgets the alias.
+fn brf_subst(e,names) {
+    if kind(e)=="int" { return e; }
+    if kind(e)=="str" { return get(names,e,null); }
+    if size(e)==2 {
+        let v=brf_subst(e[1],names);return if v==null { null } else { ["abs",v] };
+    }
+    let a=brf_subst(e[0],names);let b=brf_subst(e[2],names);
+    if a==null || b==null { return null; }
+    return [a,e[1],b];
+}
+fn brf_not(test) {
+    let op={"<":">=","<=":">",">":"<=",">=":"<","==":"!=","!=":"=="};
+    return [test[0],op[test[1]],test[2]];
+}
+fn brf_pred(test,env,facts) {
+    // Facts can refer only to immutable parameters. Each was already
+    // checked for arithmetic safety before being assumed.
+    if has(facts,test) { return 1; }if has(facts,brf_not(test)) { return -1; }
+    let a=brf_expr(test[0],env);let b=brf_expr(test[2],env);
+    if test[0]==test[2] { return if has(["==","<=",">="],test[1]) { 1 } else { -1 }; }
+    return brf_relation(a,test[1],b);
+}
+fn brf_ensure(rule,env,facts) {
+    if kind(rule)=="list" { return brf_pred(rule,env,facts)==1; }
+    let cond=brf_pred(rule["if"],env,facts);
+    if cond>=0 && brf_pred(rule["then"],env,facts)!=1 { return false; }
+    return cond>0 || brf_pred(rule["else"],env,facts)==1;
+}
+fn brf_block(body,env,facts,ensures,params,aliases) {
+    for st in body {
+        let op=st["op"];
+        if op=="return" {
+            let i=0;
+            for value in st["values"] {
+                put(env,"$"+text(i),brf_expr(value,env));i=i+1;
+            }
+            for test in ensures { require(brf_ensure(test,env,facts),"split"); }
+            return true;
+        } else if op=="if" {
+            let cond=brf_pred(st["test"],env,facts);let yes=cx_shallow(env);let no=cx_shallow(env);
+            let y_names=cx_shallow(aliases);let n_names=cx_shallow(aliases);
+            let test=brf_subst(st["test"],aliases);
+            let pos=facts;let neg=facts;
+            if test!=null { pos=facts+[test];neg=facts+[brf_not(test)]; }
+            let end1=cond<0 || brf_block(st["then"],yes,pos,ensures,params,y_names);
+            let end2=cond>0 || brf_block(st["else"],no,neg,ensures,params,n_names);
+            if end1 && end2 { return true; }
+            for k in keys(env) {
+                if end1 { put(env,k,no[k]);put(aliases,k,n_names[k]); }
+                else if end2 { put(env,k,yes[k]);put(aliases,k,y_names[k]); }
+                else {
+                    put(env,k,brf_union(yes[k],no[k]));
+                    put(aliases,k,if y_names[k]==n_names[k] { y_names[k] } else { null });
+                }
+            }
+            if end1 { facts=neg; }else if end2 { facts=pos; }
+        } else if op=="assert" { require(brf_pred(st["test"],env,facts)==1,"split"); }
+        else {
+            put(env,st["to"],brf_expr(st["value"],env));
+            put(aliases,st["to"],brf_subst(st["value"],params));
+        }
+    }
+    return false;
+}
+fn brf_interval(u,spec,box) {
+    let env={};let i=0;for p in u["params"] { put(env,p,box[i]);i=i+1; }
+    let facts=[];
+    for test in spec["requires"] {
+        let known=brf_pred(test,env,facts);if known<0 { return "empty"; }
+        push(facts,test);
+    }
+    let params={};for name1 in u["params"] { put(params,name1,name1); }
+    require(brf_block(u["body"],env,facts,spec["ensures"],params,cx_shallow(params)),"bridge: proof needs total return");
+    return "safe";
+}
+fn brf_classify(u,spec,box) {
+    let outcome=attempt brf_interval(u,spec,box);
+    if outcome["ok"] { return outcome["value"]; }
+    require(outcome["error"]=="split","bridge: invalid interval judgment");return "split";
+}

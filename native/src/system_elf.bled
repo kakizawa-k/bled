@@ -30,6 +30,9 @@ fn sy_elf(im,pool,unit,system1) {
     let sym=xp_align(ht+size(imp["hash"]),8);let str=sym+size(imp["symbols"]);
     let rel=xp_align(str+size(imp["strings"]),8);let literal=rel+24*n;
     let rw=xp_align(literal+size(blob),4096);let state=rw+4096;let start=state+4096;
+    let jit=system1["imports"]==brk_imports(true);
+    require(jit==get(system1,"kernel_jit",false) && (!jit || (!system1["driver"] && !system1["dbtest"])),
+        "kernel: unexpected imports");
     let desk=system1["imports"]==ds_imports(true);
     require(desk==(get(system1,"dbtest",false)=="desk") && !(desk && system1["driver"]),"desk: unexpected imports");
     let needed=dl_pair(1,1);let extra=system1["imports"]==gdb_imports(true) || desk;

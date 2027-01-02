@@ -1,5 +1,13 @@
 # Bled native compiler
 
+## Try the shipping and COBOL migration
+
+Extract Bled-dev. Run `./bin/bled-dev bridge-demo Run` on Linux or `.\bin\bled-dev.exe bridge-demo Run` on Windows. If needed on Linux, first run `chmod +x bin/bledc bin/bled-dev`. Open `Run/report.en.html` for control flow, per-input comparisons, the checked contract and deliberate changes. Use a new directory on a host with OS SQLite and dynamic code enabled. The example uses synthetic data.
+
+[Translation, replay, contracts, authorization and rebuilding](docs/bridge.md) · [日本語](docs/bridge.ja.md)
+
+[Generate Desk from a model and select tests for a change](docs/bridge-changes.md)
+
 ## Open a local ticket desk
 
 Extract the Linux developer kit. Run these commands from the directory containing `bin`. You need the system SQLite library and a browser. Python is unnecessary.

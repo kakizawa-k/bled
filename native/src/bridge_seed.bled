@@ -1,0 +1,102 @@
+// A small, release-specific executable can rebuild bledc from the
+// adjacent Bled-only source tree. It contains neither bledc nor its
+// forward BTO1 emitter. Both routes trust the parser and x64 backend.
+fn brz_capture(root) {
+    let names=zip_system_source(false);require(names==zip_system_source(true),"seed: target-specific sources");
+    let data={};let budget=33554432;
+    for name in names {
+        zip_name("Bled/"+name);
+        require(!has(data,name) && !front(name,"bin/") && !back(name,".py") && !back(name,".bto") &&
+            !back(name,".c") && !back(name,".cpp") && !back(name,".cmake"),"seed: unexpected input");
+        let raw=sv_path(root+"/"+name,small(8388608,budget));budget=budget-size(raw);put(data,name,raw);
+    }
+    require(dn_sources(root,data,"src")>0 && dn_sources(root,data,"src/system")==3 &&
+        dn_sources(root,data,"values/src")==9 && resource_manifest(data)[1]=="bled","seed: expected Bled-only sources");
+    zip_system_trust(data);return data;
+}
+fn brz_native(data,sysv,linked) {
+    let values1=zip_system_values(sysv,data);
+    let os1=sy_checked_os(sysv,sy_os_table(sysv),asset("sys_common"),
+        asset(if sysv { "sys_linux64" } else { "sys_win64" }),false,false,false,true);
+    let result=sy_finish(linked,"tool",0,sysv,values1,os1);
+    let raw=result[0][zip_exec_name(sysv)];
+    zip_executable(raw,if sysv { "linux64" } else { "win64" });
+    if sysv { zip_system_linux(raw); }else { zip_system_win_profile(raw,false); }
+    return raw;
+}
+fn brz_engine(args,expected) {
+    require(size(args)==3,"bled-seed win64|linux64 --out NEW_KIT | --compare KIT");
+    let sysv=dk_mode(args[0]);let opts=cli_options(slice(args,1,3),{"--out":"maybe","--compare":"maybe"});
+    let dest=dk_dest(opts);let data=brz_capture(".");
+    require(dk_identity(data)==expected,"seed: source identity mismatch");
+    let program=zip_system_parse(data);let raw=brz_encode(program);let linked=sy_link_bytes(program,raw);
+    let compiler=brz_native(data,sysv,linked);
+    require(brz_capture(".")==data,"seed: sources changed during build");
+    put(data,zip_system_program(sysv),compiler);dk_store(data,dest,has(opts,"--compare"));
+    print(dump({"format":"bled.seed-result/1","target":args[0],"compiler_sha256":fingerprint(compiler),
+        "source_sha256":expected,"bto_sha256":fingerprint(raw),"files":size(data),
+        "functions":size(program),"linked":size(linked["image"]["functions"]),
+        "forward_emitter":false,"python_required":false,"executed_generated_program":false,"approved":false}));
+    return 0;
+}
+fn brz_seed(data,sysv) {
+    let id=dk_identity(data);let program=zip_system_parse(data);let main1=null;
+    let s=tool_tokens("seed-entry.bled","fn main(args) { return brz_engine(args,"+quote(id)+"); }",null);
+    put(s,"calls",[]);put(s,"host",primitives());put(s,"prec",tool_inputs(null)["prec"]);
+    main1=definition(s,primitives());
+    require(peek(s)=="" && main1["arity"]==1,"seed: entry parser");
+    let i=0;let changed=0;
+    for f in program {
+        if f["name"]=="main" { put(program,i,main1);changed=changed+1; }i=i+1;
+    }
+    require(changed==1,"seed: main count");
+    let raw=brz_encode(program);let ordinary=bytes(bto_program(program));
+    compare_data("seed entry BTO1",ordinary,raw);
+    let linked=sy_link_bytes(program,raw);let keep=linked["image"]["names"];
+    for name in ["brz_engine","brz_encode","brz_block","brz_expr","brz_native"] {
+        require(has(keep,name),"seed: missing entry path");
+    }
+    for name in ["bt_pool","bt_op","bt_patch","bt_block","bt_expr","bt_extend","bt_snapshot","bto_program",
+        "brz_seed","dk_build","kr_build","brs_build","bri_command"] {
+        require(!has(keep,name),"seed: unexpected dependency "+name);
+    }
+    let image1=brz_native(data,sysv,linked);let files1=cx_shallow(data);
+    let file=if sysv { "bled-seed" } else { "bled-seed.exe" };
+    let info={"format":"bled.seed/1","entry":file,"sha256":fingerprint(image1),"bytes":size(image1),
+        "source_sha256":id,"source_files":size(data),"linked_functions":size(keep),
+        "linked_bto_sha256":fingerprint(ti_encode(linked["image"])),"forward_emitter":false,
+        "requires_installed_bledc":false,"trust_seed_binary":true,"python_required":false,
+        "shared":["Bled parser","BTO1 validation and linker","x64 code generator","value and OS layers"],
+        "executed_generated_program":false,"independently_verified":false,"approved":false};
+    put(files1,file,image1);put(files1,"seed.json",dump(info)+"\n");return [files1,info];
+}
+fn brz_compare_data(expected,actual) {
+    compare_data("alternate compiler.bto",expected,actual);
+    require(ti_encode(ti_load(actual))==expected,"seed: reader disagreement");return true;
+}
+fn brz_compare(root,target) {
+    let sysv=dk_mode(target);let data=brz_capture(root);
+    let program=zip_system_parse(data);let ordinary=bytes(bto_program(program));
+    let other=brz_encode(program);brz_compare_data(ordinary,other);
+    let linked=sy_link_bytes(program,other);let image1=brz_native(data,sysv,linked);
+    let filename=zip_system_program(sysv);let installed=sv_path(root+"/"+filename,33554432);
+    compare_data(filename,installed,image1);require(brz_capture(root)==data,"seed: source changed");
+    return {"format":"bled.cross-build/1","target":target,"source_sha256":dk_identity(data),
+        "source_files":size(data),"functions":size(program),"linked":size(linked["image"]["functions"]),
+        "instructions":linked["image"]["instructions"],"bto_sha256":fingerprint(other),
+        "compiler_sha256":fingerprint(image1),"checked_installed":true,"forward_and_reverse_equal":true,
+        "independent_frontend":false,"independent_backend":false,"executed_generated_program":false,"approved":false};
+}
+fn brz_command(action,args) {
+    if action=="rebuild" {
+        require(size(args)==6,"bridge rebuild SOURCE_SHA256 win64|linux64 --out KIT | --compare KIT");
+        return brz_engine(slice(args,3,6),args[2]);
+    }
+    require(size(args)>=3,"bridge seed|cross win64|linux64");
+    let sysv=dk_mode(args[2]);let opts=bri_options(args,3,{"--root":"maybe"});
+    let root=scan_local(get(opts,"--root","."));
+    if action=="cross" { return bri_report(opts,brz_compare(root,args[2]),true); }
+    let dest=dk_dest(opts);let data=brz_capture(root);let result=brz_seed(data,sysv);
+    require(brz_capture(root)==data,"seed: sources changed while exporting");
+    dk_store(result[0],dest,has(opts,"--compare"));print(dump(result[1]));return 0;
+}

@@ -1,0 +1,134 @@
+// Reference semantics. Widen before checking each result. No product of
+// two i32 values can overflow a signed i64. Division truncates toward zero.
+fn brx_binary(op,a,b) {
+    if op=="+" { return a+b; }if op=="-" { return a-b; }if op=="*" { return a*b; }
+    if op=="/" { return a/b; }if op=="%" { return a%b; }
+    if op=="==" { return a==b; }if op=="!=" { return a!=b; }
+    if op=="<" { return a<b; }if op==">" { return a>b; }
+    if op=="<=" { return a<=b; }require(op==">=","bridge: unknown expression");return a>=b;
+}
+fn brx_calc(v,env) {
+    if kind(v)=="int" { return v; }
+    if kind(v)=="str" { return env[v]; }
+    if size(v)==2 {
+        let val=brx_calc(v[1],env);require(val!=-2147483648,"overflow");
+        return if val<0 { 0-val } else { val };
+    }
+    let a=brx_calc(v[0],env);let b=brx_calc(v[2],env);let op=v[1];
+    if op=="/" || op=="%" {
+        require(b!=0,"division_by_zero");require(a!=-2147483648 || b!=-1,"overflow");
+    }
+    let n=brx_binary(op,a,b);require(brv_int(n),"overflow");return n;
+}
+fn brx_bool(test,env) { return brx_binary(test[1],brx_calc(test[0],env),brx_calc(test[2],env)); }
+fn brx_block(body,env) {
+    for st in body {
+        let op=st["op"];
+        if op=="if" {
+            let arm=if brx_bool(st["test"],env) { st["then"] } else { st["else"] };
+            let scope=merge({},env);let value=brx_block(arm,scope);
+            if value!=null { return value; }
+            for k in keys(env) { put(env,k,scope[k]); }
+        } else if op=="return" {
+            let out=[];for x in st["values"] { push(out,brx_calc(x,env)); }
+            return if size(out)==1 { out[0] } else { out };
+        } else if op=="assert" { require(brx_bool(st["test"],env),"assert"); }
+        else { put(env,st["to"],brx_calc(st["value"],env)); }
+    }
+    return null;
+}
+fn brx_ref(u,args) {
+    let env=brv_args(u,args);
+    let r=attempt brx_block(u["body"],env);
+    if !r["ok"] { require(has(["overflow","assert","division_by_zero"],r["error"]),"bridge: unexpected evaluator failure"); }
+    else { require(r["value"]!=null,"bridge: missing result"); }
+    return r;
+}
+fn brx_source(u) {
+    let parts=[];for _name in u["params"] { push(parts,"xs["+text(size(parts))+"]"); }
+    return bre_target(u,"bled")+join([
+        "",
+        "fn bl32_run(xs) {",
+        "    require(size(xs)=="+text(size(parts))+", \"argument_count\");",
+        "    return attempt "+u["name"]+"("+join(parts,", ")+");",
+        "}",
+        "fn bl32_line(r) {",
+        "    if !r[\"ok\"] {",
+        "        let code=r[\"error\"];",
+        "        require(has([\"overflow\",\"assert\",\"division_by_zero\"],code),\"unexpected failure\");",
+        "        return \"{\\\"error\\\":\\\"\"+code+\"\\\",\\\"ok\\\":false}\";",
+        "    }",
+        "    let v=r[\"value\"];let s=\"\";",
+        "    if kind(v)==\"list\" {",
+        "        let items=[];for n in v { push(items,text(n)); }s=\"[\"+join(items,\",\")+\"]\";",
+        "    } else { s=text(v); }",
+        "    return \"{\\\"ok\\\":true,\\\"value\\\":\"+s+\"}\";",
+        "}",
+        "fn main(args) {",
+        "    let records=args;let sep=\",\";",
+        "    if size(args)==2 && args[0]==\"--batch\" {",
+        "        require(size(args[1])<=16384,\"batch_limit\");",
+        "        let k=0;",
+        "        while k<size(args[1]) {",
+        "            let c=byte(args[1],k);k=k+1;",
+        "            require(c==44 || c==45 || c==58 || (c>=48 && c<=57),\"invalid_batch\");",
+        "        }",
+        "        records=split(args[1],\",\");sep=\":\";",
+        "    }",
+        "    require(size(records)>0 && size(records)<=512,\"row_count\");",
+        "    let lines=[];",
+        "    for record in records {",
+        "        require(size(record)<=80,\"input_size\");",
+        "        let xs=[];",
+        "        for part in split(record,sep) {",
+        "            require(size(part)>0 && size(part)<=11,\"input_width\");",
+        "            let n=number(part);require(text(n)==part && n>=-2147483648 && n<=2147483647,\"expected canonical i32\");",
+        "            push(xs,n);",
+        "        }",
+        "        push(lines,bl32_line(bl32_run(xs)));",
+        "    }",
+        "    for line in lines { print(line); }",
+        "    return 0;",
+        "}",""
+    ],"\n");
+}
+fn brx_compile(u) {
+    let source=brx_source(u);
+    let st=tool_inputs(null);tool_add(st,"bridge.bled",source,{});
+    let program=tool_finish(st);let raw=bytes(bto_program(program));let im=ti_load(raw);
+    return {"name":u["name"],"unit":u,"source":source,"image":im,"bto":raw,"bto_sha256":fingerprint(raw),
+        "source_sha256":fingerprint(source),"unit_sha256":brv_key(u)};
+}
+fn brx_environment(meter) {
+    let remaining=meter["remaining"];
+    require(remaining>0,"bridge: aggregate BTO1 fuel exhausted");
+    return tv_environment({},if remaining<50000 { remaining } else { 50000 });
+}
+fn brx_charge(meter,env) {
+    require(env["steps"]>0 && env["steps"]<=env["fuel"] && env["steps"]<=meter["remaining"],
+        "bridge: BTO1 fuel accounting");
+    put(meter,"remaining",meter["remaining"]-env["steps"]);
+}
+fn brx_vm(machine,args,meter) {
+    brv_args(machine["unit"],args);
+    let im=machine["image"];let env=brx_environment(meter);
+    let fn1=im["functions"][im["names"][machine["name"]]];
+    let result=tv_call(im,fn1,slice(args,0,size(args)),env,1);
+    brx_charge(meter,env);let report=tv_output(env,0);
+    require(report["files"]=={} && report["directories"]==[] && report["steps"]>0,"bridge: unexpected effects");
+    for host in keys(report["hosts"]) { require(has(["kind","require"],host),"bridge: forbidden intrinsic"); }
+    return {"result":result,"stdout":report["stdout"],"stderr":report["stderr"],"effects":[]};
+}
+fn brx_observe(r) { return {"result":r,"stdout":"","stderr":"","effects":[]}; }
+fn brx_measured(machine,args,meter) {
+    let expected=brx_observe(brx_ref(machine["unit"],args));let actual=brx_vm(machine,args,meter);
+    require(expected==actual,"bridge: reference and BTO1 disagree");return actual;
+}
+fn brx_run(machine,args) { return brx_measured(machine,args,{"remaining":50000}); }
+fn brx_row(args) {
+    let parts=[];for n in args { push(parts,text(n)); }return join(parts,",");
+}
+fn brx_outputs(u,run) {
+    let val=run["result"]["value"];
+    return if u["results"]>1 { val } else { [val] };
+}

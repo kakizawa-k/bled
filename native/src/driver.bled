@@ -133,6 +133,7 @@ fn usage() {
         "  bledc sample generate tickets [--world FILE.json | --root KIT] --out NEW_PROJECT | --compare PROJECT",
         "  bledc sample list | cases NAME | run NAME [--case N] [--trace] [--root DIR]",
         "  CONTRACT and FLOW inputs accept .json and .bled parts. Use source split to obtain all three parts.",
+        "  bledc bridge help | check | sample --out NEW_DIR",
         "  bledc convert sample --out DIR | --compare DIR",
         "  bledc convert cobol INPUT.cob --out PLAN.json | --compare PLAN.json",
         "  bledc convert emit PLAN.json --out OUTPUT.cob | --compare OUTPUT.cob",
@@ -288,6 +289,7 @@ fn usage() {
 }
 fn main(args) {
     let op1=get(args,0,"help");
+    if op1=="bridge" { return bri_command(args); }
     if op1=="convert" { return cbo_command(args); }
     if has(["help","--help","-h"],op1) { return hc_command(args); }
     if size(args)==2 && has(["--help","-h"],args[1]) { return hc_command(["help",op1]); }
@@ -387,5 +389,5 @@ fn main(args) {
         print(dump(summary(verify_image(read(args[1]),library()))));return 0;
     }
     if has(["compile","compare","check"],op1) { return project_command(args); }
-    fail("unknown command "+op1+spelling_hint(op1,words("contract flow emit chain build compile compare check tool build-tool bto lint native direct package standalone program object eval lib inspect wasm run replay figures graph impact paths scan conform http seal runtime dev devdb manifest guard measure names text pattern sample new source operation test ir view decompile grammar ingest observe translate lower licenses selftest help doctor explain demo desk diagnose")));
+    fail("unknown command "+op1+spelling_hint(op1,words("contract flow emit chain build compile compare check tool build-tool bto lint native direct package standalone program object eval lib inspect wasm run replay figures graph impact paths scan conform http seal runtime dev devdb manifest guard measure names text pattern sample new source operation test ir view decompile grammar ingest observe translate lower licenses selftest help doctor explain demo desk diagnose bridge")));
 }

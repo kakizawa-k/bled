@@ -1,0 +1,103 @@
+// A second BTO1 lowering. Build each function from its end toward its
+// entry. A label is the length of the already assembled suffix. Resolve
+// labels, function references and literal indices only on the forward pass.
+// This path has no byte-patch sites or calls to the usual bt_* emitter.
+fn brz_mark(tape) { return [size(tape)]; }
+fn brz_emit(tape,op,arg) {
+    require(size(tape)<1048576,"seed: instruction limit");push(tape,[op,arg]);
+}
+fn brz_expr(tape,x) {
+    let k=x[0];let a=x[1];
+    if k=="value" { brz_emit(tape,0,a);return; }
+    if k=="var" { brz_emit(tape,1,a);return; }
+    if k=="choice" {
+        let done=brz_mark(tape);brz_expr(tape,x[3]);let alt=brz_mark(tape);
+        brz_emit(tape,12,done);brz_expr(tape,x[2]);brz_emit(tape,13,alt);brz_expr(tape,a);return;
+    }
+    if k=="unary" { brz_emit(tape,8,a);brz_expr(tape,x[2]);return; }
+    if k=="at" { brz_emit(tape,6,0);brz_expr(tape,x[2]);brz_expr(tape,a);return; }
+    if k=="op" {
+        if a=="&&" || a=="||" {
+            let done=brz_mark(tape);brz_emit(tape,16,0);brz_expr(tape,x[3]);
+            brz_emit(tape,if a=="&&" { 14 } else { 15 },done);
+        } else { brz_emit(tape,7,a);brz_expr(tape,x[3]); }
+        brz_expr(tape,x[2]);return;
+    }
+    let parts=null;
+    if k=="list" || k=="map" {
+        parts=a;brz_emit(tape,if k=="list" { 4 } else { 5 },size(a));
+    } else {
+        let codes={"host":10,"attempt":19,"call":9};
+        require(has(codes,k),"seed: unknown expression");
+        parts=x[2];brz_emit(tape,codes[k],a);
+    }
+    let i=size(parts);while i { i=i-1;brz_expr(tape,parts[i]); }
+}
+fn brz_block(tape,block1,again,leave) {
+    let i=size(block1);
+    while i {
+        i=i-1;let st=block1[i];let k=st[0];
+        if k=="break" || k=="continue" {
+            require(again!=null && leave!=null,"seed: loop scope");
+            brz_emit(tape,12,if k=="break" { leave } else { again });
+        } else if k=="return" || k=="drop" {
+            brz_emit(tape,if k=="return" { 11 } else { 3 },0);brz_expr(tape,st[1]);
+        } else if k=="let" || k=="set" {
+            brz_emit(tape,2,st[1]);brz_expr(tape,st[2]);
+        } else if k=="if" {
+            let done=brz_mark(tape);let alt=done;
+            if size(st[3]) {
+                brz_block(tape,st[3],again,leave);alt=brz_mark(tape);brz_emit(tape,12,done);
+            }
+            brz_block(tape,st[2],again,leave);brz_emit(tape,13,alt);brz_expr(tape,st[1]);
+        } else {
+            require(k=="while" || k=="for","seed: unknown statement");
+            let done=brz_mark(tape);let top=[-1];brz_emit(tape,12,top);
+            brz_block(tape,st[2],top,done);brz_emit(tape,13,done);
+            if k=="for" { brz_emit(tape,18,st[3]); }
+            else { brz_expr(tape,st[1]); }
+            put(top,0,size(tape));
+            if k=="for" { brz_emit(tape,17,st[3]);brz_expr(tape,st[1]); }
+        }
+    }
+}
+fn brz_literal(ctx,x) {
+    if x==null { return 0; }
+    if kind(x)=="bool" { return if x { 2 } else { 1 }; }
+    let strings=kind(x)=="str";require(strings || kind(x)=="int","seed: literal type");
+    let table=if strings { ctx["strings"] } else { ctx["numbers"] };
+    let key=if strings { x } else { text(x) };
+    if has(table,key) { return table[key]; }
+    let id=size(ctx["pool"]);require(id<262144,"seed: literal limit");
+    push(ctx["pool"],x);put(table,key,id);return id;
+}
+fn brz_resolve(ctx,tape) {
+    let n=size(tape);let code=buffer(0);
+    while size(tape) {
+        let pair=pop(tape);let op=pair[0];let v=pair[1];
+        if op==0 || op==7 || op==8 || op==10 { v=brz_literal(ctx,v); }
+        else if op==9 || op==19 { v=ctx["names"][v]; }
+        else if op>=12 && op<=15 {
+            require(v[0]>=1 && v[0]<=n,"seed: unresolved label");v=n-v[0];
+        }
+        require(kind(v)=="int" && v>=0 && v<=4294967295,"seed: operand");
+        append(code,pack(op+256*v,5));
+    }
+    return bytes(code);
+}
+fn brz_encode(program) {
+    let names={};let functions=[];let count=0;
+    require(size(program)>0 && size(program)<=8192,"seed: function limit");
+    for item in program {
+        let name=item["name"];require(!has(names,name),"seed: repeated name");put(names,name,size(names));
+    }
+    let ctx={"pool":[null,false,true],"strings":{},"numbers":{},"names":names};
+    for item in program {
+        let tape=[[11,0],[0,null]];
+        brz_block(tape,item["body"],null,null);let length=size(tape);
+        count=count+length;require(count<=1048576,"seed: program limit");
+        let code=brz_resolve(ctx,tape);let name=brz_literal(ctx,item["name"]);
+        push(functions,{"symbol":name,"argc":item["arity"],"locals":item["slots"],"size":length,"code":code});
+    }
+    return ti_encode({"functions":functions,"pool":ctx["pool"],"entry":names["main"]});
+}

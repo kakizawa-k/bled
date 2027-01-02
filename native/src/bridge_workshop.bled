@@ -1,0 +1,119 @@
+// All inputs are deterministic fixtures. No command, path or executable
+// from a saved record is used to select a program to start.
+fn brw_case(target) {
+    let sysv=dk_mode(target);let sample=bri_sample();
+    let plan=bri_read("rust",sample["shipping.rs"]);let machine=brx_compile(plan["unit"]);
+    let captures=brt_baseline();let measured=bro_record(machine,brt_rows());
+    let log=bro_archive("supplied",bro_id(machine),captures["inputs"],captures["observations"]);let spec=brt_contract();
+    let proof=brf_prove(plan,spec,"interval",32);let shipping=brb_checked(plan,log,spec,proof);
+    let edit=bri_read("rust",sample["changed.rs"]);let mutant=brx_compile(edit["unit"]);
+    let bad=brf_prove(edit,spec,"interval",32);
+    let diff=brg_compare(machine,mutant,brg_inputs(plan["unit"],edit["unit"],7301,128));
+    let replay=bro_replay(log,mutant);
+    require(bad["claim"]["status"]=="counterexample" && diff["witness"]["input"]==[5000,0] &&
+        !replay["matched"] && shipping[1]["rows_inside_contract"]==10,"bridge demo: threshold control");
+    let flow=cbi_parse(sample["shipcalc.cob"]);let args=brc_unpacked(flow,sample["decimal.bin"],false);
+    let legacy=bri_read("cobol",sample["shipcalc.cob"]);let baseline=bro_cobol(flow,args,sample["reference.txt"]);
+    let cobol=brb_checked(legacy,baseline,null,null);
+    let wrong=bro_cobol(flow,args,cbf_files()["one-yen.txt"]);
+    let fault=bro_compare_logs(baseline,wrong);
+    require(fault["changed"]==1 && fault["differences"][0]["row"]==11,"bridge demo: decimal control");
+    let tool1=bro_tool(sample["observe.bled"]);let trace=bro_record(tool1,[[0],[1],[-1]]);
+    require(bro_replay(trace,tool1)["matched"],"bridge demo: virtual IO replay");
+    let evidence={"changed.json":edit,"changes.json":replay,"difference.json":diff,"counterexample.json":bad,
+        "decimal-drift.json":fault,"virtual-log.json":trace};
+    let reports={};for k in keys(evidence) { put(reports,k,dump(evidence[k])+"\n"); }
+    let altered=bro_record(mutant,brt_rows());
+    let actual=bro_record(brx_compile(legacy["unit"]),args);
+    for ja in [true,false] {
+        let ext=if ja { ".html" } else { ".en.html" };
+        put(reports,"shipping"+ext,brh_pair(plan,log,measured,ja));
+        put(reports,"legacy"+ext,brh_pair(legacy,baseline,actual,ja));
+    }
+    let old=dm_default();let desk=dm_view(dm_edit(old,dm_patch(old,"priorities/append","計画対応")));
+    let focus=bf_files();let base=bf_graph(bf_example("before"));let selected={};
+    for mode in ["renamed","changed","reviewed","uncertain"] {
+        let result=bf_compare(base,bf_graph(bf_example(mode)),false);
+        require(result["audit"]["selection_agrees"] && result["verified"]==(mode!="changed"),"bridge demo: selection");
+        put(focus,mode+"-result.json",dump(result)+"\n");
+        put(selected,mode,{"selected":result["selected"],"tests":result["tests"],"failed":result["selection"]["failed"],
+            "missed":result["audit"]["missed"],"selection_steps":result["selection"]["steps"],"all_steps":result["complete"]["steps"]});
+    }
+    let groups={"focus":focus,"definitions":dm_files(),"desk":ds_build(sysv,desk)[0],"example":sample,"shipping":shipping[0],"legacy":cobol[0],"controls":reports,
+        "agent":brs_build(sysv)[0],"kernel":brk_build(sysv)[0]};
+    let tree={};
+    for group in keys(groups) {
+        for name in keys(groups[group]) { put(tree,group+"/"+name,groups[group][name]); }
+    }
+    return {"files":tree,"desk":desk,"focus":selected,"baseline":log,"altered":altered,"shipping":shipping,"legacy":cobol,"plan":plan,"diff":diff,"failure":bad,"drift":fault};
+}
+fn brw_record(files1,key,value) {
+    put(files1,key+".out",dump(value)+"\n");put(files1,key+".err","");put(files1,key+".rc","0");
+}
+fn brw_steps(path,job) {
+    let folder=path+"/logs";
+    let version=sv_json(folder+"/agent.out",65536)["sqlite_version"];
+    require(az_number(version,3000000,3999999),"bridge demo: SQLite version");
+    let agent=bra_controls(bra_new());
+    merge(agent,{"sqlite_version":version,"persistent":false,"committed":true,"synthetic":true});
+    let checks=brj_self(false);put(checks,"native_executed",true);
+    let kernel=brj_review(job["plan"],brt_rows(),65536,false);put(kernel,"jit_executed",true);
+    let expected={"README.txt":brw_notice()};
+    let model=job["desk"];
+    let desk={"format":"bled.desk-check/1","engine":"sqlite","version":version,"private_memory":true,
+        "network":false,"operations":5,"writes":4,"audits":4,"priority_max":model["policy"][0],
+        "model_inputs":dt_cases(model)+9,"reopen":true,"forms":true,"bad_headers":12,"bad_inputs":14,
+        "audit_rollbacks":2,"stale_refused":true,"other_tenant_unchanged":true,"independently_verified":false};
+    brw_record(expected,"desk",desk);
+    brw_record(expected,"agent",agent);brw_record(expected,"kernel",checks);brw_record(expected,"shipping",kernel);
+    put(expected,"short.out","");put(expected,"short.rc","2");
+    put(expected,"short.err","bledc: kernel: fuel or row limit\n  at brj_frame <- brj_review <- brj_run <- main\n");
+    dk_store(expected,folder,true);
+    let items=[];for r in kernel["results"] { push(items,dump(r)); }
+    require(join(items,"\n")+"\n"==job["shipping"][0]["results.txt"],"bridge demo: JIT and BTO1 differ");
+    return {"desk":desk,"sqlite":agent,"kernel":checks,"fee":{"rows":kernel["rows"],"code_sha256":kernel["code_sha256"],
+        "reserved_fuel":kernel["reserved_fuel"],"short_fuel_refused":true,"matched":true}};
+}
+fn brw_notice() {
+    return "Captured child output. A record is not an independent run.\n保存した子プロセスの結果です。独立検証には新しい場所で再実行してください。\n";
+}
+fn brw_report(path,job,target) {
+    let shipping=brb_native(job["shipping"],target,path+"/shipping-run",false);
+    let legacy=brb_native(job["legacy"],target,path+"/legacy-run",false);
+    let tests=brw_steps(path,job);let proof=job["shipping"][1];
+    let cross=brz_compare(".",target);
+    return {"format":"bled.bridge-demo/1","target":target,"matched":true,"python_required":false,
+        "foreign_compilers_executed":false,"live_model":false,"independently_verified":false,"approved":false,
+        "shipping":shipping,"legacy":legacy,"proof":proof["proof"],"inside":proof["rows_inside_contract"],
+        "outside":proof["rows_outside_contract"],"changes":job["diff"]["changed"],"witness":job["diff"]["witness"],
+        "counterexample":job["failure"]["claim"]["evidence"]["counterexample"],
+        "decimal_drift":job["drift"]["differences"][0]["row"],"steps":tests,"compiler":cross,
+        "desk_sha256":job["desk"]["key"],"focus":job["focus"],"inputs_sha256":dk_identity(job["files"])};
+}
+fn brw_command(args) {
+    require(size(args)==5 && has(["--out","--finish","--compare"],args[3]),"bridge workshop HOST --out NEW_DIR | --compare DIR");
+    let target=args[2];let path=scan_local(args[4]);let build=args[3]=="--out";let compare=args[3]=="--compare";
+    if build { require(!exists(path),"bridge demo: new directory required"); }
+    else { require(pathpart(path,"kind")=="directory","bridge demo: directory required"); }
+    let job=brw_case(target);
+    if build {
+        let data={"logs/README.txt":brw_notice()};
+        for k in keys(job["files"]) { put(data,"case/"+k,job["files"][k]); }
+        dk_store(data,path,false);return 0;
+    }
+    let dirs=["case","legacy-run","logs","shipping-run"];
+    if compare { dirs=dirs+["report.json","report.html","report.en.html"]; }
+    require(files(path)==ordered_copy(dirs),"bridge demo: unexpected or missing items");
+    dk_store(job["files"],path+"/case",true);
+    let result=brw_report(path,job,target);
+    let reports={"report.html":brh_summary(job,result,true),"report.en.html":brh_summary(job,result,false),"report.json":dump(result)+"\n"};
+    for file in sorted(keys(reports)) {
+        let output=path+"/"+file;let raw=reports[file];
+        if !compare { write(output,raw); }
+        compare_blob(output,raw);
+    }
+    print(dump({"format":result["format"],"target":target,"matched":true,"report":"report.json","ja":"report.html","en":"report.en.html",
+        "shipping_rows":result["shipping"]["rows"],"archived_cobol_rows":result["legacy"]["rows"],
+        "controls_detected":true,"record_check_only":compare,"python_required":false,"independently_verified":false}));
+    return 0;
+}

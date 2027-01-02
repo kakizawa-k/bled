@@ -1,5 +1,13 @@
 # Bled 専用コンパイラ
 
+## 送料とCOBOLの移植を試す
+
+Bled-devを展開し、Windowsでは `.\bin\bled-dev.exe bridge-demo Run`、Linuxでは `./bin/bled-dev bridge-demo Run` を実行します。Linuxで必要なら先に `chmod +x bin/bledc bin/bled-dev` を実行します。`Run/report.html` で処理の流れ、固定入力ごとの差、契約の検査と意図的な変更の結果を確認できます。OSのSQLiteとJITを許可する環境で、合成データと新規フォルダーを使用します。
+
+[言語変換・再生・契約・承認・自己再構築の手順と制限](docs/bridge.ja.md) · [English](docs/bridge.md)
+
+[1つの定義からチケット管理画面とAPIを生成し、変更が届く試験を選ぶ](docs/bridge-changes.ja.md)
+
 ## ブラウザーでチケットを管理する
 
 Windows用の開発キットを展開し、`bin` のあるフォルダーで次のコマンドを順に実行します。OSのSQLiteを使います。Pythonは不要です。
