@@ -1,0 +1,151 @@
+// $0 .. $5 are reserved for the returned integers, in declaration order.
+fn brf_rule(test,scope,ctx,post) {
+    if kind(test)=="map" {
+        require(post && az_keys(test,["else","if","then"]),"bridge: expected a conditional postcondition");
+        for k in ["if","then","else"] { brv_expr(test[k],scope,true,ctx,0); }
+    } else { brv_expr(test,scope,true,ctx,0); }
+}
+fn brf_holds(test,env) {
+    if kind(test)=="list" { return brx_bool(test,env); }
+    return brx_bool(if brx_bool(test["if"],env) { test["then"] } else { test["else"] },env);
+}
+fn brf_validate(u,spec) {
+    require(az_keys(spec,["ensures","format","ranges","requires"]) && spec["format"]=="bled.bridge-contract/1" &&
+        az_keys(spec["ranges"],sorted(u["params"])),"bridge: expected bled.bridge-contract/1 with all parameter ranges");
+    let box=[];let scope={};
+    for n in u["params"] {
+        let r=spec["ranges"][n];
+        require(kind(r)=="list" && size(r)==2 && brv_int(r[0]) && brv_int(r[1]) && r[0]<=r[1],
+            "bridge: invalid closed i32 interval");
+        push(box,r);put(scope,n,true);
+    }
+    let ctx={"nodes":0};let unsupported=null;
+    for label in ["requires","ensures"] {
+        if label=="ensures" {
+            let pos=0;while pos<u["results"] { put(scope,"$"+text(pos),true);pos=pos+1; }
+        }
+        let rows=spec[label];require(kind(rows)=="list" && size(rows)<=16 && (label=="requires" || size(rows)>0),
+            "bridge: expected at most 16 conditions and at least one postcondition");
+        let i=0;
+        for test in rows {
+            let check=attempt brf_rule(test,scope,ctx,label=="ensures");
+            if !check["ok"] && unsupported==null { unsupported={"section":label,"index":i,"reason":check["error"]}; }
+            i=i+1;
+        }
+    }
+    return [box,unsupported];
+}
+fn brf_point(machine,spec,args) {
+    let u=machine["unit"];let env=brv_args(u,args);let pos=0;
+    for test in spec["requires"] {
+        let checked=attempt brx_bool(test,env);
+        if !checked["ok"] { return {"state":"counterexample","input":args,"at":"requires","index":pos,"reason":checked["error"]}; }
+        if !checked["value"] { return {"state":"excluded","input":args}; }
+        pos=pos+1;
+    }
+    let actual=brx_run(machine,args);
+    let r=actual["result"];
+    if !r["ok"] { return {"state":"counterexample","input":args,"at":"body","reason":r["error"]}; }
+    let outputs=brx_outputs(u,actual);let k=0;for v in outputs { put(env,"$"+text(k),v);k=k+1; }
+    pos=0;
+    for test in spec["ensures"] {
+        let checked=attempt brf_holds(test,env);
+        if !checked["ok"] || !checked["value"] {
+            return {"state":"counterexample","input":args,"at":"ensures","index":pos,"result":r["value"],
+                "reason":get(checked,"error","predicate_false")};
+        }
+        pos=pos+1;
+    }
+    return {"state":"pass","input":args,"result":r["value"]};
+}
+fn brf_corner(box,end1) {
+    let args=[];
+    for r in box {
+        if end1==2 { push(args,r[0]+(r[1]-r[0])/2); }else { push(args,r[end1]); }
+    }
+    return args;
+}
+fn brf_within(box,args) {
+    if kind(args)!="list" || size(args)!=size(box) { return false; }
+    let pos=0;for r in box {
+        if !az_number(args[pos],r[0],r[1]) { return false; }pos=pos+1;
+    }
+    return true;
+}
+fn brf_advance(box,args) {
+    let i=size(box)-1;let next=slice(args,0,size(args));
+    while i>=0 {
+        if next[i]<box[i][1] { put(next,i,next[i]+1);return next; }
+        put(next,i,box[i][0]);i=i-1;
+    }
+    return null;
+}
+fn brf_exact(machine,spec,box,budget) {
+    let at=brf_corner(box,0);let checked=0;let hits=0;let witness=null;
+    let stream=buffer(0);let counter=null;
+    while at!=null && checked<budget {
+        let item=brf_point(machine,spec,at);
+        append(stream,dump(item)+"\n");checked=checked+1;
+        if item["state"]=="counterexample" { counter=item;break; }
+        if item["state"]=="pass" { hits=hits+1;if witness==null { witness=at; } }
+        at=brf_advance(box,at);
+    }
+    let status="proved";
+    if counter!=null { status="counterexample"; }
+    else if at!=null { status="unknown"; }
+    else if hits==0 { status="vacuous"; }
+    return [status,{"points":checked,"satisfying":hits,"witness":witness,"transcript_sha256":fingerprint(bytes(stream)),
+        "counterexample":counter,"exhaustive":at==null}];
+}
+// No search heuristic is needed by the interval checker. Nonnegative
+// tokens split one axis. -1 proves the implication and -2 excludes a box.
+fn brf_split(box,axis,pending) {
+    require(az_number(axis,0,size(box)-1),"bridge: invalid proof axis");
+    let r=box[axis];require(r[0]<r[1],"bridge: split of a singleton");
+    let mid=r[0]+(r[1]-r[0])/2;let lo=slice(box,0,size(box));let hi=slice(box,0,size(box));
+    put(lo,axis,[r[0],mid]);put(hi,axis,[mid+1,r[1]]);push(pending,hi);push(pending,lo);
+}
+fn brf_axis(box) {
+    let best=-1;let width=0;let i=0;
+    for r in box {
+        let w=r[1]-r[0];if w>width { width=w;best=i; }i=i+1;
+    }
+    return best;
+}
+fn brf_search(machine,spec,box,budget) {
+    let tree=[];let pending=[box];let witness=null;let counter=null;let used=0;
+    while size(pending) && used<budget {
+        let part=pop(pending);used=used+1;
+        let state=brf_classify(machine["unit"],spec,part);
+        if state=="empty" { push(tree,-2);continue; }
+        if witness==null || state=="split" {
+            for j in [0,1,2] {
+                let args=brf_corner(part,j);let item=brf_point(machine,spec,args);
+                if item["state"]=="counterexample" { counter=item;break; }
+                if item["state"]=="pass" && witness==null { witness=args; }
+            }
+        }
+        // Bounded concrete probes may disprove a claim, never close a
+        // region. Cover neighbours of literals from the contract as well.
+        if counter==null && state=="split" && used==1 {
+            let tests={"params":machine["unit"]["params"],"body":spec["ensures"]};
+            for args in brg_inputs(tests,machine["unit"],1,64) {
+                if brf_within(part,args) {
+                    let item=brf_point(machine,spec,args);
+                    if item["state"]=="counterexample" { counter=item;break; }
+                    if item["state"]=="pass" && witness==null { witness=args; }
+                }
+            }
+        }
+        if counter!=null { break; }
+        if state=="safe" && witness!=null { push(tree,-1);continue; }
+        let axis=brf_axis(part);
+        require(axis>=0,"bridge: singleton proof mismatch");
+        push(tree,axis);brf_split(part,axis,pending);
+    }
+    let status="proved";
+    if counter!=null { status="counterexample"; }
+    else if size(pending) { status="unknown"; }
+    else if witness==null { status="vacuous"; }
+    return [status,{"tokens":tree,"witness":witness,"counterexample":counter,"nodes":used,"pending":size(pending)}];
+}

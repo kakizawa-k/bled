@@ -190,6 +190,20 @@ fn gth_rules() {
         "whole":{"refused":8,"library matched":59,"library negative_controls":3},
         "published":{"profiles":82,"values":768,"refused":12,"external_runs":0},
         "data":{
+            "bridge localized_views":2,
+            "bridge source diagnostics":3,
+            "bridge kernel sweep":512,"bridge kernel flow_refusals":3,"bridge kernel bto_matched":true,
+            "bridge proof guard_checks":6,
+            "bridge approval_model role_refusals":3,"bridge replay audit_refusals":3,
+            "bridge source fee":13,"bridge source round_trip_and_drift":6,"bridge source unsupported":14,
+            "bridge decimal archived_cobol_rows":152,"bridge decimal bad_records":4,"bridge decimal packed_bytes":1368,"bridge decimal ran_external_compiler":false,
+            "bridge replay archive_refusals":2,"bridge replay changes":3,"bridge replay cobol_drift_row":11,"bridge replay field_mutants":5,"bridge replay generated":48,
+            "bridge proof exact_points":32,"bridge proof inconclusive":6,"bridge proof interval_nodes":3,"bridge proof refused_proofs":10,
+            "bridge approval_model changed":1,"bridge approval_model consumed":1,"bridge approval_model cross_tenant_changed":0,"bridge approval_model session_refusals":10,
+            "bridge approval_model scope_refusals":18,"bridge approval_model next_step":2,"bridge approval_model model_executed":false,"bridge approval_model live_identity_provider":false,
+            "bridge reverse bytes":754,"bridge reverse opcodes":20,"bridge reverse refusals":4,"bridge reverse steps":183,
+            "bridge kernel errors assert":1,"bridge kernel errors overflow":11,"bridge kernel jobs":8,"bridge kernel matched":true,
+            "bridge kernel native_executed":false,"bridge kernel opcodes":13,"bridge kernel refused":16,"bridge kernel rows":43,
             "pg_model actions":5,"pg_model consent_changes":35,"pg_model denied_changes":5,"pg_model database_executed":false,
             "evidence members":10,"evidence record_refusals":28,"evidence decision_refusals":13,"evidence executed":false,
             "llm_pack refusals":25,"llm_pack no_path_reads":true,"llm_pack limit":8388608,
@@ -337,7 +351,7 @@ fn gth_inspect(raw) {
         }
         require(gth_one(name,value)==size(rules[name]),"checks: changed original");
     }
-    require(size(rules)==32 && total==897 && refused==2691 && all["suites"]==35,"checks: inventory");
+    require(size(rules)==32 && total==941 && refused==2823 && all["suites"]==35,"checks: inventory");
     return {"format":"bled.test-conditions/1","suites":35,"with_fields":32,"fields":total,"refused":refused,
         "rules_sha256":fingerprint(dump(rules)),"tests_sha256":fingerprint(raw),"replayed":false,
         "approved":false,"python_required":false,"independently_verified":false};

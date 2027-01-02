@@ -2,6 +2,7 @@
 fn hc_topics() {
     return [
         ["--version","Show the compiler and BLEX versions","コンパイラーとBLEXの版を表示する","--version",""],
+        ["bridge","Translate and compare checked integer functions, check contracts and resume authorized actions","整数関数の変換と照合、契約の検査、承認した操作の再開","bridge sample --out Bridge",""],
         ["bto","Inspect tool images or run Bled tests in memory","ツールの中間コードを調べるかBledの試験を実行する","bto test fee.bled","fee"],
         ["build","Create an unsigned set of project outputs","プロジェクトから未署名の成果物を作る","build examples/notes.bled --out build-notes",""],
         ["build-tool","Compile tool source into a BTO1 file","ツールのソースからBTO1を作る","build-tool fee.bled --out fee.bto","fee"],

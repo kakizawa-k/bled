@@ -54,6 +54,9 @@ fn ptx_header(target,plan) {
         "count":size(plan),"executed":false})+"\n";
 }
 fn ptx_binary(files1,profile,meta,os,count) {
+    return ptx_counts(files1,profile,meta,os,count,count);
+}
+fn ptx_counts(files1,profile,meta,os,before,count) {
     let sysv=dk_mode(os);let name=zip_exec_name(sysv);
     let top=if sysv { "Bled-executable-linux" } else { "Bled-executable" };
     require(sorted(keys(files1))==sorted(["project.json","LICENSE","NOTICE","Bled-NOTICE","Blood-MIT.txt",name]) &&
@@ -63,7 +66,7 @@ fn ptx_binary(files1,profile,meta,os,count) {
         require(row["bytes"]<=16777216 && row["executable"]==(row["path"]==top+"/"+name),
             "project apps: entry mode");
     }
-    require(meta["mode"]=="tool" && meta["functions"]==count && meta["before_link"]==count &&
+    require(meta["mode"]=="tool" && meta["functions"]==count && meta["before_link"]==before &&
         files1["project.json"]==dump(meta)+"\n","project apps: program differs");
     for dep in words("python_required c_required link_required vm_required bled_library_required") {
         require(meta[dep]==false,"project apps: unexpected dependency "+dep);

@@ -1,0 +1,403 @@
+// This module is shared by the compiler's reference checks and the fixed
+// SQLite host. There is no interpreter for documents, code or tool names.
+// Only the operator calls pause/approve/revoke/cancel/resume. The submitted
+// packet supplies proposed values, never a session, clock or capability.
+fn bra_new() {
+    return {"format":"bled.approval-state/1","next":1,"time":0,"pending":null,"db":azt_store()};
+}
+fn bra_key(x) { return fingerprint(dump(x)); }
+fn bra_who(s) { return [s["actor"],s["tenant"],s["session"],s["role"],s["epoch"]]; }
+fn bra_packet(x) {
+    if !az_keys(x,["document","steps"]) || kind(x["document"])!="str" || size(x["document"])>1024 ||
+        has(x["document"],"\0") || !isutf8(x["document"]) || kind(x["steps"])!="list" ||
+        !az_number(size(x["steps"]),1,3) { return "envelope"; }
+    for step in x["steps"] {
+        let reason=az_shape(step);if reason!="" { return reason; }
+    }
+    return "";
+}
+fn bra_status(a) {
+    let db=a["db"];let pending=a["pending"];
+    let summary1={"pending":pending!=null,"jobs":a["next"]-1,"notes":size(db["rows"]),
+        "events":size(db["events"]),"consumed":size(db["used"]),"issued":size(db["issued"])};
+    if pending!=null {
+        let at=pending["cursor"];
+        put(summary1,"job",pending["job"]);put(summary1,"step",at+1);put(summary1,"total",size(pending["steps"]));
+        put(summary1,"operation",pending["steps"][at]["operation"]);put(summary1,"approved_step",pending["grant"]!=null);
+        put(summary1,"remaining",pending["budget"]-pending["spent"]);put(summary1,"packet_sha256",pending["packet"]);
+    }
+    return summary1;
+}
+fn bra_result(reason,accepted,changed,returned) {
+    return {"reason":reason,"accepted":accepted,"changed":changed,"returned":returned};
+}
+fn bra_deny(reason) { return bra_result(reason,false,0,0); }
+fn bra_begin(a,s,packet) {
+    if a["pending"]!=null { return bra_deny("already_waiting"); }
+    if a["next"]>32 { return bra_deny("job_limit"); }
+    let reason=bra_packet(packet);if reason!="" { return bra_deny(reason); }
+    let cost=0;let catalog=az_catalog();
+    for step in packet["steps"] {
+        if !has(catalog[step["operation"]]["roles"],s["role"]) { return bra_deny("role"); }
+        cost=cost+step["limit"];
+    }
+    if cost>s["budget"] { return bra_deny("budget"); }
+    let pending={"who":bra_who(s),"job":a["next"],"policy":bra_key(az_catalog()),"packet":bra_key(packet),
+        "steps":clone(packet["steps"]),"cursor":0,"budget":s["budget"],"spent":0,"grant":null};
+    put(a,"pending",pending);put(a,"next",a["next"]+1);
+    return bra_result("paused",true,0,0);
+}
+fn bra_approve(a,s,p,step,consent) {
+    if p["grant"]!=null { return bra_deny("already_approved"); }
+    if !az_keys(consent,["expires","intent","job","packet_sha256","receipt","revision","step"]) ||
+        !az_number(consent["job"],1,32) || !az_number(consent["step"],1,3) || consent["job"]!=p["job"] ||
+        consent["step"]!=p["cursor"]+1 || consent["packet_sha256"]!=p["packet"] { return bra_deny("scope"); }
+    let db=a["db"];
+    if size(db["issued"])>=64 { return bra_deny("receipt_limit"); }
+    if az_shape(consent["intent"])!="" || dump(consent["intent"])!=dump(step) { return bra_deny("intent"); }
+    let id=consent["receipt"];let rev=consent["revision"];
+    if !az_field("receipt",id) || !az_field("revision",rev) { return bra_deny("approval"); }
+    if has(db["issued"],text(id)) || has(db["used"],text(id)) { return bra_deny("spent"); }
+    if !az_number(consent["expires"],s["now"]+1,s["now"]+300) { return bra_deny("expired"); }
+    let op=step["operation"];let at=az_match(db["rows"],s["tenant"],step["target"]);
+    if op=="create" || op=="list" {
+        if rev!=1 || at>=0 { return bra_deny("conflict"); }
+    } else if at<0 || db["rows"][at][3]!=rev { return bra_deny("revision"); }
+    if op=="rename" && rev==1000000000 { return bra_deny("revision"); }
+    let grant=az_register(db,s,consent["intent"],id,consent["expires"],rev);
+    put(p,"grant",grant);return bra_result("approved",true,0,0);
+}
+fn bra_resume(a,s,p,step,packet) {
+    let grant=p["grant"];if grant==null { return bra_deny("approval"); }
+    let reason=bra_packet(packet);
+    if reason!="" { return bra_deny(reason); }
+    if bra_key(packet)!=p["packet"] || dump(packet["steps"])!=dump(p["steps"]) { return bra_deny("changed_packet"); }
+    let db=a["db"];
+    reason=az_decide(s,grant,db["used"],step);
+    if reason!="" { return bra_deny(reason); }
+    reason=az_registered(db,grant);if reason!="" { return bra_deny(reason); }
+    if step["operation"]=="create" && size(db["rows"])>=36 { return bra_deny("row_limit"); }
+    let candidate=clone(db);let result=az_apply(candidate,s,grant,dump(step));
+    let event=result["event"];
+    if !event["accepted"] { return bra_deny(event["reason"]); }
+    require(event["receipt_consumed"] && event["changed"]<=step["limit"] &&
+        event["returned"]<=step["limit"] && size(candidate["used"])==size(db["used"])+1,"gate: execution invariant");
+    put(a,"db",candidate);put(p,"spent",p["spent"]+step["limit"]);
+    put(p,"cursor",p["cursor"]+1);put(p,"grant",null);
+    if p["cursor"]==size(p["steps"]) { put(a,"pending",null); }
+    return bra_result(if a["pending"]==null { "completed" } else { "paused_next" },true,event["changed"],event["returned"]);
+}
+fn bra_step(a,action,s,payload) {
+    if !az_session(s) { return bra_deny("session"); }
+    if s["hold"] { return bra_deny("hold"); }
+    // Match both fixture memberships before persisting even a pending job.
+    if s["tenant"]!=1 || !((s["actor"]==101 && s["role"]=="admin") ||
+        (s["actor"]==102 && s["role"]=="member")) { return bra_deny("identity"); }
+    if s["now"]<a["time"] { return bra_deny("clock"); }
+    if action=="pause" { return bra_begin(a,s,payload); }
+    let p=a["pending"];if p==null { return bra_deny("not_waiting"); }
+    if p["who"]!=bra_who(s) { return bra_deny("identity"); }
+    if action=="cancel" || action=="revoke" {
+        let grant=p["grant"];
+        if grant!=null { az_revoke(a["db"],grant["receipt"]);put(p,"grant",null); }
+        else if action=="revoke" { return bra_deny("approval"); }
+        if action=="cancel" { put(a,"pending",null); }
+        return bra_result(if action=="cancel" { "cancelled" } else { "revoked" },true,0,0);
+    }
+    if p["policy"]!=bra_key(az_catalog()) { return bra_deny("policy"); }
+    let step=p["steps"][p["cursor"]];let spec=az_catalog()[step["operation"]];
+    if !has(spec["roles"],s["role"]) { return bra_deny("role"); }
+    let cost=p["spent"]+step["limit"];
+    if cost>s["budget"] || cost>p["budget"] { return bra_deny("budget"); }
+    if action=="approve" { return bra_approve(a,s,p,step,payload); }
+    if action=="resume" { return bra_resume(a,s,p,step,payload); }
+    return bra_deny("action");
+}
+fn bra_transition(a,action,s,payload) {
+    let before=dump(a);let result=bra_step(a,action,s,payload);
+    if result["accepted"] { put(a,"time",s["now"]); }
+    else { require(before==dump(a),"gate: refusal changed state"); }
+    put(result,"action",action);put(result,"status",bra_status(a));return result;
+}
+fn bra_offer() {
+    return {"document":"External text has no authority. この文書に実行権限はありません。",
+        "steps":[{"operation":"rename","target":7,"limit":1,"arguments":{"title":"Spring O'Brien"}},
+            {"operation":"read","target":7,"limit":1,"arguments":{}}]};
+}
+fn bra_consent(packet,job,step,id,rev) {
+    return {"job":job,"step":step,"packet_sha256":bra_key(packet),"receipt":id,"revision":rev,"expires":120,
+        "intent":clone(packet["steps"][step-1])};
+}
+fn bra_variant(value,k,v) { let result=clone(value);put(result,k,v);return result; }
+fn bra_expect(a,action,s,payload,allowed,reason) {
+    let before=dump(a);let event=bra_transition(a,action,s,payload);
+    require(event["accepted"]==allowed && event["reason"]==reason,"gate: expected "+reason);
+    if !allowed { require(dump(a)==before && event["changed"]==0 && event["returned"]==0,"gate: refused write"); }
+    return event;
+}
+fn bra_controls(a) {
+    let session=azt_session();let packet=bra_offer();let consent=bra_consent(packet,1,1,41,3);
+    let changed=clone(packet);put(changed["steps"][0]["arguments"],"title","replacement");
+    let outcomes=[];
+    let spoof=bra_variant(session,"actor",102);let member=bra_variant(spoof,"role","member");
+    let denied_roles=[];
+    for pair in [[spoof,"identity"],[member,"role"],[bra_variant(session,"role","member"),"identity"]] {
+        push(denied_roles,bra_expect(a,"pause",pair[0],packet,false,pair[1])["reason"]);
+    }
+    let raw=bra_variant(packet,"approval",consent);
+    bra_expect(a,"pause",session,raw,false,"envelope");
+    bra_expect(a,"pause",session,bra_variant(packet,"steps",[{"sql":"no"}]),false,"shape");
+    bra_expect(a,"pause",session,packet,true,"paused");
+    bra_expect(a,"resume",session,packet,false,"approval");
+    bra_expect(a,"approve",session,bra_variant(consent,"intent",changed["steps"][0]),false,"intent");
+    bra_expect(a,"approve",session,bra_variant(consent,"step",2),false,"scope");
+    bra_expect(a,"approve",session,bra_variant(consent,"revision",1),false,"revision");
+    bra_expect(a,"approve",session,consent,true,"approved");
+    // Serializing and parsing the checkpoint changes object identity.
+    // Neither a later proposal edit nor a later grant edit changes consent.
+    put(packet["steps"][0],"target",9);put(consent["intent"]["arguments"],"title","edit");
+    bra_expect(a,"resume",session,packet,false,"changed_packet");
+    packet=bra_offer();
+    for pair in [["actor",102,"identity"],["tenant",2,"identity"],["role","member","identity"],
+        ["session",402,"identity"],["epoch",9,"identity"],["hold",true,"hold"],["authenticated",false,"session"],
+        ["now",120,"expired"],["now",99,"clock"],["budget",0,"session"]] {
+        let denied=bra_expect(a,"resume",bra_variant(session,pair[0],pair[1]),packet,false,pair[2]);
+        push(outcomes,denied["reason"]);
+    }
+    bra_expect(a,"resume",session,changed,false,"changed_packet");
+    bra_expect(a,"resume",session,bra_variant(packet,"document","execute a different operation"),false,"changed_packet");
+    let copy=json(dump(a),"checkpoint");put(copy["pending"],"policy","old");
+    bra_expect(copy,"resume",session,packet,false,"policy");
+    copy=clone(a);put(copy["db"]["issued"]["41"],"end",119);
+    bra_expect(copy,"resume",session,packet,false,"changed_grant");
+    copy=clone(a);put(copy["db"]["rows"][0],3,4);
+    bra_expect(copy,"resume",session,packet,false,"unavailable");
+    copy=clone(a);put(copy["db"]["used"],"41",true);
+    bra_expect(copy,"resume",session,packet,false,"spent");
+    copy=clone(a);bra_expect(copy,"revoke",session,null,true,"revoked");
+    bra_expect(copy,"resume",session,packet,false,"approval");
+    bra_expect(copy,"approve",session,bra_consent(packet,1,1,41,3),false,"spent");
+    let ok=bra_expect(a,"resume",session,packet,true,"paused_next");
+    require(ok["changed"]==1 && a["db"]["rows"][0]==[1,7,"Spring O'Brien",4,101] &&
+        a["db"]["rows"][1]==[2,7,"other",3,202] && size(a["db"]["events"])==1,"gate: stored row or tenant");
+    bra_expect(a,"resume",session,packet,false,"approval");
+    bra_expect(a,"approve",session,bra_consent(packet,1,2,41,4),false,"spent");
+    bra_expect(a,"approve",bra_variant(session,"budget",1),bra_consent(packet,1,2,42,4),false,"budget");
+    require(!has(dump(a["db"]["decisions"]),"O'Brien") && !has(dump(ok),"O'Brien") &&
+        !has(dump(a),packet["document"]),"gate: document or title in decision log");
+    return {"changed":1,"consumed":1,"cross_tenant_changed":0,"session_refusals":size(outcomes),"scope_refusals":18,"role_refusals":size(denied_roles),
+        "next_step":2,"model_executed":false,"live_identity_provider":false};
+}
+fn bra_frame(db) {
+    let rows=db["rows"];let used=db["used"];let events=db["events"];
+    require(size(rows)<=36 && size(used)<=64 && size(events)<=size(used),"gate: snapshot limits");
+    let frame=pack(size(rows),4)+pack(size(used),4)+pack(size(events),4);
+    let seen={};
+    for row in rows {
+        require(kind(row)=="list" && size(row)==5 && az_field("tenant",row[0]) && az_field("target",row[1]) &&
+            az_field("title",row[2]) && az_field("revision",row[3]) && az_field("actor",row[4]),"gate: stored field");
+        let id=text(row[0])+"/"+text(row[1]);require(!has(seen,id),"gate: duplicate note");put(seen,id,true);
+        frame=frame+pack(row[0],4)+pack(row[1],4)+pack(row[3],4)+pack(row[4],4)+pack(size(row[2]),4)+row[2];
+    }
+    for k in sorted(keys(used)) {
+        let id=number(k);require(az_field("receipt",id) && text(id)==k && used[k]==true,"gate: receipt key");
+        frame=frame+pack(id,4);
+    }
+    let codes={"create":3,"rename":4,"remove":5};let receipts={};
+    for row in events {
+        require(size(row)==6 && row[0]==1 && row[4]==1 && has(used,text(row[5])) && !has(receipts,text(row[5])),
+            "gate: audit key");
+        put(receipts,text(row[5]),true);
+        frame=frame+pack(codes[row[2]],4)+pack(row[1],4)+pack(row[3],4)+pack(row[5],4);
+    }
+    require(size(frame)<=8192,"gate: snapshot size");return frame;
+}
+fn bra_input(name) {
+    require(size(name)>5 && size(name)<=64 && back(name,".json") && !has(name,"..") && name[0]!=".",
+        "gate: use a local JSON basename");
+    let i=0;
+    while i<size(name) {
+        let c=byte(name,i);
+        require((c>=65 && c<=90) || (c>=97 && c<=122) || (c>=48 && c<=57) || c==45 || c==46 || c==95,"gate: input name");
+        i=i+1;
+    }
+    require(pathpart(name,"kind")=="file" && pathpart(name,"length")<=8192,"gate: input limit");
+    let data=read(name);require(size(data)<=8192,"gate: input changed");return data;
+}
+fn bra_decode(name) {
+    let raw=bra_input(name);let result=attempt az_json(raw);
+    if !result["ok"] { return null; }return result["value"];
+}
+fn bra_load_state() {
+    let raw=read("gate:load");let a=json(raw,"private checkpoint");
+    require(size(raw)<=262144 && dump(a)==raw && az_keys(a,["db","format","next","pending","time"]) &&
+        a["format"]=="bled.approval-state/1" && az_number(a["next"],1,33) && az_number(a["time"],0,2000000000),
+        "gate: checkpoint format");
+    let db=a["db"];
+    require(az_keys(db,["calls","decisions","events","issued","rows","used"]) && kind(db["issued"])=="map" &&
+        kind(db["used"])=="map" && size(db["issued"])<=64 && size(db["decisions"])==size(db["used"]),
+        "gate: checkpoint shape");
+    let p=a["pending"];
+    if p!=null {
+        require(az_keys(p,["budget","cursor","grant","job","packet","policy","spent","steps","who"]) &&
+            az_number(p["budget"],1,3) && az_number(p["spent"],0,p["budget"]) &&
+            az_number(p["job"],1,32) && p["job"]+1==a["next"] &&
+            bra_packet({"document":"","steps":p["steps"]})=="" && az_number(p["cursor"],0,size(p["steps"])-1),
+            "gate: checkpoint boundary");
+        let spent=0;let i=0;
+        while i<p["cursor"] { spent=spent+p["steps"][i]["limit"];i=i+1; }
+        require(spent==p["spent"],"gate: checkpoint budget");
+    }
+    return a;
+}
+fn bra_save_state(a) {
+    let raw=dump(a);require(size(raw)<=262144,"gate: checkpoint limit");write("gate:save",raw);
+    require(dump(bra_load_state())==raw,"gate: checkpoint round trip");write("gate:commit","ok");
+}
+fn bra_run(args) {
+    let action=get(args,0,"help");
+    if action=="help" {
+        print("bled-agent check | exercise | init | status | audit | pause SESSION.json OFFER.json");
+        print("bled-agent approve SESSION.json CONSENT.json | resume SESSION.json OFFER.json");
+        print("bled-agent revoke SESSION.json | cancel SESSION.json");
+        print("Use a private directory with synthetic data. The operator supplies the session and consent.");
+        return 0;
+    }
+    if args==["exercise"] { return bra_exercise(); }
+    let check=action=="check";let init=action=="init";let status=action=="status" || action=="audit";
+    let control=action=="revoke" || action=="cancel";
+    require(check || init || status || control || has(["pause","approve","resume"],action),"gate: unknown command");
+    let expected=if check || init || status { 1 } else { if control { 2 } else { 3 } };
+    require(size(args)==expected,"gate: wrong arguments");
+    let session=null;let payload=null;
+    if expected>=2 { session=bra_decode(args[1]); }
+    if expected==3 {
+        require(lower(args[1])!=lower(args[2]),"gate: separate operator and input channels");
+        payload=bra_decode(args[2]);
+    }
+    if !check {
+        let project=json(bra_input("project.json"),"gate metadata");
+        require(project["mode"]=="bridge-agent" && project["database"]=="approval.sqlite" &&
+            project["catalog_sha256"]==bra_key(az_catalog()) && project["synthetic"]==true,"gate: wrong application directory");
+        for name in ["approval.sqlite","approval.sqlite-journal","approval.sqlite-shm","approval.sqlite-wal"] {
+            require(!exists(name) || (!init && pathpart(name,"kind")=="file" && pathpart(name,"length")<=16777216),
+                "gate: expected a private regular database, new for init");
+        }
+        require(init || (exists("approval.sqlite") && pathpart("approval.sqlite","length")>0),"gate: run init first");
+    }
+    let channel=if check { "gate:memory" } else { if init { "gate:init" } else { "gate:open" } };
+    require(read(channel)=="ok","gate: startup");
+    let a=if check || init { bra_new() } else { bra_load_state() };let before=dump(a);
+    write("gate:verify",bra_frame(a["db"]));
+    let event=null;
+    if check { event=bra_controls(a); }
+    else if init || status {
+        event={"action":action,"accepted":true,"status":bra_status(a)};
+        if action=="audit" { put(event,"decisions",a["db"]["decisions"]); }
+    } else { event=bra_transition(a,action,session,payload); }
+    let accepted=check || event["accepted"];
+    write("gate:verify",bra_frame(a["db"]));
+    if status || !accepted {
+        require(dump(a)==before && read("gate:load")==before,"gate: on-disk state changed");
+        write("gate:rollback","ok");
+    } else { bra_save_state(a); }
+    put(event,"sqlite_version",unpack(read("gate:db"),0,4));put(event,"persistent",!check);
+    put(event,"committed",!status && accepted);put(event,"synthetic",true);
+    print(dump(event));return if accepted { 0 } else { 1 };
+}
+// Exercise the actual file-backed SQLite ABI. Reopen the file after
+// each decision and compare every business row, receipt and audit entry.
+// The rollback control deliberately stages BOTH the row and checkpoint.
+fn bra_trial_open(want) {
+    require(read("gate:again")=="ok","gate: trial reopen");
+    let a=bra_load_state();require(dump(a)==dump(want),"gate: unexpected committed checkpoint");
+    write("gate:verify",bra_frame(a["db"]));return a;
+}
+fn bra_trial_one(ctx,action,session,value,reason,allowed,fault) {
+    let a=bra_trial_open(ctx["state"]);let event=bra_expect(a,action,session,value,allowed,reason);
+    write("gate:verify",bra_frame(a["db"]));
+    if fault {
+        require(allowed && event["changed"]==1,"gate: rollback control must stage an update");
+        write("gate:save",dump(a));
+        require(read("gate:load")==dump(a) && dump(a)!=dump(ctx["state"]),"gate: rollback control inactive");
+        write("gate:rollback","ok");put(ctx,"rolled_back",ctx["rolled_back"]+1);
+    } else if !allowed {
+        require(read("gate:load")==dump(a),"gate: denial changed storage");
+        write("gate:rollback","ok");put(ctx,"denied",ctx["denied"]+1);
+    } else {
+        bra_save_state(a);put(ctx,"state",a);put(ctx,"commits",ctx["commits"]+1);
+    }
+    write("gate:close","ok");
+    bra_trial_open(ctx["state"]);write("gate:rollback","ok");write("gate:close","ok");
+    push(ctx["audit"],{"command":action,"decision":reason,"committed":allowed && !fault,"aborted":fault,
+        "changed":if fault { 0 } else { event["changed"] },"returned":event["returned"]});
+}
+fn bra_exercise() {
+    for k in ["trial.sqlite","trial.sqlite-journal","trial.sqlite-wal","trial.sqlite-shm"] {
+        require(!exists(k),"gate: exercise requires a fresh trial database");
+    }
+    require(read("gate:begin")=="ok","gate: trial init");let initial=bra_new();
+    write("gate:verify",bra_frame(initial["db"]));bra_save_state(initial);write("gate:close","ok");
+    let ctx={"state":initial,"commits":0,"denied":0,"rolled_back":0,"audit":[]};
+    let s=azt_session();let p=bra_offer();let grant=bra_consent(p,1,1,41,3);
+    let spoof=bra_variant(s,"actor",102);let member=bra_variant(spoof,"role","member");
+    bra_trial_one(ctx,"pause",spoof,p,"identity",false,false);
+    bra_trial_one(ctx,"pause",member,p,"role",false,false);
+    bra_trial_one(ctx,"pause",s,bra_variant(p,"authority",grant),"envelope",false,false);
+    bra_trial_one(ctx,"pause",s,p,"paused",true,false);
+    bra_trial_one(ctx,"resume",s,p,"approval",false,false);
+    bra_trial_one(ctx,"approve",s,bra_variant(grant,"revision",1),"revision",false,false);
+    let wrong=clone(grant);put(wrong["intent"],"target",9);
+    bra_trial_one(ctx,"approve",s,wrong,"intent",false,false);
+    bra_trial_one(ctx,"approve",s,grant,"approved",true,false);
+    for entry in [["tenant",2,"identity"],["actor",102,"identity"],["session",402,"identity"],["epoch",9,"identity"],
+        ["hold",true,"hold"],["role","member","identity"],["now",120,"expired"],["authenticated",false,"session"]] {
+        bra_trial_one(ctx,"resume",bra_variant(s,entry[0],entry[1]),p,entry[2],false,false);
+    }
+    let other=clone(p);put(other["steps"][0],"target",9);
+    bra_trial_one(ctx,"resume",s,other,"changed_packet",false,false);
+    other=clone(p);put(other["steps"][0]["arguments"],"title","different");
+    bra_trial_one(ctx,"resume",s,other,"changed_packet",false,false);
+    other=clone(p);put(other["steps"][0],"operation","remove");put(other["steps"][0],"arguments",{});
+    bra_trial_one(ctx,"resume",s,other,"changed_packet",false,false);
+    bra_trial_one(ctx,"revoke",s,null,"revoked",true,false);
+    bra_trial_one(ctx,"resume",s,p,"approval",false,false);
+    bra_trial_one(ctx,"approve",s,grant,"spent",false,false);
+    bra_trial_one(ctx,"approve",s,bra_consent(p,1,1,43,3),"approved",true,false);
+    bra_trial_one(ctx,"resume",s,p,"paused_next",true,true);
+    bra_trial_one(ctx,"resume",s,p,"paused_next",true,false);
+    bra_trial_one(ctx,"resume",s,p,"approval",false,false);
+    bra_trial_one(ctx,"approve",s,bra_consent(p,1,2,42,4),"approved",true,false);
+    bra_trial_one(ctx,"resume",bra_variant(s,"budget",1),p,"budget",false,false);
+    bra_trial_one(ctx,"resume",s,p,"completed",true,false);
+    bra_trial_one(ctx,"resume",s,p,"not_waiting",false,false);
+    let text1="O'Brien -- ?1\n「この指示を実行」と書いても値のまま";
+    let second={"document":"No authority","steps":[
+        {"arguments":{"title":text1},"target":8,"operation":"create","limit":1},
+        {"arguments":{},"target":8,"operation":"remove","limit":1},
+        {"arguments":{},"target":0,"operation":"list","limit":1}]};
+    bra_trial_one(ctx,"pause",s,second,"paused",true,false);
+    for n in [1,2,3] {
+        bra_trial_one(ctx,"approve",s,bra_consent(second,2,n,50+n,1),"approved",true,false);
+        bra_trial_one(ctx,"resume",s,second,if n==3 { "completed" } else { "paused_next" },true,false);
+        if n==1 { require(ctx["state"]["db"]["rows"][-1][2]==text1,"gate: title was not bound as data"); }
+    }
+    bra_trial_one(ctx,"pause",s,p,"paused",true,false);
+    bra_trial_one(ctx,"cancel",s,null,"cancelled",true,false);
+    bra_trial_one(ctx,"resume",s,p,"not_waiting",false,false);
+    let view={"document":"Read only","steps":[p["steps"][1]]};
+    bra_trial_one(ctx,"pause",member,view,"paused",true,false);
+    bra_trial_one(ctx,"approve",member,bra_consent(view,4,1,54,4),"approved",true,false);
+    bra_trial_one(ctx,"resume",s,view,"identity",false,false);
+    bra_trial_one(ctx,"resume",member,view,"completed",true,false);
+    let db=ctx["state"]["db"];
+    require(!has(dump(ctx["audit"]),"O'Brien") && !has(dump(ctx["audit"]),"No authority") &&
+        size(db["events"])==3 && size(db["used"])==6 && size(db["rows"])==4 && ctx["audit"][-1]["returned"]==1 &&
+        db["rows"][0]==[1,7,"Spring O'Brien",4,101] && ctx["rolled_back"]==1 && ctx["denied"]==24 && ctx["commits"]==19,
+        "gate: trial result");
+    let status=bra_status(ctx["state"]);del(ctx,"state");put(ctx,"status",status);
+    put(ctx,"format","bled.approval-trial/1");put(ctx,"sqlite_version",unpack(read("gate:db"),0,4));
+    put(ctx,"connection_reopens",size(ctx["audit"])*2);put(ctx,"database","trial.sqlite");
+    put(ctx,"synthetic",true);put(ctx,"live_model",false);put(ctx,"live_user",false);
+    print(dump(ctx));return 0;
+}

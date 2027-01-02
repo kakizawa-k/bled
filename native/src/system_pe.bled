@@ -54,6 +54,9 @@ fn sy_pe(im,pool,unit,system1) {
     if get(system1,"kernel_only",false) {
         require(!system1["driver"] && !system1["dbtest"] && system1["imports"]==oa_imports(),"compile: Windows tool imports");
         ro=sy_pe_layout(consts["bytes"],system1["imports"]);
+    } else if get(system1,"kernel_jit",false) {
+        require(!system1["driver"] && !system1["dbtest"] && system1["imports"]==brk_imports(false),"kernel: unexpected imports");
+        ro=sy_pe_layout(consts["bytes"],system1["imports"]);
     } else if get(system1,"dbtest",false)=="desk" {
         require(!system1["driver"] && system1["imports"]==ds_imports(false),"desk: unexpected imports");
         ro=sy_pe_layout(consts["bytes"],system1["imports"]);

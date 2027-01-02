@@ -1,0 +1,122 @@
+fn brt_contract() {
+    return {"format":"bled.bridge-contract/1","ranges":{"amount":[0,2147483647],"discount":[0,2147483647]},
+        "requires":[["discount","<=","amount"]],
+        "ensures":[["$0",">=",0],["$0","<=",600],[["$0","%",600],"==",0],
+            {"if":[["amount","-","discount"],"<",5000],"then":["$0","==",600],"else":["$0","==",0]}]};
+}
+fn brt_small() {
+    let spec=brt_contract();put(spec,"ranges",{"amount":[4996,5003],"discount":[0,3]});return spec;
+}
+fn brt_failure() {
+    let spec=brt_contract();put(spec,"ensures",[["$0","<",600]]);return spec;
+}
+fn brt_ranges() {
+    let boxes=[[-2147483648,-2147483647],[-7,-5],[-2,-1],[-1,-1],[-1,1],[0,0],[1,1],[1,3],[4,6],[2147483646,2147483647]];
+    let count=0;let split1=0;
+    for left in boxes {
+        for right in boxes {
+            for op in ["+","-","*","/","%","==","!=","<","<=",">",">="] {
+                let range=null;let relation=null;
+                if brv_op(op) {
+                    let result=attempt brf_range(left,op,right);
+                    if !result["ok"] { require(result["error"]=="split","bridge: interval exception");split1=split1+1;continue; }
+                    range=result["value"];
+                }else { relation=brf_relation(left,op,right); }
+                let x=left[0];while x<=left[1] {
+                    let y=right[0];while y<=right[1] {
+                        let actual=tv_binary(op,x,y);
+                        if range!=null { require(az_number(actual,range[0],range[1]),"bridge: unsound arithmetic bound"); }
+                        else { require(relation==0 || (relation==1)==actual,"bridge: unsound comparison"); }
+                        count=count+1;y=y+1;
+                    }
+                    x=x+1;
+                }
+            }
+        }
+    }
+    require(count>3000 && split1>0,"bridge: missing interval checks");return [count,split1];
+}
+fn brt_change(proof,kind1) {
+    let bad=clone(proof);let claim=bad["claim"];let ev=claim["evidence"];
+    if kind1=="input" { put(ev,"witness",[-1,0]); }
+    else if kind1=="gap" { put(ev,"tokens",[0,-1]);put(ev,"nodes",2); }
+    else if kind1=="overlap" { put(ev,"tokens",[-1,-1]);put(ev,"nodes",2); }
+    else if kind1=="unsafe" { put(ev,"tokens",[-2]); }
+    else if kind1=="axis" { put(ev,"tokens",[2,-1,-1]);put(ev,"nodes",3); }
+    else if kind1=="binary" { put(claim["binding"],"bto_sha256",fingerprint("changed")); }
+    else if kind1=="transcript" { put(ev,"transcript_sha256",fingerprint("bad")); }
+    else { put(claim,"status","proved"); }
+    // Recompute the public digest. Structural checks must still reject it.
+    put(bad,"sha256",brv_key(claim));return bad;
+}
+fn brt_paths() {
+    let spec=brt_contract();let changed=bri_read("rust",replace(brt_rust(),"5000","5500"));
+    let claim=brf_prove(changed,spec,"interval",8)["claim"];let witness=claim["evidence"]["counterexample"];
+    require(claim["status"]=="counterexample" && witness["at"]=="ensures" && witness["input"]==[5000,0] &&
+        witness["index"]==3 && witness["result"]==600,"bridge: conditional postcondition");
+    let rule={"format":"bled.bridge-contract/1","ranges":{"x":[-3,3]},"requires":[],
+        "ensures":[{"if":["x","<",0],"then":["$0","==",1],"else":["$0","==",0]}]};
+    let checks=0;
+    for code in ["let v=x;if v<0 { return 1; }return 0;",
+        "let v=x;v=1;if v<0 { return 1; }return 0;",
+        "let v=x;if x<0 { v=1; }if v<0 { return 1; }return 0;",
+        "let v=x;if x>=0 { return 0; }else { v=1; }if v<0 { return 1; }return 0;"] {
+        let subject=bri_read("bled","fn guarded(x) { "+code+" }");
+        let range=brf_prove(subject,rule,"interval",32)["claim"];
+        let exact=brf_prove(subject,rule,"exact",32)["claim"];
+        require(range["status"]==exact["status"] && exact["status"]==(if checks==0 { "proved" } else { "counterexample" }),
+            "bridge: stale alias or unsound branch merge");
+        checks=checks+1;
+    }
+    let unsafe=brt_contract();put(unsafe["ensures"][3],"if",[["amount","/",0],">",0]);
+    let invalid=brf_prove(bri_read("rust",brt_rust()),unsafe,"interval",4)["claim"];
+    require(invalid["status"]=="counterexample" && invalid["evidence"]["counterexample"]["reason"]=="division_by_zero",
+        "bridge: conditional obligation error");
+    return checks+2;
+}
+fn brt_proofs() {
+    let plan=bri_read("rust",brt_rust());let spec=brt_contract();let exact=brt_small();
+    let proof=brf_prove(plan,spec,"interval",32);let checked=brf_check(plan,spec,proof);
+    require(checked["verified"] && proof["claim"]["evidence"]["nodes"]==1,"bridge: range proof");
+    let transcript=brf_prove(plan,exact,"exact",32);
+    require(brf_check(plan,exact,transcript)["verified"] && transcript["claim"]["evidence"]["satisfying"]==32,
+        "bridge: exact proof");
+    let failure=brf_prove(plan,brt_failure(),"interval",32);
+    require(failure["claim"]["status"]=="counterexample" &&
+        failure["claim"]["evidence"]["counterexample"]["at"]=="ensures","bridge: postcondition counterexample");
+    let empty=brt_small();put(empty,"requires",[["amount","<",0]]);
+    let bad=brt_small();put(bad,"ensures",[["$0","==",["amount","**",2]]]);
+    let statuses=[];
+    for method in ["interval","exact"] {
+        let vacuous=brf_prove(plan,empty,method,32);let unsupported=brf_prove(plan,bad,method,32);
+        require(vacuous["claim"]["status"]=="vacuous" && unsupported["claim"]["status"]=="unsupported",
+            "bridge: vacuous or unsupported");
+        push(statuses,vacuous);push(statuses,unsupported);
+    }
+    let square=bri_read("bled","fn square(x) { return x*x; }");
+    let square_spec={"format":"bled.bridge-contract/1","ranges":{"x":[-12,12]},"requires":[],"ensures":[["$0",">=",0]]};
+    let small1=brf_prove(square,square_spec,"interval",1);let full=brf_prove(square,square_spec,"interval",16);
+    require(small1["claim"]["status"]=="unknown" && full["claim"]["status"]=="proved" &&
+        full["claim"]["evidence"]["nodes"]==3,"bridge: missing region or budget");
+    let less=brf_prove(plan,exact,"exact",31);require(less["claim"]["status"]=="unknown","bridge: partial finite proof");
+    let count=0;
+    for mut in ["input","gap","overlap","unsafe","axis","binary"] {
+        let reject=attempt brf_check(plan,spec,brt_change(proof,mut));require(!reject["ok"],"bridge: proof mutant accepted");
+        count=count+1;
+    }
+    let wrong=attempt brf_check(plan,exact,brt_change(transcript,"transcript"));
+    let lied=attempt brf_check(square,square_spec,brt_change(small1,"status"));
+    let other=attempt brf_check(bri_read("rust",replace(brt_rust(),"5000","5500")),spec,proof);
+    let swapped=attempt brf_check(plan,brt_failure(),proof);
+    require(!wrong["ok"] && !lied["ok"] && !other["ok"] && !swapped["ok"],"bridge: invalid certificate accepted");
+    let errors=[];
+    for pair in [["x+1","overflow"],["x/(x-x)","division_by_zero"],["x%0","division_by_zero"]] {
+        let unit=bri_read("bled","fn identity(x) { return "+pair[0]+"; }");
+        let limits=clone(square_spec);put(limits["ranges"],"x",[0,2147483647]);
+        let outcome=brf_prove(unit,limits,"interval",8)["claim"];
+        require(outcome["status"]=="counterexample" && outcome["evidence"]["counterexample"]["reason"]==pair[1],
+            "bridge: arithmetic counterexample");push(errors,pair[1]);
+    }
+    return {"guard_checks":brt_paths(),"exact_points":32,"interval_nodes":full["claim"]["evidence"]["nodes"],"refused_proofs":count+4,
+        "inconclusive":size(statuses)+2,"arithmetic":errors,"range_checks":brt_ranges()};
+}

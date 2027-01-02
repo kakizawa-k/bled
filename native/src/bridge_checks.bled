@@ -1,0 +1,214 @@
+fn brt_rust() {
+    return join([
+        "pub fn shipping(amount: i32, discount: i32) -> i32 {",
+        "    assert!(amount >= 0);",
+        "    assert!(discount >= 0);",
+        "    assert!(discount <= amount);",
+        "    let net: i32 = amount - discount;",
+        "    if net < 5000 { 600 } else { 0 }",
+        "}",""
+    ],"\n");
+}
+fn brt_rows() {
+    return [[0,0],[1,0],[4999,0],[5000,0],[5001,0],[5000,1],[5200,200],[5499,0],[5500,0],[1,2],[-1,0],[1,-1],[2147483647,0]];
+}
+fn brt_diagnostics() {
+    let rows=[["rust","fn fee(x: i32) -> i32 {\n    let private_payload: i64 = x;\n    x\n}","26"],
+        ["javascript","function fee(x) {\r\n  return x / private_payload;\r\n}","12"],
+        ["bled","fn fee(x) {\n    private_payload(x);\n    return x;\n}","5"]];
+    for item in rows {
+        let parsed=attempt bri_read(item[0],item[1]);
+        require(!parsed["ok"] && has(parsed["error"],"line 2, byte column "+item[2]+" ") &&
+            !has(parsed["error"],"private_payload") && has(parsed["error"],brp_hint(item[0])),
+            "bridge: location or redaction "+item[0]);
+    }
+    return size(rows);
+}
+// These hand-reviewed expectations belong only to the fixture. They are
+// never included in the compiled subject, native app or JIT code.
+fn brt_baseline() {
+    let items=[];
+    for expected in [600,600,600,0,0,600,0,0,0,null,null,null,0] {
+        let r=if expected==null { {"ok":false,"error":"assert"} } else { {"ok":true,"value":expected} };
+        push(items,brx_observe(r));
+    }
+    return {"inputs":brt_rows(),"observations":items};
+}
+fn brt_first() {
+    let p=bri_read("rust",brt_rust());let u=p["unit"];let machine=brx_compile(u);
+    let checked=0;
+    for lang in ["rust","javascript","bled"] {
+        let raw=bre_target(u,lang);
+        require(bri_read(lang,raw)["unit"]==u,"bridge: target re-read");
+        let altered=attempt bri_read(lang,replace(raw,"5000","5001"));
+        require(!altered["ok"],"bridge: edited generated output accepted");
+        checked=checked+2;
+    }
+    let expect1=brt_baseline()["observations"];
+    let n=0;
+    for row in brt_rows() {
+        require(brx_run(machine,row)==expect1[n],"bridge: fee or assertion");
+        n=n+1;
+    }
+    let native=tv_eval(machine["image"],[brx_row([5000,1])],{},50000);
+    require(native["exit"]==0 && native["stdout"]==dump({"ok":true,"value":600})+"\n","bridge: generated command");
+    let bads=[
+        ["rust","fn f(a: i32) -> i64 { a }"],["rust","fn f(a: i32) -> i32 { host(a) }"],
+        ["rust","fn f(a: i32) -> i32 { let x=1;x=2;x }"],["rust","fn f(a: i32) -> i32 { missing + 1 }"],
+        ["bled","fn f(x) { return read(x); }"],["bled","fn f(a) { if a>0 { return 1; } }"],
+        ["bled","fn f(a) { a=3;return a; }"],["bled","fn f(a) { return 1;return 2; }"],
+        ["javascript","function one(x) { return\n x; }"],["javascript","function one(x) { return x / 3; }"],
+        ["javascript","function one(x) { return x++; }"],["javascript","function one(x) { const n=x;n=1;return n; }"],
+        ["bled","fn f(x) { return 2147483648; }"],["bled","fn f(x) { while x>0 { x=x-1; }return x; }"]
+    ];
+    for bad in bads {
+        let rejected=attempt bri_read(bad[0],bad[1]);require(!rejected["ok"],"bridge: unsupported input accepted");
+    }
+    let untrusted=clone(p);push(untrusted["unit"]["needs"],"write");
+    let denied=attempt brv_plan(untrusted);require(!denied["ok"],"bridge: extra privilege");
+    let m=brx_compile(bri_read("bled","fn rem(x,y) { return [x / y, x % y]; }")["unit"]);
+    let division=brx_run(m,[-17,5]);require(division["result"]["value"]==[-3,-2],"bridge: signed division");
+    require(brx_outputs(m["unit"],division)==[-3,-2],"bridge: multiple results");
+    require(brx_run(m,[-2147483648,-1])["result"]["error"]=="overflow","bridge: divide overflow");
+    require(brx_run(m,[2,0])["result"]["error"]=="division_by_zero","bridge: divide by zero");
+    let js=bri_read("javascript","function sum(a, b) { let s = a; if (b !== 0) { s = a + b; } return s; }");
+    let sum=brx_compile(js["unit"]);
+    require(brx_run(sum,[2147483647,1])["result"]["error"]=="overflow" &&
+        brx_run(sum,[4,-2])["result"]["value"]==2,"bridge: overflow or assignment");
+    return {"diagnostics":brt_diagnostics(),"round_trip_and_drift":checked,"unsupported":size(bads),"fee":n,"bto_sha256":machine["bto_sha256"]};
+}
+fn brt_decimal() {
+    let original=cbi_parse(cbf_source());let ctx=cbv_check(original);let rows=cbv_inputs(original,ctx,cbf_inputs());
+    let expected=cbv_lines(cbf_reference(),"reference");let out=[];
+    let packed=brc_packed(original,rows,false);
+    require(brc_unpacked(original,packed,false)==rows && hex(slice(packed,0,9))=="0000000f0000000f0f","bridge: decimal packing");
+    for wrong in [slice(packed,0,1),unhex("1000000f0000000f0f"),unhex("0000000c0000000f0f"),unhex("0000a00f0000000f0f")] {
+        let refusal=attempt brc_unpacked(original,wrong,false);require(!refusal["ok"],"bridge: invalid packed record");
+    }
+    let plan=bri_read("cobol",cbf_source());let unit=plan["unit"];
+    require(unit==bri_read("integer-flow",dump(original))["unit"],"bridge: COBOL and flow differ");
+    for target in ["rust","javascript"] { bre_target(unit,target); }
+    let machine=brx_compile(unit);let i=0;
+    for row in rows {
+        let run=brx_run(machine,row);let values=brx_outputs(unit,run);push(out,values);
+        let ref=cbv_run(original,ctx,row);
+        require(values==ref["values"] && ref["line"]==expected[i],"bridge: archived result differs");i=i+1;
+    }
+    require(brc_unpacked(original,brc_packed(original,out,true),true)==out && i==152,"bridge: output packing");
+    return {"archived_cobol_rows":i,"packed_bytes":size(packed),"bad_records":4,"ran_external_compiler":false};
+}
+fn brt_tool() {
+    return join([
+        "fn main(args) {",
+        "    let n=number(args[0]);",
+        "    print(n+1);warn(\"trace\");write(\"receipt.txt\",text(n));",
+        "    require(n>=0,\"negative\");return n;",
+        "}",""
+    ],"\n");
+}
+fn brt_compare_logs(log,original) {
+    let checks=0;let rows=log["payload"]["inputs"];let items=clone(log["payload"]["observations"]);
+    let same=bro_compare_logs(log,log);
+    require(same["matched"] && !same["executed"] && same["bto_sha256"]==null,"bridge: records ran code");
+    let id=bro_id(original);
+    let shifted=bro_archive("supplied",id,[[1],[0],[-1]],items);
+    let bad=attempt bro_compare_logs(log,shifted);
+    require(!bad["ok"],"bridge: swapped audit rows");checks=checks+1;
+    let event={"kind":"audit","target":"notes","sha256":fingerprint("change one")};
+    push(items[0]["effects"],event);
+    let with_event=bro_archive("supplied",id,rows,clone(items));
+    let missing=bro_compare_logs(with_event,log);
+    require(missing["changed"]==1 && missing["by_field"]["effects"]==1,"bridge: missing audit");checks=checks+1;
+    put(event,"sha256",fingerprint("change two"));
+    let altered=bro_compare_logs(with_event,bro_archive("supplied",id,rows,items));
+    require(altered["changed"]==1 && altered["differences"][0]["fields"]==["effects"],"bridge: wrong audit");checks=checks+1;
+    let probe={"remaining":50000};bro_collect(original,rows[0],probe);
+    let steps=50000-probe["remaining"];require(steps>1,"bridge: meter fixture");
+    let meter={"remaining":steps*2-1};bro_collect(original,rows[0],meter);
+    let short=attempt bro_collect(original,rows[0],meter);
+    require(!short["ok"] && has(short["error"],"fuel") && meter["remaining"]==steps-1,
+        "bridge: aggregate fuel not enforced");
+    return checks;
+}
+fn brt_replay() {
+    let raw=brt_tool();let original=bro_tool(raw);
+    let log=bro_record(original,[[0],[1],[-1]]);let observations=log["payload"]["observations"];
+    require(observations[0]["stdout"]=="1\n" && observations[0]["stderr"]=="trace\n" &&
+        observations[1]["effects"]==[{"kind":"write","target":"/receipt.txt","sha256":fingerprint("1")}] &&
+        observations[2]["result"]=={"ok":false,"error":"negative"} && bro_replay(log,original)["matched"],
+        "bridge: tool observations");
+    let faults=[["return n;","return n+1;","result",2],["negative","below","result",1],
+        ["print(n+1)","print(n)","stdout",3],["trace","traced","stderr",3],
+        ["text(n)","text(n+1)","effects",3]];
+    for f in faults {
+        let candidate=bro_tool(replace(raw,f[0],f[1]));let report=bro_replay(log,candidate);
+        require(!report["matched"] && report["changed"]==f[3] && report["by_field"][f[2]]==f[3] &&
+            report["differences"][0]["fields"]==[f[2]],"bridge: missing observed change");
+    }
+    let broken=clone(log);put(broken["payload"]["observations"][0],"stdout","");
+    let refused=attempt bro_replay(broken,original);require(!refused["ok"],"bridge: archive tampering");
+    let changed=bro_archive("supplied",bro_id(original),log["payload"]["inputs"],broken["payload"]["observations"]);
+    require(bro_replay(changed,original)["changed"]==1,"bridge: altered expected row accepted");
+    let with_bad_field=clone(observations);put(with_bad_field[0],"operation","run");
+    let invalid=attempt bro_archive("supplied",bro_id(original),[[0],[1],[-1]],with_bad_field);
+    require(!invalid["ok"],"bridge: archive extension");
+    let left=brx_compile(bri_read("rust",brt_rust())["unit"]);
+    let right=brx_compile(bri_read("rust",replace(brt_rust(),"5000","5500"))["unit"]);
+    let rows=brg_inputs(left["unit"],right["unit"],7301,48);
+    require(rows==brg_inputs(left["unit"],right["unit"],7301,48) &&
+        rows!=brg_inputs(left["unit"],right["unit"],7302,48),"bridge: deterministic corpus");
+    let comparison=brg_compare(left,right,rows);
+    require(!comparison["matched"] && comparison["changed"]>=1 && comparison["witness"]["left"]!=comparison["witness"]["right"],
+        "bridge: changed threshold not detected");
+    let witness=brg_shrink(left,right,[5499,10]);
+    require(witness["input"]==[5000,0],"bridge: reduced threshold witness");
+    let flow=cbi_parse(cbf_source());let inputs=cbv_inputs(flow,cbv_check(flow),cbf_inputs());
+    let recorded=bro_cobol(flow,inputs,cbf_reference());let machine=brx_compile(brc_unit(flow));
+    require(bro_replay(recorded,machine)["matched"],"bridge: archived COBOL data");
+    let wrong=bro_cobol(flow,inputs,cbf_files()["one-yen.txt"]);
+    let one=bro_replay(wrong,machine);
+    require(one["changed"]==1 && one["differences"][0]["row"]==11,"bridge: decimal comparator control");
+    return {"field_mutants":size(faults),"generated":size(rows),"changes":comparison["changed"],"witness":witness["input"],
+        "cobol_drift_row":one["differences"][0]["row"],"archive_refusals":2,"audit_refusals":brt_compare_logs(log,original)};
+}
+fn brt_reverse() {
+    let raw=join([
+        "fn inc(x) { require(x>0,\"nonpositive\");return x+1; }",
+        "fn main(args) {",
+        "    let t={\"n\":0};let n= -3;let seq=[1,2,3,4,5];",
+        "    let val=attempt inc(0);if val[\"ok\"] { fail(\"attempt\"); }",
+        "    for x in seq {",
+        "        if x==2 || x<0 { continue; }",
+        "        if x>3 && size(args)==1 { break; }",
+        "        n=n+inc(x);",
+        "    }",
+        "    while n<8 { n=n+1;if n==4 { continue; }if n==6 { break; } }",
+        "    put(t,\"n\",if n>5 { n } else { 0 });return t[\"n\"];",
+        "}"
+    ],"\n");
+    let st=tool_inputs(null);tool_add(st,"reverse.bled",raw,{});let program=tool_finish(st);
+    let expected=bytes(bto_program(program));let alternate=brz_encode(program);
+    require(brz_compare_data(expected,alternate),"seed: image comparison");
+    let image1=ti_load(alternate);let checked=0;
+    for n in image1["hist"] { require(n>0,"seed: missing opcode coverage");checked=checked+1; }
+    let result=tv_eval(image1,["limit"],{},50000);
+    require(checked==20 && result["exit"]==6 && tv_eval(image1,[],{},50000)["exit"]==14,"seed: execution control");
+    let bad=tool_inputs(null);tool_add(bad,"mutant.bled",replace(raw,"n==6","n==7"),{});
+    let other=brz_encode(tool_finish(bad));
+    require(tv_eval(ti_load(other),["limit"],{},50000)["exit"]==7,"seed: inactive mutant");
+    let first=attempt brz_compare_data(expected,other);let second=attempt brz_compare_data(other,alternate);
+    let broken=attempt brz_compare_data("bad","bad");
+    let invalid=attempt brz_resolve({},[[12,[-1]]]);
+    require(!first["ok"] && !second["ok"] && !broken["ok"] && !invalid["ok"],"seed: comparison control");
+    return {"opcodes":checked,"refusals":4,"bytes":size(alternate),"steps":result["steps"]};
+}
+fn brt_kernels() {
+    let summary1=brj_self(false);let grid=brj_grid();let transcripts=[];let meter={"remaining":10000000};
+    for pair in brj_cases() {
+        let machine=brx_compile(pair[0]);let values=[];
+        for row in grid { push(values,brx_measured(machine,row,meter)["result"]); }
+        push(transcripts,values);
+    }
+    require(summary1["sweep_sha256"]==brv_key(transcripts),"bridge: BTO1 and kernel edge cases");
+    put(summary1,"bto_matched",true);return summary1;
+}

@@ -1,0 +1,93 @@
+// Checked helpers keep failure behavior explicit on all three targets.
+// The reader recognizes these helpers only in an exact canonical emission.
+fn bre_header(lang) {
+    let label="// bled.bridge/1  checked i32  no host I/O\n";
+    if lang=="rust" {
+        return label+join([
+            "fn bl32_add(a: i32, b: i32) -> i32 { a.checked_add(b).expect(\"overflow\") }",
+            "fn bl32_sub(a: i32, b: i32) -> i32 { a.checked_sub(b).expect(\"overflow\") }",
+            "fn bl32_mul(a: i32, b: i32) -> i32 { a.checked_mul(b).expect(\"overflow\") }",
+            "fn bl32_div(a: i32, b: i32) -> i32 { assert!(b != 0, \"division_by_zero\"); a.checked_div(b).expect(\"overflow\") }",
+            "fn bl32_rem(a: i32, b: i32) -> i32 { assert!(b != 0, \"division_by_zero\"); a.checked_rem(b).expect(\"overflow\") }",
+            "fn bl32_abs(a: i32) -> i32 { a.checked_abs().expect(\"overflow\") }","",""
+        ],"\n");
+    }
+    if lang=="javascript" {
+        return label+join([
+            "\"use strict\";",
+            "function bl32_input(x) { if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) throw new RangeError(\"overflow\"); return x === 0 ? 0 : x; }",
+            "function bl32_assert(b) { if (!b) throw new Error(\"assert\"); }",
+            "function bl32_check(a, b) { if (b === 0) throw new Error(\"division_by_zero\"); if (a === -2147483648 && b === -1) throw new RangeError(\"overflow\"); }",
+            "function bl32_add(a, b) { return bl32_input(a + b); }",
+            "function bl32_sub(a, b) { return bl32_input(a - b); }",
+            "function bl32_mul(a, b) { return bl32_input(a * b); }",
+            "function bl32_div(a, b) { bl32_check(a, b); return bl32_input(Math.trunc(a / b)); }",
+            "function bl32_rem(a, b) { bl32_check(a, b); return bl32_input(a % b); }",
+            "function bl32_abs(a) { return bl32_input(Math.abs(a)); }","",""
+        ],"\n");
+    }
+    require(lang=="bled","bridge: supported targets are bled, rust and javascript");
+    return label+join([
+        "fn bl32_input(x) { require(kind(x)==\"int\" && x>=-2147483648 && x<=2147483647,\"overflow\");return x; }",
+        "fn bl32_check(a,b) { require(b!=0,\"division_by_zero\");require(a!=-2147483648 || b!=-1,\"overflow\"); }",
+        "fn bl32_add(a,b) { return bl32_input(a+b); }",
+        "fn bl32_sub(a,b) { return bl32_input(a-b); }",
+        "fn bl32_mul(a,b) { return bl32_input(a*b); }",
+        "fn bl32_div(a,b) { bl32_check(a,b);return a/b; }",
+        "fn bl32_rem(a,b) { bl32_check(a,b);return a%b; }",
+        "fn bl32_abs(a) { if a<0 { return bl32_input(0-a); }return a; }","",""
+    ],"\n");
+}
+fn bre_value(v) {
+    if kind(v)!="list" { return text(v); }
+    if size(v)==2 { return "bl32_abs("+bre_value(v[1])+")"; }
+    let ops={"+":"add","-":"sub","*":"mul","/":"div","%":"rem"};
+    return "bl32_"+ops[v[1]]+"("+bre_value(v[0])+", "+bre_value(v[2])+")";
+}
+fn bre_test(v,lang) {
+    let op=v[1];if lang=="javascript" && (op=="==" || op=="!=") { op=op+"="; }
+    return bre_value(v[0])+" "+op+" "+bre_value(v[2]);
+}
+fn bre_block(body,lang,indent,lines) {
+    for st in body {
+        let op=st["op"];
+        if op=="return" {
+            let out=[];for v in st["values"] { push(out,bre_value(v)); }
+            let expr=if size(out)==1 { out[0] } else { "["+join(out,", ")+"]" };
+            push(lines,indent+"return "+expr+";");
+        } else if op=="if" {
+            let test=bre_test(st["test"],lang);if lang=="javascript" { test="("+test+")"; }
+            push(lines,indent+"if "+test+" {");
+            bre_block(st["then"],lang,indent+"    ",lines);
+            if size(st["else"]) {
+                push(lines,indent+"} else {");bre_block(st["else"],lang,indent+"    ",lines);
+            }
+            push(lines,indent+"}");
+        } else if op=="assert" {
+            let pred=bre_test(st["test"],lang);
+            if lang=="rust" { push(lines,indent+"assert!("+pred+");"); }
+            else if lang=="javascript" { push(lines,indent+"bl32_assert("+pred+");"); }
+            else { push(lines,indent+"require("+pred+", \"assert\");"); }
+        } else {
+            let pre="";if op=="let" { pre=if lang=="rust" { "let mut " } else { "let " }; }
+            push(lines,indent+pre+st["to"]+" = "+bre_value(st["value"])+";");
+        }
+    }
+}
+fn bre_emit(u,lang) {
+    brv_unit(u);let lines=[];let rust=lang=="rust";
+    let intro=if rust { "pub fn " } else { if lang=="bled" { "fn " } else { "function " } };
+    let params=[];
+    for p in u["params"] { push(params,p+(if rust { ": i32" } else { "" })); }
+    let result="";if rust { result=if u["results"]==1 { " -> i32" } else { " -> [i32; "+text(u["results"])+"]" }; }
+    push(lines,intro+u["name"]+"("+join(params,", ")+")"+result+" {");
+    if !rust { for n in u["params"] { push(lines,"    bl32_input("+n+");"); } }
+    bre_block(u["body"],lang,"    ",lines);push(lines,"}");push(lines,"");
+    let raw=bre_header(lang)+"// unit-sha256 "+brv_key(u)+"\n"+join(lines,"\n");
+    require(size(raw)<=65536,"bridge: generated source limit");return raw;
+}
+fn bre_target(u,lang) {
+    let raw=bre_emit(u,lang);
+    require(brp_read(lang,raw)==u,"bridge: target round trip differs");
+    return raw;
+}

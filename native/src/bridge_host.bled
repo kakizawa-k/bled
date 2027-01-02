@@ -1,0 +1,57 @@
+// No general-purpose program is linked with the resumable SQLite profile.
+fn brs_program() {
+    let st=tool_inputs(null);
+    for k in ["rt_core","rt_json","rt_fingerprint","rt_values_basic","rt_guard_authority","rt_guard_security","rt_bridge_agent"] {
+        tool_add(st,k+".bled",asset(k),{});
+    }
+    let seed=ge_section(asset("rt_guard_tests"),"fn azt_store(","fn azt_value(");
+    tool_add(st,"fixtures.bled",seed,{});
+    let wire=ge_section(gdb_entry(),"fn az_execute(","fn main(");
+    require(size(split(wire,"print(frame);"))==2,"gate: private SQLite frame layout");
+    let frame=replace(wire,"print(frame);","write(\"gate:apply\",frame);");
+    tool_add(st,"gate-entry.bled","fn az_skip() { return null; }\n"+frame+"fn main(args) { return bra_run(args); }\n",{});
+    return tool_finish(st);
+}
+fn brs_examples() {
+    let packet=bra_offer();let consent=bra_consent(packet,1,1,41,3);let session=azt_session();
+    let changed=clone(packet);put(changed["steps"][0],"target",9);
+    let altered=clone(packet);put(altered["steps"][0]["arguments"],"title","Different");
+    let raw=bra_variant(packet,"approval",consent);
+    let items={"offer":packet,"operator":session,"approve-first":consent,"approve-next":bra_consent(packet,1,2,42,4),
+        "reused":bra_consent(packet,1,2,41,4),"expired":bra_variant(session,"now",120),
+        "member":bra_variant(bra_variant(session,"actor",102),"role","member"),"wrong-role":bra_variant(session,"actor",102),"held":bra_variant(session,"hold",true),
+        "tenant":bra_variant(session,"tenant",2),"restricted":bra_variant(session,"budget",1),
+        "different-target":changed,"different-title":altered,"extra-field":raw,
+        "unapproved":bra_variant(consent,"intent",altered["steps"][0]),"older":bra_variant(consent,"revision",1),
+        "new-receipt":bra_consent(packet,1,1,43,3)};
+    let files1={};for k in keys(items) { put(files1,k+".json",dump(items[k])+"\n"); }return files1;
+}
+fn brs_build(sysv) {
+    let system1=sy_private(sysv,asset("sys_common"),asset(if sysv { "sys_linux64" } else { "sys_win64" }),false,"agent");
+    let product=sy_assemble(brs_program(),"bridge-agent",5,sysv,sy_values(sysv,null),system1);
+    let data=product[0];let info=product[1];let src=zip_exec_name(sysv);
+    let name=if sysv { "bled-agent" } else { "bled-agent.exe" };let raw=data[src];del(data,src);put(data,name,raw);
+    put(info,"program",name);put(info,"sha256",fingerprint(raw));put(info,"catalog_sha256",bra_key(az_catalog()));
+    put(info,"database","approval.sqlite");put(info,"synthetic",true);put(info,"max_jobs",32);put(info,"max_approvals",64);
+    put(info,"max_steps",3);put(info,"external_network",false);put(info,"model_executed",false);
+    put(info,"authenticated_user",false);put(info,"executed",false);put(info,"approved",false);put(info,"python_required",false);
+    put(data,"project.json",dump(info)+"\n");merge(data,brs_examples());
+    let app=if sysv { "./bled-agent" } else { ".\\bled-agent.exe" };
+    let lines=["# Bled approval lab / 承認と再開","",
+        "Synthetic data. Use a new private folder. The local operator provides identity, time and consent.",
+        "架空データ専用。本人情報、時刻、承認ファイル、DBは管理者が保護します。",""];
+    if sysv { push(lines,"    chmod +x bled-agent"); }
+    for cmd in ["check","exercise","init","pause operator.json offer.json","approve operator.json approve-first.json",
+        "resume operator.json different-target.json","resume operator.json offer.json","status",
+        "approve operator.json approve-next.json","resume operator.json offer.json","audit"] {
+        push(lines,"    "+app+" "+cmd);
+    }
+    push(lines,"");push(lines,"different-target.json must be denied with exit 1. 別の対象への操作は終了値1で拒否。");
+    put(data,"START.md",join(lines,"\n")+"\n");return product;
+}
+fn brs_command(args) {
+    require(size(args)==5,"bridge agent win64|linux64 --out NEW_DIR | --compare PRISTINE_DIR");
+    let opts=bri_options(args,3,{});let dest=dk_dest(opts);
+    let product=brs_build(dk_mode(args[2]));dk_store(product[0],dest,has(opts,"--compare"));
+    print(dump(product[1]));return 0;
+}

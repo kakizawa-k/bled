@@ -1,0 +1,100 @@
+// A closed integer fragment. The reader, editor and code generators all
+// cross this boundary, including when given a hand-written JSON unit.
+fn brv_id(n) {
+    if kind(n)!="str" || size(n)==0 || size(n)>40 || byte(n,0)<97 || byte(n,0)>122 { return false; }
+    let i=1;
+    while i<size(n) {
+        let c=byte(n,i);if !az(c) && !digit(c) { return false; }i=i+1;
+    }
+    return !front(n,"bl32_") && !has(words("fn return if else let for in while break continue true false null"),n) &&
+        !has(words("as async await abstract become box const crate do dyn enum extern final impl let loop macro match mod move mut override priv pub ref self static struct super trait type typeof union unsafe unsized use virtual where yield try gen i32 str function var with void delete return throw break case catch class debugger default export extends finally import instanceof new switch this throw try arguments eval of implements interface package private protected public static in await undefined main attempt embed require assert"),n);
+}
+fn brv_int(n) { return az_number(n,-2147483648,2147483647); }
+fn brv_op(op) { return has(["+","-","*","/","%"],op); }
+fn brv_cmp(op) { return has(["==","!=","<",">","<=",">="],op); }
+fn brv_expr(v,scope,predicate,ctx,level) {
+    require(level<=20 && ctx["nodes"]<1536,"bridge: expression depth or node limit");
+    put(ctx,"nodes",ctx["nodes"]+1);
+    if predicate {
+        require(kind(v)=="list" && size(v)==3 && brv_cmp(v[1]),"bridge: expected an integer comparison");
+    } else if brv_int(v) { return null; }
+    else if kind(v)=="str" {
+        require(has(scope,v),"bridge: unbound integer variable");return null;
+    } else if kind(v)=="list" && size(v)==2 && v[0]=="abs" {
+        brv_expr(v[1],scope,false,ctx,level+1);return null;
+    } else {
+        require(kind(v)=="list" && size(v)==3 && brv_op(v[1]),"bridge: expected a checked i32 expression");
+    }
+    brv_expr(v[0],scope,false,ctx,level+1);brv_expr(v[2],scope,false,ctx,level+1);
+}
+fn brv_body(body,scope,ctx,depth) {
+    require(kind(body)=="list" && depth<=10 && size(body)<=128,"bridge: block limit");
+    let exits=false;
+    for st in body {
+        require(!exits,"bridge: unreachable instruction");
+        require(kind(st)=="map" && ctx["steps"]<128,"bridge: instruction limit or malformed statement");
+        put(ctx,"steps",ctx["steps"]+1);
+        let op=get(st,"op",null);
+        if op=="return" {
+            require(az_keys(st,["op","values"]) && kind(st["values"])=="list" &&
+                size(st["values"])==ctx["results"],"bridge: return shape");
+            for v in st["values"] { brv_expr(v,scope,false,ctx,0); }exits=true;
+        } else if op=="if" {
+            require(az_keys(st,["else","op","test","then"]),"bridge: conditional shape");
+            put(ctx,"conditions",ctx["conditions"]+1);
+            brv_expr(st["test"],scope,true,ctx,0);
+            let yes=brv_body(st["then"],merge({},scope),ctx,depth+1);
+            let no=brv_body(st["else"],merge({},scope),ctx,depth+1);exits=yes && no;
+        } else if op=="assert" {
+            require(az_keys(st,["op","test"]),"bridge: assertion shape");
+            brv_expr(st["test"],scope,true,ctx,0);
+        } else {
+            require((op=="let" || op=="set") && az_keys(st,["op","to","value"]) && brv_id(st["to"]),
+                "bridge: assignment shape or unsupported instruction");
+            let n=st["to"];brv_expr(st["value"],scope,false,ctx,0);
+            if op=="let" {
+                require(!has(scope,n) && n!=ctx["name"] && ctx["locals"]<64,"bridge: shadowed name or local limit");
+                put(scope,n,true);put(ctx,"locals",ctx["locals"]+1);
+            } else { require(get(scope,n,false),"bridge: only a local may be reassigned"); }
+        }
+    }
+    return exits;
+}
+fn brv_unit(u) {
+    require(az_keys(u,["arithmetic","body","name","needs","params","results"]) &&
+        u["arithmetic"]=="checked-i32" && u["needs"]==[] && brv_id(u["name"]) &&
+        !has(primitives(),u["name"]) && !front(u["name"],"test_") && az_number(u["results"],1,6),"bridge: invalid signature or requested capabilities");
+    let params=u["params"];
+    require(kind(params)=="list" && size(params)>=1 && size(params)<=6,"bridge: expected 1..6 parameters");
+    let scope={};
+    for p in params {
+        require(brv_id(p) && p!=u["name"] && !has(scope,p),"bridge: invalid or duplicate parameter");put(scope,p,false);
+    }
+    let ctx={"steps":0,"nodes":0,"locals":0,"conditions":0,"results":u["results"],"name":u["name"]};
+    require(brv_body(u["body"],scope,ctx,0),"bridge: not every path returns");
+    return ctx;
+}
+fn brv_hash(h) {
+    if kind(h)!="str" || size(h)!=64 { return false; }
+    let j=0;while j<64 { let c=byte(h,j);if !digit(c) && (c<97 || c>102) { return false; }j=j+1; }
+    return true;
+}
+fn brv_key(x) { return fingerprint(dump(x)+"\n"); }
+fn brv_plan(plan) {
+    require(az_keys(plan,["format","origin","unit"]) && plan["format"]=="bled.bridge/1","bridge: expected bled.bridge/1");
+    let tag=plan["origin"];
+    require(az_keys(tag,["initial","language","sha256"]) && brv_hash(tag["initial"]) && brv_hash(tag["sha256"]) &&
+        has(["rust","bled","javascript","cobol","integer-flow"],tag["language"]),"bridge: origin");
+    return brv_unit(plan["unit"]);
+}
+fn brv_make(name,params,count,body) {
+    return {"name":name,"params":params,"results":count,"body":body,"needs":[],"arithmetic":"checked-i32"};
+}
+fn brv_args(u,values) {
+    require(kind(values)=="list" && size(values)==size(u["params"]),"bridge: incorrect argument count");
+    let i=0;let env={};
+    for n in u["params"] {
+        require(brv_int(values[i]),"bridge: input outside i32");put(env,n,values[i]);i=i+1;
+    }
+    return env;
+}

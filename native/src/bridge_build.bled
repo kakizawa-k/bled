@@ -1,0 +1,129 @@
+// Generate a normal Bled project. Expected values belong only to its
+// tests. Received programs, paths and strings never become source code.
+fn brb_project(machine,payload) {
+    let lines=[];let expected=[];let batch=[];let n=0;
+    let rows=payload["inputs"];
+    for args in rows {
+        if n%4==0 { push(lines,"fn test_rows_"+text(n/4)+"() {"); }
+        let result=brx_run(machine,args);require(result==payload["observations"][n],"bridge: differing observation");
+        let json1=dump(result["result"]);push(expected,json1);
+        push(lines,"    require(bl32_line(bl32_run("+dump(args)+"))=="+quote(json1)+", \"row "+text(n+1)+"\");");
+        push(batch,replace(brx_row(args),",",":"));n=n+1;
+        if n%4==0 || n==size(rows) { push(lines,"}"); }
+    }
+    let encoded=join(batch,",");require(size(encoded)<=16382,"bridge: split the batch at 16382 bytes");
+    let tests=join(lines,"\n")+"\n";let stdout=join(expected,"\n")+"\n";
+    let config={"format":"bled.tool-project/1","sources":["main.bled"],"tests":["records.bled"]};
+    let files1={"bled.json":dump(config)+"\n","src/main.bled":machine["source"],"tests/records.bled":tests};
+    let project=tp_plan(config,files1);let suite=project["report"];
+    require(suite["tests_passed"] && suite["executed"]==suite["discovered"] && suite["assertions"]==n,
+        "bridge: generated tests failed");
+    let record=tpr_eval(project,["--batch",encoded],{},10000000);let output=record["result"];
+    require(record["passed"] && record["image_sha256"]==machine["bto_sha256"] &&
+        output["stdout"]==stdout && output["stderr"]=="" && output["files"]=={} && output["directories"]==[],
+        "bridge: main entry differs from function");
+    return [project,files1,stdout,encoded,output["steps"]];
+}
+fn brb_pack(plan,archive) {
+    brv_plan(plan);let payload=bro_check(archive);let u=plan["unit"];let machine=brx_compile(u);
+    let replay=bro_replay(archive,machine);require(replay["matched"],"bridge: candidate differs from observations");
+    let work=brb_project(machine,payload);let project=work[0];let report=ptx_report(project);
+    let before=size(project["program"]);let after=size(ti_load(ti_link(machine["image"]))["functions"]);
+    put(report,"production_functions",before);put(report,"mode","build");
+    let products=tp_outputs(project,report);let binaries={};
+    let data={"plan.json":dump(plan)+"\n","observations.json":dump(archive)+"\n","results.txt":work[2],
+        "replay.json":dump(replay)+"\n","image.bto":machine["bto"],"target.bled":bre_target(u,"bled"),
+        "target.rs":bre_target(u,"rust"),"target.js":bre_target(u,"javascript")};
+    for k in keys(work[1]) { put(data,"project/"+k,work[1][k]); }
+    for k in keys(products) { put(data,"dist/"+k,products[k]); }
+    for host in ["win64","linux64"] {
+        let result=zip_read_verified(products[host+".zip"]);let contents=result[1];
+        let meta=json(contents["project.json"],"bridge: executable metadata");
+        put(binaries,host,ptx_counts(contents,result[0],meta,host,before,after));
+        for k in keys(contents) { put(data,host+"/"+k,contents[k]); }
+    }
+    let summary1={"format":"bled.bridge-bundle/1","unit_sha256":brv_key(u),"source_sha256":machine["source_sha256"],
+        "bto_sha256":machine["bto_sha256"],"observations_sha256":archive["sha256"],"programs":binaries,
+        "output_sha256":fingerprint(work[2]),"rows":replay["rows"],"round_trip":["bled","javascript","rust"],
+        "tests":project["report"]["executed"],"assertions":project["report"]["assertions"],"virtual_steps":work[4],
+        "bto_executed":true,"native_executed":false,"external_executed":false,"python_required":false,"approved":false};
+    put(data,"bundle.json",dump(summary1)+"\n");return [data,summary1,work[3]];
+}
+fn brb_checked(plan,archive,spec,proof) {
+    require((spec==null)==(proof==null),"bridge: supply a contract and a proof together");
+    let verified=null;
+    if proof!=null { verified=brf_check(plan,spec,proof); }
+    let job=brb_pack(plan,archive);
+    if verified!=null {
+        let meta=job[1];let machine=brx_compile(plan["unit"]);let box=brf_validate(plan["unit"],spec)[0];
+        let covered=0;
+        for values in archive["payload"]["inputs"] {
+            if brf_within(box,values) {
+                let row=brf_point(machine,spec,values);
+                require(row["state"]!="counterexample","bridge: proof failed on replay");
+                if row["state"]=="pass" { covered=covered+1; }
+            }
+        }
+        require(meta["bto_sha256"]==verified["binding"]["bto_sha256"] &&
+            meta["source_sha256"]==verified["binding"]["source_sha256"],"bridge: generated program differs from proof");
+        put(meta,"proof",verified);put(meta,"rows_inside_contract",covered);
+        put(meta,"rows_outside_contract",meta["rows"]-covered);
+        put(job[0],"contract.json",dump(spec)+"\n");put(job[0],"proof.json",dump(proof)+"\n");
+        put(job[0],"bundle.json",dump(meta)+"\n");
+    }
+    return job;
+}
+fn brb_prepare(folder) {
+    let plan=bri_load(folder+"/plan.json");let archive=sv_json(folder+"/observations.json",4194304);
+    let spec=if exists(folder+"/contract.json") { sv_json(folder+"/contract.json",65536) } else { null };
+    let proof=if exists(folder+"/proof.json") { sv_json(folder+"/proof.json",131072) } else { null };
+    let job=brb_checked(plan,archive,spec,proof);dk_store(job[0],folder,true);return job;
+}
+fn brb_native(job,host,root,stage) {
+    dk_mode(host);let data=job[0];let info=job[1];let files1={};
+    for k in keys(data) {
+        if front(k,host+"/") { put(files1,"app/"+slice(k,size(host)+1,size(k)),data[k]); }
+    }
+    require(size(files1)==6,"bridge: expected native app");
+    if stage { dk_store(files1,root,false);return job[2]; }
+    merge(files1,{"rows.out":data["results.txt"],"rows.err":"","rows.rc":"0","invalid.out":"",
+        "invalid.err":"bledc: invalid_batch\n  at main\n","invalid.rc":"2"});
+    dk_store(files1,root,true);
+    return {"format":"bled.bridge-native/1","target":host,"unit_sha256":info["unit_sha256"],"rows":info["rows"],
+        "app_sha256":info["programs"][host],"output_sha256":info["output_sha256"],"invalid_batch_status":2,
+        "partial_output":false,"matched":true,"verified_record":true,"independently_verified":false,"approved":false};
+}
+fn brb_command(action,args) {
+    require(size(args)>=3,"bridge: expected a plan or bundle");
+    if action=="build" {
+        let opts=bri_options(args,3,{"--against":"one","--pin":"maybe","--contract":"maybe","--proof":"maybe"});
+        let plan=bri_load(args[2]);let archive=sv_json(opts["--against"],4194304);
+        if has(opts,"--pin") { require(archive["sha256"]==opts["--pin"],"bridge: pinned archive differs"); }
+        require(has(opts,"--contract")==has(opts,"--proof"),"bridge: supply --contract and --proof together");
+        let spec=null;let proof=null;
+        if has(opts,"--proof") {
+            spec=sv_json(opts["--contract"],65536);proof=sv_json(opts["--proof"],131072);
+            require(kind(spec)=="map" && kind(proof)=="map","bridge: contract and proof required");
+        }
+        let dest=dk_dest(opts);let job=brb_checked(plan,archive,spec,proof);
+        if proof!=null {
+            require(sv_json(opts["--contract"],65536)==spec && sv_json(opts["--proof"],131072)==proof,"bridge: proof inputs changed");
+        }
+        require(bri_load(args[2])==plan && sv_json(opts["--against"],4194304)==archive,"bridge: inputs changed");
+        dk_store(job[0],dest,has(opts,"--compare"));print(dump(job[1]));return 0;
+    }
+    if action=="compare" {
+        require(size(args)==5,"bridge compare BUNDLE WINDOWS_RUN LINUX_RUN");
+        let job=brb_prepare(scan_local(args[2]));
+        let win=brb_native(job,"win64",scan_local(args[3]),false);
+        let linux=brb_native(job,"linux64",scan_local(args[4]),false);
+        require(win["output_sha256"]==linux["output_sha256"] && win["app_sha256"]!=linux["app_sha256"],
+            "bridge: inconsistent native records");
+        print(dump({"format":"bled.bridge-pair/1","records":[win,linux],"matched":true,"independently_verified":false}));return 0;
+    }
+    require(size(args)==6 && has(["--stage","--verify"],args[4]),"bridge native HOST BUNDLE --verify RUN");
+    let stage=args[4]=="--stage";let root=scan_local(args[5]);
+    if stage { require(!exists(root) && pathpart(root,"kind")=="unknown","bridge: expected new run"); }
+    let result=brb_native(brb_prepare(scan_local(args[3])),args[2],root,stage);
+    if stage { print(result); }else { print(dump(result)); }return 0;
+}

@@ -1,0 +1,98 @@
+// A certificate is evidence to recheck, never a grant of execution rights.
+// The checker does not choose split axes. It verifies that both children of
+// every supplied split are covered and re-derives every leaf judgment.
+fn brf_binding(plan,spec,machine) {
+    return {"plan_sha256":brv_key(plan),"unit_sha256":machine["unit_sha256"],"contract_sha256":brv_key(spec),
+        "source_sha256":machine["source_sha256"],"bto_sha256":machine["bto_sha256"],
+        "model":"checked-i32/1","kernel":"bled.interval/1","trusted":["Bled parser and primitive semantics",
+            "interval and contract checker","Bled compiler and BTO1 verifier and VM","host and resource limits"],
+        "native_correctness_proved":false};
+}
+fn brf_seal(binding,method,budget,status,evidence) {
+    let data={"binding":binding,"method":method,"budget":budget,"status":status,"evidence":evidence};
+    return {"format":"bled.bridge-certificate/1","claim":data,"sha256":brv_key(data)};
+}
+fn brf_verify_tree(u,spec,machine,box,evidence,budget) {
+    require(az_keys(evidence,["counterexample","nodes","pending","tokens","witness"]) && evidence["counterexample"]==null &&
+        az_number(evidence["pending"],0,0) && az_number(evidence["nodes"],1,budget) && kind(evidence["tokens"])=="list" &&
+        size(evidence["tokens"])==evidence["nodes"],"bridge: interval certificate shape");
+    let witness=evidence["witness"];require(brf_within(box,witness) &&
+        brf_point(machine,spec,witness)["state"]=="pass","bridge: missing feasible witness");
+    let pending=[box];let safe=0;
+    for token in evidence["tokens"] {
+        require(size(pending)>0 && az_number(token,-2,size(box)-1),"bridge: extra node or invalid proof token");
+        let part=pop(pending);
+        if token>=0 { brf_split(part,token,pending); }
+        else {
+            let verdict=brf_classify(u,spec,part);
+            require((token==-2 && verdict=="empty") || (token==-1 && verdict=="safe"),"bridge: invalid interval leaf");
+            if token==-1 { safe=safe+1; }
+        }
+    }
+    require(!size(pending) && safe>0,"bridge: uncovered proof region or no feasible box");
+}
+fn brf_verify_exact(machine,spec,box,evidence,budget) {
+    let count=1;
+    for r in box {
+        count=count*(r[1]-r[0]+1);require(count<=budget,"bridge: incomplete finite proof");
+    }
+    let stream=buffer(0);let witness=null;let hits=0;let index=0;
+    while index<count {
+        // Reconstruct a point from its ordinal, independently of the
+        // successor routine that produced the transcript.
+        let n=index;let args=[];
+        for r in reverse(box) {
+            let width=r[1]-r[0]+1;push(args,r[0]+n%width);n=n/width;
+        }
+        let row=brf_point(machine,spec,reverse(args));
+        require(row["state"]!="counterexample","bridge: counterexample during replay");
+        if row["state"]=="pass" { hits=hits+1;if witness==null { witness=row["input"]; } }
+        append(stream,dump(row)+"\n");index=index+1;
+    }
+    require(hits>0 && dump(evidence)==dump({"points":count,"satisfying":hits,"witness":witness,
+        "transcript_sha256":fingerprint(bytes(stream)),"counterexample":null,"exhaustive":true}),
+        "bridge: finite transcript or witness differs");
+}
+fn brf_check(plan,spec,certificate) {
+    brv_plan(plan);let u=plan["unit"];let limits=brf_validate(u,spec);
+    require(limits[1]==null,"bridge: unsupported contract");
+    require(az_keys(certificate,["claim","format","sha256"]) && certificate["format"]=="bled.bridge-certificate/1" &&
+        az_keys(certificate["claim"],["binding","budget","evidence","method","status"]) &&
+        certificate["sha256"]==brv_key(certificate["claim"]),"bridge: proof contents changed");
+    let claim=certificate["claim"];let machine=brx_compile(u);
+    require(claim["status"]=="proved" && claim["binding"]==brf_binding(plan,spec,machine) &&
+        az_number(claim["budget"],1,4096),"bridge: the claim does not establish this contract on this unit");
+    let method=claim["method"];
+    if method=="interval" { brf_verify_tree(u,spec,machine,limits[0],claim["evidence"],claim["budget"]); }
+    else {
+        require(method=="exact","bridge: unknown proof method");
+        brf_verify_exact(machine,spec,limits[0],claim["evidence"],claim["budget"]);
+    }
+    return {"format":"bled.bridge-proof-check/1","verified":true,"method":method,
+        "certificate_sha256":certificate["sha256"],"binding":claim["binding"],"independently_verified":false};
+}
+fn brf_prove(plan,spec,method,budget) {
+    brv_plan(plan);require(has(["exact","interval"],method) && az_number(budget,1,4096),"bridge: proof method or budget");
+    let u=plan["unit"];let limits=brf_validate(u,spec);let machine=brx_compile(u);
+    let result=null;
+    if limits[1]!=null { result=["unsupported",limits[1]]; }
+    else if method=="exact" { result=brf_exact(machine,spec,limits[0],budget); }
+    else { result=brf_search(machine,spec,limits[0],budget); }
+    let proof=brf_seal(brf_binding(plan,spec,machine),method,budget,result[0],result[1]);
+    if result[0]=="proved" { brf_check(plan,spec,proof); }
+    return proof;
+}
+fn brf_command(action,args) {
+    require(size(args)>=3,"bridge: expected a plan");
+    let plan=bri_load(args[2]);
+    if action=="verify" {
+        let opts=bri_options(args,3,{"--contract":"one","--proof":"one"});
+        let report=brf_check(plan,sv_json(opts["--contract"],65536),sv_json(opts["--proof"],131072));
+        return bri_report(opts,report,true);
+    }
+    let opts=bri_options(args,3,{"--contract":"one","--exact":"flag","--budget":"maybe"});
+    let raw=get(opts,"--budget","512");let budget=number(raw);require(text(budget)==raw,"bridge: canonical budget");
+    let method=if has(opts,"--exact") { "exact" } else { "interval" };
+    let cert=brf_prove(plan,sv_json(opts["--contract"],65536),method,budget);
+    return bri_report(opts,cert,cert["claim"]["status"]=="proved");
+}

@@ -1,0 +1,84 @@
+// Reuse the checked COBOL front end. Prefixes avoid collisions with
+// host names. A write to unsigned PIC 9(n) keeps the low n digits.
+fn brc_atom(v) {
+    if kind(v)=="int" { return v; }return "field_"+replace(v,"-","_");
+}
+fn brc_value(v) {
+    if kind(v)!="list" { return brc_atom(v); }
+    let op=v[1];if op=="=" { op="=="; }else if op=="<>" { op="!="; }
+    return [brc_atom(v[0]),op,brc_atom(v[2])];
+}
+fn brc_body(body,digits) {
+    let items=[];
+    for st in body {
+        if st["op"]=="if" {
+            push(items,{"op":"if","test":brc_value(st["test"]),"then":brc_body(st["then"],digits),
+                "else":brc_body(st["else"],digits)});
+        } else {
+            let n=st["to"];let v=[["abs",brc_value(st["value"])],"%",cbv_limit(digits[n])];
+            push(items,{"op":"set","to":brc_atom(n),"value":v});
+        }
+    }
+    return items;
+}
+fn brc_unit(plan) {
+    let ctx=cbv_check(plan);let digits=ctx["digits"];let body=[];let params=[];let args={};
+    for n in plan["inputs"] {
+        let p="arg_"+replace(n,"-","_");push(params,p);put(args,n,p);
+        push(body,{"op":"assert","test":[p,">=",0]});push(body,{"op":"assert","test":[p,"<",cbv_limit(digits[n])]});
+    }
+    for field in plan["fields"] {
+        let key=field["name"];
+        push(body,{"op":"let","to":brc_atom(key),"value":get(args,key,0)});
+    }
+    for st in brc_body(plan["body"],digits) { push(body,st); }
+    let results=[];for n in plan["outputs"] { push(results,brc_atom(n)); }
+    push(body,{"op":"return","values":results});
+    return brv_make("cob_"+replace(plan["name"],"-","_"),params,size(results),body);
+}
+fn bri_read(lang,raw) {
+    require(kind(raw)=="str" && size(raw)>0 && size(raw)<=65536 && isutf8(raw),"bridge: expected UTF-8 source up to 64 KiB");
+    let u=null;
+    if lang=="cobol" { u=brc_unit(cbi_parse(raw)); }
+    else if lang=="integer-flow" { u=brc_unit(json(raw,"bridge: integer-flow")); }
+    else { u=brp_read(lang,raw); }
+    let plan={"format":"bled.bridge/1","unit":u,"origin":{"language":lang,"sha256":fingerprint(raw),"initial":brv_key(u)}};
+    brv_plan(plan);return plan;
+}
+// Canonical unsigned packed decimal. Each field ends in F. Even widths
+// have one leading zero nibble. Reject alternate signs and bad padding.
+fn brc_packed(plan,rows,output) {
+    let ctx=cbv_check(plan);let digits=ctx["digits"];
+    let names=if output { plan["outputs"] } else { plan["inputs"] };
+    require(kind(rows)=="list" && size(rows)>0 && size(rows)<=512,"bridge: expected 1..512 decimal rows");
+    let data=buffer(0);
+    for row in rows {
+        require(kind(row)=="list" && size(row)==size(names),"bridge: decimal columns");
+        let i=0;for n in names {
+            let width=digits[n];
+            require(az_number(row[i],0,cbv_limit(width)-1),"bridge: decimal range");
+            let s=cbv_width(row[i],width)+"f";if width%2==0 { s="0"+s; }
+            append(data,unhex(s));i=i+1;
+        }
+    }
+    return bytes(data);
+}
+fn brc_unpacked(plan,raw,output) {
+    let ctx=cbv_check(plan);let digits=ctx["digits"];
+    let names=if output { plan["outputs"] } else { plan["inputs"] };
+    let stride=0;for k in names { stride=stride+digits[k]/2+1; }
+    require(size(raw)>0 && size(raw)<=512*stride && size(raw)%stride==0,"bridge: packed record length");
+    let data=hex(raw);let at=0;let rows=[];
+    while at<size(data) {
+        let row=[];
+        for n in names {
+            let w=digits[n];
+            if w%2==0 { require(data[at]=="0","bridge: packed padding");at=at+1; }
+            let v=sliceat(data,at,w);at=at+w;
+            require(cbi_nat(v) && data[at]=="f","bridge: packed digit or sign");at=at+1;
+            push(row,number(v));
+        }
+        push(rows,row);
+    }
+    require(brc_packed(plan,rows,output)==raw,"bridge: noncanonical packed data");return rows;
+}

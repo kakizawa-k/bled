@@ -1,0 +1,170 @@
+// This is a grammar for one pure function. Arbitrary calls, attributes,
+// loops and foreign source bodies cannot enter the compiler as Bled code.
+fn brp_error(s,reason) { fail(loc(s)+" bridge: "+reason); }
+fn brp_word(s) {
+    if !brv_id(peek(s)) { brp_error(s,"expected a portable identifier"); }return take(s);
+}
+fn brp_joined(s) {
+    let i=s["i"];let offsets=s["offsets"];
+    return i>0 && i<size(offsets) && offsets[i-1]+size(s["tokens"][i-1])==offsets[i];
+}
+fn brp_atom(s,level) {
+    require(level<=20,"bridge: expression too deep");
+    if eat(s,"(") { let inner=brp_expr(s,0,level+1);expect(s,")");return inner; }
+    let minus=eat(s,"-");let token=peek(s);
+    if token!="" && digit(byte(token,0)) {
+        require(size(token)<=10 && (token=="0" || token[0]!="0"),"bridge: expected canonical decimal i32");
+        take(s);let n=number(token);if minus { n=0-n; }
+        require(brv_int(n),"bridge: literal outside i32");return n;
+    }
+    if minus { return [0,"-",brp_atom(s,level+1)]; }
+    if s["generated"] && front(token,"bl32_") {
+        let funcs={"bl32_add":"+","bl32_sub":"-","bl32_mul":"*","bl32_div":"/","bl32_rem":"%","bl32_abs":"abs"};
+        require(has(funcs,token),"bridge: unsupported helper");
+        take(s);expect(s,"(");let a=brp_expr(s,0,level+1);
+        if funcs[token]=="abs" { expect(s,")");return ["abs",a]; }
+        expect(s,",");let b=brp_expr(s,0,level+1);expect(s,")");return [a,funcs[token],b];
+    }
+    let n=brp_word(s);
+    if peek(s)=="(" { brp_error(s,"calls are outside the pure integer fragment"); }
+    return n;
+}
+fn brp_expr(s,minimum,level) {
+    let a=brp_atom(s,level);let chain=0;
+    while brv_op(peek(s)) {
+        let op=peek(s);let power=if op=="+" || op=="-" { 1 } else { 2 };
+        if power<minimum { break; }
+        if op=="/" && s["lang"]=="javascript" { brp_error(s,"floating division is unsupported"); }
+        take(s);chain=chain+1;require(chain<=20,"bridge: arithmetic chain limit");
+        a=[a,op,brp_expr(s,power+1,level+1)];
+    }
+    return a;
+}
+fn brp_test(s) {
+    let a=brp_expr(s,0,0);let op=take(s);
+    if !brv_cmp(op) { brp_error(s,"expected comparison"); }
+    if (op=="==" || op=="!=") && s["lang"]=="javascript" && brp_joined(s) { eat(s,"="); }
+    return [a,op,brp_expr(s,0,0)];
+}
+fn brp_values(s) {
+    let values=[];
+    if eat(s,"[") {
+        push(values,brp_expr(s,0,0));
+        while eat(s,",") { require(size(values)<6,"bridge: output width");push(values,brp_expr(s,0,0)); }
+        expect(s,"]");require(size(values)>1,"bridge: one result must be scalar");
+    } else { push(values,brp_expr(s,0,0)); }
+    if s["results"]==0 { put(s,"results",size(values)); }
+    return {"op":"return","values":values};
+}
+fn brp_if(s,scope,depth,frame) {
+    require(depth<=10,"bridge: branch depth limit");
+    let js=s["lang"]=="javascript";if js { expect(s,"("); }
+    let cmp=brp_test(s);if js { expect(s,")"); }
+    expect(s,"{");let arms={"tail":false};
+    let yes=brp_body(s,cx_shallow(scope),depth+1,arms);
+    let no=[];
+    if eat(s,"else") {
+        if eat(s,"if") { push(no,brp_if(s,cx_shallow(scope),depth+1,arms)); }
+        else { expect(s,"{");no=brp_body(s,cx_shallow(scope),depth+1,arms); }
+    }
+    if arms["tail"] {
+        require(size(no)>0 && peek(s)=="}","bridge: value-producing if must be a complete tail expression");
+        put(frame,"tail",true);
+    }
+    return {"op":"if","test":cmp,"then":yes,"else":no};
+}
+fn brp_stmt(s,scope,depth,frame) {
+    let rust=s["lang"]=="rust";let js=s["lang"]=="javascript";
+    if eat(s,"if") { return brp_if(s,scope,depth,frame); }
+    if eat(s,"return") {
+        if js && s["lines"][s["i"]]!=s["lines"][s["i"]-1] { brp_error(s,"newline after return"); }
+        let value1=brp_values(s);if !rust || peek(s)!="}" { expect(s,";"); }
+        return value1;
+    }
+    if (rust && eat(s,"assert")) || (s["lang"]=="bled" && eat(s,"require")) ||
+        (js && s["generated"] && eat(s,"bl32_assert")) {
+        if rust { expect(s,"!"); }expect(s,"(");let test=brp_test(s);
+        if s["lang"]=="bled" { expect(s,",");expect(s,"\"assert"); }
+        expect(s,")");expect(s,";");return {"op":"assert","test":test};
+    }
+    let fixed=js && eat(s,"const");
+    if fixed || eat(s,"let") {
+        let mutable=if rust { eat(s,"mut") } else { !fixed };
+        let name1=brp_word(s);if rust && eat(s,":") { expect(s,"i32"); }
+        expect(s,"=");let init=brp_expr(s,0,0);expect(s,";");
+        put(scope,name1,mutable);return {"op":"let","to":name1,"value":init};
+    }
+    if get(s["tokens"],s["i"]+1,"")=="=" {
+        let dest=brp_word(s);expect(s,"=");
+        if !get(scope,dest,false) { brp_error(s,"immutable or missing local"); }
+        let val=brp_expr(s,0,0);expect(s,";");return {"op":"set","to":dest,"value":val};
+    }
+    if !rust { brp_error(s,"unsupported statement"); }
+    let tail=brp_values(s);
+    if peek(s)!="}" { brp_error(s,"only a final expression may omit return"); }
+    put(frame,"tail",true);return tail;
+}
+fn brp_body(s,scope,depth,frame) {
+    require(depth<=10,"bridge: block depth limit");
+    let items=[];
+    while !eat(s,"}") {
+        require(size(items)<128,"bridge: statement limit");
+        push(items,brp_stmt(s,scope,depth,frame));
+    }
+    return items;
+}
+fn brp_signature(s) {
+    let rust=s["lang"]=="rust";let js=s["lang"]=="javascript";
+    if rust { eat(s,"pub"); }
+    expect(s,if js { "function" } else { "fn" });let name1=brp_word(s);
+    expect(s,"(");let params=[];
+    while true {
+        require(size(params)<6,"bridge: parameter limit");
+        push(params,brp_word(s));if rust { expect(s,":");expect(s,"i32"); }
+        if !eat(s,",") { break; }
+    }
+    expect(s,")");
+    if rust {
+        expect(s,"-");require(brp_joined(s),"bridge: expected ->");expect(s,">");
+        if eat(s,"[") {
+            expect(s,"i32");expect(s,";");let n=take(s);
+            require(has(["2","3","4","5","6"],n),"bridge: tuple width");
+            put(s,"results",number(n));expect(s,"]");
+        } else { expect(s,"i32");put(s,"results",1); }
+    }
+    expect(s,"{");
+    if s["generated"] && !rust {
+        for p in params { expect(s,"bl32_input");expect(s,"(");expect(s,p);expect(s,")");expect(s,";"); }
+    }
+    let body=brp_body(s,{},0,{"tail":false});
+    if peek(s)!="" { brp_error(s,"one function only"); }
+    return brv_make(name1,params,s["results"],body);
+}
+fn brp_position(src,s) {
+    let offset=get(s["offsets"],s["i"],size(src));let start=offset;
+    while start>0 && src[start-1]!="\n" && src[start-1]!="\r" { start=start-1; }
+    return "line "+text(s["lines"][s["i"]])+", byte column "+text(offset-start+1);
+}
+fn brp_hint(lang) {
+    if lang=="rust" { return "fn price(x: i32) -> i32 { x }"; }
+    if lang=="javascript" { return "function price(x) { return x; }"; }
+    return "fn price(x) { return x; }";
+}
+fn brp_read(lang,raw) {
+    let header=bre_header(lang);let generated=front(raw,header);
+    let src=if generated { slice(raw,size(header),size(raw)) } else { raw };
+    require(!has(src,"/*") && !has(src,"++") && !has(src,"--") && !has(src,"<!--") &&
+        !has(src,unhex("e280a8")) && !has(src,unhex("e280a9")),"bridge: ambiguous token or unsupported comment");
+    let spans=[];let state=tool_tokens(lang,src,spans);
+    require(size(spans)<=8192,"bridge: token count");
+    put(state,"bindings",[]);put(state,"offsets",spans);put(state,"lang",lang);
+    put(state,"generated",generated);put(state,"results",0);
+    let parsed=attempt brp_signature(state);
+    if !parsed["ok"] {
+        let where1=if generated { "generated body " } else { "" };
+        fail("bridge: "+where1+brp_position(src,state)+"  "+parsed["error"]+"  Example  "+brp_hint(lang));
+    }
+    let u=parsed["value"];brv_unit(u);
+    if generated { require(raw==bre_emit(u,lang),"bridge: generated source drift"); }
+    return u;
+}

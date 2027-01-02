@@ -1,0 +1,140 @@
+fn bri_usage() {
+    return [
+        "bridge sample --out DIR | --compare DIR",
+        "bridge read rust|bled|javascript|cobol|integer-flow SOURCE --out PLAN.json | --compare PLAN.json",
+        "bridge emit PLAN.json --to bled|rust|javascript --out NEW_FILE | --compare FILE",
+        "bridge drift PLAN.json --source SOURCE [--to LANGUAGE --generated FILE]",
+        "bridge run PLAN.json --inputs ROWS.json [--out NEW.json | --compare FILE.json]",
+        "bridge pack|unpack FLOW.json --inputs FILE [--outputs] --out NEW_FILE | --compare FILE",
+        "bridge record PLAN.json --inputs ROWS.json [--captured OBS.json] --out LOG.json",
+        "bridge record FLOW.json --inputs ROWS.json --reference FIXED.txt --out LOG.json",
+        "bridge record TOOL.bled --tool --inputs ROWS.json --out LOG.json",
+        "bridge replay PLAN.json|TOOL.bled --against LOG.json [--tool] [--pin SHA256] [--same]",
+        "bridge view PLAN.json --against LOG.json [--pin SHA256] [--lang en|ja] --out NEW.html | --compare FILE.html",
+        "bridge compare-logs CANDIDATE.json --against LOG.json [--pin SHA256] [--same]",
+        "bridge diff PLAN.json NEXT.json [--inputs ROWS.json | --cases N --seed N]",
+        "bridge prove PLAN.json --contract CONTRACT.json [--exact] [--budget N] --out PROOF.json",
+        "bridge verify PLAN.json --contract CONTRACT.json --proof PROOF.json",
+        "bridge build PLAN.json --against LOG.json [--pin SHA256] [--contract FILE --proof FILE] --out DIR | --compare DIR",
+        "bridge native win64|linux64 BUNDLE --verify RUN",
+        "bridge compare BUNDLE WINDOWS_RUN LINUX_RUN",
+        "bridge agent win64|linux64 --out NEW_DIR | --compare PRISTINE_DIR",
+        "bridge seed win64|linux64 [--root KIT] --out DIR | --compare DIR",
+        "bridge cross win64|linux64 [--root KIT] [--out REPORT.json | --compare REPORT.json]",
+        "bridge rebuild SOURCE_SHA256 win64|linux64 --out NEW_KIT | --compare KIT",
+        "bridge jit win64|linux64 --out NEW_DIR | --compare DIR",
+        "bridge kernel PLAN.json --inputs ROWS.json [--fuel N] [--against JIT_RUN.json]",
+        "bridge workshop win64|linux64 --compare DIR",
+        "bridge check"
+    ];
+}
+fn bri_sample() {
+    let plan=bri_read("rust",brt_rust());let unit=plan["unit"];
+    let flow=cbi_parse(cbf_source());let inputs=cbv_inputs(flow,cbv_check(flow),cbf_inputs());
+    return {"shipping.rs":brt_rust(),"shipping.json":dump(plan)+"\n","shipping.bled":bre_target(unit,"bled"),
+        "shipping.js":bre_target(unit,"javascript"),"rows.json":dump(brt_rows())+"\n",
+        "baseline.json":dump(brt_baseline())+"\n","contract.json":dump(brt_contract())+"\n","small.json":dump(brt_small())+"\n","fails.json":dump(brt_failure())+"\n",
+        "observe.bled":brt_tool(),"observe-rows.json":"[[0],[1],[-1]]\n","reference.txt":cbf_reference(),
+        "changed.rs":replace(brt_rust(),"< 5000","< 5500"),"shipcalc.cob":cbf_source(),
+        "flow.json":cbs_json(flow),"decimal.json":dump(inputs)+"\n","decimal.bin":brc_packed(flow,inputs,false)};
+}
+fn bri_options(args,at,extra) {
+    put(extra,"--out","maybe");put(extra,"--compare","maybe");
+    return cli_options(slice(args,at,size(args)),extra);
+}
+fn bri_report(opts,result,success) {
+    let raw=dump(result);require(size(raw)<8388608,"bridge: report limit");
+    if has(opts,"--out") || has(opts,"--compare") { cbo_file(raw+"\n",opts,".json"); }
+    print(raw);return if success { 0 } else { 1 };
+}
+fn bri_load(path) { let plan=sv_json(path,131072);brv_plan(plan);return plan; }
+fn bri_info(plan) {
+    let info=brv_plan(plan);put(info,"format","bled.bridge-inspection/1");
+    put(info,"unit_sha256",brv_key(plan["unit"]));put(info,"origin",plan["origin"]);
+    put(info,"edited",info["unit_sha256"]!=plan["origin"]["initial"]);
+    put(info,"external_execution",false);put(info,"python_required",false);return info;
+}
+fn bri_decimal(action,args) {
+    let opts=bri_options(args,3,{"--inputs":"one","--outputs":"flag"});
+    let plan=sv_json(args[2],65536);let outputs=has(opts,"--outputs");
+    let data=sv_path(opts["--inputs"],65536);let raw="";let rows=[];
+    if action=="pack" {
+        rows=json(data,"bridge: decimal integers");raw=brc_packed(plan,rows,outputs);
+        require(brc_unpacked(plan,raw,outputs)==rows,"bridge: packed round trip");cbo_file(raw,opts,".bin");
+    } else {
+        rows=brc_unpacked(plan,data,outputs);raw=dump(rows)+"\n";cbo_file(raw,opts,".json");
+    }
+    print(dump({"format":"bled.packed-decimal/1","widths_from":brv_key(plan),"outputs":outputs,"count":size(rows),
+        "output_sha256":fingerprint(raw),"unsigned":true,"sign":"F"}));return 0;
+}
+fn bri_action(action,args) {
+    require(size(args)>=3,"bridge: expected an input file");
+    if action=="pack" || action=="unpack" { return bri_decimal(action,args); }
+    if action=="read" {
+        require(size(args)>=4,"bridge: expected LANGUAGE SOURCE");
+        let opts=bri_options(args,4,{});let raw=sv_path(args[3],65536);
+        let parsed=attempt bri_read(args[2],raw);
+        if !parsed["ok"] {
+            let name=pathpart(args[3],"name");let i=0;
+            while i<size(name) {
+                let c=byte(name,i);
+                if c<32 || c==127 || size(name)>128 { name="source";break; }i=i+1;
+            }
+            fail(name+"  "+parsed["error"]);
+        }
+        let plan=parsed["value"];
+        require(sv_path(args[3],65536)==raw,"bridge: source changed");
+        cbo_file(dump(plan)+"\n",opts,".json");print(dump(bri_info(plan)));return 0;
+    }
+    let plan=bri_load(args[2]);let u=plan["unit"];let summary1=bri_info(plan);
+    if action=="emit" {
+        let opts=bri_options(args,3,{"--to":"one"});let lang=opts["--to"];
+        let source=bre_target(u,lang);let types={"bled":".bled","rust":".rs","javascript":".js"};
+        cbo_file(source,opts,types[lang]);put(summary1,"target",lang);put(summary1,"round_trip",true);
+        put(summary1,"generated_sha256",fingerprint(source));print(dump(summary1));return 0;
+    }
+    if action=="drift" {
+        let opts=bri_options(args,3,{"--source":"one","--generated":"maybe","--to":"maybe"});
+        require(has(opts,"--generated")==has(opts,"--to"),"bridge: pair --generated with --to");
+        let raw=sv_path(opts["--source"],65536);let parsed=attempt bri_read(plan["origin"]["language"],raw);
+        let aligned=parsed["ok"] && parsed["value"]["origin"]==plan["origin"] && parsed["value"]["unit"]==u;
+        let match1=null;
+        if has(opts,"--to") { match1=bre_target(u,opts["--to"])==sv_path(opts["--generated"],65536); }
+        put(summary1,"generated_matches",match1);put(summary1,"source_matches",aligned);
+        put(summary1,"source_changed",fingerprint(raw)!=plan["origin"]["sha256"]);
+        return bri_report(opts,summary1,aligned && match1!=false);
+    }
+    require(action=="run","bridge: unknown command");
+    let opts=bri_options(args,3,{"--inputs":"one"});let rows=sv_json(opts["--inputs"],65536);
+    require(kind(rows)=="list" && size(rows)>0 && size(rows)<=512,"bridge: expected 1..512 input rows");
+    let machine=brx_compile(u);let results=[];
+    let meter={"remaining":10000000};
+    for row in rows { push(results,brx_measured(machine,row,meter)); }
+    put(summary1,"executed_bto",size(rows));put(summary1,"bto_sha256",machine["bto_sha256"]);
+    put(summary1,"steps",10000000-meter["remaining"]);put(summary1,"observations",results);return bri_report(opts,summary1,true);
+}
+fn bri_checks() {
+    return {"source":brt_first(),"decimal":brt_decimal(),"replay":brt_replay(),"proof":brt_proofs(),
+        "approval_model":bra_controls(bra_new()),"reverse":brt_reverse(),"kernel":brt_kernels(),"localized_views":brt_views()};
+}
+fn bri_command(args) {
+    let action=get(args,1,"help");
+    if has(["help","--help","-h"],action) { print(join(bri_usage(),"\n"));return 0; }
+    if action=="check" {
+        require(size(args)==2,"bridge check");
+        print(dump(bri_checks()));return 0;
+    }
+    if action=="sample" {
+        let opts=bri_options(args,2,{});let dest=dk_dest(opts);let files1=bri_sample();
+        dk_store(files1,dest,has(opts,"--compare"));print(dump({"files":sorted(keys(files1))}));return 0;
+    }
+    if has(["seed","cross","rebuild"],action) { return brz_command(action,args); }
+    if has(["jit","kernel"],action) { return brk_command(action,args); }
+    if action=="view" { return brh_command(args); }
+    if action=="workshop" { return brw_command(args); }
+    if action=="agent" { return brs_command(args); }
+    if has(["prove","verify"],action) { return brf_command(action,args); }
+    if has(["record","replay","compare-logs","diff"],action) { return bro_command(action,args); }
+    if has(["build","native","compare"],action) { return brb_command(action,args); }
+    return bri_action(action,args);
+}
